@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -91,6 +92,14 @@ namespace AgroForm.Tests.Services
             httpContext.User = new ClaimsPrincipal(identity);
             
             services.AddSingleton<IHttpContextAccessor>(new HttpContextAccessor { HttpContext = httpContext });
+
+            // Registrar DataProtection mock para UserContext
+            var dataProtectionMock = new Mock<IDataProtectionProvider>();
+            var dataProtectorMock = new Mock<IDataProtector>();
+            dataProtectorMock.Setup(p => p.Protect(It.IsAny<byte[]>())).Returns<byte[]>(data => data);
+            dataProtectorMock.Setup(p => p.Unprotect(It.IsAny<byte[]>())).Returns<byte[]>(data => data);
+            dataProtectionMock.Setup(p => p.CreateProtector(It.IsAny<string>())).Returns(dataProtectorMock.Object);
+            services.AddSingleton(dataProtectionMock.Object);
 
             // Registrar IUserContext (usando la implementación real que usa IHttpContextAccessor)
             services.AddScoped<IUserContext, AgroForm.Web.Utilities.UserContext>();

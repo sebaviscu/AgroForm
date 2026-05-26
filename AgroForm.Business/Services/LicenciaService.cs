@@ -87,7 +87,7 @@ namespace AgroForm.Business.Services
                 await _unitOfWork.SaveAsync(); // Guardamos para obtener el Id de la licencia
 
                 // 3. Crear el usuario administrador asociado
-                UsuarioService.CreatePasswordHash(adminPassword, out string passwordHash, out byte[] passwordSalt);
+                var passwordHash = UsuarioService.HashPassword(adminPassword);
 
                 var user = new Usuario
                 {
@@ -97,8 +97,8 @@ namespace AgroForm.Business.Services
                     Rol = Roles.Administrador,
                     Activo = true,
                     PasswordHash = passwordHash,
-                    PasswordSalt = passwordSalt,
-                    EmailConfirmed = true,
+                    PasswordSalt = Array.Empty<byte>(),
+                    EmailConfirmed = false,
                     IdMonedaReferencia = (int)Monedas.DolarOficial
                 };
 

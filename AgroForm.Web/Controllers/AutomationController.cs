@@ -1,6 +1,7 @@
 ﻿using AgroForm.Business.Contracts;
 using AgroForm.Business.Externos.DolarApi;
 using AgroForm.Model;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace AgroForm.Web.Controllers
@@ -42,23 +43,10 @@ namespace AgroForm.Web.Controllers
         }
 
         /// <summary>
-        /// Endpoint base para validar conexión
-        /// </summary>
-        [HttpGet("ping")]
-        public IActionResult Ping()
-        {
-            return Ok(new
-            {
-                ok = true,
-                service = "automation",
-                date = TimeHelper.GetArgentinaTime()
-            });
-        }
-
-        /// <summary>
         /// Actualiza cotizaciones del dólar
         /// </summary>
         [HttpPost("dolar/actualizar")]
+        [IgnoreAntiforgeryToken]
         public async Task<IActionResult> ActualizarDolar(
             [FromHeader(Name = "x-api-key")] string? apiKey)
         {
@@ -73,7 +61,7 @@ namespace AgroForm.Web.Controllers
 
                 if (!result.Success)
                 {
-                    _logger.LogError("Error al obtener cotizaciones de DolarApi: " + result.ErrorMessage);
+                    _logger.LogError("Error al obtener cotizaciones de DolarApi: {ErrorMessage}", result.ErrorMessage);
                 }
 
                 await _monedaService.ActualizarMonedasCotizacionAsync(result.Data);
@@ -103,6 +91,7 @@ namespace AgroForm.Web.Controllers
         /// Genera resumen semanal
         /// </summary>
         [HttpPost("resumen/semanal")]
+        [IgnoreAntiforgeryToken]
         public async Task<IActionResult> GenerarResumenSemanal(
             [FromHeader(Name = "x-api-key")] string? apiKey)
         {
@@ -138,6 +127,7 @@ namespace AgroForm.Web.Controllers
         /// Genera resumen semanal
         /// </summary>
         [HttpPost("lluvia/consultar")]
+        [IgnoreAntiforgeryToken]
         public async Task<IActionResult> ConsultarLluvia(
             [FromHeader(Name = "x-api-key")] string? apiKey)
         {

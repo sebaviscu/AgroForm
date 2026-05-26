@@ -14,7 +14,7 @@ namespace AgroForm.Model
         public string? PhoneNumber { get; set; } = string.Empty;
         public Roles Rol { get; set; }
         public bool Activo { get; set; } = true;
-        public bool EmailConfirmed { get; set; } = true;
+        public bool EmailConfirmed { get; set; } = false;
         public bool SuperAdmin { get; set; } = false;
 
         public string PasswordHash { get; set; } = string.Empty;

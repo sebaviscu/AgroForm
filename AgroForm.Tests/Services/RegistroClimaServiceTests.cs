@@ -361,9 +361,9 @@ namespace AgroForm.Tests.Services
             // Assert
             Assert.True(result.Success);
             
-            // Verificar que solo se eliminó el de la licencia correcta
-            var registroRestante = await _registroClimaService.GetByIdAsync(2);
-            Assert.True(registroRestante.Success); // El de otra licencia todavía existe
+            // Verificar que solo se eliminó el de la licencia correcta (consultando directo en BD porque GetByIdAsync filtra por licencia)
+            var registroRestante = await DbContext.Set<RegistroClima>().FindAsync(2);
+            Assert.NotNull(registroRestante); // El de otra licencia todavía existe
         }
 
         [Fact]

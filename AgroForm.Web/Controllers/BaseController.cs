@@ -5,6 +5,7 @@ using AgroForm.Model.Configuracion;
 using AgroForm.Web.Utilities;
 using Mapster;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
@@ -14,6 +15,7 @@ using static AgroForm.Model.EnumClass;
 
 namespace AgroForm.Web.Controllers
 {
+    [Authorize(AuthenticationSchemes = "AgroFormAuth")]
     [Route("[controller]/[action]")]
     public abstract class BaseController<TEntity, TDto, TService> : Controller
     where TEntity : EntityBase
@@ -106,6 +108,7 @@ namespace AgroForm.Web.Controllers
         }
 
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public virtual async Task<IActionResult> Create([FromBody] TDto dto)
         {
             var entity = Map<TDto, TEntity>(dto);
@@ -125,6 +128,7 @@ namespace AgroForm.Web.Controllers
         }
 
         [HttpPut]
+        [ValidateAntiForgeryToken]
         public virtual async Task<IActionResult> Update([FromBody] TDto dto)
         {
             var entity = Map<TDto, TEntity>(dto);
@@ -144,6 +148,7 @@ namespace AgroForm.Web.Controllers
         }
 
         [HttpDelete("{id}")]
+        [ValidateAntiForgeryToken]
         public virtual async Task<IActionResult> Delete(int id)
         {
             var result = await _service.DeleteAsync(id);
@@ -166,7 +171,17 @@ namespace AgroForm.Web.Controllers
         {
             if (!HttpContext.User.Identity?.IsAuthenticated ?? false)
             {
-                context.Result = new RedirectToActionResult("Login", "Access", null);
+                var isAjax = HttpContext.Request.Headers["X-Requested-With"] == "XMLHttpRequest"
+                    || HttpContext.Request.Headers["Accept"].ToString().Contains("application/json");
+
+                if (isAjax)
+                {
+                    context.Result = new UnauthorizedResult();
+                }
+                else
+                {
+                    context.Result = new RedirectToActionResult("Login", "Access", null);
+                }
                 return;
             }
 
@@ -203,7 +218,7 @@ namespace AgroForm.Web.Controllers
                     var action = ControllerContext.ActionDescriptor.ActionName;
                     var fullUrl = HttpContext.Request.Path + HttpContext.Request.QueryString;
 
-                    _logger.LogError($"Acceso denegado: Usuario {userName} intento acceder a {controller}/{action} ({fullUrl})");
+                    _logger.LogError("Acceso denegado: Usuario {UserName} intento acceder a {Controller}/{Action} ({Url})", userName, controller, action, fullUrl);
 
                     throw new AccessViolationException($" * * * * {userName} USUARIO CON PERMISOS INSUFICIENTES * * * * ");
                 }

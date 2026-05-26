@@ -76,6 +76,9 @@ namespace AgroForm.Tests.Services
             
             var urlHelperMock = new Mock<Microsoft.AspNetCore.Mvc.IUrlHelper>();
             _controller.Url = urlHelperMock.Object;
+
+            // Validar contraseña por defecto (exitoso para la mayoría de tests)
+            _mockUserService.Setup(x => x.ValidateUserAsync(It.IsAny<string>(), It.IsAny<string>())).ReturnsAsync(true);
         }
 
         [Fact]

@@ -11,6 +11,7 @@ using static AgroForm.Model.EnumClass;
 [Route("[controller]")]
 public class ReporteController : Controller
 {
+    private readonly ILogger<ReporteController> _logger;
     private readonly ICierreCampaniaService _cierreCampaniaService;
     private readonly ICampoService _campoService;
     private readonly IReportService _reportService;
@@ -20,6 +21,7 @@ public class ReporteController : Controller
     private readonly ICatalogoService _catalogoService;
 
     public ReporteController(
+        ILogger<ReporteController> logger,
         ICierreCampaniaService cierreCampaniaService,
         ICampoService campoService,
         IReportService reportService,
@@ -28,6 +30,7 @@ public class ReporteController : Controller
         ILoteService loteService,
         ICatalogoService catalogoService)
     {
+        _logger = logger;
         _cierreCampaniaService = cierreCampaniaService;
         _campoService = campoService;
         _reportService = reportService;
@@ -71,7 +74,7 @@ public class ReporteController : Controller
         }
         catch (Exception ex)
         {
-            // En caso de error, retornar vista con datos vacíos
+            _logger.LogError(ex, "Error al cargar vista ComparativaCampos");
             return View(new ReporteComparativaVM());
         }
     }
@@ -108,8 +111,9 @@ public class ReporteController : Controller
         }
         catch (Exception ex)
         {
+            _logger.LogError(ex, "Error al generar cierre de campaña para IdCampania {IdCampania}", idCampania);
             gResponse.Success = false;
-            gResponse.Message = "Ah ocurrido un error";
+            gResponse.Message = "Ha ocurrido un error";
             return BadRequest(gResponse);
         }
 
@@ -141,6 +145,7 @@ public class ReporteController : Controller
         }
         catch (Exception ex)
         {
+            _logger.LogError(ex, "Error al generar reporte integral para IdCampo {IdCampo}, IdCampania {IdCampania}", request.IdCampo, request.IdCampania);
             gResponse.Success = false;
             gResponse.Message = "Ha ocurrido un error al generar el reporte";
             return BadRequest(gResponse);
@@ -178,6 +183,7 @@ public class ReporteController : Controller
         }
         catch (Exception ex)
         {
+            _logger.LogError(ex, "Error al obtener campañas para IdCampo {IdCampo}", idCampo);
             return BadRequest(new { Success = false, Message = "Ha ocurrido un error al obtener las campañas" });
         }
     }
@@ -210,6 +216,7 @@ public class ReporteController : Controller
         }
         catch (Exception ex)
         {
+            _logger.LogError(ex, "Error al obtener lotes para IdCampo {IdCampo}", idCampo);
             return BadRequest(new { Success = false, Message = "Ha ocurrido un error al obtener los lotes" });
         }
     }
@@ -244,6 +251,7 @@ public class ReporteController : Controller
         }
         catch (Exception ex)
         {
+            _logger.LogError(ex, "Error al obtener datos comparativos de campos");
             gResponse.Success = false;
             gResponse.Message = "Ha ocurrido un error al obtener los datos comparativos";
             return BadRequest(gResponse);
@@ -279,6 +287,7 @@ public class ReporteController : Controller
         }
         catch (Exception ex)
         {
+            _logger.LogError(ex, "Error al generar comparativa integral entre campos");
             gResponse.Success = false;
             gResponse.Message = "Ha ocurrido un error al generar la comparativa";
             return BadRequest(gResponse);
@@ -319,7 +328,7 @@ public class ReporteController : Controller
         }
         catch (Exception ex)
         {
-            // En caso de error, retornar vista con datos vacíos
+            _logger.LogError(ex, "Error al cargar vista Cosecha");
             return View(new RendimientoCosechaVM());
         }
     }
@@ -360,6 +369,7 @@ public class ReporteController : Controller
         }
         catch (Exception ex)
         {
+            _logger.LogError(ex, "Error al generar reporte de rendimiento de cosecha");
             gResponse.Success = false;
             gResponse.Message = "Ha ocurrido un error al generar el reporte de rendimiento";
             return BadRequest(gResponse);
@@ -423,6 +433,7 @@ public class ReporteController : Controller
         }
         catch (Exception ex)
         {
+            _logger.LogError(ex, "Error al cargar vista Aplicaciones");
             return View(new AplicacionesVM());
         }
     }
@@ -465,6 +476,7 @@ public class ReporteController : Controller
         }
         catch (Exception ex)
         {
+            _logger.LogError(ex, "Error al generar reporte de aplicaciones");
             gResponse.Success = false;
             gResponse.Message = "Ha ocurrido un error al generar el reporte de aplicaciones";
             return BadRequest(gResponse);

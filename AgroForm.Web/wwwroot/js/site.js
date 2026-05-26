@@ -1,4 +1,20 @@
-﻿$(document).ready(function () {
+﻿// Configuración global de CSRF para AJAX
+function getCsrfToken() {
+    var name = 'X-CSRF-TOKEN';
+    var value = '; ' + document.cookie;
+    var parts = value.split('; ' + name + '=');
+    if (parts.length === 2) return parts.pop().split(';').shift();
+    return '';
+}
+
+$.ajaxPrefilter(function (options, originalOptions, jqXHR) {
+    var csrfToken = getCsrfToken();
+    if (csrfToken) {
+        jqXHR.setRequestHeader('X-CSRF-TOKEN', csrfToken);
+    }
+});
+
+$(document).ready(function () {
     const $sidebar = $('#sidebar');
     const $content = $('#content');
     const $sidebarCollapse = $('#sidebarCollapse');

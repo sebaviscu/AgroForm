@@ -530,7 +530,7 @@ namespace AgroForm.Web.Controllers
                     var action = ControllerContext.ActionDescriptor.ActionName;
                     var fullUrl = HttpContext.Request.Path + HttpContext.Request.QueryString;
 
-                    _logger.LogError($"Acceso denegado: Usuario {userName} intento acceder a {controller}/{action} ({fullUrl})");
+                    _logger.LogError("Acceso denegado: Usuario {UserName} intento acceder a {Controller}/{Action} ({Url})", userName, controller, action, fullUrl);
 
                     throw new AccessViolationException($" * * * * {userName} USUARIO CON PERMISOS INSUFICIENTES * * * * ");
                 }

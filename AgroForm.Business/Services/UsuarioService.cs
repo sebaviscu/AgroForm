@@ -4,6 +4,7 @@ using AgroForm.Model;
 using AgroForm.Model.Actividades;
 using AgroForm.Business.Services;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using System;
@@ -16,9 +17,12 @@ namespace AgroForm.Business.Services
 {
     public class UsuarioService : ServiceBase<Usuario>, IUsuarioService
     {
+        private readonly PasswordHasher<Usuario> _passwordHasher;
+
         public UsuarioService(IUnitOfWork unitOfWork, ILogger<ServiceBase<Usuario>> logger, IUserContext userContext)
             : base(unitOfWork, logger, userContext)
         {
+            _passwordHasher = new PasswordHasher<Usuario>();
         }
 
         public override async Task<OperationResult<Usuario>> CreateAsync(Usuario entity)
@@ -44,30 +48,57 @@ namespace AgroForm.Business.Services
             if (user == null)
                 return false;
 
-            return VerifyPasswordHash(password, user.PasswordHash, user.PasswordSalt);
+            return await VerifyPasswordHash(password, user);
         }
 
-        private bool VerifyPasswordHash(string password, string storedHash, byte[] storedSalt)
+        public async Task<bool> VerifyPasswordHash(string password, Usuario user)
         {
-            using var hmac = new System.Security.Cryptography.HMACSHA512(storedSalt);
-            var computedHash = hmac.ComputeHash(System.Text.Encoding.UTF8.GetBytes(password));
-            var bytes = Convert.FromBase64String("dxaMWI4VuVyQf8+25R62xIGiPXnBcWfqOrrpXcodr7XR7mgadjxM1xkFgvhT+n+ELABiCfg4grXPWuUwjoULTmljN+YAC8Gk67hzbuS07kFtwUDxtXKeCZ79DR5Ky2PayAlXX6hh7zYwi6M/OSqVdQgj+/uUoS+s556NxtE0RwE=");
-            return Convert.ToBase64String(computedHash) == storedHash;
+            // Intentar con el nuevo PasswordHasher (PBKDF2)
+            var result = _passwordHasher.VerifyHashedPassword(user, user.PasswordHash, password);
+            if (result == PasswordVerificationResult.Success)
+                return true;
+
+            if (result == PasswordVerificationResult.SuccessRehashNeeded)
+            {
+                user.PasswordHash = _passwordHasher.HashPassword(user, password);
+                await _repository.UpdateAsync(user);
+                await _unitOfWork.SaveAsync();
+                return true;
+            }
+
+            // Fallback: verificar con HMACSHA512 antiguo para compatibilidad
+            if (user.PasswordSalt != null && user.PasswordSalt.Length > 0)
+            {
+                using var hmac = new System.Security.Cryptography.HMACSHA512(user.PasswordSalt);
+                var computedHash = hmac.ComputeHash(System.Text.Encoding.UTF8.GetBytes(password));
+                var oldHashMatch = Convert.ToBase64String(computedHash) == user.PasswordHash;
+
+                if (oldHashMatch)
+                {
+                    user.PasswordHash = _passwordHasher.HashPassword(user, password);
+                    user.PasswordSalt = Array.Empty<byte>();
+                    await _repository.UpdateAsync(user);
+                    await _unitOfWork.SaveAsync();
+                    return true;
+                }
+            }
+
+            return false;
         }
 
-        public static void CreatePasswordHash(string password, out string passwordHash, out byte[] passwordSalt)
+        public static string HashPassword(string password)
         {
-            using var hmac = new System.Security.Cryptography.HMACSHA512();
-            passwordSalt = hmac.Key;
-            var hash = hmac.ComputeHash(System.Text.Encoding.UTF8.GetBytes(password));
-            passwordHash = Convert.ToBase64String(hash);
+            if (string.IsNullOrWhiteSpace(password) || password.Length < 8)
+                throw new ArgumentException("La contraseña debe tener al menos 8 caracteres.", nameof(password));
+
+            var hasher = new PasswordHasher<Usuario>();
+            return hasher.HashPassword(null!, password);
         }
 
         public async Task<OperationResult<Usuario>> UpdateUserProfileAsync(int id, string nombre, string email, string phoneNumber)
         {
             try
             {
-                // Obtener el usuario actual
                 var getResult = await GetByIdAsync(id);
                 if (!getResult.Success)
                 {
@@ -76,16 +107,13 @@ namespace AgroForm.Business.Services
 
                 var usuario = getResult.Data;
                 
-                // Verificar si el email ya está siendo usado por otro usuario
                 var existingUser = await GetUserByEmailAsync(email);
                 if (existingUser != null && existingUser.Id != id)
                 {
                     return OperationResult<Usuario>.Failure("El email ya está siendo utilizado por otro usuario", "EMAIL_EXISTS");
                 }
 
-                // Actualizar los datos
                 usuario.Nombre = nombre;
-                //usuario.Email = email;
                 usuario.PhoneNumber = phoneNumber;
 
                 var updateResult = await UpdateAsync(usuario);

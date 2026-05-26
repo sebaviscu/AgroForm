@@ -2,6 +2,7 @@ using AgroForm.Business.Contracts;
 using AgroForm.Model;
 using AgroForm.Business.Services;
 using AgroForm.Model.Configuracion;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
 using System.Security.Claims;
 using static AgroForm.Model.EnumClass;
@@ -11,6 +12,7 @@ namespace AgroForm.Web.Utilities
     public class UserContext : IUserContext
     {
         private readonly IHttpContextAccessor _httpContextAccessor;
+        private readonly IDataProtector _protector;
         private UserAuth _user;
         private int? _simulatedLicenciaId;
         private int? _simulatedCampaniaId;
@@ -20,9 +22,10 @@ namespace AgroForm.Web.Utilities
         private const string SimLicenciaSessionKey = "SimulacionLicenciaId";
         private const string SimCampaniaSessionKey = "SimulacionCampaniaId";
 
-        public UserContext(IHttpContextAccessor httpContextAccessor)
+        public UserContext(IHttpContextAccessor httpContextAccessor, IDataProtectionProvider protectionProvider)
         {
             _httpContextAccessor = httpContextAccessor;
+            _protector = protectionProvider.CreateProtector("AgroForm.Simulation");
         }
 
         public void SetLoginProcess(bool isInLogin)
@@ -150,16 +153,35 @@ namespace AgroForm.Web.Utilities
                 return;
             }
 
-            var simulacionLicencia = session.GetString(SimLicenciaSessionKey);
-            if (!string.IsNullOrWhiteSpace(simulacionLicencia) && int.TryParse(simulacionLicencia, out var licenciaId))
+            var encryptedLicencia = session.GetString(SimLicenciaSessionKey);
+            if (!string.IsNullOrWhiteSpace(encryptedLicencia))
             {
-                _simulatedLicenciaId = licenciaId;
+                try
+                {
+                    var decrypted = _protector.Unprotect(encryptedLicencia);
+                    if (int.TryParse(decrypted, out var licenciaId))
+                        _simulatedLicenciaId = licenciaId;
+                }
+                catch
+                {
+                    // Si falla la desencriptación, ignorar el valor corrupto
+                    session.Remove(SimLicenciaSessionKey);
+                }
             }
 
-            var simulacionCampania = session.GetString(SimCampaniaSessionKey);
-            if (!string.IsNullOrWhiteSpace(simulacionCampania) && int.TryParse(simulacionCampania, out var campaniaId))
+            var encryptedCampania = session.GetString(SimCampaniaSessionKey);
+            if (!string.IsNullOrWhiteSpace(encryptedCampania))
             {
-                _simulatedCampaniaId = campaniaId;
+                try
+                {
+                    var decrypted = _protector.Unprotect(encryptedCampania);
+                    if (int.TryParse(decrypted, out var campaniaId))
+                        _simulatedCampaniaId = campaniaId;
+                }
+                catch
+                {
+                    session.Remove(SimCampaniaSessionKey);
+                }
             }
 
             _simulationLoaded = true;
