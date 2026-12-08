@@ -298,7 +298,7 @@ namespace AgroForm.Tests.Services
             
             // Verificar que solo se eliminó el de la licencia correcta
             // La campaña de otra licencia todavía debe existir en la base de datos
-            var campaniaRestante = await DbContext.Campanias.FindAsync(2);
+            var campaniaRestante = await DbContext.Campanias.IgnoreQueryFilters().FirstOrDefaultAsync(c => c.Id == 2);
             Assert.NotNull(campaniaRestante); // El de otra licencia todavía existe
         }
 

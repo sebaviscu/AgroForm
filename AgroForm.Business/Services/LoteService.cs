@@ -20,6 +20,60 @@ namespace AgroForm.Business.Services
         {
         }
 
+        public override async Task<OperationResult<Lote>> CreateAsync(Lote entity)
+        {
+            if (!await ExisteEnLicenciaAsync<Campo>(entity.IdCampo))
+            {
+                return OperationResult<Lote>.Failure(
+                    "El campo no existe o no pertenece a su licencia.",
+                    "VALIDATION_ERROR");
+            }
+
+            return await base.CreateAsync(entity);
+        }
+
+        public override async Task<OperationResult<Lote>> UpdateAsync(Lote entity)
+        {
+            if (!await ExisteEnLicenciaAsync<Campo>(entity.IdCampo))
+            {
+                return OperationResult<Lote>.Failure(
+                    "El campo no existe o no pertenece a su licencia.",
+                    "VALIDATION_ERROR");
+            }
+
+            return await base.UpdateAsync(entity);
+        }
+
+        public override async Task<OperationResult<List<Lote>>> CreateRangeAsync(List<Lote> entityList)
+        {
+            foreach (var lote in entityList)
+            {
+                if (!await ExisteEnLicenciaAsync<Campo>(lote.IdCampo))
+                {
+                    return OperationResult<List<Lote>>.Failure(
+                        "El campo no existe o no pertenece a su licencia.",
+                        "VALIDATION_ERROR");
+                }
+            }
+
+            return await base.CreateRangeAsync(entityList);
+        }
+
+        public override async Task<OperationResult<List<Lote>>> UpdateRangeAsync(List<Lote> entityList)
+        {
+            foreach (var lote in entityList)
+            {
+                if (!await ExisteEnLicenciaAsync<Campo>(lote.IdCampo))
+                {
+                    return OperationResult<List<Lote>>.Failure(
+                        "El campo no existe o no pertenece a su licencia.",
+                        "VALIDATION_ERROR");
+                }
+            }
+
+            return await base.UpdateRangeAsync(entityList);
+        }
+
         public override async Task<OperationResult<List<Lote>>> GetAllWithDetailsAsync()
         {
             try
@@ -38,7 +92,7 @@ namespace AgroForm.Business.Services
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al leer todos los registros con detalles de Lotes");
-                return OperationResult<List<Lote>>.Failure($"Ocurrió un problema al leer los registros: {ex.Message}", "DATABASE_ERROR");
+                return OperationResult<List<Lote>>.Failure($"Ocurrió un problema al leer los registros.", "DATABASE_ERROR");
             }
         }
 

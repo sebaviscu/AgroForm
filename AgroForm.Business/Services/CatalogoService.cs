@@ -173,7 +173,7 @@ namespace AgroForm.Business.Services
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al alternar Activo del catálogo propio {IdCatalogo}", idCatalogo);
-                return OperationResult.Failure($"Ocurrió un problema al alternar el estado: {ex.Message}", "DATABASE_ERROR");
+                return OperationResult.Failure($"Ocurrió un problema al alternar el estado.", "DATABASE_ERROR");
             }
         }
 
@@ -249,7 +249,7 @@ namespace AgroForm.Business.Services
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al establecer visibilidad del catálogo {IdCatalogo}", idCatalogo);
-                return OperationResult.Failure($"Ocurrió un problema al establecer la visibilidad: {ex.Message}", "DATABASE_ERROR");
+                return OperationResult.Failure($"Ocurrió un problema al establecer la visibilidad.", "DATABASE_ERROR");
             }
         }
     }

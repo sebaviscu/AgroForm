@@ -1,4 +1,5 @@
 ﻿using AgroForm.Business.Contracts;
+using AgroForm.Business.Services;
 using AgroForm.Model;
 using AgroForm.Web.Models;
 using AgroForm.Web.Utilities;
@@ -22,7 +23,88 @@ namespace AgroForm.Web.Controllers
 
         public IActionResult Index()
         {
+            ValidarAutorizacion(new[] { Roles.Administrador });
             return View();
+        }
+
+        // El CRUD genérico de usuarios solo lo puede usar un administrador de
+        // la licencia. Sin estos overrides, cualquier usuario autenticado podía
+        // listar, crear, editar o borrar usuarios (incluido su propio rol).
+
+        [HttpGet]
+        public override async Task<IActionResult> GetAllDataTable()
+        {
+            ValidarAutorizacion(new[] { Roles.Administrador });
+            return await base.GetAllDataTable();
+        }
+
+        [HttpGet]
+        public override async Task<IActionResult> GetAll()
+        {
+            ValidarAutorizacion(new[] { Roles.Administrador });
+            return await base.GetAll();
+        }
+
+        [HttpGet]
+        public override async Task<IActionResult> GetAllWithDetailsAsync()
+        {
+            ValidarAutorizacion(new[] { Roles.Administrador });
+            return await base.GetAllWithDetailsAsync();
+        }
+
+        [HttpGet("{id:int}")]
+        public override async Task<IActionResult> GetById(int id)
+        {
+            ValidarAutorizacion(new[] { Roles.Administrador });
+            return await base.GetById(id);
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public override async Task<IActionResult> Create([FromBody] UsuarioVM dto)
+        {
+            ValidarAutorizacion(new[] { Roles.Administrador });
+
+            if (string.IsNullOrWhiteSpace(dto.Password) || dto.Password.Length < 8)
+            {
+                gResponse.Success = false;
+                gResponse.Message = "La contraseña debe tener al menos 8 caracteres.";
+                return BadRequest(gResponse);
+            }
+
+            var entity = Map<UsuarioVM, Usuario>(dto);
+            entity.PasswordHash = UsuarioService.HashPassword(dto.Password);
+            entity.PasswordSalt = Array.Empty<byte>();
+
+            var result = await _service.CreateAsync(entity);
+
+            if (!result.Success)
+            {
+                gResponse.Success = false;
+                gResponse.Message = result.ErrorMessage;
+                return BadRequest(gResponse);
+            }
+
+            gResponse.Success = true;
+            gResponse.Object = Map<Usuario, UsuarioVM>(result.Data);
+            gResponse.Message = "Registro creado correctamente";
+            return Ok(gResponse);
+        }
+
+        [HttpPut]
+        [ValidateAntiForgeryToken]
+        public override async Task<IActionResult> Update([FromBody] UsuarioVM dto)
+        {
+            ValidarAutorizacion(new[] { Roles.Administrador });
+            return await base.Update(dto);
+        }
+
+        [HttpDelete("{id}")]
+        [ValidateAntiForgeryToken]
+        public override async Task<IActionResult> Delete(int id)
+        {
+            ValidarAutorizacion(new[] { Roles.Administrador });
+            return await base.Delete(id);
         }
 
         [HttpPut]

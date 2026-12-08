@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 
 namespace AgroForm.Model
 {
-    public class EstadoFenologico : EntityBase
+    public class EstadoFenologico : OptionalTenantEntity
     {
 
         public int IdCultivo { get; set; }

@@ -55,6 +55,42 @@ namespace AgroForm.Business.Services
         private const string CACHE_KEY_PREFIX_INDICES = "Satelite_Indices_";
         private static readonly TimeSpan IndicesMemoryCacheDuration = TimeSpan.FromMinutes(15); // 15 min para datos analíticos
 
+        /// <summary>
+        /// Las claves de caché incluyen la licencia activa para que una respuesta
+        /// calculada en un contexto nunca se sirva a otra licencia. Además se
+        /// incluye una versión por lote/campo: al actualizar un lote se sube la
+        /// versión y quedan invalidadas todas sus variantes de campaña.
+        /// </summary>
+        private string IndicesCacheKey(string entidad, int id, int? idCampania, int? idLicencia = null)
+        {
+            var licencia = (idLicencia ?? _userContext.IdLicencia)?.ToString() ?? "sys";
+            var version = ObtenerVersionIndices(entidad, id, idLicencia);
+            return $"{CACHE_KEY_PREFIX_INDICES}{entidad}_{id}_Lic_{licencia}_Campania_{idCampania ?? 0}_v{version}";
+        }
+
+        private string IndicesVersionKey(string entidad, int id, int? idLicencia)
+        {
+            var licencia = (idLicencia ?? _userContext.IdLicencia)?.ToString() ?? "sys";
+            return $"{CACHE_KEY_PREFIX_INDICES}Version_{entidad}_{id}_Lic_{licencia}";
+        }
+
+        private int ObtenerVersionIndices(string entidad, int id, int? idLicencia)
+        {
+            return _memoryCache.GetOrCreate(IndicesVersionKey(entidad, id, idLicencia), entry =>
+            {
+                entry.Priority = CacheItemPriority.NeverRemove;
+                return 0;
+            });
+        }
+
+        private void InvalidarIndices(string entidad, int id, int? idLicencia)
+        {
+            _memoryCache.Set(
+                IndicesVersionKey(entidad, id, idLicencia),
+                ObtenerVersionIndices(entidad, id, idLicencia) + 1,
+                new MemoryCacheEntryOptions { Priority = CacheItemPriority.NeverRemove });
+        }
+
         public SateliteService(
             IHttpClientFactory httpClientFactory,
             IMemoryCache memoryCache,
@@ -162,7 +198,7 @@ namespace AgroForm.Business.Services
             try
             {
                 // Cache key en MemoryCache (solo JSON, no PNG)
-                var cacheKey = $"{CACHE_KEY_PREFIX_INDICES}Lote_{idLote}_Campania_{idCampania ?? 0}";
+                var cacheKey = IndicesCacheKey("Lote", idLote, idCampania);
                 if (_memoryCache.TryGetValue<IndicesSatelitalesLoteDto>(cacheKey, out var cached))
                 {
                     return cached;
@@ -217,7 +253,7 @@ namespace AgroForm.Business.Services
         {
             try
             {
-                var cacheKey = $"{CACHE_KEY_PREFIX_INDICES}Campo_{idCampo}_Campania_{idCampania ?? 0}";
+                var cacheKey = IndicesCacheKey("Campo", idCampo, idCampania);
                 if (_memoryCache.TryGetValue<IndicesSatelitalesLoteDto>(cacheKey, out var cached))
                 {
                     return cached;
@@ -284,11 +320,18 @@ namespace AgroForm.Business.Services
             try
             {
                 var licenciaEfectiva = idLicencia ?? _userContext.IdLicencia;
+                if (!licenciaEfectiva.HasValue)
+                {
+                    // Fail-closed: sin licencia no hay lotes que devolver.
+                    _logger.LogWarning("GetLotesPendientesAsync sin licencia activa; se devuelve lista vacía.");
+                    return new List<LotePendienteActualizacionDto>();
+                }
+
                 var fechaCorte = TimeHelper.GetArgentinaTime().AddDays(-diasSinActualizar);
 
-                // Última consulta satelital por lote (agregada)
+                // Última consulta satelital por lote (agregada, acotada a la licencia)
                 var ultimasConsultas = await _unitOfWork.Repository<LogConsultaSatelital>().Query()
-                    .Where(l => l.Exitoso && l.TipoConsulta != "TILE")
+                    .Where(l => l.Exitoso && l.TipoConsulta != "TILE" && l.IdLicencia == licenciaEfectiva)
                     .GroupBy(l => l.IdLote)
                     .Select(g => new { IdLote = g.Key, UltimaFecha = g.Max(l => l.FechaConsulta) })
                     .ToListAsync();
@@ -363,9 +406,32 @@ namespace AgroForm.Business.Services
             var fechaHastaEfectiva = fechaHasta ?? TimeHelper.GetArgentinaTime();
             var registrosInsertados = 0;
             var stacScenes = new List<(DateTime Fecha, decimal CloudCover)>();
+            int? licenciaId = null;
 
             try
             {
+                // 0. Resolver la licencia desde el lote (fuente de verdad) y no solo
+                // desde el contexto: cubre SuperAdmin y jobs en scope de sistema.
+                var licenciaContexto = _userContext.IdLicencia;
+                var lote = await _unitOfWork.Repository<Lote>().Query()
+                    .Where(l => l.Id == idLote
+                             && (!licenciaContexto.HasValue || l.IdLicencia == licenciaContexto))
+                    .Select(l => new { l.IdLicencia, l.IdCampo })
+                    .FirstOrDefaultAsync();
+
+                if (lote == null)
+                {
+                    _logger.LogWarning("No se encontró el lote {IdLote} para la licencia activa.", idLote);
+                    return 0;
+                }
+
+                licenciaId = lote.IdLicencia ?? licenciaContexto;
+                if (!licenciaId.HasValue)
+                {
+                    _logger.LogWarning("El lote {IdLote} no tiene licencia asignada.", idLote);
+                    return 0;
+                }
+
                 // 1. Obtener geometría del lote (necesaria para Processing API y STAC)
                 var geometria = await _unitOfWork.Repository<LoteGeometria>().Query()
                     .FirstOrDefaultAsync(g => g.IdLote == idLote);
@@ -436,7 +502,6 @@ namespace AgroForm.Business.Services
                     .ToDictionary(g => g.Key, g => g.MinBy(s => s.CloudCover));
 
                 // 7. Persistir en SQL
-                var licenciaId = _userContext.IdLicencia;
                 var repo = _unitOfWork.Repository<IndiceSatelital>();
 
                 // Obtener fechas ya existentes para evitar duplicados
@@ -484,9 +549,11 @@ namespace AgroForm.Business.Services
                 {
                     await _unitOfWork.SaveAsync();
 
-                    // Invalidar cache de MemoryCache para este lote
-                    var cacheKey = $"{CACHE_KEY_PREFIX_INDICES}Lote_{idLote}_Campania_0";
-                    _memoryCache.Remove(cacheKey);
+                    // Invalidar todas las variantes de campaña del lote y el
+                    // agregado del campo al que pertenece.
+                    InvalidarIndices("Lote", idLote, licenciaId);
+                    if (lote.IdCampo > 0)
+                        InvalidarIndices("Campo", lote.IdCampo, licenciaId);
 
                     _logger.LogInformation("Actualizados {Count} registros satelitales para lote {IdLote}",
                         registrosInsertados, idLote);
@@ -497,7 +564,8 @@ namespace AgroForm.Business.Services
                 await LogConsultaAsync(idLote, "TIME_SERIES", "ALL",
                     fechaDesdeEfectiva, fechaHastaEfectiva,
                     stopwatch.ElapsedMilliseconds, true, null,
-                    $"insertados={registrosInsertados}|stac_scenes={stacScenes.Count}");
+                    $"insertados={registrosInsertados}|stac_scenes={stacScenes.Count}",
+                    idLicencia: licenciaId);
 
                 return registrosInsertados;
             }
@@ -508,7 +576,8 @@ namespace AgroForm.Business.Services
 
                 await LogConsultaAsync(idLote, "TIME_SERIES", "ALL",
                     fechaDesdeEfectiva, fechaHastaEfectiva,
-                    stopwatch.ElapsedMilliseconds, false, ex.Message);
+                    stopwatch.ElapsedMilliseconds, false, ex.Message,
+                    idLicencia: licenciaId);
 
                 return 0;
             }
@@ -1119,7 +1188,7 @@ namespace AgroForm.Business.Services
             int? idLote, string tipoConsulta, string indiceSolicitado,
             DateTime? fechaDesde, DateTime? fechaHasta,
             long duracionMs, bool exitoso, string? errorMessage,
-            string? parametrosExtra = null)
+            string? parametrosExtra = null, int? idLicencia = null)
         {
             try
             {
@@ -1135,7 +1204,7 @@ namespace AgroForm.Business.Services
                     Exitoso = exitoso,
                     ErrorMessage = errorMessage?.Length > 500 ? errorMessage[..500] : errorMessage,
                     CostoEstimado = null, // Copernicus Processing API no tiene costo unitario
-                    IdLicencia = _userContext.IdLicencia,
+                    IdLicencia = idLicencia ?? _userContext.IdLicencia,
                     Parametros = parametrosExtra
                 };
 

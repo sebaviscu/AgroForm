@@ -1,8 +1,10 @@
 using AgroForm.Business.Contracts;
 using AgroForm.Model;
+using AgroForm.Model.Tenancy;
 using AgroForm.Web.Utilities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace AgroForm.Web.Controllers
 {
@@ -29,12 +31,58 @@ namespace AgroForm.Web.Controllers
     public class SateliteController : Controller
     {
         private readonly ISateliteService _sateliteService;
+        private readonly ILoteService _loteService;
+        private readonly ICampoService _campoService;
+        private readonly ITenantScopeAccessor _tenantAccessor;
+        private readonly IConfiguration _configuration;
+        private readonly IMemoryCache _memoryCache;
         private readonly ILogger<SateliteController> _logger;
 
-        public SateliteController(ISateliteService sateliteService, ILogger<SateliteController> logger)
+        private static readonly TimeSpan IntervaloMinimoActualizacion = TimeSpan.FromSeconds(60);
+
+        public SateliteController(
+            ISateliteService sateliteService,
+            ILoteService loteService,
+            ICampoService campoService,
+            ITenantScopeAccessor tenantAccessor,
+            IConfiguration configuration,
+            IMemoryCache memoryCache,
+            ILogger<SateliteController> logger)
         {
             _sateliteService = sateliteService;
+            _loteService = loteService;
+            _campoService = campoService;
+            _tenantAccessor = tenantAccessor;
+            _configuration = configuration;
+            _memoryCache = memoryCache;
             _logger = logger;
+        }
+
+        /// <summary>
+        /// Valida la API key usada por procesos externos (n8n).
+        /// </summary>
+        private bool ApiKeyValida()
+        {
+            var esperada = _configuration["Automation:ApiKey"];
+            var recibida = Request.Headers["x-api-key"].ToString();
+
+            return !string.IsNullOrWhiteSpace(esperada)
+                && !string.IsNullOrWhiteSpace(recibida)
+                && string.Equals(recibida, esperada, StringComparison.Ordinal);
+        }
+
+        /// <summary>
+        /// Evita que un mismo lote dispare llamadas a Copernicus en ráfaga.
+        /// </summary>
+        private bool PermitirActualizacion(int idLote)
+        {
+            var key = $"satelite:actualizar:{idLote}";
+
+            if (_memoryCache.TryGetValue(key, out _))
+                return false;
+
+            _memoryCache.Set(key, true, IntervaloMinimoActualizacion);
+            return true;
         }
 
         // ============================================================
@@ -112,6 +160,18 @@ namespace AgroForm.Web.Controllers
         {
             try
             {
+                // Validar pertenencia: el query filter resuelve la licencia activa.
+                var lote = await _loteService.GetByIdAsync(idLote);
+                if (!lote.Success)
+                {
+                    return Ok(new GenericResponse<IndicesSatelitalesLoteDto>
+                    {
+                        Success = false,
+                        Message = "No hay datos satelitales para este lote. Los datos se poblarán con el próximo ciclo de actualización.",
+                        Object = null
+                    });
+                }
+
                 var indices = await _sateliteService.GetIndicesLoteAsync(idLote, idCampania);
                 if (indices == null)
                 {
@@ -151,6 +211,18 @@ namespace AgroForm.Web.Controllers
         {
             try
             {
+                // Validar pertenencia: el query filter resuelve la licencia activa.
+                var campo = await _campoService.GetByIdAsync(idCampo);
+                if (!campo.Success)
+                {
+                    return Ok(new GenericResponse<IndicesSatelitalesLoteDto>
+                    {
+                        Success = false,
+                        Message = "No hay datos satelitales para este campo.",
+                        Object = null
+                    });
+                }
+
                 var indices = await _sateliteService.GetIndicesCampoAsync(idCampo, idCampania);
                 if (indices == null)
                 {
@@ -185,12 +257,36 @@ namespace AgroForm.Web.Controllers
         /// Usado por n8n scheduler para orquestar actualizaciones batch.
         /// </summary>
         /// <param name="diasSinActualizar">Días sin actualizar para considerar pendiente. Default: 5</param>
+        /// <param name="idLicencia">Obligatorio cuando se invoca con API key (n8n).</param>
         [HttpGet("pendientes")]
-        public async Task<IActionResult> GetLotesPendientes([FromQuery] int diasSinActualizar = 5)
+        [AllowAnonymous]
+        public async Task<IActionResult> GetLotesPendientes(
+            [FromQuery] int diasSinActualizar = 5,
+            [FromQuery] int? idLicencia = null)
         {
             try
             {
-                var pendientes = await _sateliteService.GetLotesPendientesAsync(diasSinActualizar);
+                List<LotePendienteActualizacionDto> pendientes;
+
+                if (User.Identity?.IsAuthenticated == true)
+                {
+                    pendientes = await _sateliteService.GetLotesPendientesAsync(diasSinActualizar);
+                }
+                else
+                {
+                    if (!ApiKeyValida())
+                        return Unauthorized(new { success = false, message = "API key inválida." });
+
+                    if (!idLicencia.HasValue)
+                        return BadRequest(new { success = false, message = "El parámetro 'idLicencia' es obligatorio para llamadas con API key." });
+
+                    // El scheduler no tiene tenant propio: opera en scope de sistema
+                    // para una licencia explícita.
+                    using (_tenantAccessor.BeginSystemScope("scheduler satelital (api key)"))
+                    {
+                        pendientes = await _sateliteService.GetLotesPendientesAsync(diasSinActualizar, idLicencia.Value);
+                    }
+                }
 
                 return Ok(new GenericResponse<List<LotePendienteActualizacionDto>>
                 {
@@ -221,6 +317,14 @@ namespace AgroForm.Web.Controllers
         {
             try
             {
+                // Validar pertenencia antes de disparar llamadas a Copernicus.
+                var lote = await _loteService.GetByIdAsync(idLote);
+                if (!lote.Success)
+                    return NotFound(new { success = false, message = "Lote no encontrado." });
+
+                if (!PermitirActualizacion(idLote))
+                    return StatusCode(429, new { success = false, message = "Actualización en curso o solicitada recientemente. Intentá nuevamente en un minuto." });
+
                 var registrosInsertados = await _sateliteService.ActualizarIndicesLoteAsync(
                     idLote,
                     request?.FechaDesde,
@@ -239,7 +343,65 @@ namespace AgroForm.Web.Controllers
                 return StatusCode(500, new
                 {
                     success = false,
-                    message = $"Error al actualizar lote: {ex.Message}"
+                    message = "Error al actualizar el lote."
+                });
+            }
+        }
+
+        /// <summary>
+        /// Variante para el scheduler n8n: autenticación por API key en lugar de
+        /// cookie + antiforgery. La licencia se deriva del propio lote.
+        /// </summary>
+        [HttpPost("api/actualizar/{idLote}")]
+        [AllowAnonymous]
+        [IgnoreAntiforgeryToken]
+        public async Task<IActionResult> ActualizarIndicesLoteApi(
+            int idLote,
+            [FromBody] IndicesSatelitalesRequest? request = null)
+        {
+            if (!ApiKeyValida())
+                return Unauthorized(new { success = false, message = "API key inválida." });
+
+            // Validar la existencia del lote antes del rate limit para no
+            // penalizar un id inexistente y devolver 404 en lugar de 500.
+            using (_tenantAccessor.BeginSystemScope("scheduler satelital (api key)"))
+            {
+                var lote = await _loteService.GetByIdAsync(idLote);
+                if (!lote.Success)
+                    return NotFound(new { success = false, message = "Lote no encontrado." });
+            }
+
+            if (!PermitirActualizacion(idLote))
+                return StatusCode(429, new { success = false, message = "Actualización en curso o solicitada recientemente. Intentá nuevamente en un minuto." });
+
+            try
+            {
+                int registrosInsertados;
+
+                // El job no tiene tenant propio: scope de sistema explícito. El
+                // servicio deriva la licencia del lote antes de persistir.
+                using (_tenantAccessor.BeginSystemScope("scheduler satelital (api key)"))
+                {
+                    registrosInsertados = await _sateliteService.ActualizarIndicesLoteAsync(
+                        idLote,
+                        request?.FechaDesde,
+                        request?.FechaHasta);
+                }
+
+                return Ok(new
+                {
+                    success = true,
+                    message = $"Actualización completada. {registrosInsertados} registros insertados.",
+                    registrosInsertados
+                });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error al actualizar índices satelitales del lote {IdLote} (api key)", idLote);
+                return StatusCode(500, new
+                {
+                    success = false,
+                    message = "Error al actualizar lote."
                 });
             }
         }
@@ -247,7 +409,6 @@ namespace AgroForm.Web.Controllers
         // ============================================================
         // HEALTH CHECK
         // ============================================================
-
         /// <summary>
         /// Verifica la salud del servicio satelital probando conexión OAuth con Copernicus Data Space Ecosystem.
         /// </summary>

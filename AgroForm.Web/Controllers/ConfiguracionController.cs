@@ -41,7 +41,7 @@ namespace AgroForm.Web.Controllers
             var claimUser = HttpContext.User;
             var userName = UtilidadService.GetClaimValue<string>(claimUser, System.Security.Claims.ClaimTypes.Name) ?? string.Empty;
 
-            return new UserAuth
+            var userAuth = new UserAuth
             {
                 UserName = userName,
                 IdLicencia = UtilidadService.GetClaimValue<int?>(claimUser, "Licencia"),
@@ -50,6 +50,13 @@ namespace AgroForm.Web.Controllers
                 IdRol = UtilidadService.GetClaimValue<Roles>(claimUser, System.Security.Claims.ClaimTypes.Role),
                 Moneda = UtilidadService.GetClaimValue<Monedas>(claimUser, "Moneda")
             };
+
+            // La configuración de catálogos, cultivos y estados es de administración.
+            if (userAuth.IdRol != Roles.SuperAdmin && userAuth.IdRol != Roles.Administrador)
+                throw new AccessViolationException(
+                    $"El usuario {userName} no tiene permisos para administrar la configuración.");
+
+            return userAuth;
         }
 
         protected IActionResult HandleException(Exception? ex, string errorMessage, string endpoint = "", object? model = null)
@@ -62,7 +69,9 @@ namespace AgroForm.Web.Controllers
             var gResponse = new GenericResponse<object>
             {
                 Success = false,
-                Message = ex == null ? errorMessage : $"{errorMessage}\n {ex.InnerException?.Message ?? ex.Message}"
+                // El detalle técnico queda en el log; al cliente solo el mensaje
+                // funcional.
+                Message = errorMessage
             };
 
             _logger.LogError(ex, "Error en ConfiguracionController.{Endpoint}: {Message}", endpoint, errorMessage);
@@ -73,6 +82,7 @@ namespace AgroForm.Web.Controllers
         [HttpGet]
         public IActionResult Index()
         {
+            ValidarAutorizacion();
             return View();
         }
 

@@ -1,7 +1,9 @@
 using AgroForm.Data.DBContext;
 using AgroForm.Data.Repository;
+using AgroForm.Data.Security;
 using AgroForm.Web.Utilities;
 using AgroForm.Model;
+using AgroForm.Model.Tenancy;
 using AgroForm.Business.Contracts;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
@@ -69,11 +71,6 @@ public class Program
                     options.Cookie.SameSite = SameSiteMode.Lax;
                 });
 
-            // Configuración de servicios
-            builder.Services.AddDataProtection()
-                .PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(Directory.GetCurrentDirectory(), "keys")))
-                .SetApplicationName("AgroForm");
-
             builder.Services.AddHttpClient();
             builder.Services.AddHttpContextAccessor();
             builder.Services.AddSignalR();
@@ -117,14 +114,26 @@ public class Program
                 });
             });
 
-            builder.Services.AddDbContext<AppDbContext>(options =>
+            builder.Services.AddSingleton<ITenantScopeAccessor, TenantScopeAccessor>();
+            builder.Services.AddSingleton<TenantSessionContextInterceptor>();
+
+            var connectionString = builder.Configuration.GetConnectionString("SQL");
+            if (string.IsNullOrWhiteSpace(connectionString))
             {
-                options.UseSqlServer(builder.Configuration.GetConnectionString("SQL"), sqlOptions =>
+                throw new InvalidOperationException(
+                    "Falta ConnectionStrings:SQL. En Development usá user-secrets; en producción definí la variable ConnectionStrings__SQL.");
+            }
+
+            builder.Services.AddDbContext<AppDbContext>((sp, options) =>
+            {
+                options.UseSqlServer(connectionString, sqlOptions =>
                 {
                     sqlOptions.CommandTimeout(60);
                     sqlOptions.EnableRetryOnFailure(5, TimeSpan.FromSeconds(30), null)
                               .UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery);
                 });
+
+                options.AddInterceptors(sp.GetRequiredService<TenantSessionContextInterceptor>());
             });
 
             // Servicios de aplicación
@@ -191,7 +200,7 @@ public class Program
                 builder.Services.AddHttpsRedirection(options =>
                 {
                     options.RedirectStatusCode = StatusCodes.Status307TemporaryRedirect;
-                    options.HttpsPort = 5001; // ← Puerto de desarrollo
+                    options.HttpsPort = 7001; // ← Puerto de desarrollo (launchSettings)
                 });
             }
             else
@@ -204,7 +213,8 @@ public class Program
             }
 
             // Configuración adicional de DataProtection
-            var keysPath = Path.Combine(Directory.GetCurrentDirectory(), "keys");
+            var keysPath = builder.Configuration["DataProtection:KeysPath"]
+                ?? Path.Combine(Directory.GetCurrentDirectory(), "keys");
             try
             {
                 if (!Directory.Exists(keysPath))
@@ -309,6 +319,50 @@ public class Program
             app.UseSession();
             app.UseAuthentication();
             app.UseAuthorization();
+
+            // Resuelve el tenant del request una vez y lo deja disponible para
+            // los query filters de EF Core (ITenantScopeAccessor).
+            app.Use(async (context, next) =>
+            {
+                var accessor = context.RequestServices.GetRequiredService<ITenantScopeAccessor>();
+                var userContext = context.RequestServices.GetRequiredService<IUserContext>();
+
+                // Un usuario normal sin licencia no puede operar; un SuperAdmin
+                // sin licencia simulada solo puede usar la consola de admin.
+                if (userContext.IsAuthenticated && !userContext.IdLicencia.HasValue)
+                {
+                    var path = context.Request.Path;
+                    var esRutaAdmin = path.StartsWithSegments("/Administrador")
+                        || path.StartsWithSegments("/Licencia")
+                        || path.StartsWithSegments("/Access")
+                        || path.StartsWithSegments("/Simulacion");
+
+                    if (!userContext.IsSuperAdmin)
+                    {
+                        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                        await context.Response.WriteAsync("No hay una licencia activa para operar.");
+                        return;
+                    }
+
+                    if (!esRutaAdmin)
+                    {
+                        context.Response.Redirect("/Administrador");
+                        return;
+                    }
+                }
+
+                var scope = new TenantScope(
+                    userContext.IdLicencia,
+                    userContext.IdCampaña,
+                    userContext.IdUsuario,
+                    userContext.UserName,
+                    userContext.IsSuperAdmin);
+
+                using (accessor.BeginScope(scope))
+                {
+                    await next();
+                }
+            });
 
             app.UseStatusCodePagesWithReExecute("/404");
 

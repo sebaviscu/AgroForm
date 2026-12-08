@@ -422,7 +422,8 @@ namespace AgroForm.Business.Services
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al cargar labores mediante SP GetLaboresByAsync");
-                return OperationResult<List<LaborDTO>>.Failure(ex.Message, "DATABASE_ERROR");
+                return OperationResult<List<LaborDTO>>.Failure(
+                    "Ocurrió un problema al obtener las labores.", "DATABASE_ERROR");
             }
         }
 
@@ -432,6 +433,38 @@ namespace AgroForm.Business.Services
             {
                 try
                 {
+                    // El grafo de FKs no puede cruzar licencias: el query
+                    // filter valida que el lote y la campaña sean propios.
+                    var lote = await _unitOfWork.Repository<Lote>()
+                        .GetAsync(l => l.Id == actividad.IdLote);
+                    if (lote == null)
+                    {
+                        return OperationResult<bool>.Failure(
+                            "El lote no existe o no pertenece a su licencia.",
+                            "VALIDATION_ERROR");
+                    }
+
+                    var campania = await _unitOfWork.Repository<Campania>()
+                        .GetAsync(c => c.Id == actividad.IdCampania);
+                    if (campania == null)
+                    {
+                        return OperationResult<bool>.Failure(
+                            "La campaña no existe o no pertenece a su licencia.",
+                            "VALIDATION_ERROR");
+                    }
+
+                    if (actividad is Siembra siembra)
+                    {
+                        var cultivo = await _unitOfWork.Repository<Cultivo>()
+                            .GetAsync(c => c.Id == siembra.IdCultivo);
+                        if (cultivo == null)
+                        {
+                            return OperationResult<bool>.Failure(
+                                "El cultivo no existe o no pertenece a su licencia.",
+                                "VALIDATION_ERROR");
+                        }
+                    }
+
                     var tipoClr = actividad.GetType();
                     if (!_reposPorTipoClr.TryGetValue(tipoClr, out var repoObj))
                     {
@@ -445,7 +478,8 @@ namespace AgroForm.Business.Services
                 catch (Exception ex)
                 {
                     _logger.LogError(ex, "Error guardando actividad tipo {Tipo}", actividad.GetType().Name);
-                    return OperationResult<bool>.Failure(ex.Message, "DATABASE_ERROR");
+                    return OperationResult<bool>.Failure(
+                        "Ocurrió un problema al guardar la actividad.", "DATABASE_ERROR");
                 }
             }
             await _unitOfWork.SaveAsync();
@@ -593,6 +627,36 @@ namespace AgroForm.Business.Services
         {
             try
             {
+                var lote = await _unitOfWork.Repository<Lote>()
+                    .GetAsync(l => l.Id == actividad.IdLote);
+                if (lote == null)
+                {
+                    return OperationResult<ILabor>.Failure(
+                        "El lote no existe o no pertenece a su licencia.",
+                        "VALIDATION_ERROR");
+                }
+
+                var campania = await _unitOfWork.Repository<Campania>()
+                    .GetAsync(c => c.Id == actividad.IdCampania);
+                if (campania == null)
+                {
+                    return OperationResult<ILabor>.Failure(
+                        "La campaña no existe o no pertenece a su licencia.",
+                        "VALIDATION_ERROR");
+                }
+
+                if (actividad is Siembra siembra)
+                {
+                    var cultivo = await _unitOfWork.Repository<Cultivo>()
+                        .GetAsync(c => c.Id == siembra.IdCultivo);
+                    if (cultivo == null)
+                    {
+                        return OperationResult<ILabor>.Failure(
+                            "El cultivo no existe o no pertenece a su licencia.",
+                            "VALIDATION_ERROR");
+                    }
+                }
+
                 var tipoClr = actividad.GetType();
                 if (!_reposPorTipoClr.TryGetValue(tipoClr, out var repoObj))
                 {
@@ -608,7 +672,7 @@ namespace AgroForm.Business.Services
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error editar actividad tipo {Tipo}", actividad.GetType().Name);
-                return OperationResult<ILabor>.Failure($"Ocurrió un problema al actualizar el registro: {ex.Message}", "DATABASE_ERROR");
+                return OperationResult<ILabor>.Failure($"Ocurrió un problema al actualizar el registro.", "DATABASE_ERROR");
             }
         }
 

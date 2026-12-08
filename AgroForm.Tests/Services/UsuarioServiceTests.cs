@@ -202,6 +202,7 @@ namespace AgroForm.Tests.Services
                 Nombre = "Nuevo Usuario", 
                 Email = "nuevo@ejemplo.com",
                 Activo = true,
+                PasswordHash = "hash-de-test",
                 IdLicencia = 1 // Asignar licencia para que funcione el filtrado
             };
 
@@ -312,7 +313,7 @@ namespace AgroForm.Tests.Services
             
             // Verificar que solo se eliminó el de la licencia correcta
             // El usuario de otra licencia todavía debe existir en la base de datos
-            var usuarioRestante = await DbContext.Usuarios.FindAsync(2);
+            var usuarioRestante = await DbContext.Usuarios.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.Id == 2);
             Assert.NotNull(usuarioRestante); // El de otra licencia todavía existe
         }
 
@@ -413,6 +414,226 @@ namespace AgroForm.Tests.Services
             var resultados = await query.ToListAsync();
             Assert.Single(resultados); // Solo el de licencia 1 (GetQuery() ahora filtra por licencia)
             Assert.Equal(1, resultados[0].IdLicencia);
+        }
+
+        [Fact]
+        public async Task UpdateAsync_EmailDuplicado_DevuelveError()
+        {
+            await AddTestDataAsync(new Usuario
+            {
+                Id = 1, Nombre = "Uno", Email = "uno@ejemplo.com", Activo = true,
+                IdLicencia = 1, Rol = AgroForm.Model.EnumClass.Roles.Operador, PasswordHash = "hash"
+            });
+            await AddTestDataAsync(new Usuario
+            {
+                Id = 2, Nombre = "Dos", Email = "dos@ejemplo.com", Activo = true,
+                IdLicencia = 1, Rol = AgroForm.Model.EnumClass.Roles.Operador, PasswordHash = "hash"
+            });
+
+            var payload = new Usuario
+            {
+                Id = 1,
+                Nombre = "Uno",
+                Email = "dos@ejemplo.com",
+                Activo = true,
+                Rol = AgroForm.Model.EnumClass.Roles.Operador
+            };
+
+            var result = await _usuarioService.UpdateAsync(payload);
+
+            Assert.False(result.Success);
+            Assert.Contains("email", result.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+        }
+
+        [Fact]
+        public async Task ValidateUserAsync_ValidaLaPasswordHasheada()
+        {
+            var usuario = new Usuario
+            {
+                Id = 1,
+                Nombre = "Login Test",
+                Email = "login@ejemplo.com",
+                Activo = true,
+                IdLicencia = 1,
+                Rol = AgroForm.Model.EnumClass.Roles.Administrador,
+                PasswordHash = UsuarioService.HashPassword("Password123!")
+            };
+            await AddTestDataAsync(usuario);
+
+            Assert.True(await _usuarioService.ValidateUserAsync("login@ejemplo.com", "Password123!"));
+            Assert.False(await _usuarioService.ValidateUserAsync("login@ejemplo.com", "PasswordIncorrecta!"));
+        }
+
+        [Fact]
+        public async Task CreateAsync_NoPermiteCrearUsuarioConBanderaSuperAdmin()
+        {
+            var nuevo = new Usuario
+            {
+                Nombre = "Super flag",
+                Email = "superflag@ejemplo.com",
+                Activo = true,
+                SuperAdmin = true,
+                Rol = AgroForm.Model.EnumClass.Roles.Administrador,
+                PasswordHash = "hash"
+            };
+
+            var result = await _usuarioService.CreateAsync(nuevo);
+
+            Assert.False(result.Success);
+            Assert.Equal("FORBIDDEN", result.ErrorCode);
+        }
+
+        // ============================================================
+        // Endurecimiento de usuarios
+        // ============================================================
+
+        [Fact]
+        public async Task CreateAsync_SinPassword_DevuelveValidationError()
+        {
+            var nuevo = new Usuario
+            {
+                Nombre = "Sin password",
+                Email = "sinpassword@ejemplo.com",
+                Activo = true
+            };
+
+            var result = await _usuarioService.CreateAsync(nuevo);
+
+            Assert.False(result.Success);
+            Assert.Equal("VALIDATION_ERROR", result.ErrorCode);
+        }
+
+        [Fact]
+        public async Task CreateAsync_NoPermiteCrearSuperAdmin()
+        {
+            var nuevo = new Usuario
+            {
+                Nombre = "Super",
+                Email = "super@ejemplo.com",
+                Activo = true,
+                Rol = AgroForm.Model.EnumClass.Roles.SuperAdmin,
+                PasswordHash = "hash"
+            };
+
+            var result = await _usuarioService.CreateAsync(nuevo);
+
+            Assert.False(result.Success);
+            Assert.Equal("FORBIDDEN", result.ErrorCode);
+        }
+
+        [Fact]
+        public async Task UpdateAsync_NoPermiteAsignarSuperAdmin()
+        {
+            var existente = new Usuario
+            {
+                Id = 1,
+                Nombre = "Admin",
+                Email = "admin@ejemplo.com",
+                Activo = true,
+                IdLicencia = 1,
+                Rol = AgroForm.Model.EnumClass.Roles.Administrador,
+                PasswordHash = "hash"
+            };
+            await AddTestDataAsync(existente);
+
+            var payload = new Usuario
+            {
+                Id = 1,
+                Nombre = "Admin",
+                Email = "admin@ejemplo.com",
+                Activo = true,
+                Rol = AgroForm.Model.EnumClass.Roles.SuperAdmin
+            };
+
+            var result = await _usuarioService.UpdateAsync(payload);
+
+            Assert.False(result.Success);
+            Assert.Equal("FORBIDDEN", result.ErrorCode);
+        }
+
+        [Fact]
+        public async Task UpdateUserProfileAsync_RechazaPerfilDeOtroUsuario()
+        {
+            var result = await _usuarioService.UpdateUserProfileAsync(
+                2, "Otro", "otro@ejemplo.com", "123");
+
+            Assert.False(result.Success);
+            Assert.Equal("FORBIDDEN", result.ErrorCode);
+        }
+
+        [Fact]
+        public async Task UpdateUserProfileAsync_ActualizaSoloElPerfilPropio()
+        {
+            var existente = new Usuario
+            {
+                Id = 1,
+                Nombre = "Original",
+                Email = "original@ejemplo.com",
+                Activo = true,
+                IdLicencia = 1,
+                Rol = AgroForm.Model.EnumClass.Roles.Administrador,
+                PasswordHash = "hash"
+            };
+            await AddTestDataAsync(existente);
+
+            var result = await _usuarioService.UpdateUserProfileAsync(
+                1, "Nuevo Nombre", "nuevo@ejemplo.com", "555");
+
+            Assert.True(result.Success);
+            Assert.Equal("Nuevo Nombre", result.Data.Nombre);
+            Assert.Equal("nuevo@ejemplo.com", result.Data.Email);
+        }
+
+        [Fact]
+        public async Task GetUserByEmailAsync_EncuentraUsuarioDeOtraLicencia()
+        {
+            await AddTestDataAsync(new Usuario
+            {
+                Id = 1, Nombre = "Otra licencia", Email = "otra@ejemplo.com",
+                Activo = true, IdLicencia = 2, Rol = AgroForm.Model.EnumClass.Roles.Administrador,
+                PasswordHash = "hash"
+            });
+
+            var usuario = await _usuarioService.GetUserByEmailAsync("otra@ejemplo.com");
+
+            Assert.NotNull(usuario);
+            Assert.Equal(2, usuario!.IdLicencia);
+        }
+
+        [Fact]
+        public async Task GetAllAsync_NoIncluyeUsuariosGlobales()
+        {
+            await AddTestDataAsync(new Usuario
+            {
+                Id = 1, Nombre = "Propio", Email = "propio@ejemplo.com", Activo = true,
+                IdLicencia = 1, Rol = AgroForm.Model.EnumClass.Roles.Operador, PasswordHash = "hash"
+            });
+            await AddTestDataAsync(new Usuario
+            {
+                Id = 2, Nombre = "Super", Email = "super@ejemplo.com", Activo = true,
+                IdLicencia = null, Rol = AgroForm.Model.EnumClass.Roles.SuperAdmin, PasswordHash = "hash"
+            });
+
+            var result = await _usuarioService.GetAllAsync();
+
+            Assert.True(result.Success);
+            Assert.Single(result.Data);
+            Assert.Equal(1, result.Data[0].Id);
+        }
+
+        [Fact]
+        public async Task GetByIdAsync_UsuarioGlobal_DevuelveNotFound()
+        {
+            await AddTestDataAsync(new Usuario
+            {
+                Id = 2, Nombre = "Super", Email = "super@ejemplo.com", Activo = true,
+                IdLicencia = null, Rol = AgroForm.Model.EnumClass.Roles.SuperAdmin, PasswordHash = "hash"
+            });
+
+            var result = await _usuarioService.GetByIdAsync(2);
+
+            Assert.False(result.Success);
+            Assert.Equal("NOT_FOUND", result.ErrorCode);
         }
     }
 }

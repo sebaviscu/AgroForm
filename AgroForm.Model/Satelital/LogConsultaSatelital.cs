@@ -1,4 +1,6 @@
 using System.ComponentModel.DataAnnotations.Schema;
+using AgroForm.Model.Configuracion;
+using AgroForm.Model.Tenancy;
 
 namespace AgroForm.Model.Satelital
 {
@@ -16,7 +18,7 @@ namespace AgroForm.Model.Satelital
     /// - TipoConsulta = 'CURRENT_INDEX' → snapshot del último índice
     /// </summary>
     [Table("LogsConsultasSatelitales")]
-    public class LogConsultaSatelital
+    public class LogConsultaSatelital : ITenantEntity
     {
         public long Id { get; set; }
 
@@ -54,6 +56,7 @@ namespace AgroForm.Model.Satelital
         public decimal? CostoEstimado { get; set; }
 
         /// <summary>Licencia que realizó la consulta</summary>
+        [NonUpdatable]
         public int? IdLicencia { get; set; }
     }
 }

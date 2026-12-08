@@ -53,7 +53,7 @@ namespace AgroForm.Business.Services
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al insertar el Cultivo y sus Estados Fenológicos");
-                return OperationResult<Cultivo>.Failure($"Ocurrió un problema al insertar el registro: {ex.Message}", "DATABASE_ERROR");
+                return OperationResult<Cultivo>.Failure($"Ocurrió un problema al insertar el registro.", "DATABASE_ERROR");
             }
         }
 
@@ -136,7 +136,7 @@ namespace AgroForm.Business.Services
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al alternar Activo del cultivo propio {IdCultivo}", idCultivo);
-                return OperationResult.Failure($"Ocurrió un problema al alternar el estado: {ex.Message}", "DATABASE_ERROR");
+                return OperationResult.Failure($"Ocurrió un problema al alternar el estado.", "DATABASE_ERROR");
             }
         }
 
@@ -214,7 +214,7 @@ namespace AgroForm.Business.Services
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al establecer visibilidad del cultivo {IdCultivo}", idCultivo);
-                return OperationResult.Failure($"Ocurrió un problema al establecer la visibilidad: {ex.Message}", "DATABASE_ERROR");
+                return OperationResult.Failure($"Ocurrió un problema al establecer la visibilidad.", "DATABASE_ERROR");
             }
         }
 
@@ -259,7 +259,7 @@ namespace AgroForm.Business.Services
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al crear cultivo con desplazamiento de orden");
-                return OperationResult<Cultivo>.Failure($"Ocurrió un problema al crear el cultivo: {ex.Message}", "DATABASE_ERROR");
+                return OperationResult<Cultivo>.Failure($"Ocurrió un problema al crear el cultivo.", "DATABASE_ERROR");
             }
         }
 
@@ -338,7 +338,7 @@ namespace AgroForm.Business.Services
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al actualizar cultivo con desplazamiento de orden");
-                return OperationResult<Cultivo>.Failure($"Ocurrió un problema al actualizar el cultivo: {ex.Message}", "DATABASE_ERROR");
+                return OperationResult<Cultivo>.Failure($"Ocurrió un problema al actualizar el cultivo.", "DATABASE_ERROR");
             }
         }
     }

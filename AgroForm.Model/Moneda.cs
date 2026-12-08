@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 
 namespace AgroForm.Model
 {
-    public class Moneda: EntityBase
+    public class Moneda : EntityBase, Tenancy.IGlobalEntity
     {
         public string Codigo { get; set; } = string.Empty; // "ARS", "USD", "EUR"
         public string Nombre { get; set; } = string.Empty; // "Peso Argentino", "Dólar Estadounidense"

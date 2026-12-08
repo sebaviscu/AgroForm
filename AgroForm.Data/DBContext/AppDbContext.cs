@@ -1,24 +1,45 @@
 using AgroForm.Model;
 using AgroForm.Model.Actividades;
 using AgroForm.Model.Satelital;
+using AgroForm.Model.Tenancy;
 using AgroForm.Model.Unidades;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.Extensions.Logging;
 using System.Linq.Expressions;
+using System.Reflection;
 
 namespace AgroForm.Data.DBContext
 {
     public partial class AppDbContext : DbContext
     {
         public readonly ILogger<AppDbContext> _logger;
-        private readonly IUserContext _userContext;
+        private readonly ITenantScopeAccessor _tenantAccessor;
 
-        public AppDbContext(DbContextOptions<AppDbContext> options, ILogger<AppDbContext> logger, IUserContext userContext)
+        public AppDbContext(
+            DbContextOptions<AppDbContext> options,
+            ILogger<AppDbContext> logger,
+            ITenantScopeAccessor tenantAccessor)
             : base(options)
         {
             _logger = logger;
-            _userContext = userContext;
+            _tenantAccessor = tenantAccessor;
         }
+
+        // Valores leídos por los query filters en tiempo de ejecución.
+        // Los filtros leen SIEMPRE el accessor (singleton), nunca estado mutable
+        // del contexto, para que el modelo cacheado de EF no quede pegado a un
+        // request anterior.
+        public int? CurrentLicencia => _tenantAccessor.Current?.IdLicencia;
+        public bool HasTenantScope => _tenantAccessor.Current?.IdLicencia.HasValue == true;
+        public bool IsSystemScope => _tenantAccessor.Current?.EsScopeSistema == true;
+        public bool EsSuperAdmin => _tenantAccessor.Current?.EsSuperAdmin == true;
+
+        /// <summary>
+        /// Scope usado por los query filters. Lee solo el valor ambiental para
+        /// no quedar pegado al Default de la instancia que construyó el modelo.
+        /// </summary>
+        private ITenantScope FilterScope => TenantScopeAccessor.AmbientCurrent;
 
         public DbSet<Licencia> Licencias { get; set; }
         public DbSet<Usuario> Usuarios { get; set; }
@@ -156,7 +177,7 @@ namespace AgroForm.Data.DBContext
                 entity.HasKey(e => e.Id);
                 entity.Property(e => e.Nombre).IsRequired().HasMaxLength(150);
                 entity.Property(e => e.Descripcion).HasMaxLength(500);
-                entity.Property(e => e.Color).HasMaxLength(20);
+                entity.Property(e => e.Color).HasMaxLength(7);
                 entity.HasIndex(e => e.IdLicencia);
 
                 entity.HasOne<Licencia>()
@@ -176,6 +197,11 @@ namespace AgroForm.Data.DBContext
                 entity.HasOne(ef => ef.Cultivo)
                     .WithMany(c => c.EstadosFenologicos)
                     .HasForeignKey(ef => ef.IdCultivo)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasOne<Licencia>()
+                    .WithMany()
+                    .HasForeignKey(ef => ef.IdLicencia)
                     .OnDelete(DeleteBehavior.Cascade);
             });
 
@@ -209,12 +235,6 @@ namespace AgroForm.Data.DBContext
                 entity.Property(e => e.Nombre).IsRequired().HasMaxLength(150);
                 entity.Property(e => e.Descripcion).HasMaxLength(500);
                 entity.HasIndex(e => e.IdLicencia);
-
-                entity.HasOne<Licencia>()
-                    .WithMany()
-                    .HasForeignKey(e => e.IdLicencia)
-                    .OnDelete(DeleteBehavior.Cascade);
-
 
                 entity.HasOne<Licencia>()
                     .WithMany()
@@ -516,13 +536,6 @@ namespace AgroForm.Data.DBContext
                     .WithMany()
                     .HasForeignKey(e => e.IdLicencia)
                     .OnDelete(DeleteBehavior.Cascade);
-
-
-                entity.HasOne<Licencia>()
-                    .WithMany()
-                    .HasForeignKey(e => e.IdLicencia)
-                    .OnDelete(DeleteBehavior.Cascade);
-
 
                 entity.Property(e => e.Volumen).HasColumnType("decimal(10,2)");
                 entity.Property(e => e.Dosis).HasColumnType("decimal(10,2)");
@@ -885,11 +898,13 @@ namespace AgroForm.Data.DBContext
                 entity.ToTable("Usuarios");
                 entity.HasKey(e => e.Id);
                 entity.Property(e => e.Nombre).IsRequired().HasMaxLength(150);
-                entity.Property(e => e.Email).IsRequired().HasMaxLength(300);
+                entity.Property(e => e.Email).IsRequired().HasMaxLength(256);
                 entity.Property(e => e.PasswordHash).IsRequired();
                 entity.Property(e => e.PasswordSalt).IsRequired();
 
-                entity.HasIndex(e => new { e.Email, e.IdLicencia }).IsUnique();
+                // El login resuelve por email: debe ser único globalmente, no
+                // solo dentro de una licencia.
+                entity.HasIndex(e => e.Email).IsUnique();
                 entity.HasIndex(e => e.IdLicencia);
 
                 entity.HasOne<Licencia>()
@@ -918,7 +933,7 @@ namespace AgroForm.Data.DBContext
                 entity.HasKey(e => e.Id);
                 entity.Property(e => e.Codigo).IsRequired().HasMaxLength(10);
                 entity.Property(e => e.Nombre).IsRequired().HasMaxLength(100);
-                entity.Property(e => e.TipoCambioReferencia).HasColumnType("decimal(18,6)");
+                entity.Property(e => e.TipoCambioReferencia).HasColumnType("decimal(18,4)");
             });
 
             modelBuilder.Entity<PagoLicencia>(entity =>
@@ -1119,11 +1134,17 @@ namespace AgroForm.Data.DBContext
                 entity.Property(e => e.BoundsJson).HasMaxLength(500);
 
                 entity.HasIndex(e => e.IdLote);
+                entity.HasIndex(e => e.IdLicencia);
 
                 entity.HasOne<Lote>()
                     .WithMany()
                     .HasForeignKey(e => e.IdLote)
                     .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasOne<Licencia>()
+                    .WithMany()
+                    .HasForeignKey(e => e.IdLicencia)
+                    .OnDelete(DeleteBehavior.Restrict);
             });
 
             modelBuilder.Entity<LogConsultaSatelital>(entity =>
@@ -1138,6 +1159,12 @@ namespace AgroForm.Data.DBContext
                 entity.HasIndex(e => e.FechaConsulta);
                 entity.HasIndex(e => e.IdLote);
                 entity.HasIndex(e => e.TipoConsulta);
+                entity.HasIndex(e => e.IdLicencia);
+
+                entity.HasOne<Licencia>()
+                    .WithMany()
+                    .HasForeignKey(e => e.IdLicencia)
+                    .OnDelete(DeleteBehavior.Restrict);
             });
 
             // LaborDTO - used by SqlQueryRaw<LaborDTO> in ActividadService
@@ -1148,9 +1175,106 @@ namespace AgroForm.Data.DBContext
                 entity.Property(e => e.CostoARS).HasPrecision(18, 4);
                 entity.Property(e => e.CostoUSD).HasPrecision(18, 4);
             });
+
+            ConfigurarFiltrosDeTenant(modelBuilder);
         }
 
-        public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+        /// <summary>
+        /// Aplica el filtro global de licencia a toda entidad multi-tenant.
+        /// El filtro es fail-closed: sin tenant activo y fuera de scope de
+        /// sistema, no devuelve filas.
+        /// </summary>
+        private void ConfigurarFiltrosDeTenant(ModelBuilder modelBuilder)
+        {
+            foreach (var entityType in modelBuilder.Model.GetEntityTypes())
+            {
+                if (entityType.FindPrimaryKey() == null)
+                    continue;
+
+                var clrType = entityType.ClrType;
+
+                if (typeof(ITenantEntity).IsAssignableFrom(clrType))
+                {
+                    InvocarFiltroDeTenant(nameof(AplicarFiltroEstricto), modelBuilder, clrType);
+                }
+                else if (typeof(IOptionalTenantEntity).IsAssignableFrom(clrType))
+                {
+                    InvocarFiltroDeTenant(nameof(AplicarFiltroOpcional), modelBuilder, clrType);
+                }
+                else if (typeof(ILicenciaVisibility).IsAssignableFrom(clrType))
+                {
+                    InvocarFiltroDeTenant(nameof(AplicarFiltroVisibilidad), modelBuilder, clrType);
+                }
+            }
+        }
+
+        private void InvocarFiltroDeTenant(string nombreMetodo, ModelBuilder modelBuilder, Type clrType)
+        {
+            var metodo = typeof(AppDbContext)
+                .GetMethod(nombreMetodo, BindingFlags.Instance | BindingFlags.NonPublic)!
+                .MakeGenericMethod(clrType);
+
+            metodo.Invoke(this, new object[] { modelBuilder });
+        }
+
+        // Los filtros se escriben como lambdas de C# (no como árboles armados a
+        // mano) para que EF Core reescriba las referencias al contexto que
+        // ejecuta la consulta. Con Expression.Constant(this) el modelo cacheado
+        // queda pegado a la primera instancia y filtra por el tenant equivocado.
+        private void AplicarFiltroEstricto<TEntity>(ModelBuilder modelBuilder) where TEntity : class
+        {
+            modelBuilder.Entity<TEntity>().HasQueryFilter("TenantFilter", e =>
+                FilterScope.EsScopeSistema
+                || (FilterScope.IdLicencia.HasValue
+                    && EF.Property<int?>(e, "IdLicencia") == FilterScope.IdLicencia));
+        }
+
+        private void AplicarFiltroOpcional<TEntity>(ModelBuilder modelBuilder) where TEntity : class
+        {
+            modelBuilder.Entity<TEntity>().HasQueryFilter("TenantFilter", e =>
+                FilterScope.EsScopeSistema
+                || (FilterScope.IdLicencia.HasValue
+                    && (EF.Property<int?>(e, "IdLicencia") == null
+                        || EF.Property<int?>(e, "IdLicencia") == FilterScope.IdLicencia)));
+        }
+
+        private void AplicarFiltroVisibilidad<TEntity>(ModelBuilder modelBuilder) where TEntity : class
+        {
+            modelBuilder.Entity<TEntity>().HasQueryFilter("TenantFilter", e =>
+                FilterScope.EsScopeSistema
+                || (FilterScope.IdLicencia.HasValue
+                    && EF.Property<int>(e, "IdLicencia") == FilterScope.IdLicencia));
+        }
+
+        public override int SaveChanges()
+        {
+            return SaveChanges(acceptAllChangesOnSuccess: true);
+        }
+
+        public override int SaveChanges(bool acceptAllChangesOnSuccess)
+        {
+            PrepararCambios();
+            return base.SaveChanges(acceptAllChangesOnSuccess);
+        }
+
+        public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+        {
+            return SaveChangesAsync(acceptAllChangesOnSuccess: true, cancellationToken);
+        }
+
+        public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+        {
+            PrepararCambios();
+            return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        }
+
+        private void PrepararCambios()
+        {
+            AplicarAuditoria();
+            GuardarTenantEnEscritura();
+        }
+
+        private void AplicarAuditoria()
         {
             foreach (var entry in ChangeTracker.Entries<EntityBase>())
             {
@@ -1161,16 +1285,109 @@ namespace AgroForm.Data.DBContext
                         if (entry.Entity.RegistrationDate == null)
                             entry.Entity.RegistrationDate = TimeHelper.GetArgentinaTime();
                         if (string.IsNullOrEmpty(entry.Entity.RegistrationUser))
-                            entry.Entity.RegistrationUser = _userContext.UserName;
+                            entry.Entity.RegistrationUser = _tenantAccessor.Current?.UserName ?? string.Empty;
                         break;
                     case EntityState.Modified:
                         entry.Entity.ModificationDate = TimeHelper.GetArgentinaTime();
-                        entry.Entity.ModificationUser = _userContext.UserName;
+                        entry.Entity.ModificationUser = _tenantAccessor.Current?.UserName ?? string.Empty;
                         break;
                 }
             }
+        }
 
-            return await base.SaveChangesAsync(cancellationToken);
+        /// <summary>
+        /// Impide crear, modificar o eliminar filas de otra licencia. En altas
+        /// completa la licencia faltante con la del scope activo. Se salta
+        /// únicamente dentro de un scope de sistema explícito.
+        /// </summary>
+        private void GuardarTenantEnEscritura()
+        {
+            // El scope de sistema es la vía explícita para administración y
+            // jobs. El SuperAdmin es el operador de la plataforma y administra
+            // datos cross-tenant por diseño (consola y simulación de licencia).
+            if (IsSystemScope || EsSuperAdmin)
+                return;
+
+            var tieneScope = HasTenantScope;
+
+            foreach (var entry in ChangeTracker.Entries())
+            {
+                var esEstricta = entry.Entity is ITenantEntity;
+                var esOpcional = !esEstricta && entry.Entity is IOptionalTenantEntity;
+                var esVisibilidad = entry.Entity is ILicenciaVisibility;
+
+                if (!esEstricta && !esOpcional && !esVisibilidad)
+                    continue;
+
+                // Fail-closed: fuera de un scope de sistema, una escritura sin
+                // licencia activa no puede tocar datos de tenant (incluidos los
+                // globales, que solo administra el scope de sistema).
+                if (!tieneScope)
+                {
+                    throw new TenantViolationException(
+                        $"{entry.Metadata.Name}: no hay una licencia activa para escribir.");
+                }
+
+                var property = entry.Metadata.FindProperty(nameof(ITenantEntity.IdLicencia));
+                if (property == null)
+                    continue;
+
+                var actual = entry.CurrentValues[property];
+                var original = entry.OriginalValues[property];
+
+                switch (entry.State)
+                {
+                    case EntityState.Added:
+                        if (esEstricta || esVisibilidad)
+                        {
+                            if (actual == null)
+                            {
+                                entry.CurrentValues[property] = CurrentLicencia;
+                            }
+                            else if (!Equals(actual, CurrentLicencia))
+                            {
+                                throw new TenantViolationException(
+                                    $"{entry.Metadata.Name}: IdLicencia {actual} no coincide con la licencia activa {CurrentLicencia}.");
+                            }
+                        }
+                        else
+                        {
+                            // Una licencia no crea registros globales (visibles
+                            // para todos): si no indica licencia, se le asigna
+                            // la propia. Los globales solo nacen en system scope.
+                            if (actual == null)
+                            {
+                                entry.CurrentValues[property] = CurrentLicencia;
+                            }
+                            else if (!Equals(actual, CurrentLicencia))
+                            {
+                                throw new TenantViolationException(
+                                    $"{entry.Metadata.Name}: intento de crear un registro para otra licencia.");
+                            }
+                        }
+                        break;
+
+                    case EntityState.Modified:
+                    case EntityState.Deleted:
+                        if (original == null)
+                        {
+                            // Los registros globales solo los administra el
+                            // scope de sistema (consola de administración).
+                            throw new TenantViolationException(
+                                $"{entry.Metadata.Name}: un usuario de licencia no puede modificar ni eliminar registros globales.");
+                        }
+
+                        if (!Equals(original, CurrentLicencia))
+                        {
+                            throw new TenantViolationException(
+                                $"{entry.Metadata.Name}: intento de modificar/eliminar un registro de otra licencia.");
+                        }
+
+                        if (entry.State == EntityState.Modified)
+                            entry.CurrentValues[property] = original; // nunca cambiarla
+                        break;
+                }
+            }
         }
     }
 }

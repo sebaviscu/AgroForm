@@ -361,3 +361,6 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+# Secretos locales: key ring de DataProtection
+AgroForm.Web/keys/
+

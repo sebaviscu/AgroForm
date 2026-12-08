@@ -90,7 +90,7 @@ namespace AgroForm.Tests.Services
             // Arrange
             var campania = new Campania { Id = 1, Nombre = "Campaña 2024", IdLicencia = 1 };
             var campo = new Campo { Id = 1, Nombre = "Campo Test", IdLicencia = 1 };
-            var lote = new Lote { Id = 1, Nombre = "Lote Test", IdCampo = 1, Campo = campo };
+            var lote = new Lote { Id = 1, Nombre = "Lote Test", IdCampo = 1, Campo = campo, IdLicencia = 1 };
             var cultivo = new Cultivo { Id = 1, Nombre = "Soja" };
             var tipoActividad = new TipoActividad { Id = 1, Nombre = "Siembra", Icono = "seeding", ColorIcono = "green" };
 
@@ -388,7 +388,7 @@ namespace AgroForm.Tests.Services
             // Arrange
             var campania = new Campania { Id = 1, Nombre = "Campaña 2024", IdLicencia = 1 };
             var campo = new Campo { Id = 1, Nombre = "Campo Test", IdLicencia = 1 };
-            var lote = new Lote { Id = 1, Nombre = "Lote Test", IdCampo = 1, Campo = campo };
+            var lote = new Lote { Id = 1, Nombre = "Lote Test", IdCampo = 1, Campo = campo, IdLicencia = 1 };
             var cultivo = new Cultivo { Id = 1, Nombre = "Soja" };
             var tipoActividad = new TipoActividad { Id = 1, Nombre = "Siembra", Icono = "seeding", ColorIcono = "green" };
 
@@ -483,6 +483,123 @@ namespace AgroForm.Tests.Services
             // Assert
             var siembrasRestantes = await DbContext.Set<Siembra>().ToListAsync();
             Assert.Empty(siembrasRestantes);
+        }
+
+        [Fact]
+        public async Task SaveActividadAsync_ConLoteDeOtraLicencia_DevuelveValidationError()
+        {
+            var campania = new Campania { Id = 1, Nombre = "Campaña 2024", IdLicencia = 1 };
+            var campo = new Campo { Id = 1, Nombre = "Campo Test", IdLicencia = 1 };
+            var loteAjeno = new Lote { Id = 2, Nombre = "Lote ajeno", IdCampo = 1, IdLicencia = 2 };
+            var tipoActividad = new TipoActividad { Id = 1, Nombre = "Siembra", Icono = "seeding", ColorIcono = "green" };
+
+            await AddTestDataAsync(campania);
+            await AddTestDataAsync(campo);
+            await AddTestDataAsync(loteAjeno);
+            await AddTestDataAsync(tipoActividad);
+
+            var siembra = new Siembra
+            {
+                IdCampania = 1,
+                IdLote = 2,
+                IdCultivo = 1,
+                IdTipoActividad = 1,
+                Fecha = DateTime.Now,
+                Superficie = 100,
+                Densidad = 80
+            };
+
+            var result = await _actividadService.SaveActividadAsync(new List<ILabor> { siembra });
+
+            Assert.False(result.Success);
+            Assert.Equal("VALIDATION_ERROR", result.ErrorCode);
+        }
+
+        [Fact]
+        public async Task SaveActividadAsync_ConCampaniaDeOtraLicencia_DevuelveValidationError()
+        {
+            var campaniaAjena = new Campania { Id = 2, Nombre = "Campaña ajena", IdLicencia = 2 };
+            var campo = new Campo { Id = 1, Nombre = "Campo Test", IdLicencia = 1 };
+            var lote = new Lote { Id = 1, Nombre = "Lote Test", IdCampo = 1, IdLicencia = 1 };
+            var tipoActividad = new TipoActividad { Id = 1, Nombre = "Siembra", Icono = "seeding", ColorIcono = "green" };
+
+            await AddTestDataAsync(campaniaAjena);
+            await AddTestDataAsync(campo);
+            await AddTestDataAsync(lote);
+            await AddTestDataAsync(tipoActividad);
+
+            var siembra = new Siembra
+            {
+                IdCampania = 2,
+                IdLote = 1,
+                IdCultivo = 1,
+                IdTipoActividad = 1,
+                Fecha = DateTime.Now,
+                Superficie = 100,
+                Densidad = 80
+            };
+
+            var result = await _actividadService.SaveActividadAsync(new List<ILabor> { siembra });
+
+            Assert.False(result.Success);
+            Assert.Equal("VALIDATION_ERROR", result.ErrorCode);
+        }
+
+        [Fact]
+        public async Task UpdateActividadAsync_ConLoteDeOtraLicencia_DevuelveValidationError()
+        {
+            var loteAjeno = new Lote { Id = 2, Nombre = "Lote ajeno", IdCampo = 1, IdLicencia = 2 };
+            var campania = new Campania { Id = 1, Nombre = "Campaña 2024", IdLicencia = 1 };
+            await AddTestDataAsync(loteAjeno);
+            await AddTestDataAsync(campania);
+
+            var siembra = new Siembra
+            {
+                Id = 1,
+                IdCampania = 1,
+                IdLote = 2,
+                IdCultivo = 1,
+                IdTipoActividad = 1,
+                Fecha = DateTime.Now,
+                Superficie = 100,
+                Densidad = 80
+            };
+
+            var result = await _actividadService.UpdateActividadAsync(siembra);
+
+            Assert.False(result.Success);
+            Assert.Equal("VALIDATION_ERROR", result.ErrorCode);
+        }
+
+        [Fact]
+        public async Task UpdateAsync_NoMueveElGastoACampaniaActiva()
+        {
+            var gasto = new Gasto
+            {
+                Id = 1,
+                IdLicencia = 1,
+                IdCampania = 2,
+                TipoGasto = EnumClass.TipoGastoEnum.Otros,
+                Observacion = "Histórico",
+                Costo = 100,
+                Fecha = DateOnly.FromDateTime(DateTime.Now)
+            };
+            await AddTestDataAsync(gasto);
+
+            var actualizado = new Gasto
+            {
+                Id = 1,
+                IdCampania = 1,
+                Observacion = "Editado",
+                Costo = 150
+            };
+
+            var gastoService = GetService<IGastoService>();
+            var result = await gastoService.UpdateAsync(actualizado);
+
+            Assert.True(result.Success);
+            Assert.Equal(2, result.Data.IdCampania);
+            Assert.Equal("Editado", result.Data.Observacion);
         }
     }
 }

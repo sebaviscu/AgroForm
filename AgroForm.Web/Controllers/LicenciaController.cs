@@ -22,6 +22,62 @@ namespace AgroForm.Web.Controllers
             return View();
         }
 
+        // La consola de licencias es solo para SuperAdmin. Sin estos
+        // overrides, el CRUD genérico quedaba expuesto a cualquier usuario
+        // autenticado (listar, crear, editar y borrar licencias).
+
+        [HttpGet]
+        public override async Task<IActionResult> GetAllDataTable()
+        {
+            ValidarAutorizacion(new[] { Model.EnumClass.Roles.SuperAdmin });
+            return await base.GetAllDataTable();
+        }
+
+        [HttpGet]
+        public override async Task<IActionResult> GetAll()
+        {
+            ValidarAutorizacion(new[] { Model.EnumClass.Roles.SuperAdmin });
+            return await base.GetAll();
+        }
+
+        [HttpGet]
+        public override async Task<IActionResult> GetAllWithDetailsAsync()
+        {
+            ValidarAutorizacion(new[] { Model.EnumClass.Roles.SuperAdmin });
+            return await base.GetAllWithDetailsAsync();
+        }
+
+        [HttpGet("{id}")]
+        public override async Task<IActionResult> GetById(int id)
+        {
+            ValidarAutorizacion(new[] { Model.EnumClass.Roles.SuperAdmin });
+            return await base.GetById(id);
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public override async Task<IActionResult> Create([FromBody] LicenciaVM dto)
+        {
+            ValidarAutorizacion(new[] { Model.EnumClass.Roles.SuperAdmin });
+            return await base.Create(dto);
+        }
+
+        [HttpPut]
+        [ValidateAntiForgeryToken]
+        public override async Task<IActionResult> Update([FromBody] LicenciaVM dto)
+        {
+            ValidarAutorizacion(new[] { Model.EnumClass.Roles.SuperAdmin });
+            return await base.Update(dto);
+        }
+
+        [HttpDelete("{id}")]
+        [ValidateAntiForgeryToken]
+        public override async Task<IActionResult> Delete(int id)
+        {
+            ValidarAutorizacion(new[] { Model.EnumClass.Roles.SuperAdmin });
+            return await base.Delete(id);
+        }
+
         /// <summary>
         /// Obtiene los datos de la licencia del usuario logueado actual, incluyendo pagos.
         /// </summary>
@@ -161,7 +217,7 @@ namespace AgroForm.Web.Controllers
             }
         }
 
-        [HttpGet]
+        [HttpDelete]
         public async Task<IActionResult> DeletePagoLicencia(int idPago)
         {
             try

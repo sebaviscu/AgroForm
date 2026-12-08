@@ -243,7 +243,9 @@ namespace AgroForm.Web.Controllers
             var gResponse = new GenericResponse<object>
             {
                 Success = false,
-                Message = ex == null ? errorMessage : $"{errorMessage}\n {ex.InnerException?.Message ?? ex.Message}"
+                // El detalle técnico queda en el log; al cliente solo el mensaje
+                // funcional (no exponer SQL, rutas ni stack traces).
+                Message = errorMessage
             };
 
 
@@ -320,7 +322,7 @@ namespace AgroForm.Web.Controllers
                 var properties = new AuthenticationProperties
                 {
                     AllowRefresh = true,
-                    IsPersistent = (HttpContext.Request.Cookies[".AspNetCore.Cookies"] != null)
+                    IsPersistent = (HttpContext.Request.Cookies["AgroFormAuth"] != null)
                 };
                 await HttpContext.SignInAsync("AgroFormAuth", claimsPrincipal, properties);
 

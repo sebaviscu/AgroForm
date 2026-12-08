@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 
 namespace AgroForm.Model
 {
-    public class Cultivo : EntityBaseWithLicencia, IOptionalLicenciaEntity
+    public class Cultivo : OptionalTenantEntity
     {
         public string Nombre { get; set; } = string.Empty;
         public string? Descripcion { get; set; }

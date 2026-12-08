@@ -33,7 +33,7 @@ namespace AgroForm.Business.Services
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al leer todos los registros con detalles de Campo");
-                return OperationResult<List<Campo>>.Failure($"Ocurrió un problema al leer los registros: {ex.Message}", "DATABASE_ERROR");
+                return OperationResult<List<Campo>>.Failure($"Ocurrió un problema al leer los registros.", "DATABASE_ERROR");
             }
         }
 
@@ -54,7 +54,7 @@ namespace AgroForm.Business.Services
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al leer el registro con detalles con ID {Id}", id);
-                return OperationResult<Campo>.Failure($"Ocurrió un problema al leer el registro: {ex.Message}", "DATABASE_ERROR");
+                return OperationResult<Campo>.Failure($"Ocurrió un problema al leer el registro.", "DATABASE_ERROR");
             }
         }
 
@@ -77,7 +77,7 @@ namespace AgroForm.Business.Services
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al leer el historial del campo con ID {Id}", id);
-                return OperationResult<Campo>.Failure($"Ocurrió un problema al leer el historial: {ex.Message}", "DATABASE_ERROR");
+                return OperationResult<Campo>.Failure($"Ocurrió un problema al leer el historial.", "DATABASE_ERROR");
             }
         }
     }

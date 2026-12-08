@@ -12,6 +12,7 @@ using static AgroForm.Model.EnumClass;
 namespace AgroForm.Web.Controllers
 {
     [Authorize(AuthenticationSchemes = "AgroFormAuth")]
+    [Route("[controller]/[action]")]
     public class CampaniaController : BaseController<Campania, CampaniaVM, ICampaniaService>
     {
         private readonly ILoteService _loteService;
@@ -58,13 +59,15 @@ namespace AgroForm.Web.Controllers
         [HttpPost]
         public override async Task<IActionResult> Create([FromBody] CampaniaVM dto)
         {
+            // Validar el rol antes de crear: el base.Create no valida permisos.
+            var user = ValidarAutorizacion(new[] { Roles.Administrador });
+
             // Llamar al método base para mantener la lógica estándar
             var result = await base.Create(dto);
 
             // Si la creación fue exitosa, verificar si es la primera campaña del usuario
             if (result is OkObjectResult okResult && okResult.Value is GenericResponse<CampaniaVM> response && response.Success)
             {
-                var user = ValidarAutorizacion(new[] { Roles.Administrador });
                 if (user.IdCampaña == null)
                 {
                     await UpdateClaimAsync("Campania", response.Object.Id.ToString());
@@ -78,10 +81,10 @@ namespace AgroForm.Web.Controllers
         [HttpPut]
         public override async Task<IActionResult> Update([FromBody] CampaniaVM dto)
         {
+            ValidarAutorizacion(new[] { Roles.Administrador });
+
             var entity = Map<CampaniaVM, Campania>(dto);
             var result = await _service.UpdateAsync(entity);
-
-            await _loteService.CreateRangeAsync(entity.Lotes.ToList());
 
             if (!result.Success)
             {
@@ -90,13 +93,32 @@ namespace AgroForm.Web.Controllers
                 return BadRequest(gResponse);
             }
 
+            // Los lotes solo se crean si la campaña se actualizó correctamente.
+            if (entity.Lotes != null && entity.Lotes.Any())
+            {
+                var lotesResult = await _loteService.CreateRangeAsync(entity.Lotes.ToList());
+                if (!lotesResult.Success)
+                {
+                    gResponse.Success = false;
+                    gResponse.Message = lotesResult.ErrorMessage;
+                    return BadRequest(gResponse);
+                }
+            }
+
             gResponse.Success = true;
             gResponse.Object = Map<Campania, CampaniaVM>(result.Data);
             gResponse.Message = "Registro actualizado correctamente";
             return Ok(gResponse);
         }
 
-        [HttpPut("{id}")]
+        [HttpDelete("{id:int}")]
+        public override async Task<IActionResult> Delete(int id)
+        {
+            ValidarAutorizacion(new[] { Roles.Administrador });
+            return await base.Delete(id);
+        }
+
+        [HttpPut("{id:int}")]
         public async Task<IActionResult> Finalizar(int id)
         {
             var gResponse = new GenericResponse<int>();
@@ -138,7 +160,7 @@ namespace AgroForm.Web.Controllers
             }
         }
 
-        [HttpPut("{id}")]
+        [HttpPut("{id:int}")]
         public async Task<IActionResult> Iniciar(int id)
         {
             var gResponse = new GenericResponse<CampaniaVM>();
@@ -211,6 +233,15 @@ namespace AgroForm.Web.Controllers
             try
             {
                 var user = ValidarAutorizacion(new[] { Roles.Administrador });
+
+                // No se puede activar una campaña inexistente o de otra licencia.
+                var campania = await _service.GetByIdAsync(id);
+                if (!campania.Success)
+                {
+                    gResponse.Success = false;
+                    gResponse.Message = "La campaña no existe o no pertenece a su licencia.";
+                    return BadRequest(gResponse);
+                }
 
                 if (user.IdCampaña != id)
                 {

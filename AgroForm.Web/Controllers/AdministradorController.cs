@@ -24,6 +24,53 @@ namespace AgroForm.Web.Controllers
             return View();
         }
 
+        // El CRUD genérico de licencias de la consola de administración
+        // también debe estar restringido a SuperAdmin.
+
+        [HttpGet]
+        public override async Task<IActionResult> GetAllDataTable()
+        {
+            ValidarAutorizacion(new[] { Roles.SuperAdmin });
+            return await base.GetAllDataTable();
+        }
+
+        [HttpGet]
+        public override async Task<IActionResult> GetAll()
+        {
+            ValidarAutorizacion(new[] { Roles.SuperAdmin });
+            return await base.GetAll();
+        }
+
+        [HttpGet]
+        public override async Task<IActionResult> GetAllWithDetailsAsync()
+        {
+            ValidarAutorizacion(new[] { Roles.SuperAdmin });
+            return await base.GetAllWithDetailsAsync();
+        }
+
+        [HttpGet("{id:int}")]
+        public override async Task<IActionResult> GetById(int id)
+        {
+            ValidarAutorizacion(new[] { Roles.SuperAdmin });
+            return await base.GetById(id);
+        }
+
+        [HttpPut]
+        [ValidateAntiForgeryToken]
+        public override async Task<IActionResult> Update([FromBody] LicenciaVM dto)
+        {
+            ValidarAutorizacion(new[] { Roles.SuperAdmin });
+            return await base.Update(dto);
+        }
+
+        [HttpDelete("{id}")]
+        [ValidateAntiForgeryToken]
+        public override async Task<IActionResult> Delete(int id)
+        {
+            ValidarAutorizacion(new[] { Roles.SuperAdmin });
+            return await base.Delete(id);
+        }
+
         [HttpGet("{id}")]
         public async Task<IActionResult> GetLicenciaById(int id)
         {
@@ -89,14 +136,15 @@ namespace AgroForm.Web.Controllers
         {
             try
             {
-                ValidarAutorizacion(new[] { Roles.Administrador });
+                ValidarAutorizacion(new[] { Roles.SuperAdmin });
 
                 var result = await _service.CreatePagarLicencia(Map<PagoLicenciaVM, PagoLicencia>(pagoLicencia));
                 return Json(new { success = result.Success, message = result.Success ? "Pago agregado correctamente" : result.ErrorMessage });
             }
             catch (Exception ex)
             {
-                return Json(new { success = false, message = ex.Message });
+                _logger.LogError(ex, "Error al registrar pago de licencia");
+                return Json(new { success = false, message = "Ha ocurrido un error al registrar el pago." });
             }
         }
 
@@ -105,12 +153,14 @@ namespace AgroForm.Web.Controllers
         {
             try
             {
+                ValidarAutorizacion(new[] { Roles.SuperAdmin });
                 var result = await _service.DeletePagoLicencia(id);
                 return Json(new { success = result.Success, message = result.Success ? "Pago eliminado correctamente" : result.ErrorMessage });
             }
             catch (Exception ex)
             {
-                return Json(new { success = false, message = ex.Message });
+                _logger.LogError(ex, "Error al eliminar pago de licencia {Id}", id);
+                return Json(new { success = false, message = "Ha ocurrido un error al eliminar el pago." });
             }
         }
     }

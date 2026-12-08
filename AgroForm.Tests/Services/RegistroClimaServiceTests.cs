@@ -259,8 +259,10 @@ namespace AgroForm.Tests.Services
         public async Task UpdateAsync_DebePreservarDatosOriginales()
         {
             // Arrange
-            var registroOriginal = new RegistroClima 
-            { 
+            await AddTestDataAsync(new Campo { Id = 1, Nombre = "Campo Test", IdLicencia = 1 });
+
+            var registroOriginal = new RegistroClima
+            {
                 Id = 1, 
                 Fecha = DateTime.Now.AddDays(-1),
                 Milimetros = 0,
@@ -302,8 +304,10 @@ namespace AgroForm.Tests.Services
         public async Task UpdateAsync_DebeRetornarNotFound_CuandoNoExiste()
         {
             // Arrange
-            var registroInexistente = new RegistroClima 
-            { 
+            await AddTestDataAsync(new Campo { Id = 1, Nombre = "Campo Test", IdLicencia = 1 });
+
+            var registroInexistente = new RegistroClima
+            {
                 Id = 999, 
                 Fecha = DateTime.Now,
                 Milimetros = 0,
@@ -362,7 +366,7 @@ namespace AgroForm.Tests.Services
             Assert.True(result.Success);
             
             // Verificar que solo se eliminó el de la licencia correcta (consultando directo en BD porque GetByIdAsync filtra por licencia)
-            var registroRestante = await DbContext.Set<RegistroClima>().FindAsync(2);
+            var registroRestante = await DbContext.Set<RegistroClima>().IgnoreQueryFilters().FirstOrDefaultAsync(r => r.Id == 2);
             Assert.NotNull(registroRestante); // El de otra licencia todavía existe
         }
 
@@ -473,6 +477,24 @@ namespace AgroForm.Tests.Services
             var resultados = await query.ToListAsync();
             Assert.Single(resultados); // Solo el de licencia 1
             Assert.Equal(1, resultados[0].IdLicencia);
+        }
+
+        [Fact]
+        public async Task CreateAsync_ConCampoDeOtraLicencia_DevuelveValidationError()
+        {
+            await AddTestDataAsync(new Campo { Id = 2, Nombre = "Campo ajeno", IdLicencia = 2 });
+
+            var registro = new RegistroClima
+            {
+                Fecha = DateTime.Now,
+                TipoClima = EnumClass.TipoClima.Lluvia,
+                IdCampo = 2
+            };
+
+            var result = await _registroClimaService.CreateAsync(registro);
+
+            Assert.False(result.Success);
+            Assert.Equal("VALIDATION_ERROR", result.ErrorCode);
         }
     }
 }

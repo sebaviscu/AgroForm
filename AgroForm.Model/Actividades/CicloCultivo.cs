@@ -7,7 +7,7 @@ using static AgroForm.Model.EnumClass;
 
 namespace AgroForm.Model.Actividades
 {
-    public class CicloCultivo : EntityBaseWithLicencia
+    public class CicloCultivo : EntityBaseWithLicencia, IEntityBaseWithCampania
     {
         public int IdLote { get; set; }
         public Lote Lote { get; set; } = null!;

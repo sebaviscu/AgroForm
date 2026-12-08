@@ -138,6 +138,18 @@ namespace AgroForm.Web.Utilities
             _simulatedLicenciaId = null;
             _simulatedCampaniaId = null;
             _simulationLoaded = true;
+
+            // La sesión es la fuente que sobrevive al logout: limpiarla acá evita
+            // que un usuario normal herede la simulación de un SuperAdmin.
+            var session = _httpContextAccessor.HttpContext?
+                .Features.Get<Microsoft.AspNetCore.Http.Features.ISessionFeature>()?.Session;
+            if (session != null)
+            {
+                session.Remove(SimLicenciaSessionKey);
+                session.Remove(SimCampaniaSessionKey);
+                session.Remove("SimulacionOriginalLicenciaId");
+                session.Remove("SimulacionOriginalCampaniaId");
+            }
         }
 
         private void LoadSimulationFromSessionIfNeeded()
@@ -149,6 +161,19 @@ namespace AgroForm.Web.Utilities
             var session = httpContext?.Features.Get<Microsoft.AspNetCore.Http.Features.ISessionFeature>()?.Session;
             if (session == null)
             {
+                _simulationLoaded = true;
+                return;
+            }
+
+            // Solo un SuperAdmin puede operar con una licencia simulada. Si la
+            // sesión trae una simulación de un login anterior (mismo navegador),
+            // un usuario normal debe ignorarla y limpiarla.
+            if (!IsSuperAdmin)
+            {
+                session.Remove(SimLicenciaSessionKey);
+                session.Remove(SimCampaniaSessionKey);
+                session.Remove("SimulacionOriginalLicenciaId");
+                session.Remove("SimulacionOriginalCampaniaId");
                 _simulationLoaded = true;
                 return;
             }

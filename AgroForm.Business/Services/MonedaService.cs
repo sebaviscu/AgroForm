@@ -2,6 +2,7 @@ using AgroForm.Business.Contracts;
 using AgroForm.Business.Externos.DolarApi;
 using AgroForm.Data.DBContext;
 using AgroForm.Model;
+using AgroForm.Model.Tenancy;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -11,9 +12,16 @@ namespace AgroForm.Business.Services
 {
     public class MonedaService : ServiceBase<Moneda>, IMonedaService
     {
-        public MonedaService(IUnitOfWork unitOfWork, ILogger<ServiceBase<Moneda>> logger, IUserContext userContext)
+        private readonly ITenantScopeAccessor _tenantAccessor;
+
+        public MonedaService(
+            IUnitOfWork unitOfWork,
+            ILogger<ServiceBase<Moneda>> logger,
+            IUserContext userContext,
+            ITenantScopeAccessor tenantAccessor)
             : base(unitOfWork, logger, userContext)
         {
+            _tenantAccessor = tenantAccessor;
         }
 
         public async Task<Moneda> ObtenerTipoCambioActualAsync()
@@ -38,6 +46,10 @@ namespace AgroForm.Business.Services
 
         public async Task<bool> ActualizarMonedasCotizacionAsync(List<DolarInfo> dolarInfos)
         {
+            // Las monedas son globales: la actualización de cotizaciones es una
+            // operación de sistema, no de un tenant.
+            using var _ = _tenantAccessor.BeginSystemScope("actualización de cotizaciones globales");
+
             try
             {
                 var monedas = (await base.GetAllAsync()).Data;

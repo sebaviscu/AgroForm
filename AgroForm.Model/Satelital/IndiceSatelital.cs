@@ -1,4 +1,6 @@
 using System.ComponentModel.DataAnnotations.Schema;
+using AgroForm.Model.Configuracion;
+using AgroForm.Model.Tenancy;
 
 namespace AgroForm.Model.Satelital
 {
@@ -14,14 +16,15 @@ namespace AgroForm.Model.Satelital
     /// - Servir datos al dashboard sin depender de disponibilidad de Sentinel Hub
     /// </summary>
     [Table("IndicesSatelitales")]
-    public class IndiceSatelital
+    public class IndiceSatelital : ITenantEntity
     {
         public int Id { get; set; }
 
         /// <summary>Lote al que pertenece este índice</summary>
         public int IdLote { get; set; }
 
-        /// <summary>Licencia (multitenant). Puede ser null si se usan datos globales de referencia.</summary>
+        /// <summary>Licencia (multitenant).</summary>
+        [NonUpdatable]
         public int? IdLicencia { get; set; }
 
         /// <summary>Fecha de captura de la imagen satelital</summary>

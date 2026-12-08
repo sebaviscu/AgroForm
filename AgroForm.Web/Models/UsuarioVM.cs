@@ -11,8 +11,5 @@ namespace AgroForm.Web.Models
         public bool Activo { get; set; } = true;
         public bool EmailConfirmed { get; set; } = false;
         public string? Password { get; set; }
-
-        public string PasswordHash { get; set; } = string.Empty;
-        public byte[] PasswordSalt { get; set; } = Array.Empty<byte>();
     }
 }

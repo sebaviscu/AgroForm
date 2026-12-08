@@ -3,6 +3,7 @@ using AgroForm.Data.DBContext;
 using AgroForm.Model;
 using AgroForm.Model.Actividades;
 using AgroForm.Business.Services;
+using AgroForm.Model.Tenancy;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -12,22 +13,42 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
+using static AgroForm.Model.EnumClass;
 
 namespace AgroForm.Business.Services
 {
     public class UsuarioService : ServiceBase<Usuario>, IUsuarioService
     {
         private readonly PasswordHasher<Usuario> _passwordHasher;
+        private readonly ITenantScopeAccessor _tenantAccessor;
 
-        public UsuarioService(IUnitOfWork unitOfWork, ILogger<ServiceBase<Usuario>> logger, IUserContext userContext)
+        public UsuarioService(IUnitOfWork unitOfWork, ILogger<ServiceBase<Usuario>> logger, IUserContext userContext, ITenantScopeAccessor tenantAccessor)
             : base(unitOfWork, logger, userContext)
         {
             _passwordHasher = new PasswordHasher<Usuario>();
+            _tenantAccessor = tenantAccessor;
         }
 
         public override async Task<OperationResult<Usuario>> CreateAsync(Usuario entity)
         {
-            var validaEmail = await  base.GetQuery().SingleOrDefaultAsync(x => x.Email == entity.Email);
+            // El alta genérica debe recibir una contraseña ya hasheada por el
+            // controlador; nunca se acepta el hash que venga del cliente.
+            if (string.IsNullOrWhiteSpace(entity.PasswordHash))
+            {
+                return OperationResult<Usuario>.Failure(
+                    "La contraseña es obligatoria para crear un usuario.",
+                    "VALIDATION_ERROR");
+            }
+
+            if (!_userContext.IsSuperAdmin && (entity.Rol == Roles.SuperAdmin || entity.SuperAdmin))
+            {
+                return OperationResult<Usuario>.Failure(
+                    "No tiene permisos para crear un SuperAdmin.",
+                    "FORBIDDEN");
+            }
+
+            // El email es único a nivel global: el login resuelve por email.
+            var validaEmail = await GetUserByEmailAsync(entity.Email);
 
             if (validaEmail != null)
             {
@@ -37,9 +58,69 @@ namespace AgroForm.Business.Services
             return await base.CreateAsync(entity);
         }
 
+        public override async Task<OperationResult<Usuario>> UpdateAsync(Usuario entity)
+        {
+            if (!_userContext.IsSuperAdmin && entity.Rol == Roles.SuperAdmin)
+            {
+                return OperationResult<Usuario>.Failure(
+                    "No tiene permisos para asignar el rol SuperAdmin.",
+                    "FORBIDDEN");
+            }
+
+            var existenteConEmail = await GetUserByEmailAsync(entity.Email);
+            if (existenteConEmail != null && existenteConEmail.Id != entity.Id)
+            {
+                return OperationResult<Usuario>.Failure("El email ingresado ya existe");
+            }
+
+            return await base.UpdateAsync(entity);
+        }
+
+        public override async Task<OperationResult<List<Usuario>>> GetAllAsync()
+        {
+            if (_userContext.IsSuperAdmin)
+                return await base.GetAllAsync();
+
+            try
+            {
+                // Un usuario de licencia no debe ver las cuentas globales
+                // (SuperAdmin) aunque el filtro opcional las permita.
+                var lista = await _repository.Query()
+                    .Where(u => u.IdLicencia == _userContext.IdLicencia)
+                    .AsNoTracking()
+                    .ToListAsync();
+
+                return OperationResult<List<Usuario>>.SuccessResult(lista);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error al listar usuarios de la licencia");
+                return OperationResult<List<Usuario>>.Failure(
+                    "No se pudieron leer los usuarios.", "DATABASE_ERROR");
+            }
+        }
+
+        public override async Task<OperationResult<Usuario>> GetByIdAsync(int id)
+        {
+            var result = await base.GetByIdAsync(id);
+
+            if (result.Success
+                && result.Data is { IdLicencia: null }
+                && !_userContext.IsSuperAdmin)
+            {
+                return OperationResult<Usuario>.Failure("No se encontró el registro", "NOT_FOUND");
+            }
+
+            return result;
+        }
+
         public async Task<Usuario?> GetUserByEmailAsync(string email)
         {
-            return await base.GetQueryWithoutFilters().SingleOrDefaultAsync(x => x.Email == email);
+            // Se ejecuta antes de conocer la licencia (login) y también para
+            // validar unicidad global de email: requiere scope de sistema.
+            using var _ = _tenantAccessor.BeginSystemScope("login/consulta de usuario por email");
+            return await _repository.Query()
+                .FirstOrDefaultAsync(x => x.Email == email);
         }
 
         public async Task<bool> ValidateUserAsync(string email, string password)
@@ -60,6 +141,9 @@ namespace AgroForm.Business.Services
 
             if (result == PasswordVerificationResult.SuccessRehashNeeded)
             {
+                // El login corre sin claims todavía: el rehash es una escritura
+                // de sistema explícita sobre el usuario ya autenticado.
+                using var _ = _tenantAccessor.BeginSystemScope("rehash de contraseña");
                 user.PasswordHash = _passwordHasher.HashPassword(user, password);
                 await _repository.UpdateAsync(user);
                 await _unitOfWork.SaveAsync();
@@ -75,6 +159,7 @@ namespace AgroForm.Business.Services
 
                 if (oldHashMatch)
                 {
+                    using var _ = _tenantAccessor.BeginSystemScope("rehash de contraseña legacy");
                     user.PasswordHash = _passwordHasher.HashPassword(user, password);
                     user.PasswordSalt = Array.Empty<byte>();
                     await _repository.UpdateAsync(user);
@@ -92,13 +177,20 @@ namespace AgroForm.Business.Services
                 throw new ArgumentException("La contraseña debe tener al menos 8 caracteres.", nameof(password));
 
             var hasher = new PasswordHasher<Usuario>();
-            return hasher.HashPassword(null!, password);
+            return hasher.HashPassword(new Usuario(), password);
         }
 
         public async Task<OperationResult<Usuario>> UpdateUserProfileAsync(int id, string nombre, string email, string phoneNumber)
         {
             try
             {
+                if (!_userContext.IsSuperAdmin && id != _userContext.IdUsuario)
+                {
+                    return OperationResult<Usuario>.Failure(
+                        "No tiene permisos para modificar el perfil de otro usuario.",
+                        "FORBIDDEN");
+                }
+
                 var getResult = await GetByIdAsync(id);
                 if (!getResult.Success)
                 {
@@ -114,6 +206,7 @@ namespace AgroForm.Business.Services
                 }
 
                 usuario.Nombre = nombre;
+                usuario.Email = email;
                 usuario.PhoneNumber = phoneNumber;
 
                 var updateResult = await UpdateAsync(usuario);
@@ -130,7 +223,7 @@ namespace AgroForm.Business.Services
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al actualizar el perfil del usuario con ID {Id}", id);
-                return OperationResult<Usuario>.Failure($"Ocurrió un problema al actualizar el perfil: {ex.Message}", "DATABASE_ERROR");
+                return OperationResult<Usuario>.Failure($"Ocurrió un problema al actualizar el perfil.", "DATABASE_ERROR");
             }
         }
     }

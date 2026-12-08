@@ -17,6 +17,28 @@ namespace AgroForm.Web.Controllers
         {
         }
 
+        // Catálogo es global o propio: su edición es de administración.
+        [HttpPost]
+        public override async Task<IActionResult> Create([FromBody] CatalogoVM dto)
+        {
+            ValidarAutorizacion(new[] { Roles.Administrador });
+            return await base.Create(dto);
+        }
+
+        [HttpPut]
+        public override async Task<IActionResult> Update([FromBody] CatalogoVM dto)
+        {
+            ValidarAutorizacion(new[] { Roles.Administrador });
+            return await base.Update(dto);
+        }
+
+        [HttpDelete("{id}")]
+        public override async Task<IActionResult> Delete(int id)
+        {
+            ValidarAutorizacion(new[] { Roles.Administrador });
+            return await base.Delete(id);
+        }
+
 
         [HttpGet]
         public async Task<IActionResult> GetByTipo(TipoCatalogoEnum tipo)
@@ -89,6 +111,8 @@ namespace AgroForm.Web.Controllers
         {
             try
             {
+                ValidarAutorizacion(new[] { Roles.Administrador });
+
                 var result = await _service.SetVisibilityAsync(idCatalogo, visible);
                 if (!result.Success)
                     return Json(new { success = false, message = result.ErrorMessage });

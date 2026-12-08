@@ -1,4 +1,4 @@
-﻿using AgroForm.Business.Contracts;
+using AgroForm.Business.Contracts;
 using AgroForm.Business.Externos.DolarApi;
 using AgroForm.Model;
 using Microsoft.AspNetCore.Authorization;
@@ -82,7 +82,7 @@ namespace AgroForm.Web.Controllers
                 return StatusCode(500, new
                 {
                     ok = false,
-                    error = ex.Message
+                    error = "Error interno al procesar la solicitud."
                 });
             }
         }
@@ -118,7 +118,7 @@ namespace AgroForm.Web.Controllers
                 return StatusCode(500, new
                 {
                     ok = false,
-                    error = ex.Message
+                    error = "Error interno al procesar la solicitud."
                 });
             }
         }
@@ -154,7 +154,7 @@ namespace AgroForm.Web.Controllers
                 return StatusCode(500, new
                 {
                     ok = false,
-                    error = ex.Message
+                    error = "Error interno al procesar la solicitud."
                 });
             }
         }

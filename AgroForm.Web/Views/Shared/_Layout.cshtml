@@ -88,6 +88,11 @@
     </script>
 </head>
 <body>
+    @* Token de antiforgery para las llamadas AJAX globales: site.js lo lee de
+       este input y lo envía en el header X-CSRF-TOKEN. Debe quedar fuera de
+       cualquier form para no duplicar el campo en los posts nativos. *@
+    @Html.AntiForgeryToken()
+
     <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
 
     <!-- Wrapper -->
@@ -265,7 +270,9 @@
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'RequestVerificationToken': document.querySelector('input[name="__RequestVerificationToken"]')?.value || ''
+                    // El header configurado en Program.cs es X-CSRF-TOKEN, no
+                    // RequestVerificationToken.
+                    'X-CSRF-TOKEN': getCsrfToken()
                 },
                 body: JSON.stringify(perfilData)
             })

@@ -5,6 +5,7 @@ using AgroForm.Web.Models;
 using Mapster;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using static AgroForm.Model.EnumClass;
 
 namespace AgroForm.Web.Controllers
 {
@@ -14,6 +15,28 @@ namespace AgroForm.Web.Controllers
         public EstadoFenologicoController(ILogger<EstadoFenologicoController> logger, IEstadoFenologicoService service)
             : base(logger, service)
         {
+        }
+
+        // La configuración de estados fenológicos es de administración.
+        [HttpPost]
+        public override async Task<IActionResult> Create([FromBody] EstadoFenologicoVM dto)
+        {
+            ValidarAutorizacion(new[] { Roles.Administrador });
+            return await base.Create(dto);
+        }
+
+        [HttpPut]
+        public override async Task<IActionResult> Update([FromBody] EstadoFenologicoVM dto)
+        {
+            ValidarAutorizacion(new[] { Roles.Administrador });
+            return await base.Update(dto);
+        }
+
+        [HttpDelete("{id}")]
+        public override async Task<IActionResult> Delete(int id)
+        {
+            ValidarAutorizacion(new[] { Roles.Administrador });
+            return await base.Delete(id);
         }
 
         [HttpGet("{id}")]

@@ -1,6 +1,6 @@
 namespace AgroForm.Model.Unidades
 {
-    public class CampoLaborUnidad
+    public class CampoLaborUnidad : Tenancy.IGlobalEntity
     {
         public int Id { get; set; }
         public int IdTipoActividad { get; set; }

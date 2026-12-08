@@ -26,6 +26,13 @@ namespace AgroForm.Web.Controllers
             return View();
         }
 
+        [HttpDelete("{id:int}")]
+        public override async Task<IActionResult> Delete(int id)
+        {
+            ValidarAutorizacion(new[] { Roles.Administrador });
+            return await base.Delete(id);
+        }
+
         [HttpGet]
         public virtual async Task<IActionResult> GetCamposConLotesYActividades()
         {

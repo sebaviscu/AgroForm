@@ -114,7 +114,9 @@ namespace AgroForm.Web.Controllers
             var gResponse = new GenericResponse<object>
             {
                 Success = false,
-                Message = ex == null ? errorMessage : $"{errorMessage}\n {ex.InnerException?.Message ?? ex.Message}"
+                // El detalle técnico queda en el log; al cliente solo el mensaje
+                // funcional.
+                Message = errorMessage
             };
 
             var logParams = new Dictionary<string, object>
@@ -159,7 +161,8 @@ namespace AgroForm.Web.Controllers
             }
             catch (Exception ex)
             {
-                ViewBag["Error"] = $"Error: {ex.ToString()}.";
+                _logger.LogError(ex, "Error al mostrar el formulario de login");
+                ViewBag.Error = "Ocurrió un error al cargar el inicio de sesión.";
                 return View();
             }
         }
@@ -196,7 +199,16 @@ namespace AgroForm.Web.Controllers
             if (user == null)
             {
                 await RegistrarIntentoFallido(attemptKey, lockoutKey, normalizedEmail);
-                ViewBag.Error = "Usuario no encontrado";
+                ViewBag.Error = "Email o contraseña incorrectos.";
+                return View();
+            }
+
+            // La contraseña se valida antes de revelar el estado de la cuenta o
+            // de la licencia. Un usuario inactivo tampoco puede iniciar sesión.
+            if (!user.Activo || !await _userService.ValidateUserAsync(email, password))
+            {
+                await RegistrarIntentoFallido(attemptKey, lockoutKey, normalizedEmail);
+                ViewBag.Error = "Email o contraseña incorrectos.";
                 return View();
             }
 
@@ -300,6 +312,9 @@ namespace AgroForm.Web.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Logout()
         {
+            // La simulación vive en sesión: hay que limpiarla para que un login
+            // posterior en el mismo navegador no herede la licencia simulada.
+            _userContext.ClearSimulation();
             await HttpContext.SignOutAsync("AgroFormAuth");
             return RedirectToAction("Login", "Access");
         }
@@ -352,18 +367,18 @@ namespace AgroForm.Web.Controllers
         [HttpPost]
         [Authorize]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> UpdateUserProfile([FromBody] dynamic perfilData)
+        public async Task<IActionResult> UpdateUserProfile([FromBody] UserProfileVM perfilData)
         {
             try
             {
-                await ValidarAutorizacion();
+                var userAuth = await ValidarAutorizacion();
                 
-                int id = perfilData.id;
-                string nombre = perfilData.nombre;
-                string email = perfilData.email;
-                string phoneNumber = perfilData.phoneNumber;
-
-                var result = await _userService.UpdateUserProfileAsync(id, nombre, email, phoneNumber);
+                // El id sale siempre de la sesión/claims, nunca del payload.
+                var result = await _userService.UpdateUserProfileAsync(
+                    userAuth.IdUsuario,
+                    perfilData.Nombre ?? string.Empty,
+                    perfilData.Email ?? string.Empty,
+                    perfilData.PhoneNumber ?? string.Empty);
                 
                 if (result.Success)
                 {
@@ -406,7 +421,7 @@ namespace AgroForm.Web.Controllers
                 }
 
                 var licencia = licenciaResult.Data;
-                var today = DateTime.Now.Date;
+                var today = TimeHelper.GetArgentinaTime().Date;
                 var result = new
                 {
                     success = true,

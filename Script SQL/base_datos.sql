@@ -65,6 +65,10 @@ CREATE TABLE Usuarios (
     FOREIGN KEY (IdLicencia) REFERENCES Licencias(Id) ON DELETE CASCADE
 );
 
+-- El login resuelve por email, por lo que debe ser único globalmente.
+CREATE UNIQUE INDEX IX_Usuarios_Email ON Usuarios(Email);
+CREATE INDEX IX_Usuarios_IdLicencia ON Usuarios(IdLicencia);
+
 CREATE TABLE Campos (
     Id INT IDENTITY(1,1) PRIMARY KEY,
     IdLicencia INT NOT NULL,
@@ -112,6 +116,7 @@ CREATE TABLE Cultivos (
 
 CREATE TABLE EstadosFenologicos (
     Id INT IDENTITY(1,1) PRIMARY KEY,
+    IdLicencia INT NULL,
     IdCultivo INT NOT NULL,
     Codigo NVARCHAR(50) NOT NULL,
     Nombre NVARCHAR(150) NOT NULL,
@@ -122,8 +127,11 @@ CREATE TABLE EstadosFenologicos (
     RegistrationUser NVARCHAR(150) NULL,
     ModificationDate DATETIME NULL,
     ModificationUser NVARCHAR(150) NULL,
+    FOREIGN KEY (IdLicencia) REFERENCES Licencias(Id) ON DELETE CASCADE,
     FOREIGN KEY (IdCultivo) REFERENCES Cultivos(Id) ON DELETE CASCADE
 );
+
+CREATE INDEX IX_EstadosFenologicos_IdLicencia ON EstadosFenologicos(IdLicencia);
 
 -- ============================================
 -- TABLA: LicenciasCultivos (Visibility side table)
@@ -786,6 +794,7 @@ GO
 CREATE TABLE [dbo].[LotesGeometria] (
         [Id]                       INT            IDENTITY(1,1) NOT NULL,
         [IdLote]                   INT            NOT NULL,
+        [IdLicencia]               INT            NULL,
         [GeometriaOriginal]        NVARCHAR(MAX)  NOT NULL,
         [GeometriaSimplificada]    NVARCHAR(MAX)  NOT NULL,
         [ToleranciaSimplificacion] DECIMAL(10,6)  NULL,
@@ -797,7 +806,9 @@ CREATE TABLE [dbo].[LotesGeometria] (
 
         CONSTRAINT [PK_LotesGeometria] PRIMARY KEY CLUSTERED ([Id] ASC),
         CONSTRAINT [FK_LotesGeometria_Lotes] FOREIGN KEY ([IdLote])
-            REFERENCES [dbo].[Lotes] ([Id]) ON DELETE CASCADE
+            REFERENCES [dbo].[Lotes] ([Id]) ON DELETE CASCADE,
+        CONSTRAINT [FK_LotesGeometria_Licencias] FOREIGN KEY ([IdLicencia])
+            REFERENCES [dbo].[Licencias] ([Id])
     );
 	
 GO

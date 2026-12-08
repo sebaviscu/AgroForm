@@ -165,6 +165,45 @@ namespace AgroForm.Tests.Services
         }
 
         // ============================================================
+        // F2: UpdateUserProfile toma el id de claims, no del payload
+        // ============================================================
+        [Fact]
+        public async Task UpdateUserProfile_IgnoraElIdDelPayload_UsaElDeClaims()
+        {
+            var mockUserService = new Mock<IUsuarioService>();
+            mockUserService
+                .Setup(x => x.UpdateUserProfileAsync(1, "Nuevo", "nuevo@test.com", "555"))
+                .ReturnsAsync(OperationResult<Usuario>.SuccessResult(
+                    new Usuario { Id = 1, Nombre = "Nuevo", Email = "nuevo@test.com" }));
+
+            var mockLicenciaService = new Mock<ILicenciaService>();
+            mockLicenciaService.Setup(x => x.GetByIdAsync(1))
+                .ReturnsAsync(OperationResult<Licencia>.SuccessResult(new Licencia { Id = 1, Activo = true }));
+
+            var (controller, _) = CreateAccessControllerForTest(
+                mockUserService: mockUserService,
+                mockLicenciaService: mockLicenciaService,
+                userId: 1);
+
+            var payload = new UserProfileVM
+            {
+                Id = 999, // intento de IDOR: debe ignorarse
+                Nombre = "Nuevo",
+                Email = "nuevo@test.com",
+                PhoneNumber = "555"
+            };
+
+            var result = await controller.UpdateUserProfile(payload);
+
+            var jsonResult = Assert.IsType<JsonResult>(result);
+            var json = System.Text.Json.JsonSerializer.Serialize(jsonResult.Value);
+            Assert.Contains("\"success\":true", json);
+            mockUserService.Verify(
+                x => x.UpdateUserProfileAsync(1, "Nuevo", "nuevo@test.com", "555"),
+                Times.Once);
+        }
+
+        // ============================================================
         // H: ReporteController catch blocks registran ex en ILogger
         // ============================================================
         [Fact]

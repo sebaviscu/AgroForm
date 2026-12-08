@@ -3,11 +3,12 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
+using AgroForm.Model.Tenancy;
 using static AgroForm.Model.EnumClass;
 
 namespace AgroForm.Model
 {
-    public class Licencia : EntityBase
+    public class Licencia : EntityBase, IGlobalEntity
     {
         public string? RazonSocial { get; set; }
         public string? NombreContacto { get; set; }

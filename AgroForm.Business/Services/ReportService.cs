@@ -1,4 +1,4 @@
-﻿using System.Net.Http.Json;
+using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using AgroForm.Business.Contracts;
@@ -214,7 +214,7 @@ namespace AgroForm.Business.Services
             {
                 _logger.LogError(ex, "Error al generar reporte comparativa de campos/lotes");
                 return OperationResult<List<ReporteComparativaCampoDto>>.Failure(
-                    $"Error al generar reporte: {ex.Message}", "DATABASE_ERROR");
+                    $"Error al generar reporte.", "DATABASE_ERROR");
             }
         }
 
@@ -417,7 +417,7 @@ namespace AgroForm.Business.Services
             {
                 _logger.LogError(ex, "Error al generar comparativa entre campos");
                 return OperationResult<ComparativaCamposDto>.Failure(
-                    $"Error al generar comparativa: {ex.Message}", "DATABASE_ERROR");
+                    $"Error al generar comparativa.", "DATABASE_ERROR");
             }
         }
 
@@ -640,7 +640,7 @@ namespace AgroForm.Business.Services
             {
                 _logger.LogError(ex, "Error al generar reporte integral del campo {IdCampo}", idCampo);
                 return OperationResult<ReporteCampoIntegralDto>.Failure(
-                    $"Error al generar reporte integral: {ex.Message}", "DATABASE_ERROR");
+                    $"Error al generar reporte integral.", "DATABASE_ERROR");
             }
         }
 
@@ -2137,7 +2137,7 @@ namespace AgroForm.Business.Services
             {
                 _logger.LogError(ex, "Error al generar reporte de rendimiento de cosecha");
                 return OperationResult<RendimientoCosechaReporteDto>.Failure(
-                    $"Error al generar reporte de rendimiento: {ex.Message}", "DATABASE_ERROR");
+                    $"Error al generar reporte de rendimiento.", "DATABASE_ERROR");
             }
         }
 
@@ -2881,7 +2881,7 @@ namespace AgroForm.Business.Services
             {
                 _logger.LogError(ex, "Error al generar reporte de aplicaciones agrícolas");
                 return OperationResult<AplicacionReporteDto>.Failure(
-                    $"Error al generar reporte de aplicaciones: {ex.Message}", "DATABASE_ERROR");
+                    $"Error al generar reporte de aplicaciones.", "DATABASE_ERROR");
             }
         }
 

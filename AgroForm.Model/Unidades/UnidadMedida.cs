@@ -1,6 +1,6 @@
 namespace AgroForm.Model.Unidades
 {
-    public class UnidadMedida
+    public class UnidadMedida : Tenancy.IGlobalEntity
     {
         public int Id { get; set; }
         public string Nombre { get; set; } = string.Empty;

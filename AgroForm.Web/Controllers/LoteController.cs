@@ -5,6 +5,7 @@ using AgroForm.Web.Models;
 using Mapster;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using static AgroForm.Model.EnumClass;
 
 namespace AgroForm.Web.Controllers
 {
@@ -18,6 +19,13 @@ namespace AgroForm.Web.Controllers
         public IActionResult Index()
         {
             return View();
+        }
+
+        [HttpDelete("{id:int}")]
+        public override async Task<IActionResult> Delete(int id)
+        {
+            ValidarAutorizacion(new[] { Roles.Administrador });
+            return await base.Delete(id);
         }
 
         [HttpGet]

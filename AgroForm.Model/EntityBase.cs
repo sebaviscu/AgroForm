@@ -1,4 +1,5 @@
 using AgroForm.Model.Configuracion;
+using AgroForm.Model.Tenancy;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -9,6 +10,7 @@ namespace AgroForm.Model
 {
     public abstract class EntityBase
     {
+        [NonUpdatable]
         public int Id { get; set; }
         [NonUpdatable]
         public DateTime? RegistrationDate { get; set; }
@@ -18,8 +20,21 @@ namespace AgroForm.Model
         public string? ModificationUser { get; set; } = string.Empty;
     }
 
-    public abstract class EntityBaseWithLicencia : EntityBase
+    /// <summary>
+    /// Entidad estrictamente multi-licencia: toda fila pertenece a una licencia.
+    /// </summary>
+    public abstract class EntityBaseWithLicencia : EntityBase, ITenantEntity
     {
+        [NonUpdatable]
+        public int? IdLicencia { get; set; }
+    }
+
+    /// <summary>
+    /// Entidad que puede ser global o propia de una licencia (catálogos, usuarios).
+    /// </summary>
+    public abstract class OptionalTenantEntity : EntityBase, IOptionalTenantEntity, IOptionalLicenciaEntity
+    {
+        [NonUpdatable]
         public int? IdLicencia { get; set; }
     }
 

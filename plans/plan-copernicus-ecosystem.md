@@ -272,7 +272,7 @@ copernicusConnected = ok
 
 | Día | Tarea | Archivos afectados |
 |-----|-------|-------------------|
-| 7 | Configurar n8n: workflow GET /satelite/pendientes + loop POST /satelite/actualizar/:id | (configuración externa) |
+| 7 | Configurar n8n: `GET /satelite/pendientes?idLicencia={id}` y `POST /satelite/api/actualizar/{idLote}`, ambos con header `x-api-key` (`Automation:ApiKey`) | (configuración externa) |
 | 7 | Probar actualización batch de lotes vía n8n | [`SateliteService.cs:275-338`](AgroForm.Business/Services/SateliteService.cs:275) |
 | 8 | Limpiar código Sentinel Hub residual (comments, constantes, nombres) | Todos los archivos |
 | 8 | Actualizar tests unitarios (si existen) | [`AgroForm.Tests/`](AgroForm.Tests/) |

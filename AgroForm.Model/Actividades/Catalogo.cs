@@ -7,7 +7,7 @@ using static AgroForm.Model.EnumClass;
 
 namespace AgroForm.Model.Actividades
 {
-    public class Catalogo : EntityBaseWithLicencia, IOptionalLicenciaEntity
+    public class Catalogo : OptionalTenantEntity
     {
         public TipoCatalogoEnum Tipo { get; set; }
         public string Nombre { get; set; } = string.Empty;

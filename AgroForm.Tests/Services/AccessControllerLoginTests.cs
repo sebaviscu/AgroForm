@@ -82,6 +82,47 @@ namespace AgroForm.Tests.Services
         }
 
         [Fact]
+        public async Task Login_PasswordIncorrecta_RetornaErrorGenerico()
+        {
+            SetupHttpContextForLogin();
+            var email = "test@example.com";
+            var password = "password-incorrecta";
+            var user = new Usuario
+            {
+                Id = 1, Email = email, Nombre = "Test User", IdLicencia = 1, SuperAdmin = false, Activo = true
+            };
+
+            _mockUserService.Setup(x => x.GetUserByEmailAsync(email)).ReturnsAsync(user);
+            _mockUserService
+                .Setup(x => x.ValidateUserAsync(email, password))
+                .ReturnsAsync(false);
+
+            var result = await _controller.Login(email, password, false);
+
+            var viewResult = Assert.IsType<ViewResult>(result);
+            Assert.Equal("Email o contraseña incorrectos.", viewResult.ViewData["Error"]);
+        }
+
+        [Fact]
+        public async Task Login_UsuarioInactivo_RetornaErrorGenerico()
+        {
+            SetupHttpContextForLogin();
+            var email = "inactivo@example.com";
+            var password = "password123";
+            var user = new Usuario
+            {
+                Id = 1, Email = email, Nombre = "Inactivo", IdLicencia = 1, SuperAdmin = false, Activo = false
+            };
+
+            _mockUserService.Setup(x => x.GetUserByEmailAsync(email)).ReturnsAsync(user);
+
+            var result = await _controller.Login(email, password, false);
+
+            var viewResult = Assert.IsType<ViewResult>(result);
+            Assert.Equal("Email o contraseña incorrectos.", viewResult.ViewData["Error"]);
+        }
+
+        [Fact]
         public async Task Login_UsuarioConLicenciaInactiva_RetornaError()
         {
             SetupHttpContextForLogin();

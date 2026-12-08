@@ -5,6 +5,7 @@ using AgroForm.Web.Models;
 using Mapster;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using static AgroForm.Model.EnumClass;
 
 namespace AgroForm.Web.Controllers
 {
@@ -24,7 +25,29 @@ namespace AgroForm.Web.Controllers
             return View();
         }
 
-        [HttpGet]
+        // Moneda es una entidad global: solo la consola de SuperAdmin la edita.
+        [HttpPost]
+        public override async Task<IActionResult> Create([FromBody] MonedaVM dto)
+        {
+            ValidarAutorizacion(new[] { Roles.SuperAdmin });
+            return await base.Create(dto);
+        }
+
+        [HttpPut]
+        public override async Task<IActionResult> Update([FromBody] MonedaVM dto)
+        {
+            ValidarAutorizacion(new[] { Roles.SuperAdmin });
+            return await base.Update(dto);
+        }
+
+        [HttpDelete("{id}")]
+        public override async Task<IActionResult> Delete(int id)
+        {
+            ValidarAutorizacion(new[] { Roles.SuperAdmin });
+            return await base.Delete(id);
+        }
+
+        [HttpPost]
         public virtual async Task<IActionResult> ActualizarCotizacion()
         {
             var result = await _dolarApiService.ObtenerCotizacionesAsync();

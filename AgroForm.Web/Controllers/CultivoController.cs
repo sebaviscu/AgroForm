@@ -5,6 +5,7 @@ using AgroForm.Web.Models;
 using Mapster;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using static AgroForm.Model.EnumClass;
 
 namespace AgroForm.Web.Controllers
 {
@@ -14,6 +15,28 @@ namespace AgroForm.Web.Controllers
         public CultivoController(ILogger<CultivoController> logger, ICultivoService service)
             : base(logger, service)
         {
+        }
+
+        // Cultivo es global o propio: su edición es de administración.
+        [HttpPost]
+        public override async Task<IActionResult> Create([FromBody] CultivoVM dto)
+        {
+            ValidarAutorizacion(new[] { Roles.Administrador });
+            return await base.Create(dto);
+        }
+
+        [HttpPut]
+        public override async Task<IActionResult> Update([FromBody] CultivoVM dto)
+        {
+            ValidarAutorizacion(new[] { Roles.Administrador });
+            return await base.Update(dto);
+        }
+
+        [HttpDelete("{id}")]
+        public override async Task<IActionResult> Delete(int id)
+        {
+            ValidarAutorizacion(new[] { Roles.Administrador });
+            return await base.Delete(id);
         }
 
         /// <summary>
@@ -48,6 +71,8 @@ namespace AgroForm.Web.Controllers
         {
             try
             {
+                ValidarAutorizacion(new[] { Roles.Administrador });
+
                 var result = await _service.SetVisibilityAsync(idCultivo, visible);
                 if (!result.Success)
                     return Json(new { success = false, message = result.ErrorMessage });

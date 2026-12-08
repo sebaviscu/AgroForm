@@ -447,9 +447,9 @@ namespace AgroForm.Tests.Services
         }
 
         [Fact]
-        public async Task UpdateAsync_DebePreservarIdLicenciaGlobal()
+        public async Task UpdateAsync_DebeRechazarModificacionDeRegistroGlobal()
         {
-            // Arrange: update of a global record should preserve NULL IdLicencia
+            // Un usuario de licencia no puede editar registros globales (IdLicencia NULL).
             var cultivoGlobal = new Cultivo
             {
                 Id = 1,
@@ -468,17 +468,17 @@ namespace AgroForm.Tests.Services
                 Nombre = "Trigo Global Actualizado",
                 Orden = 2,
                 Activo = true
-                // IdLicencia not set - should be preserved as NULL from original
             };
 
             // Act
             var result = await _cultivoService.UpdateAsync(cultivoActualizado);
 
             // Assert
-            Assert.True(result.Success);
-            Assert.NotNull(result.Data);
-            Assert.Equal("Trigo Global Actualizado", result.Data.Nombre);
-            Assert.Null(result.Data.IdLicencia); // Preserved as global
+            Assert.False(result.Success);
+            Assert.Equal("NOT_FOUND", result.ErrorCode);
+
+            var sinCambios = await DbContext.Cultivos.IgnoreQueryFilters().SingleAsync(c => c.Id == 1);
+            Assert.Equal("Trigo Global", sinCambios.Nombre);
         }
 
         [Fact]
@@ -537,7 +537,7 @@ namespace AgroForm.Tests.Services
 
             // Verify only the owned record was deleted
             await using var context = await GetService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
-            var cultivosRestantes = await context.Set<Cultivo>().ToListAsync();
+            var cultivosRestantes = await context.Set<Cultivo>().IgnoreQueryFilters().ToListAsync();
             Assert.Single(cultivosRestantes);
             Assert.Equal(2, cultivosRestantes[0].Id); // Only the other license's record remains
         }

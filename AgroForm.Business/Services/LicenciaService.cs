@@ -3,6 +3,7 @@ using AgroForm.Data.DBContext;
 using AgroForm.Data.Repository;
 using AgroForm.Model;
 using AgroForm.Model.Actividades;
+using AgroForm.Model.Tenancy;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -14,17 +15,25 @@ namespace AgroForm.Business.Services
     {
 
         public readonly IGenericRepository<PagoLicencia> _pagoLicenciaRepository;
+        private readonly ITenantScopeAccessor _tenantAccessor;
 
-        public LicenciaService(IUnitOfWork unitOfWork, ILogger<ServiceBase<Licencia>> logger, IUserContext userContext)
+        public LicenciaService(IUnitOfWork unitOfWork, ILogger<ServiceBase<Licencia>> logger, IUserContext userContext, ITenantScopeAccessor tenantAccessor)
             : base(unitOfWork, logger, userContext)
         {
             _pagoLicenciaRepository = _unitOfWork.Repository<PagoLicencia>();
+            _tenantAccessor = tenantAccessor;
         }
 
         public override async Task<OperationResult<Licencia>> GetByIdAsync(int id)
         {
             try
             {
+                // La consola de administración (SuperAdmin) necesita ver los pagos
+                // de cualquier licencia. Es un scope de sistema explícito.
+                using var scope = _userContext.IsSuperAdmin
+                    ? _tenantAccessor.BeginSystemScope("consulta admin de licencia")
+                    : null;
+
                 var query = GetQuery().Include(_ => _.PagoLicencias).FirstOrDefaultAsync(l => l.Id == id);
                 var licencia = await query;
 
@@ -36,7 +45,7 @@ namespace AgroForm.Business.Services
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al leer la licencia con ID {Id}", id);
-                return OperationResult<Licencia>.Failure($"Ocurrió un problema al leer la licencia: {ex.Message}", "DATABASE_ERROR");
+                return OperationResult<Licencia>.Failure($"Ocurrió un problema al leer la licencia.", "DATABASE_ERROR");
             }
         }
 
@@ -44,6 +53,12 @@ namespace AgroForm.Business.Services
         {
             try
             {
+                // Los pagos se gestionan desde la consola de SuperAdmin, que
+                // registra pagos de cualquier licencia.
+                using var scope = _userContext.IsSuperAdmin
+                    ? _tenantAccessor.BeginSystemScope("registro de pago de licencia")
+                    : null;
+
                 await _pagoLicenciaRepository.AddAsync(pagoLicencia);
                 await _unitOfWork.SaveAsync();
                 return OperationResult.SuccessResult();
@@ -51,7 +66,7 @@ namespace AgroForm.Business.Services
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al pagar la licencia");
-                return OperationResult.Failure($"Ocurrio un error al pagar la licencia: {ex.Message}", "DATABASE_ERROR");
+                return OperationResult.Failure($"Ocurrio un error al pagar la licencia.", "DATABASE_ERROR");
             }
         }
 
@@ -59,14 +74,22 @@ namespace AgroForm.Business.Services
         {
             try
             {
-                await _pagoLicenciaRepository.DeleteByIdAsync(idPagoLicencia);
+                using var scope = _userContext.IsSuperAdmin
+                    ? _tenantAccessor.BeginSystemScope("baja de pago de licencia")
+                    : null;
+
+                // DeleteByIdAsync respeta el filtro de licencia.
+                var eliminado = await _pagoLicenciaRepository.DeleteByIdAsync(idPagoLicencia);
+                if (!eliminado)
+                    return OperationResult.Failure("El pago no existe.", "NOT_FOUND");
+
                 await _unitOfWork.SaveAsync();
                 return OperationResult.SuccessResult();
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al eliminar el pago de la licencia");
-                return OperationResult.Failure($"Ocurrio un error al eliminar el pago: {ex.Message}", "DATABASE_ERROR");
+                return OperationResult.Failure($"Ocurrio un error al eliminar el pago.", "DATABASE_ERROR");
             }
         }
 
@@ -74,6 +97,14 @@ namespace AgroForm.Business.Services
         {
             try
             {
+                // Alta de un tenant nuevo: es una operación administrativa que
+                // escribe filas de otra licencia (usuario admin y visibilidades).
+                using var _ = _tenantAccessor.BeginSystemScope("alta de licencia");
+
+                await using var transaction = _unitOfWork.Context.Database.IsRelational()
+                    ? await _unitOfWork.Context.Database.BeginTransactionAsync()
+                    : null;
+
                 // 1. Validar si ya existe un usuario con ese email
                 var userRepo = _unitOfWork.Repository<Usuario>();
                 var existingUser = await userRepo.Query().FirstOrDefaultAsync(u => u.Email == adminEmail);
@@ -145,12 +176,15 @@ namespace AgroForm.Business.Services
                 // 6. Guardar todas las relaciones
                 await _unitOfWork.SaveAsync();
 
+                if (transaction != null)
+                    await transaction.CommitAsync();
+
                 return OperationResult<Licencia>.SuccessResult(licencia);
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al crear la licencia con su administrador");
-                return OperationResult<Licencia>.Failure($"Error al crear la licencia: {ex.Message}", "DATABASE_ERROR");
+                return OperationResult<Licencia>.Failure($"Error al crear la licencia.", "DATABASE_ERROR");
             }
         }
 

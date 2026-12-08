@@ -11,6 +11,7 @@ using AgroForm.Business.Contracts;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
 using AgroForm.Model;
+using AgroForm.Model.Tenancy;
 using static AgroForm.Model.EnumClass;
 
 namespace AgroForm.Tests.Services
@@ -19,6 +20,7 @@ namespace AgroForm.Tests.Services
     {
         protected ServiceProvider ServiceProvider { get; private set; }
         protected AppDbContext DbContext { get; private set; }
+        protected ITenantScopeAccessor TenantAccessor { get; private set; }
         protected UserAuth TestUserAuth { get; private set; } = new UserAuth
         {
             UserName = "testuser",
@@ -104,6 +106,9 @@ namespace AgroForm.Tests.Services
             // Registrar IUserContext (usando la implementación real que usa IHttpContextAccessor)
             services.AddScoped<IUserContext, AgroForm.Web.Utilities.UserContext>();
 
+            // Tenant ambiental para los query filters de EF Core
+            services.AddSingleton<ITenantScopeAccessor, TenantScopeAccessor>();
+
             // Configurar UnitOfWork
             services.AddScoped<IUnitOfWork, UnitOfWork>();
             services.AddScoped(typeof(IGenericRepository<>), typeof(GenericRepository<>));
@@ -151,6 +156,15 @@ namespace AgroForm.Tests.Services
             services.AddMemoryCache();
 
             ServiceProvider = services.BuildServiceProvider();
+
+            TenantAccessor = ServiceProvider.GetRequiredService<ITenantScopeAccessor>();
+            TenantAccessor.Default = new TenantScope(
+                idLicencia: 1,
+                idCampania: 1,
+                idUsuario: 1,
+                userName: "testuser",
+                esSuperAdmin: false);
+
             DbContext = ServiceProvider.GetRequiredService<AppDbContext>();
             
             // Ensure a clean database state at the start of each test.
@@ -200,7 +214,25 @@ namespace AgroForm.Tests.Services
                 }
             }
 
-            await DbContext.SaveChangesAsync();
+            // Los datos legacy de los tests no siempre declaran IdLicencia.
+            // Como ahora toda entidad estricta debe pertenecer a una licencia, se
+            // completa con la licencia del test. Los tests de aislamiento que
+            // asignan otra licencia (2, 3, ...) no se ven afectados.
+            foreach (var tenantEntry in DbContext.ChangeTracker.Entries()
+                         .Where(e => e.State == EntityState.Added))
+            {
+                if (tenantEntry.Entity is ITenantEntity tenant && tenant.IdLicencia == null)
+                {
+                    tenant.IdLicencia = TestUserAuth.IdLicencia;
+                }
+            }
+
+            // El seeding de tests crea datos de varias licencias a propósito:
+            // se hace dentro de un scope de sistema para no violar el write guard.
+            using (TenantAccessor.BeginSystemScope("seed de tests"))
+            {
+                await DbContext.SaveChangesAsync();
+            }
 
             // After SaveChangesAsync, all entities that were just inserted are now in
             // Unchanged state. Record them in _persistedEntities so future

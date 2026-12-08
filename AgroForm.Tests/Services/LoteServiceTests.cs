@@ -231,9 +231,11 @@ namespace AgroForm.Tests.Services
         public async Task CreateAsync_DebeAsignarLicenciaYCampania()
         {
             // Arrange
-            var nuevoLote = new Lote 
-            { 
-                Nombre = "Nuevo Lote", 
+            await AddTestDataAsync(new Campo { Id = 1, Nombre = "Campo Test", IdLicencia = 1 });
+
+            var nuevoLote = new Lote
+            {
+                Nombre = "Nuevo Lote",
                 SuperficieHectareas = 150,
                 IdCampo = 1
                 // No asignar IdLicencia ni IdCampania
@@ -253,6 +255,8 @@ namespace AgroForm.Tests.Services
         public async Task UpdateAsync_DebePreservarDatosOriginales()
         {
             // Arrange
+            await AddTestDataAsync(new Campo { Id = 1, Nombre = "Campo Test", IdLicencia = 1 });
+
             var loteOriginal = new Lote 
             { 
                 Id = 1, 
@@ -294,6 +298,8 @@ namespace AgroForm.Tests.Services
         public async Task UpdateAsync_DebeRetornarNotFound_CuandoNoExiste()
         {
             // Arrange
+            await AddTestDataAsync(new Campo { Id = 1, Nombre = "Campo Test", IdLicencia = 1 });
+
             var loteInexistente = new Lote 
             { 
                 Id = 999, 
@@ -349,7 +355,7 @@ namespace AgroForm.Tests.Services
             
             // Verificar que solo se eliminó el de la licencia correcta
             // El lote de otra licencia todavía debe existir en la base de datos
-            var loteRestante = await DbContext.Lotes.FindAsync(3);
+            var loteRestante = await DbContext.Lotes.IgnoreQueryFilters().FirstOrDefaultAsync(l => l.Id == 3);
             Assert.NotNull(loteRestante); // El de otra licencia todavía existe
         }
 
@@ -456,6 +462,23 @@ namespace AgroForm.Tests.Services
             var resultados = await query.ToListAsync();
             Assert.Single(resultados); // Solo el de licencia 1
             Assert.Equal(1, resultados[0].IdLicencia);
+        }
+
+        [Fact]
+        public async Task CreateAsync_ConCampoDeOtraLicencia_DevuelveValidationError()
+        {
+            await AddTestDataAsync(new Campo { Id = 2, Nombre = "Campo ajeno", IdLicencia = 2 });
+
+            var lote = new Lote
+            {
+                Nombre = "Lote inválido",
+                IdCampo = 2
+            };
+
+            var result = await _loteService.CreateAsync(lote);
+
+            Assert.False(result.Success);
+            Assert.Equal("VALIDATION_ERROR", result.ErrorCode);
         }
     }
 }

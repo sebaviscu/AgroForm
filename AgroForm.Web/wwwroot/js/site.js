@@ -1,5 +1,11 @@
 ﻿// Configuración global de CSRF para AJAX
 function getCsrfToken() {
+    // El token de request viaja en el input oculto que genera
+    // @Html.AntiForgeryToken(). La cookie de antiforgery es HttpOnly, así que
+    // no se puede leer desde document.cookie.
+    var input = document.querySelector('input[name="__RequestVerificationToken"]');
+    if (input && input.value) return input.value;
+
     var name = 'X-CSRF-TOKEN';
     var value = '; ' + document.cookie;
     var parts = value.split('; ' + name + '=');

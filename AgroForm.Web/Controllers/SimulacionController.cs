@@ -47,7 +47,9 @@ namespace AgroForm.Web.Controllers
                 // Guardar en sesión encriptado para persistir durante login
                 HttpContext.Session.SetString("SimulacionLicenciaId", _protector.Protect(licenciaId.ToString()));
 
-                // Determinar campaña actual de la licencia simulada y persistirla también
+                // Determinar campaña actual de la licencia simulada y persistirla también.
+                // Si la nueva licencia no tiene campaña, hay que limpiar la anterior:
+                // de lo contrario quedaría una campaña de otra licencia en contexto.
                 var campaniaResult = await _campaniaService.GetCurrentByLicencia(licenciaId);
                 int? campaniaIdToSet = null;
                 if (campaniaResult.Success && campaniaResult.Data != null)
@@ -57,21 +59,27 @@ namespace AgroForm.Web.Controllers
                     _userContext.SetSimulatedCampania(campaniaId);
                     HttpContext.Session.SetString("SimulacionCampaniaId", _protector.Protect(campaniaId.ToString()));
                 }
+                else
+                {
+                    _userContext.SetSimulatedCampania(null);
+                    HttpContext.Session.Remove("SimulacionCampaniaId");
+                }
 
-                // Guardar valores originales para restaurar al detener simulación
+                // Guardar valores originales para restaurar al detener simulación.
+                // Solo la primera simulación guarda los valores reales; si se
+                // simula otra licencia encima, no hay que pisarlos con la anterior.
                 var originalLicencia = User.FindFirst("Licencia")?.Value;
                 var originalCampania = User.FindFirst("Campania")?.Value;
-                if (!string.IsNullOrWhiteSpace(originalLicencia))
+                if (string.IsNullOrWhiteSpace(HttpContext.Session.GetString("SimulacionOriginalLicenciaId"))
+                    && !string.IsNullOrWhiteSpace(originalLicencia))
                     HttpContext.Session.SetString("SimulacionOriginalLicenciaId", _protector.Protect(originalLicencia));
-                if (!string.IsNullOrWhiteSpace(originalCampania))
+                if (string.IsNullOrWhiteSpace(HttpContext.Session.GetString("SimulacionOriginalCampaniaId"))
+                    && !string.IsNullOrWhiteSpace(originalCampania))
                     HttpContext.Session.SetString("SimulacionOriginalCampaniaId", _protector.Protect(originalCampania));
 
                 // Actualizar claims para que la UI (selector campañas) refleje el contexto simulado
                 await UpdateClaimAsync("Licencia", licenciaId.ToString());
-                if (campaniaIdToSet.HasValue)
-                {
-                    await UpdateClaimAsync("Campania", campaniaIdToSet.Value.ToString());
-                }
+                await UpdateClaimAsync("Campania", campaniaIdToSet?.ToString() ?? string.Empty);
 
                 return Json(new { 
                     success = true, 
@@ -83,7 +91,7 @@ namespace AgroForm.Web.Controllers
             }
             catch (Exception ex)
             {
-                return Json(new { success = false, message = "Error al simular licencia: " + ex.Message });
+                return Json(new { success = false, message = "Ocurrió un error al simular la licencia." });
             }
         }
 
@@ -96,8 +104,6 @@ namespace AgroForm.Web.Controllers
                 {
                     return Json(new { success = false, message = "Acceso denegado." });
                 }
-
-                _userContext.ClearSimulation();
 
                 // Restaurar claims originales si existen
                 var encryptedOriginalLicencia = HttpContext.Session.GetString("SimulacionOriginalLicenciaId");
@@ -123,7 +129,9 @@ namespace AgroForm.Web.Controllers
                     }
                     catch { }
                 }
-                
+
+                _userContext.ClearSimulation();
+
                 // Limpiar la sesión
                 HttpContext.Session.Remove("SimulacionLicenciaId");
                 HttpContext.Session.Remove("SimulacionCampaniaId");
@@ -139,7 +147,7 @@ namespace AgroForm.Web.Controllers
             }
             catch (Exception ex)
             {
-                return Json(new { success = false, message = "Error al detener simulación: " + ex.Message });
+                return Json(new { success = false, message = "Ocurrió un error al detener la simulación." });
             }
         }
 
@@ -156,7 +164,7 @@ namespace AgroForm.Web.Controllers
             }
             catch (Exception ex)
             {
-                return Json(new { success = false, message = "Error al obtener estado: " + ex.Message });
+                return Json(new { success = false, message = "Ocurrió un error al obtener el estado." });
             }
         }
 
@@ -180,7 +188,7 @@ namespace AgroForm.Web.Controllers
             var properties = new AuthenticationProperties
             {
                 AllowRefresh = true,
-                IsPersistent = (HttpContext.Request.Cookies[".AspNetCore.Cookies"] != null)
+                IsPersistent = (HttpContext.Request.Cookies["AgroFormAuth"] != null)
             };
 
             await HttpContext.SignInAsync("AgroFormAuth", claimsPrincipal, properties);

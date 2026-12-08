@@ -15,6 +15,25 @@ namespace AgroForm.Business.Services
         {
         }
 
+        public override async Task<OperationResult<CicloCultivo>> UpdateAsync(CicloCultivo entity)
+        {
+            if (!await ExisteEnLicenciaAsync<Lote>(entity.IdLote))
+            {
+                return OperationResult<CicloCultivo>.Failure(
+                    "El lote no existe o no pertenece a su licencia.",
+                    "VALIDATION_ERROR");
+            }
+
+            if (!await ExisteEnLicenciaAsync<Cultivo>(entity.IdCultivo))
+            {
+                return OperationResult<CicloCultivo>.Failure(
+                    "El cultivo no existe o no pertenece a su licencia.",
+                    "VALIDATION_ERROR");
+            }
+
+            return await base.UpdateAsync(entity);
+        }
+
         /// <summary>
         /// Override of CreateAsync that adds cycle-specific logic:
         /// checks for an existing active cycle for the same lot+epoca,
@@ -24,6 +43,20 @@ namespace AgroForm.Business.Services
         {
             try
             {
+                if (!await ExisteEnLicenciaAsync<Lote>(entity.IdLote))
+                {
+                    return OperationResult<CicloCultivo>.Failure(
+                        "El lote no existe o no pertenece a su licencia.",
+                        "VALIDATION_ERROR");
+                }
+
+                if (!await ExisteEnLicenciaAsync<Cultivo>(entity.IdCultivo))
+                {
+                    return OperationResult<CicloCultivo>.Failure(
+                        "El cultivo no existe o no pertenece a su licencia.",
+                        "VALIDATION_ERROR");
+                }
+
                 // Check if there's already an active (non-closed) cycle for this lot + epoca
                 var existingActivo = await _repository.Query()
                     .FirstOrDefaultAsync(c =>
@@ -42,9 +75,8 @@ namespace AgroForm.Business.Services
                 entity.FechaInicio = TimeHelper.GetArgentinaTime();
                 entity.FechaFin = null;
 
-                // CicloCultivo does not implement IEntityBaseWithCampania,
-                // so base.CreateAsync won't auto-assign IdCampania.
-                // We must set it explicitly here.
+                // La campaña activa se asigna en el servicio; CicloCultivo ya
+                // implementa IEntityBaseWithCampania.
                 if (_userContext.IdCampaña.HasValue)
                     entity.IdCampania = _userContext.IdCampaña.Value;
 
@@ -53,7 +85,7 @@ namespace AgroForm.Business.Services
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error creating CicloCultivo for Lote={IdLote}", entity.IdLote);
-                return OperationResult<CicloCultivo>.Failure($"Error al crear el ciclo de cultivo: {ex.Message}", "DATABASE_ERROR");
+                return OperationResult<CicloCultivo>.Failure($"Error al crear el ciclo de cultivo.", "DATABASE_ERROR");
             }
         }
 
@@ -90,7 +122,7 @@ namespace AgroForm.Business.Services
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error closing CicloCultivo Id={IdCicloCultivo}", idCicloCultivo);
-                return OperationResult<CicloCultivo>.Failure($"Error al cerrar el ciclo de cultivo: {ex.Message}", "DATABASE_ERROR");
+                return OperationResult<CicloCultivo>.Failure($"Error al cerrar el ciclo de cultivo.", "DATABASE_ERROR");
             }
         }
 
@@ -121,7 +153,7 @@ namespace AgroForm.Business.Services
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error getting active CicloCultivo for Lote={IdLote}", idLote);
-                return OperationResult<CicloCultivo?>.Failure($"Error al obtener el ciclo activo: {ex.Message}", "DATABASE_ERROR");
+                return OperationResult<CicloCultivo?>.Failure($"Error al obtener el ciclo activo.", "DATABASE_ERROR");
             }
         }
 
@@ -143,7 +175,7 @@ namespace AgroForm.Business.Services
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error getting CicloCultivos for Lote={IdLote}", idLote);
-                return OperationResult<List<CicloCultivo>>.Failure($"Error al obtener los ciclos: {ex.Message}", "DATABASE_ERROR");
+                return OperationResult<List<CicloCultivo>>.Failure($"Error al obtener los ciclos.", "DATABASE_ERROR");
             }
         }
 
@@ -177,7 +209,7 @@ namespace AgroForm.Business.Services
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error getting CicloCultivos for current campaign");
-                return OperationResult<List<CicloCultivo>>.Failure($"Error al obtener los ciclos: {ex.Message}", "DATABASE_ERROR");
+                return OperationResult<List<CicloCultivo>>.Failure($"Error al obtener los ciclos.", "DATABASE_ERROR");
             }
         }
 
@@ -217,7 +249,7 @@ namespace AgroForm.Business.Services
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error getting CicloCultivo details Id={Id}", id);
-                return OperationResult<CicloCultivo>.Failure($"Error al obtener los detalles del ciclo: {ex.Message}", "DATABASE_ERROR");
+                return OperationResult<CicloCultivo>.Failure($"Error al obtener los detalles del ciclo.", "DATABASE_ERROR");
             }
         }
     }

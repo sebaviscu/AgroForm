@@ -2,6 +2,7 @@ using AgroForm.Business.Contracts;
 using AgroForm.Data.DBContext;
 using AgroForm.Model;
 using AgroForm.Model.Actividades;
+using AgroForm.Model.Tenancy;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -10,9 +11,12 @@ namespace AgroForm.Business.Services
 {
     public class CampaniaService : ServiceBase<Campania>, ICampaniaService
     {
-        public CampaniaService(IUnitOfWork unitOfWork, ILogger<ServiceBase<Campania>> logger, IUserContext userContext)
+        private readonly ITenantScopeAccessor _tenantAccessor;
+
+        public CampaniaService(IUnitOfWork unitOfWork, ILogger<ServiceBase<Campania>> logger, IUserContext userContext, ITenantScopeAccessor tenantAccessor)
             : base(unitOfWork, logger, userContext)
         {
+            _tenantAccessor = tenantAccessor;
         }
 
         public override async Task<OperationResult<Campania>> CreateAsync(Campania entity)
@@ -23,7 +27,7 @@ namespace AgroForm.Business.Services
                 if (!validationResult.Success)
                     return OperationResult<Campania>.Failure(validationResult.ErrorMessage);
 
-                foreach (var item in entity.Lotes)
+                foreach (var item in entity.Lotes ?? new List<Lote>())
                 {
                     item.IdLicencia = _userContext.IdLicencia;
                 }
@@ -34,7 +38,7 @@ namespace AgroForm.Business.Services
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al insertar el registro Campania");
-                return OperationResult<Campania>.Failure($"Ocurrió un problema al insertar el registro: {ex.Message}", "DATABASE_ERROR");
+                return OperationResult<Campania>.Failure($"Ocurrió un problema al insertar el registro.", "DATABASE_ERROR");
             }
         }
 
@@ -54,7 +58,7 @@ namespace AgroForm.Business.Services
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al recuperar campaña en curso");
-                return OperationResult<Campania>.Failure($"Ocurrió un problema al recuperar campaña en curso: {ex.Message}", "DATABASE_ERROR");
+                return OperationResult<Campania>.Failure($"Ocurrió un problema al recuperar campaña en curso.", "DATABASE_ERROR");
             }
         }
 
@@ -65,10 +69,11 @@ namespace AgroForm.Business.Services
                 if (idLicencia == null)
                     return OperationResult<Campania>.Failure("ID de licencia no proporcionado", "BAD_REQUEST");
 
-                // Usamos GetQueryWithoutFilters() porque este método se llama desde el login,
-                // donde el usuario aún no está autenticado y _userContext.IdLicencia es null.
-                // El filtro de licencia ya se aplica explícitamente en el Where() siguiente.
-                var campania = await GetQueryWithoutFilters()
+                // Se llama desde el login, antes de que exista tenant en contexto.
+                // El filtro explícito por idLicencia mantiene el aislamiento.
+                using var _ = _tenantAccessor.BeginSystemScope("login: campaña en curso por licencia");
+
+                var campania = await GetQuery()
                     .Where(_ => _.EstadosCampania == EnumClass.EstadosCamapaña.EnCurso || _.EstadosCampania == EnumClass.EstadosCamapaña.Planificada)
                     .FirstOrDefaultAsync(_ => _.IdLicencia == idLicencia);
 
@@ -82,7 +87,7 @@ namespace AgroForm.Business.Services
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al recuperar campaña en curso por licencia {IdLicencia}", idLicencia);
-                return OperationResult<Campania>.Failure($"Ocurrió un problema al recuperar campaña en curso: {ex.Message}", "DATABASE_ERROR");
+                return OperationResult<Campania>.Failure($"Ocurrió un problema al recuperar campaña en curso.", "DATABASE_ERROR");
             }
         }
 
@@ -102,7 +107,7 @@ namespace AgroForm.Business.Services
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al leer el registro con ID {Id}", id);
-                return OperationResult<Campania>.Failure($"Ocurrió un problema al leer el registro: {ex.Message}", "DATABASE_ERROR");
+                return OperationResult<Campania>.Failure($"Ocurrió un problema al leer el registro.", "DATABASE_ERROR");
             }
         }
 
@@ -130,7 +135,7 @@ namespace AgroForm.Business.Services
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al finalizar la campaña con ID {Id}", id);
-                return OperationResult<bool>.Failure($"Ocurrió un problema al finalizar la campaña: {ex.Message}", "DATABASE_ERROR");
+                return OperationResult<bool>.Failure($"Ocurrió un problema al finalizar la campaña.", "DATABASE_ERROR");
             }
         }
 
@@ -222,7 +227,7 @@ namespace AgroForm.Business.Services
             {
                 _logger.LogError(ex, "Error al iniciar la campaña con ID {Id}", id);
                 return OperationResult<Campania>.Failure(
-                    $"Ocurrió un problema al iniciar la campaña: {ex.Message}",
+                    $"Ocurrió un problema al iniciar la campaña.",
                     "DATABASE_ERROR");
             }
         }

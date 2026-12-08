@@ -186,6 +186,7 @@ namespace AgroForm.Tests.Services
                 Nombre = "Estado Original", 
                 Descripcion = "Descripción original",
                 Activo = true,
+                IdLicencia = 1,
                 RegistrationDate = DateTime.Now.AddDays(-1),
                 RegistrationUser = "usuario_original"
             };
@@ -242,7 +243,8 @@ namespace AgroForm.Tests.Services
                 Id = 1, 
                 Nombre = "Estado a Eliminar", 
                 Descripcion = "Descripción",
-                Activo = true
+                Activo = true,
+                IdLicencia = 1
             };
             await AddTestDataAsync(estado);
 
@@ -324,6 +326,25 @@ namespace AgroForm.Tests.Services
             // Verificar que el query incluye todos los estados (sin filtro por licencia)
             var resultados = await query.ToListAsync();
             Assert.Equal(2, resultados.Count); // Todos los estados (sin filtro por licencia)
+        }
+
+        [Fact]
+        public async Task ToggleActivoAsync_EstadoGlobal_DevuelveNotFound()
+        {
+            var global = new EstadoFenologico
+            {
+                Id = 10,
+                Nombre = "Global",
+                Descripcion = "Estado global",
+                Activo = true,
+                IdLicencia = null
+            };
+            await AddTestDataAsync(global);
+
+            var result = await _estadoFenologicoService.ToggleActivoAsync(10);
+
+            Assert.False(result.Success);
+            Assert.Equal("NOT_FOUND", result.ErrorCode);
         }
     }
 }

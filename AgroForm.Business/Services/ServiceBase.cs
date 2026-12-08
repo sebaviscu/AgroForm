@@ -2,6 +2,7 @@ using AgroForm.Business.Contracts;
 using AgroForm.Data.DBContext;
 using AgroForm.Data.Repository;
 using AgroForm.Model;
+using AgroForm.Model.Configuracion;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -26,31 +27,14 @@ namespace AgroForm.Business.Services
         {
             try
             {
-                IQueryable<T> query = _repository.Query().AsNoTracking();
-
-                // Filtrar por licencia si la entidad hereda de EntityBaseWithLicencia
-                if (typeof(EntityBaseWithLicencia).IsAssignableFrom(typeof(T)))
-                {
-                    // For IOptionalLicenciaEntity: bring globals (IdLicencia IS NULL) + own records (IdLicencia = licenseId)
-                    // For strict EntityBaseWithLicencia: only bring own records
-                    if (typeof(IOptionalLicenciaEntity).IsAssignableFrom(typeof(T)))
-                    {
-                        query = query.Where(e => EF.Property<int?>(e, "IdLicencia") == null
-                            || EF.Property<int>(e, "IdLicencia") == _userContext.IdLicencia);
-                    }
-                    else
-                    {
-                        query = query.Where(e => EF.Property<int>(e, "IdLicencia") == _userContext.IdLicencia);
-                    }
-                }
-
-                var list = await query.ToListAsync();
+                // El filtro por licencia lo aplica el query filter global de EF Core.
+                var list = await _repository.Query().AsNoTracking().ToListAsync();
                 return OperationResult<List<T>>.SuccessResult(list);
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al leer todos los registros de {TypeName}", typeof(T).Name);
-                return OperationResult<List<T>>.Failure($"Ocurrió un problema al leer los registros: {ex.Message}", "DATABASE_ERROR");
+                return OperationResult<List<T>>.Failure($"No se pudieron leer los registros.", "DATABASE_ERROR");
             }
         }
 
@@ -80,7 +64,7 @@ namespace AgroForm.Business.Services
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al leer los registros de {TypeName} por campaña", typeof(T).Name);
-                return OperationResult<List<T>>.Failure($"Ocurrió un problema al leer los registros: {ex.Message}", "DATABASE_ERROR");
+                return OperationResult<List<T>>.Failure($"No se pudieron leer los registros.", "DATABASE_ERROR");
             }
         }
 
@@ -93,34 +77,20 @@ namespace AgroForm.Business.Services
         {
             try
             {
-                var entity = await _repository.GetAsync(e => e.Id == id);
+                // El query filter global ya restringe por licencia.
+                var entity = await _repository.Query()
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(e => e.Id == id);
 
                 if (entity == null)
                     return OperationResult<T>.Failure("No se encontró el registro", "NOT_FOUND");
-
-                // Multi-tenancy: verificar que la entidad pertenezca a la licencia actual
-                if (entity is EntityBaseWithLicencia entidadConLicencia)
-                {
-                    // For IOptionalLicenciaEntity: allow access to globals (IdLicencia == null) OR own records
-                    if (entity is IOptionalLicenciaEntity entidadOpcional)
-                    {
-                        if (entidadOpcional.IdLicencia != null && entidadOpcional.IdLicencia != _userContext.IdLicencia)
-                            return OperationResult<T>.Failure("No se encontró el registro", "NOT_FOUND");
-                    }
-                    else
-                    {
-                        // Strict EntityBaseWithLicencia: strict equality check
-                        if (entidadConLicencia.IdLicencia != _userContext.IdLicencia)
-                            return OperationResult<T>.Failure("No se encontró el registro", "NOT_FOUND");
-                    }
-                }
 
                 return OperationResult<T>.SuccessResult(entity);
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al leer el registro con ID {Id}", id);
-                return OperationResult<T>.Failure($"Ocurrió un problema al leer el registro: {ex.Message}", "DATABASE_ERROR");
+                return OperationResult<T>.Failure($"No se pudo leer el registro.", "DATABASE_ERROR");
             }
         }
 
@@ -137,19 +107,14 @@ namespace AgroForm.Business.Services
                 if (!validationResult.Success)
                     return OperationResult<T>.Failure(validationResult.ErrorMessage);
 
-                // Multi-tenancy: Assign IdLicencia based on entity type
-                // For IOptionalLicenciaEntity: SuperAdmin creates globals (NULL), regular users create owned records
+                // Las entidades estrictas reciben IdLicencia en SaveChanges (write guard).
+                // Las opcionales (catálogos/usuarios) conservan el comportamiento global/propio.
                 if (entity is IOptionalLicenciaEntity entidadOpcional)
                 {
-                    // Only assign license if user has a license context (not SuperAdmin creating globals)
                     if (!_userContext.IsSuperAdmin || _userContext.IdLicencia.HasValue)
                     {
                         entidadOpcional.IdLicencia = _userContext.IdLicencia;
                     }
-                }
-                else if (entity is EntityBaseWithLicencia entidadConLicencia)
-                {
-                    entidadConLicencia.IdLicencia = _userContext.IdLicencia;
                 }
 
                 if (entity is IEntityBaseWithCampania entidadConCampania && _userContext.IdCampaña.HasValue)
@@ -169,7 +134,7 @@ namespace AgroForm.Business.Services
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al insertar el registro {TypeName}", typeof(T).Name);
-                return OperationResult<T>.Failure($"Ocurrió un problema al insertar el registro: {ex.Message}", "DATABASE_ERROR");
+                return OperationResult<T>.Failure($"No se pudo insertar el registro.", "DATABASE_ERROR");
             }
         }
 
@@ -183,17 +148,13 @@ namespace AgroForm.Business.Services
                     if (!validationResult.Success)
                         return OperationResult<List<T>>.Failure($"Error de validacion en el registro: {validationResult.ErrorMessage}", "VALIDATION_ERROR");
 
-                    // For IOptionalLicenciaEntity: SuperAdmin creates globals, regular users create owned records
+                    // Las entidades estrictas reciben IdLicencia en SaveChanges (write guard).
                     if (entity is IOptionalLicenciaEntity entidadOpcional)
                     {
                         if (!_userContext.IsSuperAdmin || _userContext.IdLicencia.HasValue)
                         {
                             entidadOpcional.IdLicencia = _userContext.IdLicencia;
                         }
-                    }
-                    else if (entity is EntityBaseWithLicencia entidadConLicencia)
-                    {
-                        entidadConLicencia.IdLicencia = _userContext.IdLicencia;
                     }
 
                     if (entity is IEntityBaseWithCampania entidadConCampania && _userContext.IdCampaña.HasValue)
@@ -211,7 +172,7 @@ namespace AgroForm.Business.Services
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al insertar {Count} registros", entityList.Count);
-                return OperationResult<List<T>>.Failure($"Ocurrio un problema al insertar los registros: {ex.Message}", "DATABASE_ERROR");
+                return OperationResult<List<T>>.Failure($"No se pudieron insertar los registros.", "DATABASE_ERROR");
             }
         }
 
@@ -219,45 +180,40 @@ namespace AgroForm.Business.Services
         {
             try
             {
-                var original = await _repository.GetAsync(x => x.Id == entity.Id);
+                // Cargar la entidad real (tracked y ya filtrada por licencia).
+                var original = await _repository.Query().FirstOrDefaultAsync(x => x.Id == entity.Id);
                 if (original == null)
                     return OperationResult<T>.Failure("El registro que intenta actualizar no existe.", "NOT_FOUND");
 
-                // Preservar campos [NonUpdatable] del registro original
-                entity.RegistrationUser = original.RegistrationUser;
-                entity.RegistrationDate = original.RegistrationDate;
-
-                // For IOptionalLicenciaEntity: preserve original IdLicencia (don't overwrite globals)
-                if (entity is IOptionalLicenciaEntity entidadOpcional)
+                // Un usuario de licencia no puede modificar registros globales.
+                if (original is IOptionalLicenciaEntity opcional
+                    && opcional.IdLicencia == null
+                    && !_userContext.IsSuperAdmin)
                 {
-                    var originalOpcional = (IOptionalLicenciaEntity)original;
-                    entidadOpcional.IdLicencia = originalOpcional.IdLicencia;
-                }
-                else if (entity is EntityBaseWithLicencia entidadConLicencia)
-                {
-                    entidadConLicencia.IdLicencia = _userContext.IdLicencia;
+                    return OperationResult<T>.Failure("El registro que intenta actualizar no existe.", "NOT_FOUND");
                 }
 
-                if (entity is IEntityBaseWithCampania entidadConCampania && _userContext.IdCampaña.HasValue)
-                    entidadConCampania.IdCampania = _userContext.IdCampaña.Value;
+                // Copiar solo campos mutables: nunca Id, IdLicencia, auditoría ni
+                // campos marcados [NonUpdatable]. Esto elimina el mass assignment.
+                // IdCampania tampoco se toca: editar un registro histórico no debe
+                // moverlo silenciosamente a la campaña activa.
+                CopiarPropiedadesMutables(original, entity);
 
-                var validationResult = await ValidateAsync(entity);
+                var validationResult = await ValidateAsync(original);
                 if (!validationResult.Success)
                     return OperationResult<T>.Failure(validationResult.ErrorMessage, "VALIDATION_ERROR");
 
-                // El context tracker se encarga de los cambios. Usamos el repositorio para marcarlo como modificado.
-                await _repository.UpdateAsync(entity);
                 int result = await _unitOfWork.SaveAsync();
 
                 if (result > 0)
-                    return OperationResult<T>.SuccessResult(entity);
+                    return OperationResult<T>.SuccessResult(original);
 
                 return OperationResult<T>.Failure("No se pudo actualizar el registro en la base de datos.", "SAVE_FAILED");
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al actualizar el registro con ID {Id}", entity.Id);
-                return OperationResult<T>.Failure($"Ocurrio un problema al actualizar el registro: {ex.Message}", "DATABASE_ERROR");
+                return OperationResult<T>.Failure($"No se pudo actualizar el registro.", "DATABASE_ERROR");
             }
         }
 
@@ -265,18 +221,50 @@ namespace AgroForm.Business.Services
         {
             try
             {
-                await _repository.UpdateRangeAsync(entityList);
+                var ids = entityList.Select(e => e.Id).Distinct().ToList();
+
+                // Cargar los originales ya filtrados por licencia y copiar solo
+                // campos mutables. Nunca se actualiza una entidad detached con
+                // los valores del cliente (mass assignment / cross-license).
+                var originales = await _repository.Query()
+                    .Where(e => ids.Contains(e.Id))
+                    .ToListAsync();
+
+                if (originales.Count != ids.Count)
+                {
+                    return OperationResult<List<T>>.Failure(
+                        "Uno o más registros no existen o no pertenecen a su licencia.",
+                        "NOT_FOUND");
+                }
+
+                foreach (var entity in entityList)
+                {
+                    var original = originales.First(o => o.Id == entity.Id);
+
+                    if (original is IOptionalLicenciaEntity opcional
+                        && opcional.IdLicencia == null
+                        && !_userContext.IsSuperAdmin)
+                    {
+                        return OperationResult<List<T>>.Failure(
+                            "Uno o más registros no existen o no pertenecen a su licencia.",
+                            "NOT_FOUND");
+                    }
+
+                    CopiarPropiedadesMutables(original, entity);
+                }
+
+                await _repository.UpdateRangeAsync(originales);
                 int result = await _unitOfWork.SaveAsync();
 
                 if (result > 0)
-                    return OperationResult<List<T>>.SuccessResult(entityList);
+                    return OperationResult<List<T>>.SuccessResult(originales);
 
                 return OperationResult<List<T>>.Failure("No se pudieron actualizar los registros.", "SAVE_FAILED");
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al actualizar {Count} registros", entityList.Count);
-                return OperationResult<List<T>>.Failure($"Ocurrio un problema al actualizar los registros: {ex.Message}", "DATABASE_ERROR");
+                return OperationResult<List<T>>.Failure($"No se pudieron actualizar los registros.", "DATABASE_ERROR");
             }
         }
 
@@ -284,27 +272,18 @@ namespace AgroForm.Business.Services
         {
             try
             {
-                // Use GetByIdAsync (FindAsync - tracked) instead of GetAsync (AsNoTracking)
-                // to avoid IdentityMap tracking conflicts with InMemory provider
-                var entity = await _repository.GetByIdAsync(id);
+                // El query filter global restringe a la licencia activa.
+                var entity = await _repository.Query().FirstOrDefaultAsync(x => x.Id == id);
 
                 if (entity == null)
                     return OperationResult.Failure("El registro que intenta eliminar no existe.", "NOT_FOUND");
 
-                // Multi-tenancy: verificar que la entidad pertenezca a la licencia actual
-                if (entity is EntityBaseWithLicencia entidadConLicencia)
+                // Un usuario de licencia no puede borrar registros globales.
+                if (entity is IOptionalLicenciaEntity opcional
+                    && opcional.IdLicencia == null
+                    && !_userContext.IsSuperAdmin)
                 {
-                    // For IOptionalLicenciaEntity: allow deleting own records only (not globals created by others)
-                    if (entity is IOptionalLicenciaEntity entidadOpcional)
-                    {
-                        if (entidadOpcional.IdLicencia != _userContext.IdLicencia)
-                            return OperationResult.Failure("El registro que intenta eliminar no existe.", "NOT_FOUND");
-                    }
-                    else
-                    {
-                        if (entidadConLicencia.IdLicencia != _userContext.IdLicencia)
-                            return OperationResult.Failure("El registro que intenta eliminar no existe.", "NOT_FOUND");
-                    }
+                    return OperationResult.Failure("El registro que intenta eliminar no existe.", "NOT_FOUND");
                 }
 
                 await _repository.DeleteAsync(entity);
@@ -315,7 +294,7 @@ namespace AgroForm.Business.Services
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al eliminar el registro con ID {Id}", id);
-                return OperationResult.Failure($"Ocurrió un problema al eliminar el registro: {ex.Message}", "DATABASE_ERROR");
+                return OperationResult.Failure($"No se pudo eliminar el registro.", "DATABASE_ERROR");
             }
         }
 
@@ -323,7 +302,9 @@ namespace AgroForm.Business.Services
         {
             try
             {
-                var entities = await _repository.GetAllAsync(x => ids.Contains(x.Id));
+                var entities = await _repository.Query()
+                    .Where(x => ids.Contains(x.Id))
+                    .ToListAsync();
                 await _repository.DeleteRangeAsync(entities);
                 int result = await _unitOfWork.SaveAsync();
 
@@ -332,14 +313,13 @@ namespace AgroForm.Business.Services
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al eliminar los registros");
-                return OperationResult.Failure($"Ocurrió un problema al eliminar los registros: {ex.Message}", "DATABASE_ERROR");
+                return OperationResult.Failure($"No se pudieron eliminar los registros.", "DATABASE_ERROR");
             }
         }
 
         public virtual async Task<bool> ExistsAsync(int id)
         {
-            var entity = await _repository.GetAsync(x => x.Id == id);
-            return entity != null;
+            return await _repository.Query().AnyAsync(x => x.Id == id);
         }
 
         public virtual async Task<OperationResult> ValidateAsync(T entity)
@@ -349,30 +329,50 @@ namespace AgroForm.Business.Services
 
         public virtual IQueryable<T> GetQuery()
         {
-            var query = _repository.Query();
-
-            // Filtrar por licencia si la entidad hereda de EntityBaseWithLicencia
-            if (typeof(EntityBaseWithLicencia).IsAssignableFrom(typeof(T)))
-            {
-                // For IOptionalLicenciaEntity: bring globals (IdLicencia IS NULL) + own records
-                if (typeof(IOptionalLicenciaEntity).IsAssignableFrom(typeof(T)))
-                {
-                    query = query.Where(e => EF.Property<int?>(e, "IdLicencia") == null
-                        || EF.Property<int>(e, "IdLicencia") == _userContext.IdLicencia);
-                }
-                else
-                {
-                    query = query.Where(e => EF.Property<int>(e, "IdLicencia") == _userContext.IdLicencia);
-                }
-            }
-
-            return query;
+            // El query filter global "TenantFilter" ya restringe por licencia.
+            return _repository.Query();
         }
 
-        public virtual IQueryable<T> GetQueryWithoutFilters()
+        /// <summary>
+        /// Verifica que una referencia (campo, lote, campaña, cultivo) exista
+        /// dentro de la licencia activa. El query filter del repositorio hace
+        /// que una fila de otra licencia se comporte como inexistente.
+        /// </summary>
+        protected async Task<bool> ExisteEnLicenciaAsync<TReferencia>(int id)
+            where TReferencia : EntityBase
         {
-            // Método exclusivo para login: accede directamente al repositorio sin filtros de licencia
-            return _repository.Query().IgnoreQueryFilters();
+            if (id <= 0)
+                return false;
+
+            return await _unitOfWork.Repository<TReferencia>()
+                .GetAsync(e => e.Id == id) != null;
+        }
+
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, System.Reflection.PropertyInfo[]> MutablePropertiesCache = new();
+
+        /// <summary>
+        /// Copia únicamente propiedades mutables, excluyendo claves, tenant,
+        /// auditoría y cualquier propiedad marcada [NonUpdatable].
+        /// </summary>
+        private static void CopiarPropiedadesMutables(T destino, T origen)
+        {
+            var propiedades = MutablePropertiesCache.GetOrAdd(typeof(T), tipo =>
+                tipo.GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance)
+                    .Where(p => p.CanRead && p.CanWrite)
+                    .Where(p => !p.IsDefined(typeof(NonUpdatableAttribute), inherit: true))
+                    // Solo escalares: nunca navegaciones ni colecciones.
+                    .Where(p => p.PropertyType.IsValueType
+                             || p.PropertyType == typeof(string)
+                             || p.PropertyType == typeof(byte[]))
+                    .Where(p => p.Name != nameof(EntityBase.Id)
+                             && p.Name != "IdLicencia"
+                             && p.Name != "IdCampania")
+                    .ToArray());
+
+            foreach (var propiedad in propiedades)
+            {
+                propiedad.SetValue(destino, propiedad.GetValue(origen));
+            }
         }
     }
 

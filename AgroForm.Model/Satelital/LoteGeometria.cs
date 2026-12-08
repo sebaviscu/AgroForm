@@ -1,4 +1,6 @@
 using System.ComponentModel.DataAnnotations.Schema;
+using AgroForm.Model.Configuracion;
+using AgroForm.Model.Tenancy;
 
 namespace AgroForm.Model.Satelital
 {
@@ -11,9 +13,13 @@ namespace AgroForm.Model.Satelital
     /// FASE 2: simplificación automática con NetTopologySuite.
     /// </summary>
     [Table("LotesGeometria")]
-    public class LoteGeometria
+    public class LoteGeometria : ITenantEntity
     {
         public int Id { get; set; }
+
+        /// <summary>Licencia a la que pertenece la geometria (derivada del lote).</summary>
+        [NonUpdatable]
+        public int? IdLicencia { get; set; }
 
         /// <summary>Lote al que pertenece esta geometría</summary>
         public int IdLote { get; set; }

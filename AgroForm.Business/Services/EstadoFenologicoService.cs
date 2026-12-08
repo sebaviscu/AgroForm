@@ -38,6 +38,9 @@ namespace AgroForm.Business.Services
                 if (estado == null)
                     return OperationResult.Failure("El estado fenológico no existe.", "NOT_FOUND");
 
+                if (estado.IdLicencia == null && !_userContext.IsSuperAdmin)
+                    return OperationResult.Failure("El estado fenológico no existe.", "NOT_FOUND");
+
                 estado.Activo = !estado.Activo;
                 estado.ModificationDate = TimeHelper.GetArgentinaTime();
                 estado.ModificationUser = _userContext.UserName;
@@ -49,7 +52,7 @@ namespace AgroForm.Business.Services
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al alternar Activo del estado fenológico {Id}", id);
-                return OperationResult.Failure($"Ocurrió un problema al alternar el estado: {ex.Message}", "DATABASE_ERROR");
+                return OperationResult.Failure($"Ocurrió un problema al alternar el estado.", "DATABASE_ERROR");
             }
         }
 
@@ -76,7 +79,7 @@ namespace AgroForm.Business.Services
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al crear estado fenológico");
-                return OperationResult<EstadoFenologico>.Failure($"Ocurrió un problema al crear el estado fenológico: {ex.Message}", "DATABASE_ERROR");
+                return OperationResult<EstadoFenologico>.Failure($"Ocurrió un problema al crear el estado fenológico.", "DATABASE_ERROR");
             }
         }
     }

@@ -16,6 +16,30 @@ namespace AgroForm.Business.Services
         {
         }
 
+        public override async Task<OperationResult<RegistroClima>> CreateAsync(RegistroClima entity)
+        {
+            if (entity.IdCampo > 0 && !await ExisteEnLicenciaAsync<Campo>(entity.IdCampo))
+            {
+                return OperationResult<RegistroClima>.Failure(
+                    "El campo no existe o no pertenece a su licencia.",
+                    "VALIDATION_ERROR");
+            }
+
+            return await base.CreateAsync(entity);
+        }
+
+        public override async Task<OperationResult<RegistroClima>> UpdateAsync(RegistroClima entity)
+        {
+            if (!await ExisteEnLicenciaAsync<Campo>(entity.IdCampo))
+            {
+                return OperationResult<RegistroClima>.Failure(
+                    "El campo no existe o no pertenece a su licencia.",
+                    "VALIDATION_ERROR");
+            }
+
+            return await base.UpdateAsync(entity);
+        }
+
         public override async Task<OperationResult<List<RegistroClima>>> GetAllWithDetailsAsync()
         {
             var list = await GetQuery()
@@ -60,7 +84,7 @@ namespace AgroForm.Business.Services
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al obtener Registro de clima {meses}, {idCampo}", meses, idCampo);
-                return OperationResult<List<RegistroClima>>.Failure($"Error al obtener Registro de clima: {ex.Message}", "DATABASE_ERROR");
+                return OperationResult<List<RegistroClima>>.Failure($"Error al obtener Registro de clima.", "DATABASE_ERROR");
             }
         }
 
@@ -92,7 +116,7 @@ namespace AgroForm.Business.Services
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al obtener Registro de clima histórico {meses}, {idCampo}", meses, idCampo);
-                return OperationResult<List<RegistroClima>>.Failure($"Error al obtener Registro de clima histórico: {ex.Message}", "DATABASE_ERROR");
+                return OperationResult<List<RegistroClima>>.Failure($"Error al obtener Registro de clima histórico.", "DATABASE_ERROR");
             }
         }
     }
