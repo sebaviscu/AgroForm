@@ -16,11 +16,14 @@ namespace AgroForm.Web.Utilities
         private UserAuth _user;
         private int? _simulatedLicenciaId;
         private int? _simulatedCampaniaId;
+        private int? _campaniaActivaId;
         private bool _simulationLoaded;
+        private bool _campaignLoaded;
         private bool _isInLoginProcess;
 
         private const string SimLicenciaSessionKey = "SimulacionLicenciaId";
         private const string SimCampaniaSessionKey = "SimulacionCampaniaId";
+        private const string CampaniaActivaSessionKey = "CampaniaActiva";
 
         public UserContext(IHttpContextAccessor httpContextAccessor, IDataProtectionProvider protectionProvider)
         {
@@ -57,9 +60,16 @@ namespace AgroForm.Web.Utilities
             get
             {
                 LoadSimulationFromSessionIfNeeded();
-                // Si ya tenemos un valor simulado, retornarlo
+                LoadCampaignFromSessionIfNeeded();
+
+                // La simulación de un SuperAdmin tiene prioridad.
                 if (_simulatedCampaniaId.HasValue)
                     return _simulatedCampaniaId;
+
+                // La campaña seleccionada en la sesión es la fuente para los
+                // usuarios normales; el claim queda como fallback de login.
+                if (_campaniaActivaId.HasValue)
+                    return _campaniaActivaId;
 
                 return User.IdCampaña;
             }
@@ -131,6 +141,52 @@ namespace AgroForm.Web.Utilities
                 _simulatedCampaniaId = campaniaId;
                 _simulationLoaded = true;
             }
+        }
+
+        public void SetCampaniaActiva(int? campaniaId)
+        {
+            _campaniaActivaId = campaniaId;
+            _campaignLoaded = true;
+
+            var session = _httpContextAccessor.HttpContext?
+                .Features.Get<Microsoft.AspNetCore.Http.Features.ISessionFeature>()?.Session;
+            if (session == null)
+                return;
+
+            if (campaniaId.HasValue)
+                session.SetString(CampaniaActivaSessionKey, _protector.Protect(campaniaId.Value.ToString()));
+            else
+                session.Remove(CampaniaActivaSessionKey);
+        }
+
+        private void LoadCampaignFromSessionIfNeeded()
+        {
+            if (_campaignLoaded)
+                return;
+
+            var session = _httpContextAccessor.HttpContext?
+                .Features.Get<Microsoft.AspNetCore.Http.Features.ISessionFeature>()?.Session;
+            if (session == null)
+            {
+                _campaignLoaded = true;
+                return;
+            }
+
+            var encrypted = session.GetString(CampaniaActivaSessionKey);
+            if (!string.IsNullOrWhiteSpace(encrypted))
+            {
+                try
+                {
+                    if (int.TryParse(_protector.Unprotect(encrypted), out var id))
+                        _campaniaActivaId = id;
+                }
+                catch
+                {
+                    session.Remove(CampaniaActivaSessionKey);
+                }
+            }
+
+            _campaignLoaded = true;
         }
 
         public void ClearSimulation()

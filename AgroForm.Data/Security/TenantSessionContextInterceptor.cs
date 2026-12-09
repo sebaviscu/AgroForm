@@ -16,10 +16,49 @@ namespace AgroForm.Data.Security
     public sealed class TenantSessionContextInterceptor : DbConnectionInterceptor
     {
         private readonly ITenantScopeAccessor _tenantAccessor;
+        private readonly string? _systemConnectionString;
 
-        public TenantSessionContextInterceptor(ITenantScopeAccessor tenantAccessor)
+        public TenantSessionContextInterceptor(
+            ITenantScopeAccessor tenantAccessor,
+            string? systemConnectionString = null)
         {
             _tenantAccessor = tenantAccessor ?? throw new ArgumentNullException(nameof(tenantAccessor));
+            _systemConnectionString = systemConnectionString;
+        }
+
+        public override InterceptionResult ConnectionOpening(
+            DbConnection connection,
+            ConnectionEventData eventData,
+            InterceptionResult result)
+        {
+            AplicarConexionDeSistema(connection);
+            return base.ConnectionOpening(connection, eventData, result);
+        }
+
+        public override ValueTask<InterceptionResult> ConnectionOpeningAsync(
+            DbConnection connection,
+            ConnectionEventData eventData,
+            InterceptionResult result,
+            CancellationToken cancellationToken = default)
+        {
+            AplicarConexionDeSistema(connection);
+            return base.ConnectionOpeningAsync(connection, eventData, result, cancellationToken);
+        }
+
+        private void AplicarConexionDeSistema(DbConnection connection)
+        {
+            if (string.IsNullOrWhiteSpace(_systemConnectionString))
+                return;
+
+            if (_tenantAccessor.Current?.EsScopeSistema != true)
+                return;
+
+            if (!string.Equals(connection.ConnectionString, _systemConnectionString, StringComparison.Ordinal))
+            {
+                // DbConnection permite cambiar la cadena antes de abrir. El
+                // login de sistema es el único miembro de agroform_system_role.
+                connection.ConnectionString = _systemConnectionString;
+            }
         }
 
         public override void ConnectionOpened(DbConnection connection, ConnectionEndEventData eventData)

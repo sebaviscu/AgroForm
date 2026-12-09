@@ -16,6 +16,8 @@ using Polly;
 using Serilog;
 using System.Globalization;
 using System.Text.Json.Serialization;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
 using Mapster;
 
 public class Program
@@ -115,7 +117,16 @@ public class Program
             });
 
             builder.Services.AddSingleton<ITenantScopeAccessor, TenantScopeAccessor>();
-            builder.Services.AddSingleton<TenantSessionContextInterceptor>();
+            var systemConnectionString = builder.Configuration.GetConnectionString("SQLSystem");
+            if (string.IsNullOrWhiteSpace(systemConnectionString))
+            {
+                throw new InvalidOperationException(
+                    "Falta ConnectionStrings:SQLSystem. Es el login de sistema (agroform_system) usado en scopes administrativos; configuralo por secreto/entorno.");
+            }
+
+            builder.Services.AddSingleton(sp => new TenantSessionContextInterceptor(
+                sp.GetRequiredService<ITenantScopeAccessor>(),
+                systemConnectionString));
 
             var connectionString = builder.Configuration.GetConnectionString("SQL");
             if (string.IsNullOrWhiteSpace(connectionString))
@@ -134,6 +145,23 @@ public class Program
                 });
 
                 options.AddInterceptors(sp.GetRequiredService<TenantSessionContextInterceptor>());
+            });
+
+            builder.Services.AddHealthChecks()
+                .AddDbContextCheck<AppDbContext>("sql");
+
+            builder.Services.AddRateLimiter(options =>
+            {
+                options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+                options.AddPolicy("login", context =>
+                    RateLimitPartition.GetFixedWindowLimiter(
+                        context.Connection.RemoteIpAddress?.ToString() ?? "anon",
+                        _ => new FixedWindowRateLimiterOptions
+                        {
+                            PermitLimit = 10,
+                            Window = TimeSpan.FromMinutes(1),
+                            QueueLimit = 0
+                        }));
             });
 
             // Servicios de aplicación
@@ -299,6 +327,14 @@ public class Program
             app.UseStatusCodePagesWithReExecute("/Home/Error", "?statusCode={0}");
 
             // 3. Middlewares de rutas estáticas
+            app.Use(async (context, next) =>
+            {
+                context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+                context.Response.Headers["X-Frame-Options"] = "DENY";
+                context.Response.Headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
+                await next();
+            });
+
             // En producción: la raíz / sirve la landing page (wwwroot/index.html)
             // En desarrollo: se mantiene el comportamiento actual (redirige al login)
             if (!app.Environment.IsDevelopment())
@@ -319,6 +355,7 @@ public class Program
             app.UseSession();
             app.UseAuthentication();
             app.UseAuthorization();
+            app.UseRateLimiter();
 
             // Resuelve el tenant del request una vez y lo deja disponible para
             // los query filters de EF Core (ITenantScopeAccessor).
@@ -367,6 +404,8 @@ public class Program
             app.UseStatusCodePagesWithReExecute("/404");
 
             // 5. Endpoints
+            app.MapHealthChecks("/health").AllowAnonymous();
+
             app.MapControllerRoute(
                 name: "404",
                 pattern: "404",

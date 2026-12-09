@@ -55,7 +55,8 @@ namespace AgroForm.Tests.Security
                             System.Security.Claims.ClaimTypes.Name, "tester"),
                         new System.Security.Claims.Claim(
                             System.Security.Claims.ClaimTypes.Role, ((int)rol).ToString()),
-                        new System.Security.Claims.Claim("Licencia", idLicencia.ToString())
+                        new System.Security.Claims.Claim("Licencia", idLicencia.ToString()),
+                        new System.Security.Claims.Claim("Campania", "1")
                     },
                     "AgroFormAuth"));
 
@@ -97,6 +98,22 @@ namespace AgroForm.Tests.Security
 
             Assert.Equal(2, contexto.IdLicencia);
             Assert.True(contexto.IsSimulating);
+        }
+
+        [Fact]
+        public void SetCampaniaActiva_UsaLaSesionComoFuente()
+        {
+            var (contexto, session) = Crear(Roles.Operador, idLicencia: 1);
+
+            contexto.SetCampaniaActiva(7);
+
+            Assert.Equal(7, contexto.IdCampaña);
+            Assert.Contains("CampaniaActiva", session.Keys);
+
+            contexto.SetCampaniaActiva(null);
+
+            Assert.DoesNotContain("CampaniaActiva", session.Keys);
+            Assert.Equal(1, contexto.IdCampaña);
         }
 
         [Fact]

@@ -1,7 +1,7 @@
 # Versión 1.0.0-multitenancy (candidata)
 
 - **Fecha:** 8 de diciembre de 2026
-- **Estado:** candidata; **no desplegable** hasta verificar RLS contra SQL Server, cerrar el grafo de FKs y rotar credenciales históricas
+- **Estado:** candidata; **no desplegable** hasta completar UAT, rotar/purgar credenciales históricas y cerrar el límite de `DELETE` bajo RLS
 - **Plataforma:** ASP.NET Core MVC + Razor, .NET 10, EF Core 10, SQL Server
 - **Base de partida:** 340 tests unitarios; esta versión cierra con **411 tests verdes**
 
@@ -70,55 +70,75 @@ cambios incompatibles y migración de esquema.
   dejan de ser globales).
 - `Script SQL/rls_multitenancy.sql`: login `agroform_app`, grants, backfill satelital y
   de estados fenológicos, política sobre las tablas de negocio.
+- `Script SQL/fks_compuestas.sql`: claves alternas y FKs `(Id, IdLicencia)` para impedir
+  referencias cruzadas entre campos, campañas y lotes.
+- `Script SQL/IX_indices.sql`: índices multi-tenant idempotentes.
+- `Script SQL/sp_labores.sql`: procedimiento `GetLaboresByAsync`.
+- `Script SQL/migracion_2026_12.sql`: migración incremental para bases existentes.
 
 ## Despliegue
 
-1. Ejecutar `Script SQL/base_datos.sql` **solo** sobre una base nueva (hace `DROP DATABASE`).
-2. Ejecutar `Script SQL/rls_multitenancy.sql` con una cuenta administradora.
-3. Configurar `ConnectionStrings:SQL` con el login `agroform_app`:
+1. Crear una base `AgroForm` vacía y ejecutar `Script SQL/base_datos.sql` (hace
+   `ALTER/DROP/CREATE`; **no** lo ejecutes sobre una base existente).
+2. Ejecutar `Script SQL/fks_compuestas.sql` para agregar las FKs compuestas.
+3. Ejecutar `Script SQL/IX_indices.sql` (idempotente) para los índices multi-tenant.
+4. Ejecutar `Script SQL/sp_labores.sql` para el SP de labores.
+5. Ejecutar `Script SQL/rls_multitenancy.sql` con una cuenta administradora.
+6. Configurar `ConnectionStrings:SQL` con el login `agroform_app` y
+   `ConnectionStrings:SQLSystem` con `agroform_system`:
    - Development: `dotnet user-secrets set "ConnectionStrings:SQL" "<cadena>" --project AgroForm.Web`
-   - Producción: variable de entorno `ConnectionStrings__SQL`.
-4. Definir `Automation:ApiKey` como secreto del entorno y las credenciales de Copernicus
+     y lo mismo para `ConnectionStrings:SQLSystem`.
+   - Producción: variables de entorno `ConnectionStrings__SQL` y `ConnectionStrings__SQLSystem`.
+7. Definir `Automation:ApiKey` como secreto del entorno y las credenciales de Copernicus
    (`Copernicus__ClientId`, `Copernicus__ClientSecret`).
-5. Configurar `DataProtection:KeysPath` fuera del repositorio si no se usa `keys/` local.
-6. Publicar `AgroForm.Web` en .NET 10.
+8. Configurar `DataProtection:KeysPath` fuera del repositorio si no se usa `keys/` local.
+9. Publicar `AgroForm.Web` en .NET 10.
 
 ## Estado de pruebas
 
 - `dotnet build AgroForm.sln --nologo`: 0 errores y 0 advertencias.
-- `dotnet test AgroForm.Tests/AgroForm.Tests.csproj --nologo`: **411/411 correctas**.
+- `dotnet test AgroForm.Tests/AgroForm.Tests.csproj --nologo`: **412/412 correctas**.
+- `dotnet test AgroForm.Tests.Integration/AgroForm.Tests.Integration.csproj --nologo`:
+  **12/12 correctas**.
+- E2E Playwright (`AgroForm.Tests.E2E`): **1 escenario ejecutado / 4 omitidos** por falta
+  de credenciales de prueba; `tsc --noEmit` y `playwright test --list` OK.
 - Cobertura aproximada: 26.6% líneas / 13.8% ramas (Web ~5%, Business ~26%, Model ~40%,
   Data ~95%).
-- No hay tests JS/e2e, ni de integración contra SQL Server, ni `package.json`,
-  Playwright/Cypress o CI.
+- Tests JS/e2e: suite Playwright creada, pero solo 1 escenario corre sin credenciales; los
+  flujos autenticados quedan pendientes de datos de prueba. No hay CI e2e completo.
+- Tests de integración SQL/RLS: 12/12, ejecutados contra SQL Server 2022/LocalDB.
 
 ## Riesgos conocidos y deuda
 
 - **Credenciales que estuvieron versionadas:** los `appsettings` fueron saneados y el key
   ring de `AgroForm.Web/keys/` se retiró, pero hay que **rotar** las credenciales que
   estuvieron en el historial y purgarlo. `appsettings` ya no contiene secretos.
-- **RLS no verificada:** la cadena de producción debe configurarse por entorno con el
-  login `agroform_app` (sin ownership); falta una prueba de integración con SQL Server
-  real. Con `dbo`/`db_owner` RLS no protege.
-- RLS no bloquea `DELETE` (solo `INSERT`/`UPDATE`); la baja depende del write guard.
-- `SESSION_CONTEXT` se publica con `@read_only = 0`; una inyección SQL con el login de app
-  podría alterarlo. Requiere revisión de diseño.
+- **RLS verificada parcialmente:** hay tests contra SQL Server 2022/LocalDB para
+  `SELECT`, `INSERT`, `UPDATE`, `Usuarios`, catálogos opcionales y pool de conexiones.
+  Falta validar en CI con contenedor, el caso `DELETE` y la estrategia definitiva de
+  `SESSION_CONTEXT`.
+- RLS no bloquea `DELETE` (solo `INSERT`/`UPDATE`); la baja depende del write guard de la
+  aplicación. Está documentado como pendiente P0.2/P0.3.
 - `Usuarios` ya tiene RLS estricta y el login abre un scope de sistema; el resto de las
   consultas solo ve su licencia.
-- Faltan FKs compuestas y validación genérica del grafo de FKs. Hoy se validan
-  actividades (lote/campaña), lotes (campo), registros de clima (campo) y ciclos de
-  cultivo (lote/cultivo); quedan otros servicios con referencias por payload.
-- Catálogos siguen como `IdLicencia` nullable en la misma tabla; el modelo
-  global + override (`CatalogoLicencia`/`CultivoLicencia`) es follow-up.
+- FKs compuestas `(Id, IdLicencia)` agregadas en `Script SQL/fks_compuestas.sql` y
+  probadas contra SQL Server real. Faltan las relaciones con padres opcionales
+  (`Cultivo`/`Catalogo`) y la validación genérica de todos los servicios.
+- Catálogos: se mantiene `Catalogo`/`Cultivo` con `IdLicencia` nullable (global/propio) +
+  tablas de visibilidad/orden. Es funcionalmente equivalente a global + override para esta
+  versión; no se migra a tablas separadas para evitar un cambio de esquema sin beneficio
+  operativo inmediato.
 - Persisten dos fuentes de verdad para licencia/campaña (claims y `ITenantScope`);
-  `CampaniaController` todavía reescribe el claim de campaña y no existe `[RequireTenant]`.
-- RLS, FKs e índices no se validan con EF InMemory: falta prueba contra SQL Server real
-  con `agroform_app`.
-- Sin smoke e2e: antes de producción conviene probar login, alta de campo/lote, cambio de
-  licencia simulada y actualización satelital con API key.
+  `CampaniaController` todavía reescribe el claim de campaña. El middleware ya bloquea
+  usuarios sin licencia, pero falta retirar `UpdateClaimAsync` y `SetLoginProcess`.
+- RLS, FKs e índices ya tienen tests de integración contra SQL Server; falta incorporarlos
+  al pipeline y ampliar la matriz de entidades.
+- Smoke e2e parcial: la suite Playwright existe; faltan credenciales/datos semilla para
+  ejecutar login, CRUD, simulación y satélite en CI/staging.
 
 ## Referencias
 
 - `AGENTS.md` — reglas operativas y de arquitectura.
 - `docs/adr/0001-multitenancy-por-licencia.md` — decisión de aislamiento.
 - `plans/plan-multitenancy-2026-12.md` — plan y estado de ejecución.
+- `plans/plan-cierre-produccion-2026-12.md` — plan de cierre para producción.

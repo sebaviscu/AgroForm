@@ -202,7 +202,7 @@ namespace AgroForm.Data.DBContext
                 entity.HasOne<Licencia>()
                     .WithMany()
                     .HasForeignKey(ef => ef.IdLicencia)
-                    .OnDelete(DeleteBehavior.Cascade);
+                    .OnDelete(DeleteBehavior.NoAction);
             });
 
             // LicenciasCultivos - Visibility side table

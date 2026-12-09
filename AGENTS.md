@@ -7,6 +7,8 @@ App de gestión agrícola multi-licencia. ASP.NET Core MVC + Razor, .NET 10, EF 
 ```powershell
 dotnet build AgroForm.sln --nologo
 dotnet test AgroForm.Tests/AgroForm.Tests.csproj --nologo
+dotnet test AgroForm.Tests.Integration/AgroForm.Tests.Integration.csproj --nologo
+cd AgroForm.Tests.E2E; npm install; npx playwright install chromium; npm test
 dotnet test AgroForm.Tests/AgroForm.Tests.csproj --nologo --filter "FullyQualifiedName~CampoServiceTests"
 dotnet run --project AgroForm.Web   # https://localhost:7001 (launchSettings)
 ```
@@ -19,7 +21,7 @@ No hay CI, lint, formatter ni migraciones EF. La verificación es build + tests.
 - `appsettings*.json` solo contiene configuración no sensible. Las credenciales de SQL, Copernicus y `Automation:ApiKey` van en user-secrets o variables de entorno; no las imprimas, repitas ni commitees.
 - Cultura global `es-AR` con coma decimal; cuidado al parsear números en C# y JS.
 - Logs de runtime: `AgroForm.Web/logs/logfile.txt` (Serilog, Warning+; excluye `UnauthorizedAccessException`).
-- Esquema SQL manual en `Script SQL/`. `base_datos.sql` hace `DROP DATABASE`: no lo ejecutes sobre una base existente. `rls_multitenancy.sql` se ejecuta aparte, con una cuenta administradora, y crea el login `agroform_app` que debe usar `ConnectionStrings:SQL`.
+- Esquema SQL manual en `Script SQL/`. `base_datos.sql` hace `DROP DATABASE`: no lo ejecutes sobre una base existente. `fks_compuestas.sql` agrega las FKs `(Id, IdLicencia)`, `IX_indices.sql` los índices, `sp_labores.sql` el SP de labores y `rls_multitenancy.sql` la seguridad. `rls_multitenancy.sql` se ejecuta aparte, con una cuenta administradora, y crea los logins `agroform_app`/`agroform_system` que deben usar `ConnectionStrings:SQL`/`SQLSystem`.
 - `repomix-output.xml` es un snapshot generado de todo el repo; no lo edites ni lo uses como fuente.
 - `docs/ai/` y `.windsurf/global_rules.md` son guías históricas. Contradicen al código en .NET 9/AutoMapper y son anteriores al rediseño de multi-tenancy; no las uses como verdad. Para tenancy, la fuente es `docs/adr/0001-multitenancy-por-licencia.md`.
 

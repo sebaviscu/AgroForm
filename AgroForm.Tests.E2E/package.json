@@ -1,0 +1,18 @@
+{
+  "name": "agroform-tests-e2e",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Pruebas E2E smoke de AgroForm con Playwright Test",
+  "scripts": {
+    "test": "playwright test",
+    "test:headed": "playwright test --headed",
+    "test:list": "playwright test --list",
+    "typecheck": "tsc --noEmit",
+    "codegen": "node scripts/codegen.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "@types/node": "^22.0.0",
+    "typescript": "^5.7.0"
+  }
+}

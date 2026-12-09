@@ -17,12 +17,19 @@ namespace AgroForm.Web.Controllers
     {
         private readonly ILoteService _loteService;
         private readonly ICierreCampaniaService _cierreCampaniaService;
+        private readonly IUserContext _userContext;
 
-        public CampaniaController(ILogger<CampaniaController> logger, ICampaniaService service, ILoteService loteService, ICierreCampaniaService cierreCampaniaService)
+        public CampaniaController(
+            ILogger<CampaniaController> logger,
+            ICampaniaService service,
+            ILoteService loteService,
+            ICierreCampaniaService cierreCampaniaService,
+            IUserContext userContext)
             : base(logger, service)
         {
             _loteService = loteService;
             _cierreCampaniaService = cierreCampaniaService;
+            _userContext = userContext;
         }
 
         public async Task<IActionResult> Index()
@@ -70,7 +77,7 @@ namespace AgroForm.Web.Controllers
             {
                 if (user.IdCampaña == null)
                 {
-                    await UpdateClaimAsync("Campania", response.Object.Id.ToString());
+                    _userContext.SetCampaniaActiva(response.Object.Id);
                     response.Message = "Registro creado correctamente. Se ha asignado la campaña actual.";
                 }
             }
@@ -145,7 +152,7 @@ namespace AgroForm.Web.Controllers
                 }
 
                 // Limpiar el claim de idCampania del usuario
-                await UpdateClaimAsync("Campania", null);
+                _userContext.SetCampaniaActiva(null);
 
                 gResponse.Success = true;
                 gResponse.Message = "Campaña finalizada correctamente";
@@ -177,7 +184,7 @@ namespace AgroForm.Web.Controllers
                 }
 
                 // Actualizar claim del usuario a la nueva campaña activa
-                await UpdateClaimAsync("Campania", id.ToString());
+                _userContext.SetCampaniaActiva(id);
 
                 gResponse.Success = true;
                 gResponse.Object = Map<Campania, CampaniaVM>(result.Data);
@@ -243,10 +250,11 @@ namespace AgroForm.Web.Controllers
                     return BadRequest(gResponse);
                 }
 
+                _userContext.SetCampaniaActiva(id);
+
                 if (user.IdCampaña != id)
                 {
-                    await UpdateClaimAsync("Campania", id.ToString());
-                    gResponse.Message = "Cambio de Camapaña";
+                    gResponse.Message = "Cambio de campaña";
                 }
                 else
                     gResponse.Message = string.Empty;

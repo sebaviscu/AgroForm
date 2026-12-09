@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using System.Security.Claims;
 using static AgroForm.Model.EnumClass;
 
@@ -168,6 +169,7 @@ namespace AgroForm.Web.Controllers
         }
 
         [HttpPost]
+        [EnableRateLimiting("login")]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Login(string email, string password, bool rememberMe)
         {
@@ -243,6 +245,7 @@ namespace AgroForm.Web.Controllers
             }
             
             // Buscar campaña actual
+            _userContext.SetCampaniaActiva(null);
             var campaniaResult = await _campaniaService.GetCurrentByLicencia(user.IdLicencia);
             var idCampania = campaniaResult.Data?.Id.ToString() ?? string.Empty;
 
@@ -312,9 +315,10 @@ namespace AgroForm.Web.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Logout()
         {
-            // La simulación vive en sesión: hay que limpiarla para que un login
-            // posterior en el mismo navegador no herede la licencia simulada.
+            // La simulación y la campaña activa viven en sesión: limpiarlas
+            // evita que un login posterior herede el contexto anterior.
             _userContext.ClearSimulation();
+            _userContext.SetCampaniaActiva(null);
             await HttpContext.SignOutAsync("AgroFormAuth");
             return RedirectToAction("Login", "Access");
         }

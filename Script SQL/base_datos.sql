@@ -9,7 +9,7 @@ DROP DATABASE AgroForm;
 GO
 
 CREATE DATABASE AgroForm;
-
+GO
 
 USE AgroForm;
 GO
@@ -127,7 +127,7 @@ CREATE TABLE EstadosFenologicos (
     RegistrationUser NVARCHAR(150) NULL,
     ModificationDate DATETIME NULL,
     ModificationUser NVARCHAR(150) NULL,
-    FOREIGN KEY (IdLicencia) REFERENCES Licencias(Id) ON DELETE CASCADE,
+    FOREIGN KEY (IdLicencia) REFERENCES Licencias(Id) ON DELETE NO ACTION,
     FOREIGN KEY (IdCultivo) REFERENCES Cultivos(Id) ON DELETE CASCADE
 );
 

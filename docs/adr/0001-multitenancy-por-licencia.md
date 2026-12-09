@@ -103,8 +103,9 @@ Costos y límites conocidos:
   sesión requerido.
 - `InMemory` no valida RLS ni FKs: la capa SQL debe verificarse contra una base real con
   el login `agroform_app`.
-- Persisten como follow-up las FKs compuestas `(IdX, IdLicencia)` y la migración de
-  catálogos al modelo global + tabla override (`CatalogoLicencia`/`CultivoLicencia`).
+- Se mantiene el modelo actual de catálogos (`Catalogo`/`Cultivo` global o propio +
+  tablas de visibilidad/orden) por ser funcionalmente equivalente; una migración a
+  `CatalogoLicencia`/`CultivoLicencia` queda como optimización futura, no bloqueante.
 
 ## Alternativas descartadas
 

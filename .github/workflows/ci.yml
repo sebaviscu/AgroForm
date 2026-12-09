@@ -1,0 +1,87 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    services:
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: "Y"
+          MSSQL_SA_PASSWORD: "YourStrong!Passw0rd"
+          MSSQL_PID: "Developer"
+        ports:
+          - 1433:1433
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P 'YourStrong!Passw0rd' -C -Q 'SELECT 1'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 20
+
+    env:
+      DOTNET_NOLOGO: "true"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+      AGROFORM_SQL_ADMIN_CONNECTION: "Server=localhost,1433;Database=master;User Id=sa;Password=YourStrong!Passw0rd;TrustServerCertificate=True;Encrypt=False"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj', '**/Directory.Packages.props') }}
+          restore-keys: |
+            ${{ runner.os }}-nuget-
+
+      - name: Restore
+        run: dotnet restore AgroForm.sln
+
+      - name: Build
+        run: dotnet build AgroForm.sln --no-restore --configuration Release
+
+      - name: Unit tests
+        run: dotnet test AgroForm.Tests/AgroForm.Tests.csproj --no-build --configuration Release --logger "console;verbosity=normal"
+
+      - name: Integration tests (SQL Server + RLS)
+        run: dotnet test AgroForm.Tests.Integration/AgroForm.Tests.Integration.csproj --no-build --configuration Release --logger "console;verbosity=normal"
+
+      - name: Vulnerable packages
+        run: dotnet list AgroForm.sln package --include-transitive --vulnerable
+
+  secret-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # P0.4 pendiente: escanear el árbol actual. Cuando se roten las
+      # credenciales y se purgue el historial, cambiar a --no-git por un scan
+      # completo del historial.
+      - name: gitleaks (árbol actual)
+        run: |
+          docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:latest \
+            detect --source /repo --no-git --redact --verbose
+
+  e2e-static:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: AgroForm.Tests.E2E
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: AgroForm.Tests.E2E/package-lock.json
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npx playwright test --list

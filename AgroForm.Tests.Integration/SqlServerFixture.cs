@@ -1,0 +1,240 @@
+using System.Text.RegularExpressions;
+using Microsoft.Data.SqlClient;
+using Xunit;
+
+namespace AgroForm.Tests.Integration;
+
+/// <summary>
+/// Crea una base descartable en SQL Server, ejecuta los scripts reales y deja
+/// un login de aplicación sin ownership para probar RLS.
+/// </summary>
+public sealed class SqlServerFixture : IAsyncLifetime
+{
+    private const string DefaultAdminConnection =
+        "Server=(localdb)\\MSSQLLocalDB;Database=master;Integrated Security=True;TrustServerCertificate=True;Encrypt=False";
+
+    private readonly string _adminConnectionString =
+        Environment.GetEnvironmentVariable("AGROFORM_SQL_ADMIN_CONNECTION") ?? DefaultAdminConnection;
+
+    private readonly string _databaseName = "AgroForm_Test_" + Guid.NewGuid().ToString("N")[..8];
+    private readonly string _loginName = "agroform_app_test_" + Guid.NewGuid().ToString("N")[..8];
+    private readonly string _loginPassword = "Test_" + Guid.NewGuid().ToString("N")[..16] + "!";
+    private const string _systemLogin = "agroform_system";
+    private readonly string _systemPassword = "System_" + Guid.NewGuid().ToString("N")[..12] + "!";
+
+    private string ServerName => new SqlConnectionStringBuilder(_adminConnectionString).DataSource;
+
+    public string LoginName => _loginName;
+
+    private string MasterConnectionString =>
+        new SqlConnectionStringBuilder(_adminConnectionString)
+        {
+            InitialCatalog = "master"
+        }.ConnectionString;
+
+    public string AppConnectionString =>
+        new SqlConnectionStringBuilder
+        {
+            DataSource = ServerName,
+            InitialCatalog = _databaseName,
+            UserID = _loginName,
+            Password = _loginPassword,
+            TrustServerCertificate = true,
+            Encrypt = false
+        }.ConnectionString;
+
+    public string AdminConnectionString =>
+        new SqlConnectionStringBuilder(MasterConnectionString)
+        {
+            InitialCatalog = _databaseName
+        }.ConnectionString;
+
+    public string SystemConnectionString =>
+        new SqlConnectionStringBuilder
+        {
+            DataSource = ServerName,
+            InitialCatalog = _databaseName,
+            UserID = _systemLogin,
+            Password = _systemPassword,
+            TrustServerCertificate = true,
+            Encrypt = false
+        }.ConnectionString;
+
+    public async Task InitializeAsync()
+    {
+        await ExecuteOnMasterAsync($"CREATE DATABASE [{_databaseName}];");
+
+        var baseScript = ReadScript("base_datos.sql")
+            .Replace("AgroForm", _databaseName, StringComparison.Ordinal);
+
+        await ExecuteScriptAsync(_adminConnectionString, baseScript);
+
+        var migrationScript = ReadScript("migracion_2026_12.sql")
+            .Replace("AgroForm", _databaseName, StringComparison.Ordinal);
+        await ExecuteScriptAsync(_adminConnectionString, migrationScript);
+
+        var rlsScript = ReadScript("rls_multitenancy.sql")
+            .Replace("AgroForm", _databaseName, StringComparison.Ordinal)
+            .Replace("agroform_app", _loginName, StringComparison.Ordinal)
+            .Replace("CAMBIAR_ESTA_CLAVE_ANTES_DE_EJECUTAR", _loginPassword, StringComparison.Ordinal);
+
+        await ExecuteScriptAsync(_adminConnectionString, rlsScript);
+
+        await ExecuteOnMasterAsync($"""
+IF SUSER_ID(N'{_systemLogin}') IS NULL
+    CREATE LOGIN [{_systemLogin}] WITH PASSWORD = N'{_systemPassword}', CHECK_POLICY = OFF;
+ELSE
+    ALTER LOGIN [{_systemLogin}] WITH PASSWORD = N'{_systemPassword}';
+ALTER LOGIN [{_systemLogin}] ENABLE;
+""");
+
+        await ExecuteScriptAsync(AdminConnectionString, $"""
+IF DATABASE_PRINCIPAL_ID(N'{_systemLogin}') IS NULL
+    CREATE USER [{_systemLogin}] FOR LOGIN [{_systemLogin}];
+""");
+
+        await ExecuteScriptAsync(AdminConnectionString, $"""
+ALTER ROLE agroform_system_role ADD MEMBER [{_systemLogin}];
+GRANT SELECT, INSERT, UPDATE, DELETE ON SCHEMA::dbo TO [{_systemLogin}];
+GRANT EXECUTE ON SCHEMA::dbo TO [{_systemLogin}];
+""");
+
+        var fkScript = ReadScript("fks_compuestas.sql")
+            .Replace("AgroForm", _databaseName, StringComparison.Ordinal);
+        await ExecuteScriptAsync(_adminConnectionString, fkScript);
+
+        var indexScript = ReadScript("IX_indices.sql")
+            .Replace("AgroForm", _databaseName, StringComparison.Ordinal);
+        await ExecuteScriptAsync(_adminConnectionString, indexScript);
+
+        var spScript = ReadScript("sp_labores.sql");
+        await ExecuteScriptAsync(AdminConnectionString, spScript);
+
+        // El script crea el login si no existe. Para el test fijamos una clave
+        // conocida y lo habilitamos explícitamente.
+        await ExecuteOnMasterAsync($"""
+IF SUSER_ID(N'{_loginName}') IS NULL
+    CREATE LOGIN [{_loginName}] WITH PASSWORD = N'{_loginPassword}', CHECK_POLICY = OFF;
+ELSE
+    ALTER LOGIN [{_loginName}] WITH PASSWORD = N'{_loginPassword}';
+ALTER LOGIN [{_loginName}] ENABLE;
+""");
+
+        await SeedAsync();
+    }
+
+    public async Task DisposeAsync()
+    {
+        SqlConnection.ClearAllPools();
+
+        try
+        {
+            await ExecuteOnMasterAsync($@"
+IF DB_ID(N'{_databaseName}') IS NOT NULL
+BEGIN
+    ALTER DATABASE [{_databaseName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
+    DROP DATABASE [{_databaseName}];
+END");
+
+            await ExecuteOnMasterAsync($@"
+IF SUSER_ID(N'{_loginName}') IS NOT NULL
+    DROP LOGIN [{_loginName}];
+IF SUSER_ID(N'{_systemLogin}') IS NOT NULL
+    DROP LOGIN [{_systemLogin}];");
+        }
+        catch
+        {
+            // La limpieza no debe ocultar el resultado del test.
+        }
+    }
+
+    private async Task SeedAsync()
+    {
+        const string sql = """
+EXEC sys.sp_set_session_context @key = N'EsSistema', @value = 1, @read_only = 0;
+SET IDENTITY_INSERT Licencias ON;
+INSERT INTO Licencias (Id, RazonSocial, Activo) VALUES (1, 'Licencia 1', 1), (2, 'Licencia 2', 1);
+SET IDENTITY_INSERT Licencias OFF;
+
+SET IDENTITY_INSERT Campanias ON;
+INSERT INTO Campanias (Id, IdLicencia, EstadosCampania, Nombre, FechaInicio)
+VALUES (1, 1, 1, 'Campaña 1', GETDATE()), (2, 2, 1, 'Campaña 2', GETDATE());
+SET IDENTITY_INSERT Campanias OFF;
+
+SET IDENTITY_INSERT Campos ON;
+INSERT INTO Campos (Id, IdLicencia, Nombre, Latitud, Longitud)
+VALUES (1, 1, 'Campo propio', 0, 0), (2, 2, 'Campo ajeno', 0, 0);
+SET IDENTITY_INSERT Campos OFF;
+
+INSERT INTO Catalogos (Tipo, Nombre, IdLicencia, Activo)
+VALUES (1, 'Catálogo global', NULL, 1), (1, 'Catálogo propio', 1, 1), (1, 'Catálogo ajeno', 2, 1);
+
+INSERT INTO Cultivos (Nombre, IdLicencia, Activo)
+VALUES ('Cultivo global', NULL, 1), ('Cultivo propio', 1, 1), ('Cultivo ajeno', 2, 1);
+
+INSERT INTO Usuarios (IdLicencia, Nombre, Email, Rol, Activo, PasswordHash, PasswordSalt, SuperAdmin)
+VALUES
+    (1, 'Usuario 1', 'u1@test.local', 2, 1, 'hash', 0x00, 0),
+    (2, 'Usuario 2', 'u2@test.local', 2, 1, 'hash', 0x00, 0),
+    (NULL, 'SuperAdmin', 'root@test.local', 1, 1, 'hash', 0x00, 1);
+
+INSERT INTO Lotes (IdLicencia, Nombre, IdCampo, IdCampania)
+VALUES (1, 'Lote propio', 1, 1), (2, 'Lote ajeno', 2, 2);
+""";
+
+        await ExecuteScriptAsync(AdminConnectionString, sql);
+    }
+
+    private static string ReadScript(string fileName)
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root != null)
+        {
+            var candidate = Path.Combine(root.FullName, "Script SQL", fileName);
+            if (File.Exists(candidate))
+                return File.ReadAllText(candidate);
+
+            root = root.Parent;
+        }
+
+        throw new FileNotFoundException($"No se encontró Script SQL/{fileName}");
+    }
+
+    private async Task ExecuteOnMasterAsync(string sql)
+    {
+        await using var connection = new SqlConnection(MasterConnectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        await command.ExecuteNonQueryAsync();
+    }
+
+    private static async Task ExecuteScriptAsync(string connectionString, string script)
+    {
+        await using var connection = new SqlConnection(connectionString);
+        await connection.OpenAsync();
+
+        var batches = Regex.Split(script, @"(?im)^\s*GO\s*$")
+            .Where(b => !string.IsNullOrWhiteSpace(b));
+
+        foreach (var batch in batches)
+        {
+            try
+            {
+                await using var command = connection.CreateCommand();
+                command.CommandText = batch;
+                command.CommandTimeout = 120;
+                await command.ExecuteNonQueryAsync();
+            }
+            catch (Exception ex)
+            {
+                throw new InvalidOperationException(
+                    $"Falló un batch del script ({batch.Trim()[..Math.Min(200, batch.Trim().Length)]}...).",
+                    ex);
+            }
+        }
+    }
+}
+
+[CollectionDefinition("SqlServer")]
+public sealed class SqlServerCollection : ICollectionFixture<SqlServerFixture>;

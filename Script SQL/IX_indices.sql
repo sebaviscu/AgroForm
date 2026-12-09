@@ -1,170 +1,237 @@
+USE AgroForm;
+GO
 -- ============================================
 -- ÍNDICES MULTITENANT (IdLicencia) - Prioridad CRÍTICA
 -- ============================================
 
 -- Tablas principales con IdLicencia
-CREATE INDEX IX_Campos_IdLicencia ON Campos (IdLicencia);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Campos_IdLicencia')
+CREATE  INDEX [IX_Campos_IdLicencia] ON Campos (IdLicencia);
 GO
-CREATE INDEX IX_Campanias_IdLicencia ON Campanias (IdLicencia);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Campanias_IdLicencia')
+CREATE  INDEX [IX_Campanias_IdLicencia] ON Campanias (IdLicencia);
 GO
-CREATE INDEX IX_Lotes_IdLicencia ON Lotes (IdLicencia);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Lotes_IdLicencia')
+CREATE  INDEX [IX_Lotes_IdLicencia] ON Lotes (IdLicencia);
 GO
-CREATE INDEX IX_CicloCultivos_IdLicencia ON CicloCultivos (IdLicencia);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_CicloCultivos_IdLicencia')
+CREATE  INDEX [IX_CicloCultivos_IdLicencia] ON CicloCultivos (IdLicencia);
 GO
-CREATE INDEX IX_RegistrosClima_IdLicencia ON RegistrosClima (IdLicencia);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_RegistrosClima_IdLicencia')
+CREATE  INDEX [IX_RegistrosClima_IdLicencia] ON RegistrosClima (IdLicencia);
 GO
-CREATE INDEX IX_Gastos_IdLicencia ON Gastos (IdLicencia);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Gastos_IdLicencia')
+CREATE  INDEX [IX_Gastos_IdLicencia] ON Gastos (IdLicencia);
 GO
-CREATE INDEX IX_ReporteCierreCampania_IdLicencia ON ReporteCierreCampania (IdLicencia);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_ReporteCierreCampania_IdLicencia')
+CREATE  INDEX [IX_ReporteCierreCampania_IdLicencia] ON ReporteCierreCampania (IdLicencia);
 GO
-CREATE INDEX IX_Usuarios_IdLicencia ON Usuarios (IdLicencia);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Usuarios_IdLicencia')
+CREATE  INDEX [IX_Usuarios_IdLicencia] ON Usuarios (IdLicencia);
 GO
 
 -- Tablas de actividades (todas usan IdLicencia)
-CREATE INDEX IX_Siembras_IdLicencia ON Siembras (IdLicencia);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Siembras_IdLicencia')
+CREATE  INDEX [IX_Siembras_IdLicencia] ON Siembras (IdLicencia);
 GO
-CREATE INDEX IX_Riegos_IdLicencia ON Riegos (IdLicencia);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Riegos_IdLicencia')
+CREATE  INDEX [IX_Riegos_IdLicencia] ON Riegos (IdLicencia);
 GO
-CREATE INDEX IX_Fertilizaciones_IdLicencia ON Fertilizaciones (IdLicencia);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Fertilizaciones_IdLicencia')
+CREATE  INDEX [IX_Fertilizaciones_IdLicencia] ON Fertilizaciones (IdLicencia);
 GO
-CREATE INDEX IX_Pulverizaciones_IdLicencia ON Pulverizaciones (IdLicencia);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Pulverizaciones_IdLicencia')
+CREATE  INDEX [IX_Pulverizaciones_IdLicencia] ON Pulverizaciones (IdLicencia);
 GO
-CREATE INDEX IX_Monitoreos_IdLicencia ON Monitoreos (IdLicencia);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Monitoreos_IdLicencia')
+CREATE  INDEX [IX_Monitoreos_IdLicencia] ON Monitoreos (IdLicencia);
 GO
-CREATE INDEX IX_AnalisisSuelos_IdLicencia ON AnalisisSuelos (IdLicencia);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_AnalisisSuelos_IdLicencia')
+CREATE  INDEX [IX_AnalisisSuelos_IdLicencia] ON AnalisisSuelos (IdLicencia);
 GO
-CREATE INDEX IX_Cosechas_IdLicencia ON Cosechas (IdLicencia);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Cosechas_IdLicencia')
+CREATE  INDEX [IX_Cosechas_IdLicencia] ON Cosechas (IdLicencia);
 GO
-CREATE INDEX IX_OtrasLabores_IdLicencia ON OtrasLabores (IdLicencia);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_OtrasLabores_IdLicencia')
+CREATE  INDEX [IX_OtrasLabores_IdLicencia] ON OtrasLabores (IdLicencia);
 GO
-CREATE INDEX IX_Acopios_IdLicencia ON Acopios (IdLicencia);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Acopios_IdLicencia')
+CREATE  INDEX [IX_Acopios_IdLicencia] ON Acopios (IdLicencia);
 GO
 
 -- ============================================
 -- ÍNDICES COMPUESTOS (IdLicencia + IdCampania) - Prioridad CRÍTICA
 -- ============================================
 -- Para el SP GetLaboresByAsync y consultas frecuentes
-CREATE INDEX IX_Siembras_IdLicencia_IdCampania ON Siembras (IdLicencia, IdCampania);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Siembras_IdLicencia_IdCampania')
+CREATE  INDEX [IX_Siembras_IdLicencia_IdCampania] ON Siembras (IdLicencia, IdCampania);
 GO
-CREATE INDEX IX_Riegos_IdLicencia_IdCampania ON Riegos (IdLicencia, IdCampania);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Riegos_IdLicencia_IdCampania')
+CREATE  INDEX [IX_Riegos_IdLicencia_IdCampania] ON Riegos (IdLicencia, IdCampania);
 GO
-CREATE INDEX IX_Fertilizaciones_IdLicencia_IdCampania ON Fertilizaciones (IdLicencia, IdCampania);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Fertilizaciones_IdLicencia_IdCampania')
+CREATE  INDEX [IX_Fertilizaciones_IdLicencia_IdCampania] ON Fertilizaciones (IdLicencia, IdCampania);
 GO
-CREATE INDEX IX_Pulverizaciones_IdLicencia_IdCampania ON Pulverizaciones (IdLicencia, IdCampania);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Pulverizaciones_IdLicencia_IdCampania')
+CREATE  INDEX [IX_Pulverizaciones_IdLicencia_IdCampania] ON Pulverizaciones (IdLicencia, IdCampania);
 GO
-CREATE INDEX IX_Monitoreos_IdLicencia_IdCampania ON Monitoreos (IdLicencia, IdCampania);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Monitoreos_IdLicencia_IdCampania')
+CREATE  INDEX [IX_Monitoreos_IdLicencia_IdCampania] ON Monitoreos (IdLicencia, IdCampania);
 GO
-CREATE INDEX IX_AnalisisSuelos_IdLicencia_IdCampania ON AnalisisSuelos (IdLicencia, IdCampania);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_AnalisisSuelos_IdLicencia_IdCampania')
+CREATE  INDEX [IX_AnalisisSuelos_IdLicencia_IdCampania] ON AnalisisSuelos (IdLicencia, IdCampania);
 GO
-CREATE INDEX IX_Cosechas_IdLicencia_IdCampania ON Cosechas (IdLicencia, IdCampania);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Cosechas_IdLicencia_IdCampania')
+CREATE  INDEX [IX_Cosechas_IdLicencia_IdCampania] ON Cosechas (IdLicencia, IdCampania);
 GO
-CREATE INDEX IX_OtrasLabores_IdLicencia_IdCampania ON OtrasLabores (IdLicencia, IdCampania);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_OtrasLabores_IdLicencia_IdCampania')
+CREATE  INDEX [IX_OtrasLabores_IdLicencia_IdCampania] ON OtrasLabores (IdLicencia, IdCampania);
 GO
-CREATE INDEX IX_Acopios_IdLicencia_IdCampania ON Acopios (IdLicencia, IdCampania);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Acopios_IdLicencia_IdCampania')
+CREATE  INDEX [IX_Acopios_IdLicencia_IdCampania] ON Acopios (IdLicencia, IdCampania);
 GO
-CREATE INDEX IX_Lotes_IdLicencia_IdCampania ON Lotes (IdLicencia, IdCampania);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Lotes_IdLicencia_IdCampania')
+CREATE  INDEX [IX_Lotes_IdLicencia_IdCampania] ON Lotes (IdLicencia, IdCampania);
 GO
-CREATE INDEX IX_CicloCultivos_IdLicencia_IdCampania ON CicloCultivos (IdLicencia, IdCampania);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_CicloCultivos_IdLicencia_IdCampania')
+CREATE  INDEX [IX_CicloCultivos_IdLicencia_IdCampania] ON CicloCultivos (IdLicencia, IdCampania);
 GO
 
 -- ============================================
 -- ÍNDICES POR LOTE (IdLicencia + IdLote) - Prioridad ALTA
 -- ============================================
 -- Para búsquedas por lote (muy frecuente en actividades)
-CREATE INDEX IX_Siembras_IdLicencia_IdLote ON Siembras (IdLicencia, IdLote);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Siembras_IdLicencia_IdLote')
+CREATE  INDEX [IX_Siembras_IdLicencia_IdLote] ON Siembras (IdLicencia, IdLote);
 GO
-CREATE INDEX IX_Riegos_IdLicencia_IdLote ON Riegos (IdLicencia, IdLote);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Riegos_IdLicencia_IdLote')
+CREATE  INDEX [IX_Riegos_IdLicencia_IdLote] ON Riegos (IdLicencia, IdLote);
 GO
-CREATE INDEX IX_Fertilizaciones_IdLicencia_IdLote ON Fertilizaciones (IdLicencia, IdLote);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Fertilizaciones_IdLicencia_IdLote')
+CREATE  INDEX [IX_Fertilizaciones_IdLicencia_IdLote] ON Fertilizaciones (IdLicencia, IdLote);
 GO
-CREATE INDEX IX_Pulverizaciones_IdLicencia_IdLote ON Pulverizaciones (IdLicencia, IdLote);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Pulverizaciones_IdLicencia_IdLote')
+CREATE  INDEX [IX_Pulverizaciones_IdLicencia_IdLote] ON Pulverizaciones (IdLicencia, IdLote);
 GO
-CREATE INDEX IX_Monitoreos_IdLicencia_IdLote ON Monitoreos (IdLicencia, IdLote);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Monitoreos_IdLicencia_IdLote')
+CREATE  INDEX [IX_Monitoreos_IdLicencia_IdLote] ON Monitoreos (IdLicencia, IdLote);
 GO
-CREATE INDEX IX_AnalisisSuelos_IdLicencia_IdLote ON AnalisisSuelos (IdLicencia, IdLote);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_AnalisisSuelos_IdLicencia_IdLote')
+CREATE  INDEX [IX_AnalisisSuelos_IdLicencia_IdLote] ON AnalisisSuelos (IdLicencia, IdLote);
 GO
-CREATE INDEX IX_Cosechas_IdLicencia_IdLote ON Cosechas (IdLicencia, IdLote);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Cosechas_IdLicencia_IdLote')
+CREATE  INDEX [IX_Cosechas_IdLicencia_IdLote] ON Cosechas (IdLicencia, IdLote);
 GO
-CREATE INDEX IX_OtrasLabores_IdLicencia_IdLote ON OtrasLabores (IdLicencia, IdLote);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_OtrasLabores_IdLicencia_IdLote')
+CREATE  INDEX [IX_OtrasLabores_IdLicencia_IdLote] ON OtrasLabores (IdLicencia, IdLote);
 GO
-CREATE INDEX IX_Acopios_IdLicencia_IdLote ON Acopios (IdLicencia, IdLote);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Acopios_IdLicencia_IdLote')
+CREATE  INDEX [IX_Acopios_IdLicencia_IdLote] ON Acopios (IdLicencia, IdLote);
 GO
 
 -- ============================================
 -- ÍNDICES PARA JOINS FRECUENTES - Prioridad IMPORTANTE
 -- ============================================
 -- Para joins con Lotes
-CREATE INDEX IX_Lotes_IdCampo ON Lotes (IdCampo);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Lotes_IdCampo')
+CREATE  INDEX [IX_Lotes_IdCampo] ON Lotes (IdCampo);
 GO
-CREATE INDEX IX_CicloCultivos_IdLote ON CicloCultivos (IdLote);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_CicloCultivos_IdLote')
+CREATE  INDEX [IX_CicloCultivos_IdLote] ON CicloCultivos (IdLote);
 GO
-CREATE INDEX IX_CicloCultivos_IdCultivo ON CicloCultivos (IdCultivo);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_CicloCultivos_IdCultivo')
+CREATE  INDEX [IX_CicloCultivos_IdCultivo] ON CicloCultivos (IdCultivo);
 GO
-CREATE INDEX IX_CicloCultivos_IdCampania ON CicloCultivos (IdCampania);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_CicloCultivos_IdCampania')
+CREATE  INDEX [IX_CicloCultivos_IdCampania] ON CicloCultivos (IdCampania);
 GO
 
 -- ============================================
 -- ÍNDICES PARA TABLAS DE VISIBILIDAD
 -- ============================================
 -- Cultivo
-CREATE INDEX IX_Cultivos_IdLicencia ON Cultivos (IdLicencia);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Cultivos_IdLicencia')
+CREATE  INDEX [IX_Cultivos_IdLicencia] ON Cultivos (IdLicencia);
 GO
-CREATE INDEX IX_LicenciasCultivos_IdLicencia ON LicenciasCultivos (IdLicencia);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_LicenciasCultivos_IdLicencia')
+CREATE  INDEX [IX_LicenciasCultivos_IdLicencia] ON LicenciasCultivos (IdLicencia);
 GO
-CREATE INDEX IX_LicenciasCultivos_IdCultivo ON LicenciasCultivos (IdCultivo);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_LicenciasCultivos_IdCultivo')
+CREATE  INDEX [IX_LicenciasCultivos_IdCultivo] ON LicenciasCultivos (IdCultivo);
 GO
 
 -- Catalogo
-CREATE INDEX IX_Catalogos_IdLicencia ON Catalogos (IdLicencia);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Catalogos_IdLicencia')
+CREATE  INDEX [IX_Catalogos_IdLicencia] ON Catalogos (IdLicencia);
 GO
-CREATE INDEX IX_LicenciasCatalogos_IdLicencia ON LicenciasCatalogos (IdLicencia);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_LicenciasCatalogos_IdLicencia')
+CREATE  INDEX [IX_LicenciasCatalogos_IdLicencia] ON LicenciasCatalogos (IdLicencia);
 GO
-CREATE INDEX IX_LicenciasCatalogos_IdCatalogo ON LicenciasCatalogos (IdCatalogo);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_LicenciasCatalogos_IdCatalogo')
+CREATE  INDEX [IX_LicenciasCatalogos_IdCatalogo] ON LicenciasCatalogos (IdCatalogo);
 GO
 
 -- ============================================
 -- ÍNDICES ADICIONALES IMPORTANTES
 -- ============================================
 -- Para búsquedas por fecha en actividades
-CREATE INDEX IX_Siembras_IdLicencia_Fecha ON Siembras (IdLicencia, Fecha);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Siembras_IdLicencia_Fecha')
+CREATE  INDEX [IX_Siembras_IdLicencia_Fecha] ON Siembras (IdLicencia, Fecha);
 GO
-CREATE INDEX IX_Riegos_IdLicencia_Fecha ON Riegos (IdLicencia, Fecha);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Riegos_IdLicencia_Fecha')
+CREATE  INDEX [IX_Riegos_IdLicencia_Fecha] ON Riegos (IdLicencia, Fecha);
 GO
-CREATE INDEX IX_Fertilizaciones_IdLicencia_Fecha ON Fertilizaciones (IdLicencia, Fecha);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Fertilizaciones_IdLicencia_Fecha')
+CREATE  INDEX [IX_Fertilizaciones_IdLicencia_Fecha] ON Fertilizaciones (IdLicencia, Fecha);
 GO
-CREATE INDEX IX_Pulverizaciones_IdLicencia_Fecha ON Pulverizaciones (IdLicencia, Fecha);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Pulverizaciones_IdLicencia_Fecha')
+CREATE  INDEX [IX_Pulverizaciones_IdLicencia_Fecha] ON Pulverizaciones (IdLicencia, Fecha);
 GO
-CREATE INDEX IX_Monitoreos_IdLicencia_Fecha ON Monitoreos (IdLicencia, Fecha);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Monitoreos_IdLicencia_Fecha')
+CREATE  INDEX [IX_Monitoreos_IdLicencia_Fecha] ON Monitoreos (IdLicencia, Fecha);
 GO
-CREATE INDEX IX_AnalisisSuelos_IdLicencia_Fecha ON AnalisisSuelos (IdLicencia, Fecha);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_AnalisisSuelos_IdLicencia_Fecha')
+CREATE  INDEX [IX_AnalisisSuelos_IdLicencia_Fecha] ON AnalisisSuelos (IdLicencia, Fecha);
 GO
-CREATE INDEX IX_Cosechas_IdLicencia_Fecha ON Cosechas (IdLicencia, Fecha);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Cosechas_IdLicencia_Fecha')
+CREATE  INDEX [IX_Cosechas_IdLicencia_Fecha] ON Cosechas (IdLicencia, Fecha);
 GO
-CREATE INDEX IX_OtrasLabores_IdLicencia_Fecha ON OtrasLabores (IdLicencia, Fecha);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_OtrasLabores_IdLicencia_Fecha')
+CREATE  INDEX [IX_OtrasLabores_IdLicencia_Fecha] ON OtrasLabores (IdLicencia, Fecha);
 GO
-CREATE INDEX IX_Acopios_IdLicencia_Fecha ON Acopios (IdLicencia, Fecha);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Acopios_IdLicencia_Fecha')
+CREATE  INDEX [IX_Acopios_IdLicencia_Fecha] ON Acopios (IdLicencia, Fecha);
 GO
 
 -- ============================================
 -- ÍNDICES: FK de Unidades de Medida en tablas de labor
 -- ============================================
-CREATE INDEX IX_Siembras_IdUnidadSuperficie ON Siembras (IdUnidadSuperficie);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Siembras_IdUnidadSuperficie')
+CREATE  INDEX [IX_Siembras_IdUnidadSuperficie] ON Siembras (IdUnidadSuperficie);
 GO
-CREATE INDEX IX_Siembras_IdUnidadDensidad ON Siembras (IdUnidadDensidad);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Siembras_IdUnidadDensidad')
+CREATE  INDEX [IX_Siembras_IdUnidadDensidad] ON Siembras (IdUnidadDensidad);
 GO
-CREATE INDEX IX_Pulverizaciones_IdUnidadVolumen ON Pulverizaciones (IdUnidadVolumen);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Pulverizaciones_IdUnidadVolumen')
+CREATE  INDEX [IX_Pulverizaciones_IdUnidadVolumen] ON Pulverizaciones (IdUnidadVolumen);
 GO
-CREATE INDEX IX_Pulverizaciones_IdUnidadDosis ON Pulverizaciones (IdUnidadDosis);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Pulverizaciones_IdUnidadDosis')
+CREATE  INDEX [IX_Pulverizaciones_IdUnidadDosis] ON Pulverizaciones (IdUnidadDosis);
 GO
-CREATE INDEX IX_Fertilizaciones_IdUnidadCantidad ON Fertilizaciones (IdUnidadCantidad);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Fertilizaciones_IdUnidadCantidad')
+CREATE  INDEX [IX_Fertilizaciones_IdUnidadCantidad] ON Fertilizaciones (IdUnidadCantidad);
 GO
-CREATE INDEX IX_Fertilizaciones_IdUnidadDosis ON Fertilizaciones (IdUnidadDosis);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Fertilizaciones_IdUnidadDosis')
+CREATE  INDEX [IX_Fertilizaciones_IdUnidadDosis] ON Fertilizaciones (IdUnidadDosis);
 GO
-CREATE INDEX IX_Riegos_IdUnidadVolumenAgua ON Riegos (IdUnidadVolumenAgua);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Riegos_IdUnidadVolumenAgua')
+CREATE  INDEX [IX_Riegos_IdUnidadVolumenAgua] ON Riegos (IdUnidadVolumenAgua);
 GO
-CREATE INDEX IX_Cosechas_IdUnidadRendimiento ON Cosechas (IdUnidadRendimiento);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Cosechas_IdUnidadRendimiento')
+CREATE  INDEX [IX_Cosechas_IdUnidadRendimiento] ON Cosechas (IdUnidadRendimiento);
 GO
-CREATE INDEX IX_Cosechas_IdUnidadSuperficieCosechada ON Cosechas (IdUnidadSuperficieCosechada);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Cosechas_IdUnidadSuperficieCosechada')
+CREATE  INDEX [IX_Cosechas_IdUnidadSuperficieCosechada] ON Cosechas (IdUnidadSuperficieCosechada);
 GO
 
 
@@ -172,9 +239,11 @@ GO
 -- ÍNDICES UNIDADES DE MEDIDA
 -- ============================================
 
-CREATE INDEX IX_UnidadesMedida_Categoria ON UnidadesMedida (Categoria);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_UnidadesMedida_Categoria')
+CREATE  INDEX [IX_UnidadesMedida_Categoria] ON UnidadesMedida (Categoria);
 GO
-CREATE INDEX IX_UnidadesMedida_DimensionBase ON UnidadesMedida (DimensionBase);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_UnidadesMedida_DimensionBase')
+CREATE  INDEX [IX_UnidadesMedida_DimensionBase] ON UnidadesMedida (DimensionBase);
 GO
 
 
@@ -183,29 +252,30 @@ GO
 -- ÍNDICES SATELITES
 -- ============================================
 
-CREATE NONCLUSTERED INDEX [IX_IndicesSatelitales_Lote_Fecha]
-	ON [dbo].[IndicesSatelitales] ([IdLote], [FechaCaptura] DESC);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_IndicesSatelitales_Lote_Fecha')
+CREATE NONCLUSTERED  INDEX [IX_IndicesSatelitales_Lote_Fecha] ON [dbo].[IndicesSatelitales] ([IdLote], [FechaCaptura] DESC);
 GO
-CREATE NONCLUSTERED INDEX [IX_IndicesSatelitales_Licencia]
-	ON [dbo].[IndicesSatelitales] ([IdLicencia]);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_IndicesSatelitales_Licencia')
+CREATE NONCLUSTERED  INDEX [IX_IndicesSatelitales_Licencia] ON [dbo].[IndicesSatelitales] ([IdLicencia]);
 GO
-CREATE NONCLUSTERED INDEX [IX_IndicesSatelitales_FechaCaptura]
-	ON [dbo].[IndicesSatelitales] ([FechaCaptura]);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_IndicesSatelitales_FechaCaptura')
+CREATE NONCLUSTERED  INDEX [IX_IndicesSatelitales_FechaCaptura] ON [dbo].[IndicesSatelitales] ([FechaCaptura]);
 GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_LotesGeometria_Lote')
    CREATE NONCLUSTERED INDEX [IX_LotesGeometria_Lote]
         ON [dbo].[LotesGeometria] ([IdLote]);
 GO
-CREATE NONCLUSTERED INDEX [IX_LogsConsultasSatelitales_Fecha]
-        ON [dbo].[LogsConsultasSatelitales] ([FechaConsulta] DESC);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_LogsConsultasSatelitales_Fecha')
+CREATE NONCLUSTERED  INDEX [IX_LogsConsultasSatelitales_Fecha] ON [dbo].[LogsConsultasSatelitales] ([FechaConsulta] DESC);
 GO
-CREATE NONCLUSTERED INDEX [IX_LogsConsultasSatelitales_Lote]
-        ON [dbo].[LogsConsultasSatelitales] ([IdLote]);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_LogsConsultasSatelitales_Lote')
+CREATE NONCLUSTERED  INDEX [IX_LogsConsultasSatelitales_Lote] ON [dbo].[LogsConsultasSatelitales] ([IdLote]);
 GO    
-CREATE NONCLUSTERED INDEX [IX_LogsConsultasSatelitales_Tipo]
-        ON [dbo].[LogsConsultasSatelitales] ([TipoConsulta]);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_LogsConsultasSatelitales_Tipo')
+CREATE NONCLUSTERED  INDEX [IX_LogsConsultasSatelitales_Tipo] ON [dbo].[LogsConsultasSatelitales] ([TipoConsulta]);
 GO    
     -- Índice para GetLotesPendientesAsync (filtra por exitoso + licencia)
-CREATE NONCLUSTERED INDEX [IX_LogsConsultasSatelitales_Licencia_Exitoso]
-        ON [dbo].[LogsConsultasSatelitales] ([IdLicencia], [Exitoso])
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_LogsConsultasSatelitales_Licencia_Exitoso')
+CREATE NONCLUSTERED  INDEX [IX_LogsConsultasSatelitales_Licencia_Exitoso] ON [dbo].[LogsConsultasSatelitales] ([IdLicencia], [Exitoso])
         INCLUDE ([IdLote], [FechaConsulta]);
 
