@@ -45,19 +45,19 @@ function initFiltros() {
     if (model.campanias) {
         var $sel = $('#filtroCampania');
         model.campanias.forEach(function (c) {
-            $sel.append('<option value="' + c.id + '">' + c.nombre + '</option>');
+            $sel.append($('<option>', { value: c.id, text: c.nombre }));
         });
     }
     if (model.campos) {
         var $sel = $('#filtroCampo');
         model.campos.forEach(function (c) {
-            $sel.append('<option value="' + c.id + '">' + c.nombre + '</option>');
+            $sel.append($('<option>', { value: c.id, text: c.nombre }));
         });
     }
     if (model.cultivos) {
         var $sel = $('#filtroCultivo');
         model.cultivos.forEach(function (c) {
-            $sel.append('<option value="' + c.id + '">' + c.nombre + '</option>');
+            $sel.append($('<option>', { value: c.id, text: c.nombre }));
         });
     }
 
@@ -75,7 +75,7 @@ function initFiltros() {
             $.getJSON('/Reporte/GetLotesByCampo/' + campoId, function (response) {
                 if (response.success && response.data) {
                     response.data.forEach(function (l) {
-                        $loteSel.append('<option value="' + l.id + '">' + l.nombre + '</option>');
+                        $loteSel.append($('<option>', { value: l.id, text: l.nombre }));
                     });
                 }
             });
@@ -267,8 +267,8 @@ function renderKpis(kpis) {
             '</div>' +
             '<div class="flex-grow-1 min-width-0">' +
             '<small class="text-muted d-block text-truncate">' + c.label + '</small>' +
-            '<strong class="fs-5 d-block text-truncate">' + c.value + '</strong>' +
-            '<small class="' + (c.cls || 'text-muted') + ' text-truncate d-block">' + c.sub + '</small>' +
+            '<strong class="fs-5 d-block text-truncate">' + escapeHtml(c.value) + '</strong>' +
+            '<small class="' + (c.cls || 'text-muted') + ' text-truncate d-block">' + escapeHtml(c.sub) + '</small>' +
             '</div>' +
             '</div>' +
             '</div>' +
@@ -460,7 +460,7 @@ function renderTabla(datos) {
             '<td>' + (d.produccionTotalTon != null ? d.produccionTotalTon.toFixed(2) : '-') + '</td>' +
             '<td>' + (d.superficieCosechadaHa != null ? d.superficieCosechadaHa.toFixed(1) : '-') + '</td>' +
             '<td>' + (d.humedadGrano != null ? d.humedadGrano.toFixed(1) + '%' : '-') + '</td>' +
-            '<td>' + (d.fechaCosecha ? formatDate(d.fechaCosecha) : '-') + '</td>' +
+            '<td>' + escapeHtml(d.fechaCosecha ? formatDate(d.fechaCosecha) : '-') + '</td>' +
             '</tr>';
     });
 
@@ -839,18 +839,24 @@ function renderIndicadores(indicadores) {
 
     var html = '<div class="row g-3">';
     indicadores.forEach(function (ind) {
-        var severityClass = 'indicator-severity-' + (ind.severidad || 'baja').toLowerCase();
+        var severidad = String(ind.severidad || 'baja').toLowerCase();
+        if (severidad !== 'alta' && severidad !== 'media') {
+            severidad = 'baja';
+        }
+        var severityClass = 'indicator-severity-' + severidad;
+        var colorIndicador = colorHexSeguro(ind.color, '#6c757d');
+        var iconoIndicador = iconoPhSeguro(ind.icono, 'ph-info');
 
         html += '<div class="col-md-6">' +
             '<div class="indicator-card ' + severityClass + '">' +
             '<div class="d-flex gap-3">' +
-            '<div class="indicator-icon" style="background:' + (ind.color || '#6c757d') + '22;color:' + (ind.color || '#6c757d') + '">' +
-            '<i class="ph ' + (ind.icono || 'ph-info') + '"></i>' +
+            '<div class="indicator-icon" style="background:' + colorIndicador + '22;color:' + colorIndicador + '">' +
+            '<i class="ph ' + iconoIndicador + '"></i>' +
             '</div>' +
             '<div class="flex-grow-1">' +
             '<div class="d-flex justify-content-between align-items-start">' +
-            '<strong>' + (ind.titulo || ind.tipo) + '</strong>' +
-            '<span class="badge bg-' + (ind.severidad === 'Alta' ? 'danger' : ind.severidad === 'Media' ? 'warning' : 'info') + ' ms-2">' + ind.severidad + '</span>' +
+            '<strong>' + escapeHtml(ind.titulo || ind.tipo) + '</strong>' +
+            '<span class="badge bg-' + (ind.severidad === 'Alta' ? 'danger' : ind.severidad === 'Media' ? 'warning' : 'info') + ' ms-2">' + escapeHtml(ind.severidad || 'Info') + '</span>' +
             '</div>' +
             '<p class="mb-1 small mt-1">' + escapeHtml(ind.mensaje) + '</p>';
 
@@ -977,14 +983,5 @@ function formatDate(dateStr) {
     var d = new Date(dateStr);
     if (isNaN(d.getTime())) return dateStr;
     return d.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' });
-}
-
-function escapeHtml(str) {
-    if (!str) return '';
-    // Solo escapar caracteres realmente peligrosos: <, >, &, "
-    return str.replace(/&/g, '&amp;')
-              .replace(/</g, '&lt;')
-              .replace(/>/g, '&gt;')
-              .replace(/"/g, '&quot;');
 }
 

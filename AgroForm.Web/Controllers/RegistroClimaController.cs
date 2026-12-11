@@ -1,4 +1,4 @@
-﻿using AgroForm.Business.Contracts;
+using AgroForm.Business.Contracts;
 using AgroForm.Model;
 using AgroForm.Model.Configuracion;
 using AgroForm.Web.Models;
@@ -62,7 +62,7 @@ namespace AgroForm.Web.Controllers
             {
                 return RedirectToAction("Login", "Access");
             }
-            //catch (Exception ex)
+            //catch (AccessViolationException) { throw; } catch (Exception ex)
             //{
             //    return HandleException(ex, "Error al cargar actividades", "Index");
             //}
@@ -72,9 +72,11 @@ namespace AgroForm.Web.Controllers
         [HttpPost]
         public override async Task<IActionResult> Create([FromBody] RegistroClimaVM dto)
         {
+            ValidarAutorizacion(new[] { Roles.Administrador });
+
             try
             {
-                var entity = Map<RegistroClimaVM, RegistroClima>(dto);
+                var entity = MapEntradaSegura(dto, esAlta: true);
 
                 var registroLluvia = new RegistroClima()
                 {
@@ -99,10 +101,22 @@ namespace AgroForm.Web.Controllers
                 return Ok(gResponse);
 
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 return HandleException(ex, "Error al crear campo", "Create", dto);
             }
+        }
+
+        public override async Task<IActionResult> Update([FromBody] RegistroClimaVM dto)
+        {
+            ValidarAutorizacion(new[] { Roles.Administrador });
+            return await base.Update(dto);
+        }
+
+        public override async Task<IActionResult> Delete(int id)
+        {
+            ValidarAutorizacion(new[] { Roles.Administrador });
+            return await base.Delete(id);
         }
 
         [HttpGet]
@@ -203,7 +217,7 @@ namespace AgroForm.Web.Controllers
                     }
                 });
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 return HandleException(ex, "Error al obtener datos de lluvia", "GetDatosLluvia");
             }

@@ -309,8 +309,6 @@ namespace AgroForm.Tests.Services
 
             // Act
             var result = await _cierreCampaniaService.DeleteAsync(1);
-            System.IO.File.AppendAllText("d:\\Repositorios\\AgroForm\\debug_log.txt",
-                $"DEBUG CierreCampania DeleteAsync: Success={result.Success}, ErrorCode={result.ErrorCode}, ErrorMessage={result.ErrorMessage}{Environment.NewLine}");
 
             // Assert
             Assert.True(result.Success);
@@ -419,6 +417,126 @@ namespace AgroForm.Tests.Services
             var resultados = await query.ToListAsync();
             Assert.Single(resultados); // Solo el de licencia 1
             Assert.Equal(1, resultados[0].IdLicencia);
+        }
+
+        [Fact]
+        public async Task GenerarReporteCierreAsync_DebeCrearReporteYFinalizarCampania()
+        {
+            // Arrange
+            var ahora = TimeHelper.GetArgentinaTime();
+            var campania = new Campania
+            {
+                Id = 1,
+                Nombre = "Campaña 2025/26",
+                IdLicencia = 1,
+                EstadosCampania = EnumClass.EstadosCamapaña.EnCurso,
+                FechaInicio = ahora.AddMonths(-6)
+            };
+            var campo = new Campo { Id = 1, Nombre = "Campo Test", IdLicencia = 1 };
+            var lote = new Lote
+            {
+                Id = 1,
+                Nombre = "Lote Test",
+                IdLicencia = 1,
+                IdCampania = 1,
+                IdCampo = 1,
+                SuperficieHectareas = 10
+            };
+            await AddTestDataAsync(campania);
+            await AddTestDataAsync(campo);
+            await AddTestDataAsync(lote);
+            await AddTestDataAsync(new Gasto
+            {
+                Id = 1,
+                IdLicencia = 1,
+                IdCampania = 1,
+                TipoGasto = EnumClass.TipoGastoEnum.Otros,
+                Observacion = "Gasto de cierre",
+                Costo = 100,
+                CostoARS = 100,
+                CostoUSD = 10,
+                Fecha = DateOnly.FromDateTime(ahora)
+            });
+
+            // Act
+            var result = await _cierreCampaniaService.GenerarReporteCierreAsync(1);
+
+            // Assert
+            Assert.True(result.Success);
+            Assert.NotNull(result.Data);
+            Assert.Equal(1, result.Data.IdCampania);
+            Assert.Equal(1, result.Data.IdLicencia);
+            Assert.Equal("Campaña 2025/26", result.Data.NombreCampania);
+            Assert.NotEqual(default, result.Data.FechaFin);
+            Assert.Equal(100m, result.Data.GastosTotalesArs);
+            Assert.Equal(10m, result.Data.GastosTotalesUsd);
+            Assert.False(string.IsNullOrWhiteSpace(result.Data.GastosPorCategoriaJson));
+
+            var campaniaFinalizada = await DbContext.Campanias.IgnoreQueryFilters().SingleAsync(c => c.Id == 1);
+            Assert.Equal(EnumClass.EstadosCamapaña.Finalizada, campaniaFinalizada.EstadosCampania);
+            Assert.NotNull(campaniaFinalizada.FechaFin);
+        }
+
+        [Fact]
+        public async Task GetByIdCampania_DebeRetornarReporte_CuandoExiste()
+        {
+            // Arrange
+            await AddTestDataAsync(new ReporteCierreCampania
+            {
+                Id = 1,
+                NombreCampania = "Campaña 2025/26",
+                IdLicencia = 1,
+                IdCampania = 7,
+                FechaInicio = TimeHelper.GetArgentinaTime().AddMonths(-6),
+                FechaFin = TimeHelper.GetArgentinaTime()
+            });
+
+            // Act
+            var result = await _cierreCampaniaService.GetByIdCampania(7);
+
+            // Assert
+            Assert.True(result.Success);
+            Assert.NotNull(result.Data);
+            Assert.Equal(7, result.Data.IdCampania);
+        }
+
+        [Fact]
+        public async Task GetByIdCampania_DebeRetornarNotFound_CuandoNoExiste()
+        {
+            var result = await _cierreCampaniaService.GetByIdCampania(999);
+
+            Assert.False(result.Success);
+            Assert.Equal("NOT_FOUND", result.ErrorCode);
+        }
+
+        [Fact]
+        public async Task GenerarPdfReporteAsync_DebeDelegarEnPdfService()
+        {
+            // Arrange
+            var reporte = new ReporteCierreCampania
+            {
+                Id = 1,
+                NombreCampania = "Campaña 2025/26",
+                IdLicencia = 1,
+                IdCampania = 1,
+                FechaInicio = TimeHelper.GetArgentinaTime().AddMonths(-6),
+                FechaFin = TimeHelper.GetArgentinaTime()
+            };
+
+            // Act
+            var result = await _cierreCampaniaService.GenerarPdfReporteAsync(reporte);
+
+            // Assert
+            Assert.True(result.Success);
+            Assert.NotNull(result.Data);
+            Assert.NotEmpty(result.Data);
+        }
+
+        [Fact]
+        public async Task GenerarPdfReporteAsync_PorIdInexistente_LanzaExcepcion()
+        {
+            await Assert.ThrowsAsync<Exception>(() =>
+                _cierreCampaniaService.GenerarPdfReporteAsync(999));
         }
     }
 }

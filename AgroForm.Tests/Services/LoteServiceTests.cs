@@ -68,11 +68,9 @@ namespace AgroForm.Tests.Services
             // Assert
             if (!result.Success)
             {
-                Console.WriteLine($"GetAllAsync error: {result.ErrorCode} - {result.ErrorMessage}");
-            }
+                }
             Assert.True(result.Success, $"GetAllAsync error: {result.ErrorCode} - {result.ErrorMessage}");
             Assert.NotNull(result.Data);
-            Console.WriteLine($"Found {result.Data.Count} lotes");
             Assert.Equal(2, result.Data.Count); // Solo los de licencia 1
             Assert.All(result.Data, l => Assert.Equal(1, l.IdLicencia));
         }
@@ -220,7 +218,6 @@ namespace AgroForm.Tests.Services
             var result = await _loteService.GetByIdWithDetailsAsync(1);
 
             // Assert
-            Console.WriteLine($"GetByIdWithDetailsAsync result - Success: {result.Success}, ErrorCode: {result.ErrorCode}, ErrorMessage: {result.ErrorMessage}");
             Assert.True(result.Success);
             Assert.NotNull(result.Data);
             Assert.Equal(1, result.Data.Id);
@@ -479,6 +476,37 @@ namespace AgroForm.Tests.Services
 
             Assert.False(result.Success);
             Assert.Equal("VALIDATION_ERROR", result.ErrorCode);
+        }
+
+        [Fact]
+        public async Task GetByIdCampoAsync_DebeFiltrarPorCampoYCampaniaActual()
+        {
+            await AddTestDataAsync(new Campo { Id = 1, Nombre = "Campo 1", IdLicencia = 1 });
+            await AddTestDataAsync(new Campo { Id = 2, Nombre = "Campo 2", IdLicencia = 1 });
+            await AddTestDataAsync(new Lote { Id = 1, Nombre = "Lote 1", IdLicencia = 1, IdCampania = 1, IdCampo = 1 });
+            await AddTestDataAsync(new Lote { Id = 2, Nombre = "Lote 2", IdLicencia = 1, IdCampania = 2, IdCampo = 1 });
+            await AddTestDataAsync(new Lote { Id = 3, Nombre = "Lote 3", IdLicencia = 1, IdCampania = 1, IdCampo = 2 });
+
+            var result = await _loteService.GetByIdCampoAsync(1);
+
+            Assert.True(result.Success);
+            Assert.Single(result.Data);
+            Assert.Equal(1, result.Data[0].Id);
+        }
+
+        [Fact]
+        public async Task GetByIds_DebeFiltrarPorCampaniaActual()
+        {
+            await AddTestDataAsync(new Campo { Id = 1, Nombre = "Campo 1", IdLicencia = 1 });
+            await AddTestDataAsync(new Lote { Id = 1, Nombre = "Lote 1", IdLicencia = 1, IdCampania = 1, IdCampo = 1 });
+            await AddTestDataAsync(new Lote { Id = 2, Nombre = "Lote 2", IdLicencia = 1, IdCampania = 2, IdCampo = 1 });
+            await AddTestDataAsync(new Lote { Id = 3, Nombre = "Lote 3", IdLicencia = 1, IdCampania = 1, IdCampo = 1 });
+
+            var result = await _loteService.GetByIds(new List<int> { 1, 2, 3 });
+
+            Assert.True(result.Success);
+            Assert.Equal(2, result.Data.Count);
+            Assert.DoesNotContain(result.Data, l => l.Id == 2);
         }
     }
 }

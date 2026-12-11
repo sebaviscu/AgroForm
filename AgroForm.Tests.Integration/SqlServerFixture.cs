@@ -18,13 +18,22 @@ public sealed class SqlServerFixture : IAsyncLifetime
 
     private readonly string _databaseName = "AgroForm_Test_" + Guid.NewGuid().ToString("N")[..8];
     private readonly string _loginName = "agroform_app_test_" + Guid.NewGuid().ToString("N")[..8];
-    private readonly string _loginPassword = "Test_" + Guid.NewGuid().ToString("N")[..16] + "!";
-    private const string _systemLogin = "agroform_system";
-    private readonly string _systemPassword = "System_" + Guid.NewGuid().ToString("N")[..12] + "!";
+    // Claves aleatorias y sin relación con el nombre de la cuenta: con
+    // CHECK_POLICY = ON la política de SQL Server rechaza claves que
+    // contengan el nombre del login.
+    private readonly string _loginPassword = Guid.NewGuid().ToString("N") + "Aa1!";
+    private readonly string _systemLogin = "agroform_system_test_" + Guid.NewGuid().ToString("N")[..8];
+    private readonly string _systemPassword = Guid.NewGuid().ToString("N") + "Bb2!";
 
     private string ServerName => new SqlConnectionStringBuilder(_adminConnectionString).DataSource;
 
     public string LoginName => _loginName;
+
+    /// <summary>
+    /// Nombre del rol de aplicación; el script RLS lo deriva del login
+    /// reemplazado (agroform_app_role → &lt;login&gt;_role).
+    /// </summary>
+    public string AppRoleName => _loginName + "_role";
 
     private string MasterConnectionString =>
         new SqlConnectionStringBuilder(_adminConnectionString)
@@ -73,31 +82,37 @@ public sealed class SqlServerFixture : IAsyncLifetime
             .Replace("AgroForm", _databaseName, StringComparison.Ordinal);
         await ExecuteScriptAsync(_adminConnectionString, migrationScript);
 
+        var appLoginExists = await LoginExistsAsync(_loginName);
+        var systemLoginExists = await LoginExistsAsync(_systemLogin);
+
         var rlsScript = ReadScript("rls_multitenancy.sql")
             .Replace("AgroForm", _databaseName, StringComparison.Ordinal)
             .Replace("agroform_app", _loginName, StringComparison.Ordinal)
-            .Replace("CAMBIAR_ESTA_CLAVE_ANTES_DE_EJECUTAR", _loginPassword, StringComparison.Ordinal);
+            .Replace("N'agroform_system'", $"N'{_systemLogin}'", StringComparison.Ordinal)
+            .Replace("CAMBIAR_ESTA_CLAVE_ANTES_DE_EJECUTAR", _loginPassword, StringComparison.Ordinal)
+            .Replace("CAMBIAR_ESTA_CLAVE_SYSTEM_ANTES_DE_EJECUTAR", _systemPassword, StringComparison.Ordinal);
 
         await ExecuteScriptAsync(_adminConnectionString, rlsScript);
 
-        await ExecuteOnMasterAsync($"""
-IF SUSER_ID(N'{_systemLogin}') IS NULL
-    CREATE LOGIN [{_systemLogin}] WITH PASSWORD = N'{_systemPassword}', CHECK_POLICY = OFF;
-ELSE
-    ALTER LOGIN [{_systemLogin}] WITH PASSWORD = N'{_systemPassword}';
+        // El script RLS crea ambos logins con CHECK_POLICY = ON y las claves
+        // aleatorias de esta corrida. Si el login quedó de una ejecución
+        // anterior, el script no rota la clave: la fijamos acá y lo
+        // habilitamos. DisposeAsync elimina ambos logins.
+        if (appLoginExists)
+        {
+            await ExecuteOnMasterAsync($"""
+ALTER LOGIN [{_loginName}] WITH PASSWORD = N'{_loginPassword}', CHECK_POLICY = ON, CHECK_EXPIRATION = OFF;
+ALTER LOGIN [{_loginName}] ENABLE;
+""");
+        }
+
+        if (systemLoginExists)
+        {
+            await ExecuteOnMasterAsync($"""
+ALTER LOGIN [{_systemLogin}] WITH PASSWORD = N'{_systemPassword}', CHECK_POLICY = ON, CHECK_EXPIRATION = OFF;
 ALTER LOGIN [{_systemLogin}] ENABLE;
 """);
-
-        await ExecuteScriptAsync(AdminConnectionString, $"""
-IF DATABASE_PRINCIPAL_ID(N'{_systemLogin}') IS NULL
-    CREATE USER [{_systemLogin}] FOR LOGIN [{_systemLogin}];
-""");
-
-        await ExecuteScriptAsync(AdminConnectionString, $"""
-ALTER ROLE agroform_system_role ADD MEMBER [{_systemLogin}];
-GRANT SELECT, INSERT, UPDATE, DELETE ON SCHEMA::dbo TO [{_systemLogin}];
-GRANT EXECUTE ON SCHEMA::dbo TO [{_systemLogin}];
-""");
+        }
 
         var fkScript = ReadScript("fks_compuestas.sql")
             .Replace("AgroForm", _databaseName, StringComparison.Ordinal);
@@ -109,16 +124,6 @@ GRANT EXECUTE ON SCHEMA::dbo TO [{_systemLogin}];
 
         var spScript = ReadScript("sp_labores.sql");
         await ExecuteScriptAsync(AdminConnectionString, spScript);
-
-        // El script crea el login si no existe. Para el test fijamos una clave
-        // conocida y lo habilitamos explícitamente.
-        await ExecuteOnMasterAsync($"""
-IF SUSER_ID(N'{_loginName}') IS NULL
-    CREATE LOGIN [{_loginName}] WITH PASSWORD = N'{_loginPassword}', CHECK_POLICY = OFF;
-ELSE
-    ALTER LOGIN [{_loginName}] WITH PASSWORD = N'{_loginPassword}';
-ALTER LOGIN [{_loginName}] ENABLE;
-""");
 
         await SeedAsync();
     }
@@ -198,6 +203,18 @@ VALUES (1, 'Lote propio', 1, 1), (2, 'Lote ajeno', 2, 2);
         }
 
         throw new FileNotFoundException($"No se encontró Script SQL/{fileName}");
+    }
+
+    private async Task<bool> LoginExistsAsync(string login)
+    {
+        await using var connection = new SqlConnection(MasterConnectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+SELECT CASE WHEN SUSER_ID(@login) IS NULL THEN 0 ELSE 1 END;
+""";
+        command.Parameters.AddWithValue("@login", login);
+        return Convert.ToInt32(await command.ExecuteScalarAsync()) == 1;
     }
 
     private async Task ExecuteOnMasterAsync(string sql)

@@ -1276,20 +1276,47 @@ namespace AgroForm.Data.DBContext
 
         private void AplicarAuditoria()
         {
+            var ahora = TimeHelper.GetArgentinaTime();
+            var usuario = _tenantAccessor.Current?.UserName ?? string.Empty;
+
             foreach (var entry in ChangeTracker.Entries<EntityBase>())
             {
                 switch (entry.State)
                 {
                     case EntityState.Added:
-                        // Solo establecer valores por defecto si no fueron explícitamente asignados
-                        if (entry.Entity.RegistrationDate == null)
-                            entry.Entity.RegistrationDate = TimeHelper.GetArgentinaTime();
-                        if (string.IsNullOrEmpty(entry.Entity.RegistrationUser))
-                            entry.Entity.RegistrationUser = _tenantAccessor.Current?.UserName ?? string.Empty;
+                        if (IsSystemScope)
+                        {
+                            // Seeds y jobs pueden fijar una auditoría histórica
+                            // explícita; solo se completan los valores faltantes.
+                            if (entry.Entity.RegistrationDate == null)
+                                entry.Entity.RegistrationDate = ahora;
+                            if (string.IsNullOrEmpty(entry.Entity.RegistrationUser))
+                                entry.Entity.RegistrationUser = usuario;
+                        }
+                        else
+                        {
+                            // En un request normal la auditoría es del servidor:
+                            // se sobrescribe siempre, incluso si el payload trae
+                            // valores (mass assignment de auditoría).
+                            entry.Entity.RegistrationDate = ahora;
+                            entry.Entity.RegistrationUser = usuario;
+                            entry.Entity.ModificationDate = null;
+                            entry.Entity.ModificationUser = null;
+                        }
                         break;
                     case EntityState.Modified:
-                        entry.Entity.ModificationDate = TimeHelper.GetArgentinaTime();
-                        entry.Entity.ModificationUser = _tenantAccessor.Current?.UserName ?? string.Empty;
+                        if (IsSystemScope)
+                        {
+                            if (entry.Entity.ModificationDate == null)
+                                entry.Entity.ModificationDate = ahora;
+                            if (string.IsNullOrEmpty(entry.Entity.ModificationUser))
+                                entry.Entity.ModificationUser = usuario;
+                        }
+                        else
+                        {
+                            entry.Entity.ModificationDate = ahora;
+                            entry.Entity.ModificationUser = usuario;
+                        }
                         break;
                 }
             }
@@ -1303,10 +1330,31 @@ namespace AgroForm.Data.DBContext
         private void GuardarTenantEnEscritura()
         {
             // El scope de sistema es la vía explícita para administración y
-            // jobs. El SuperAdmin es el operador de la plataforma y administra
-            // datos cross-tenant por diseño (consola y simulación de licencia).
+            // jobs. El SuperAdmin puede operar cross-tenant por diseño, pero
+            // cuando simula una licencia debe completar el tenant de las altas
+            // que el DTO dejó en null; si no, SQL Server rechaza el NOT NULL.
             if (IsSystemScope || EsSuperAdmin)
+            {
+                if (EsSuperAdmin && HasTenantScope)
+                {
+                    foreach (var entry in ChangeTracker.Entries()
+                                 .Where(e => e.State == EntityState.Added))
+                    {
+                        if (entry.Entity is not ITenantEntity
+                            && entry.Entity is not IOptionalTenantEntity
+                            && entry.Entity is not ILicenciaVisibility)
+                        {
+                            continue;
+                        }
+
+                        var propiedad = entry.Metadata.FindProperty(nameof(ITenantEntity.IdLicencia));
+                        if (propiedad != null && entry.CurrentValues[propiedad] == null)
+                            entry.CurrentValues[propiedad] = CurrentLicencia;
+                    }
+                }
+
                 return;
+            }
 
             var tieneScope = HasTenantScope;
 

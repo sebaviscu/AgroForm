@@ -120,29 +120,30 @@ function renderCultivos() {
 
     cultivosData.forEach(function (cultivo) {
         var checked = cultivo.isVisible ? 'checked' : '';
-        var colorStyle = cultivo.color ? 'style="border-left: 3px solid ' + cultivo.color + ';"' : '';
-        var ordenText = cultivo.orden ? '<span class="crop-orden">Ord. ' + cultivo.orden + '</span>' : '';
+        var color = colorHexSeguro(cultivo.color, '');
+        var colorStyle = color ? 'style="border-left: 3px solid ' + color + ';"' : '';
+        var ordenText = cultivo.orden ? '<span class="crop-orden">Ord. ' + escapeHtml(cultivo.orden) + '</span>' : '';
 
         // Edit button only for user-added items (isGlobal == false)
         var editBtn = '';
         if (!cultivo.isGlobal) {
-            editBtn = '<button class="edit-item-btn" onclick="abrirModalCultivo(' + cultivo.id + ')" title="Editar cultivo">' +
+            editBtn = '<button class="edit-item-btn" onclick="abrirModalCultivo(' + parseInt(cultivo.id, 10) + ')" title="Editar cultivo">' +
                 '<i class="ph ph-pencil"></i></button>';
         }
 
         html +=
-            '<div class="crop-group" data-id="' + cultivo.id + '">' +
-            '    <div class="crop-header" data-id="' + cultivo.id + '" ' + colorStyle + '>' +
+            '<div class="crop-group" data-id="' + escapeHtml(cultivo.id) + '">' +
+            '    <div class="crop-header" data-id="' + escapeHtml(cultivo.id) + '" ' + colorStyle + '>' +
             '        <i class="ph ph-caret-right expand-icon"></i>' +
             '        <div class="form-check form-check-inline mb-0" onclick="event.stopPropagation();">' +
             '            <input class="form-check-input cultivo-checkbox" type="checkbox" ' + checked +
-            '                   data-id="' + cultivo.id + '" data-visible="' + cultivo.isVisible + '">' +
+            '                   data-id="' + escapeHtml(cultivo.id) + '" data-visible="' + escapeHtml(cultivo.isVisible) + '">' +
             '        </div>' +
-            '        <span class="config-item-label">' + cultivo.nombre + '</span>' +
+            '        <span class="config-item-label">' + escapeHtml(cultivo.nombre) + '</span>' +
             ordenText +
             editBtn +
             '    </div>' +
-            '    <div class="estados-container" id="estados-' + cultivo.id + '" style="display:none;">' +
+            '    <div class="estados-container" id="estados-' + escapeHtml(cultivo.id) + '" style="display:none;">' +
             '        <div class="estados-loading text-muted small" style="padding: 0.5rem;">Cargando...</div>' +
             '    </div>' +
             '</div>';
@@ -339,7 +340,7 @@ function renderEstadosFenologicos(idCultivo, estados) {
         $container.html('<p class="text-muted small mb-0">No hay estados fenológicos para este cultivo.</p>');
         // Botón añadir estado
         $container.append(
-            '<button class="btn btn-sm btn-outline-primary add-estado-btn" onclick="abrirModalEstadoFenologico(' + idCultivo + ')">' +
+            '<button class="btn btn-sm btn-outline-primary add-estado-btn" onclick="abrirModalEstadoFenologico(' + parseInt(idCultivo, 10) + ')">' +
             '<i class="ph ph-plus-circle me-1"></i>Nuevo Estado Fenológico</button>'
         );
         return;
@@ -351,11 +352,11 @@ function renderEstadosFenologicos(idCultivo, estados) {
             '<div class="estado-item">' +
             '    <div class="form-check form-check-inline mb-0">' +
             '        <input class="form-check-input estado-checkbox" type="checkbox" ' + checked +
-            '               data-id="' + estado.id + '">' +
+            '               data-id="' + escapeHtml(estado.id) + '">' +
             '    </div>' +
             '    <span class="estado-item-label">' +
-            '        <strong>' + estado.codigo + '</strong> - ' + estado.nombre +
-            (estado.descripcion ? '<br><small class="text-muted">' + estado.descripcion + '</small>' : '') +
+            '        <strong>' + escapeHtml(estado.codigo) + '</strong> - ' + escapeHtml(estado.nombre) +
+            (estado.descripcion ? '<br><small class="text-muted">' + escapeHtml(estado.descripcion) + '</small>' : '') +
             '    </span>' +
             '</div>';
         $container.append(html);
@@ -363,7 +364,7 @@ function renderEstadosFenologicos(idCultivo, estados) {
 
     // Botón añadir estado
     $container.append(
-        '<button class="btn btn-sm btn-outline-primary add-estado-btn" onclick="abrirModalEstadoFenologico(' + idCultivo + ')">' +
+        '<button class="btn btn-sm btn-outline-primary add-estado-btn" onclick="abrirModalEstadoFenologico(' + parseInt(idCultivo, 10) + ')">' +
         '<i class="ph ph-plus-circle me-1"></i>Nuevo Estado Fenológico</button>'
     );
 
@@ -554,7 +555,7 @@ function renderCatalogosLista(catalogos) {
 
         var html = '<div class="catalogo-tipo-group">' +
             '    <div class="catalogo-tipo-title">' +
-            '        <i class="ph ph-tag me-1"></i>' + tipoDisplay +
+            '        <i class="ph ph-tag me-1"></i>' + escapeHtml(tipoDisplay) +
             '    </div>' +
             '    <div class="catalogo-grid">';
 
@@ -564,7 +565,7 @@ function renderCatalogosLista(catalogos) {
             // Edit button only for user-added items (isGlobal == false)
             var editBtn = '';
             if (!cat.isGlobal) {
-                editBtn = '<button class="edit-item-btn" onclick="abrirModalCatalogo(' + cat.id + ')" title="Editar catálogo">' +
+                editBtn = '<button class="edit-item-btn" onclick="abrirModalCatalogo(' + parseInt(cat.id, 10) + ')" title="Editar catálogo">' +
                     '<i class="ph ph-pencil"></i></button>';
             }
 
@@ -572,9 +573,9 @@ function renderCatalogosLista(catalogos) {
                 '<div class="catalogo-item">' +
                 '    <div class="form-check form-check-inline mb-0">' +
                 '        <input class="form-check-input catalogo-checkbox" type="checkbox" ' + checked +
-                '               data-id="' + cat.id + '" data-visible="' + cat.isVisible + '">' +
+                '               data-id="' + escapeHtml(cat.id) + '" data-visible="' + escapeHtml(cat.isVisible) + '">' +
                 '    </div>' +
-                '    <span class="catalogo-item-label">' + cat.nombre + '</span>' +
+                '    <span class="catalogo-item-label">' + escapeHtml(cat.nombre) + '</span>' +
                 editBtn +
                 '</div>';
         });

@@ -61,7 +61,7 @@ namespace AgroForm.Web.Controllers
             {
                 return RedirectToAction("Login", "Access");
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al cargar indice de ciclos de cultivo");
                 return View("Error");
@@ -88,7 +88,7 @@ namespace AgroForm.Web.Controllers
                 gResponse.Message = "Ciclos obtenidos correctamente";
                 return Ok(gResponse);
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al obtener ciclos");
                 gResponse.Success = false;
@@ -125,7 +125,7 @@ namespace AgroForm.Web.Controllers
                 gResponse.Message = "Detalle del ciclo obtenido correctamente";
                 return Ok(gResponse);
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al obtener detalle del ciclo");
                 gResponse.Success = false;
@@ -162,13 +162,32 @@ namespace AgroForm.Web.Controllers
                 gResponse.Message = "Ciclos obtenidos correctamente";
                 return Ok(gResponse);
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al obtener ciclos por lote");
                 gResponse.Success = false;
                 gResponse.Message = "Error al obtener ciclos por lote";
                 return BadRequest(gResponse);
             }
+        }
+
+        // El CRUD genérico heredado también es una escritura administrativa.
+        public override async Task<IActionResult> Create([FromBody] CicloCultivoVM dto)
+        {
+            ValidarAutorizacion(new[] { Roles.Administrador });
+            return await base.Create(dto);
+        }
+
+        public override async Task<IActionResult> Update([FromBody] CicloCultivoVM dto)
+        {
+            ValidarAutorizacion(new[] { Roles.Administrador });
+            return await base.Update(dto);
+        }
+
+        public override async Task<IActionResult> Delete(int id)
+        {
+            ValidarAutorizacion(new[] { Roles.Administrador });
+            return await base.Delete(id);
         }
 
         [HttpPost]
@@ -203,7 +222,7 @@ namespace AgroForm.Web.Controllers
                 gResponse.Message = "Ciclo creado correctamente";
                 return Ok(gResponse);
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al crear ciclo");
                 gResponse.Success = false;
@@ -241,7 +260,7 @@ namespace AgroForm.Web.Controllers
                 cerrarResponse.Message = "Ciclo cerrado correctamente";
                 return Ok(cerrarResponse);
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al cerrar ciclo");
                 cerrarResponse.Success = false;

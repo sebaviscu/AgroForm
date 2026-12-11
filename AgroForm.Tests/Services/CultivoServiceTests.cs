@@ -372,7 +372,7 @@ namespace AgroForm.Tests.Services
         }
 
         [Fact]
-        public async Task CreateAsync_DebeRetornarError_CuandoNombreDuplicado()
+        public async Task CreateAsync_ActualmentePermiteNombreDuplicado()
         {
             // Arrange
             var cultivoExistente = new Cultivo
@@ -395,8 +395,10 @@ namespace AgroForm.Tests.Services
             // Act
             var result = await _cultivoService.CreateAsync(nuevoCultivo);
 
-            // Assert - No duplicate validation exists yet
+            // Assert: hoy no hay validación de unicidad. Si se agrega,
+            // este test debe pasar a esperar un error de validación.
             Assert.True(result.Success);
+            Assert.Equal("Trigo", result.Data.Nombre);
         }
 
         #endregion
@@ -784,7 +786,7 @@ namespace AgroForm.Tests.Services
             // Assert: hidden global excluded, visible global + own included
             Assert.True(result.Success);
             Assert.NotNull(result.Data);
-            Assert.Equal(1, result.Data.Count);
+            Assert.Single(result.Data);
             Assert.Equal(2, result.Data[0].Id); // Only the non-hidden global
         }
 

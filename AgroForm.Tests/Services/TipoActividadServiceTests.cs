@@ -193,7 +193,7 @@ namespace AgroForm.Tests.Services
         }
 
         [Fact]
-        public async Task CreateAsync_DebeRetornarError_CuandoNombreDuplicado()
+        public async Task CreateAsync_ActualmentePermiteNombreDuplicado()
         {
             // Arrange
             var tipoExistente = new TipoActividad 
@@ -215,9 +215,10 @@ namespace AgroForm.Tests.Services
             // Act
             var result = await _tipoActividadService.CreateAsync(nuevoTipo);
 
-            // Assert - El validation en ServiceBase no detecta duplicados por nombre
-            // Este test verifica el comportamiento actual (puede necesitar mejora)
-            Assert.True(result.Success); // Actualmente permite duplicados
+            // Assert: hoy no hay validación de unicidad. Si se agrega,
+            // este test debe pasar a esperar un error de validación.
+            Assert.True(result.Success);
+            Assert.Equal("Siembra", result.Data.Nombre);
         }
 
         [Fact]

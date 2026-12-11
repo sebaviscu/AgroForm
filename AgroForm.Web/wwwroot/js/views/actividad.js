@@ -1,4 +1,4 @@
-﻿$(document).ready(function () {
+$(document).ready(function () {
 
     inicializarDataTable();
     configurarEventosGrilla();
@@ -80,7 +80,7 @@ function eliminarActividad(id, idTipoActividad) {
                 url: '/Actividad/Delete?id=' + id + '&idTipoActividad=' + idTipoActividad,
                 type: 'DELETE',
                 headers: {
-                    'RequestVerificationToken': $('input[name="__RequestVerificationToken"]').val()
+                    'X-CSRF-TOKEN': $('input[name="__RequestVerificationToken"]').val()
                 },
                 success: function (response) {
                     cerrarAlertas();

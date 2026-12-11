@@ -94,7 +94,7 @@ function detenerSimulacion() {
                 url: '/Simulacion/DetenerSimulacion',
                 type: 'POST',
                 headers: {
-                    'RequestVerificationToken': $('input[name="__RequestVerificationToken"]').val()
+                    'X-CSRF-TOKEN': $('input[name="__RequestVerificationToken"]').val()
                 },
                 success: function (response) {
                     if (response.success) {

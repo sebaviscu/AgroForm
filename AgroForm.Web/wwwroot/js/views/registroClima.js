@@ -1,4 +1,4 @@
-﻿$(document).ready(function () {
+$(document).ready(function () {
     inicializarDataTable();
     configurarEventosGrilla();
 });
@@ -60,7 +60,7 @@ function eliminarClima(id) {
                 url: '/RegistroClima/Delete/' + id,
                 type: 'DELETE',
                 headers: {
-                    'RequestVerificationToken': $('input[name="__RequestVerificationToken"]').val()
+                    'X-CSRF-TOKEN': $('input[name="__RequestVerificationToken"]').val()
                 },
                 success: function (response) {
                     cerrarAlertas();

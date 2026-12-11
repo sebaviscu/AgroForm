@@ -180,5 +180,54 @@ namespace AgroForm.Tests.Security
             await Assert.ThrowsAsync<AccessViolationException>(
                 () => controller.Delete(1));
         }
+
+        // UpdateClaimAsync reemite la cookie de autenticación: con la ruta
+        // [controller]/[action] una acción pública permitía a cualquier
+        // autenticado cambiar su propio NameIdentifier. Debe ser un método
+        // interno ([NonAction] + no público), no un endpoint.
+        [Fact]
+        public void BaseController_UpdateClaimAsync_NoEsUnaAccionHttp()
+        {
+            var metodo = typeof(BaseController<Usuario, UsuarioVM, IUsuarioService>).GetMethod(
+                "UpdateClaimAsync",
+                BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
+
+            Assert.NotNull(metodo);
+            Assert.False(metodo!.IsPublic);
+            Assert.True(metodo.IsFamily || metodo.IsFamilyAndAssembly);
+            Assert.NotNull(metodo.GetCustomAttribute<NonActionAttribute>());
+
+            // Ningún controller derivado debe volver a exponerlo como público.
+            var expuestoPorUnController = typeof(UsuarioController)
+                .GetMethods(BindingFlags.Instance | BindingFlags.Public)
+                .Any(m => m.Name == "UpdateClaimAsync");
+
+            Assert.False(expuestoPorUnController);
+        }
+
+        [Fact]
+        public async Task Administrador_Index_ConAdministrador_EsRechazado()
+        {
+            var controller = new AdministradorController(
+                Mock.Of<ILogger<CampaniaController>>(),
+                Mock.Of<ILicenciaService>(),
+                Mock.Of<IUsuarioService>());
+            Configurar(controller, Roles.Administrador);
+
+            await Assert.ThrowsAsync<AccessViolationException>(() => controller.Index());
+        }
+
+        [Fact]
+        public async Task Administrador_GetAll_ConAdministrador_EsRechazado()
+        {
+            var controller = new AdministradorController(
+                Mock.Of<ILogger<CampaniaController>>(),
+                Mock.Of<ILicenciaService>(),
+                Mock.Of<IUsuarioService>());
+            Configurar(controller, Roles.Administrador);
+
+            await Assert.ThrowsAsync<AccessViolationException>(
+                () => controller.GetAll());
+        }
     }
 }

@@ -2,6 +2,7 @@ using AgroForm.Business.Contracts;
 using AgroForm.Business.Services;
 using AgroForm.Model;
 using AgroForm.Model.Configuracion;
+using AgroForm.Model.Tenancy;
 using AgroForm.Web.Utilities;
 using Mapster;
 using Microsoft.AspNetCore.Authentication;
@@ -10,6 +11,7 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using System.Security.Claims;
 using static AgroForm.Model.EnumClass;
 
@@ -35,6 +37,38 @@ namespace AgroForm.Web.Controllers
         protected TDest Map<TSource, TDest>(TSource source)
         {
             return source.Adapt<TDest>();
+        }
+
+        /// <summary>
+        /// Mapea el DTO de entrada a la entidad descartando los valores que
+        /// controla el servidor: identidad en altas, licencia y auditoría. El
+        /// write guard y <c>AppDbContext.AplicarAuditoria</c> los completan.
+        /// </summary>
+        protected TEntity MapEntradaSegura(TDto dto, bool esAlta)
+        {
+            var entity = Map<TDto, TEntity>(dto);
+
+            if (esAlta)
+                entity.Id = 0;
+
+            // Un payload no puede fijar la auditoría.
+            entity.RegistrationDate = null;
+            entity.RegistrationUser = null;
+            entity.ModificationDate = null;
+            entity.ModificationUser = null;
+
+            // La licencia sale de IUserContext/claims, nunca del DTO.
+            switch (entity)
+            {
+                case ITenantEntity tenant:
+                    tenant.IdLicencia = null;
+                    break;
+                case IOptionalTenantEntity optional:
+                    optional.IdLicencia = null;
+                    break;
+            }
+
+            return entity;
         }
 
         [HttpGet]
@@ -111,7 +145,12 @@ namespace AgroForm.Web.Controllers
         [ValidateAntiForgeryToken]
         public virtual async Task<IActionResult> Create([FromBody] TDto dto)
         {
-            var entity = Map<TDto, TEntity>(dto);
+            // Las escrituras genéricas son administrativas. Las acciones
+            // específicas que necesiten otro rol deben sobrescribir y validar
+            // antes de llamar a base. Así un controller nuevo falla cerrado.
+            ValidarAutorizacion(new[] { Roles.Administrador });
+
+            var entity = MapEntradaSegura(dto, esAlta: true);
             var result = await _service.CreateAsync(entity);
 
             if (!result.Success)
@@ -131,7 +170,9 @@ namespace AgroForm.Web.Controllers
         [ValidateAntiForgeryToken]
         public virtual async Task<IActionResult> Update([FromBody] TDto dto)
         {
-            var entity = Map<TDto, TEntity>(dto);
+            ValidarAutorizacion(new[] { Roles.Administrador });
+
+            var entity = MapEntradaSegura(dto, esAlta: false);
             var result = await _service.UpdateAsync(entity);
 
             if (!result.Success)
@@ -151,6 +192,8 @@ namespace AgroForm.Web.Controllers
         [ValidateAntiForgeryToken]
         public virtual async Task<IActionResult> Delete(int id)
         {
+            ValidarAutorizacion(new[] { Roles.Administrador });
+
             var result = await _service.DeleteAsync(id);
 
             if (!result.Success)
@@ -197,20 +240,27 @@ namespace AgroForm.Web.Controllers
 
             var userName = UtilidadService.GetClaimValue<string>(claimUser, ClaimTypes.Name) ?? string.Empty;
 
+            // Un claim de rol ausente o inválido no puede interpretarse como
+            // Administrador (Roles.Administrador == 0 es el default del enum).
+            // GetClaimValue<Roles?> devuelve null en ese caso.
+            var rol = UtilidadService.GetClaimValue<Roles?>(claimUser, ClaimTypes.Role);
+
             var userAuth = new UserAuth
             {
                 UserName = userName,
                 IdLicencia = UtilidadService.GetClaimValue<int?>(claimUser, "Licencia"),
                 IdCampaña = UtilidadService.GetClaimValue<int?>(claimUser, "Campania"),
                 IdUsuario = UtilidadService.GetClaimValue<int>(claimUser, ClaimTypes.NameIdentifier),
-                IdRol = UtilidadService.GetClaimValue<Roles>(claimUser, ClaimTypes.Role),
+                IdRol = rol,
                 Moneda = UtilidadService.GetClaimValue<Monedas>(claimUser, "Moneda")
             };
 
             if (rolesPermitidos != null)
             {
-                // SuperAdmin siempre tiene acceso (incluso cuando "simula" una licencia)
-                userAuth.Result = userAuth.IdRol == Roles.SuperAdmin || rolesPermitidos.Contains((Roles)userAuth.IdRol);
+                // SuperAdmin siempre tiene acceso (incluso cuando "simula" una licencia).
+                // Sin rol válido la autorización falla cerrada.
+                userAuth.Result = rol == Roles.SuperAdmin
+                    || (rol.HasValue && rolesPermitidos.Contains(rol.Value));
 
                 if (!userAuth.Result)
                 {
@@ -240,6 +290,15 @@ namespace AgroForm.Web.Controllers
                 return RedirectToAction("Login", "Access");
             }
 
+            if (ex is AccessViolationException)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new GenericResponse<object>
+                {
+                    Success = false,
+                    Message = errorMessage
+                });
+            }
+
             var gResponse = new GenericResponse<object>
             {
                 Success = false,
@@ -265,7 +324,7 @@ namespace AgroForm.Web.Controllers
             {
                 try
                 {
-                    logParams["ModelRequest"] = JsonConvert.SerializeObject(model);
+                    logParams["ModelRequest"] = SerializarModeloRedactado(model);
                 }
                 catch (Exception e)
                 {
@@ -291,12 +350,75 @@ namespace AgroForm.Web.Controllers
 
             logTemplate += " - - - - - - ❌ - - - - - - ";
 
-            _logger.LogError(ex, logTemplate, logParams);
+            // Pasar los valores en el mismo orden que los placeholders permite
+            // que el logger estándar (tests, otros hosts) formatee el mensaje;
+            // con Serilog siguen saliendo como propiedades estructuradas.
+            var valoresLog = logParams
+                .Where(kv => kv.Key != "ErrorMessage")
+                .Select(kv => kv.Value)
+                .ToArray();
+
+            _logger.LogError(ex, logTemplate, valoresLog);
 
             return StatusCode(StatusCodes.Status500InternalServerError, gResponse);
         }
 
-        public async Task UpdateClaimAsync(string claimType, string? newValue = null)
+        /// <summary>
+        /// Serializa el modelo para el log redactando credenciales y secretos.
+        /// El detalle técnico del error sigue disponible en el log, pero un
+        /// body con contraseñas nunca se escribe en claro.
+        /// </summary>
+        private static string SerializarModeloRedactado(object model)
+        {
+            var token = JToken.FromObject(model);
+            RedactarPropiedadesSensibles(token);
+            return token.ToString(Formatting.None);
+        }
+
+        private static void RedactarPropiedadesSensibles(JToken token)
+        {
+            switch (token)
+            {
+                case JObject objeto:
+                    foreach (var propiedad in objeto.Properties())
+                    {
+                        if (EsPropiedadSensible(propiedad.Name))
+                        {
+                            if (propiedad.Value.Type != JTokenType.Null)
+                                propiedad.Value = "***REDACTED***";
+                        }
+                        else
+                        {
+                            RedactarPropiedadesSensibles(propiedad.Value);
+                        }
+                    }
+                    break;
+
+                case JArray arreglo:
+                    foreach (var item in arreglo)
+                        RedactarPropiedadesSensibles(item);
+                    break;
+            }
+        }
+
+        private static bool EsPropiedadSensible(string nombre)
+        {
+            var normalizado = nombre.Replace("_", string.Empty).Replace("-", string.Empty);
+
+            return normalizado.Contains("password", StringComparison.OrdinalIgnoreCase)
+                || normalizado.Contains("contrasena", StringComparison.OrdinalIgnoreCase)
+                || normalizado.Contains("contraseña", StringComparison.OrdinalIgnoreCase)
+                || normalizado.Contains("secret", StringComparison.OrdinalIgnoreCase)
+                || normalizado.Contains("apikey", StringComparison.OrdinalIgnoreCase)
+                || normalizado.Contains("token", StringComparison.OrdinalIgnoreCase)
+                || normalizado.Contains("connectionstring", StringComparison.OrdinalIgnoreCase);
+        }
+
+        // No es una acción HTTP: con la ruta [controller]/[action] cualquier
+        // autenticado podía invocarla y reemitir la cookie con otro claim.
+        // Solo la usan los controllers derivados con claims de configuración.
+        [NonAction]
+        protected async Task UpdateClaimAsync(string claimType, string? newValue = null)
         {
             var user = HttpContext.User;
 

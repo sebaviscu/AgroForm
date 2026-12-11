@@ -89,7 +89,7 @@ namespace AgroForm.Web.Controllers
                     redirectUrl = Url.Action("Index", "Home")
                 });
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 return Json(new { success = false, message = "Ocurrió un error al simular la licencia." });
             }
@@ -145,7 +145,7 @@ namespace AgroForm.Web.Controllers
                     redirectUrl = Url.Action("Index", "Administrador")
                 });
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 return Json(new { success = false, message = "Ocurrió un error al detener la simulación." });
             }
@@ -162,7 +162,7 @@ namespace AgroForm.Web.Controllers
                     licenciaActual = _userContext.IdLicencia
                 });
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 return Json(new { success = false, message = "Ocurrió un error al obtener el estado." });
             }

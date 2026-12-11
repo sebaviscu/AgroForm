@@ -41,18 +41,23 @@ namespace AgroForm.Web.Controllers
             var claimUser = HttpContext.User;
             var userName = UtilidadService.GetClaimValue<string>(claimUser, System.Security.Claims.ClaimTypes.Name) ?? string.Empty;
 
+            // Un claim de rol ausente o inválido no puede interpretarse como
+            // Administrador (Roles.Administrador == 0 es el default del enum).
+            var rol = UtilidadService.GetClaimValue<Roles?>(claimUser, System.Security.Claims.ClaimTypes.Role);
+
             var userAuth = new UserAuth
             {
                 UserName = userName,
                 IdLicencia = UtilidadService.GetClaimValue<int?>(claimUser, "Licencia"),
                 IdCampaña = UtilidadService.GetClaimValue<int?>(claimUser, "Campania"),
                 IdUsuario = UtilidadService.GetClaimValue<int>(claimUser, System.Security.Claims.ClaimTypes.NameIdentifier),
-                IdRol = UtilidadService.GetClaimValue<Roles>(claimUser, System.Security.Claims.ClaimTypes.Role),
+                IdRol = rol,
                 Moneda = UtilidadService.GetClaimValue<Monedas>(claimUser, "Moneda")
             };
 
             // La configuración de catálogos, cultivos y estados es de administración.
-            if (userAuth.IdRol != Roles.SuperAdmin && userAuth.IdRol != Roles.Administrador)
+            // Sin rol válido la autorización falla cerrada.
+            if (rol != Roles.SuperAdmin && rol != Roles.Administrador)
                 throw new AccessViolationException(
                     $"El usuario {userName} no tiene permisos para administrar la configuración.");
 
@@ -64,6 +69,15 @@ namespace AgroForm.Web.Controllers
             if (ex is UnauthorizedAccessException)
             {
                 return RedirectToAction("Login", "Access");
+            }
+
+            if (ex is AccessViolationException)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new GenericResponse<object>
+                {
+                    Success = false,
+                    Message = errorMessage
+                });
             }
 
             var gResponse = new GenericResponse<object>
@@ -134,7 +148,7 @@ namespace AgroForm.Web.Controllers
                 };
                 return Ok(response);
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 return HandleException(ex, "Error al obtener cultivos para configuración", "GetCultivosConfig");
             }
@@ -184,7 +198,7 @@ namespace AgroForm.Web.Controllers
                     Message = "Visibilidad actualizada correctamente"
                 });
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 return HandleException(ex, "Error al alternar visibilidad de cultivo", "ToggleCultivoVisibilidad", request);
             }
@@ -240,7 +254,7 @@ namespace AgroForm.Web.Controllers
                     Message = "Cultivo creado correctamente"
                 });
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 return HandleException(ex, "Error al crear cultivo", "CreateCultivo", dto);
             }
@@ -277,7 +291,7 @@ namespace AgroForm.Web.Controllers
                 };
                 return Ok(response);
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 return HandleException(ex, "Error al obtener estados fenológicos", "GetEstadosFenologicos");
             }
@@ -286,6 +300,8 @@ namespace AgroForm.Web.Controllers
         [HttpPost]
         public async Task<IActionResult> ToggleEstadoFenologico([FromBody] ToggleEstadoRequest request)
         {
+            ValidarAutorizacion();
+
             try
             {
                 var result = await _estadoFenologicoService.ToggleActivoAsync(request.Id);
@@ -301,7 +317,7 @@ namespace AgroForm.Web.Controllers
                     Message = "Estado fenológico actualizado correctamente"
                 });
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 return HandleException(ex, "Error al alternar estado fenológico", "ToggleEstadoFenologico", request);
             }
@@ -349,7 +365,7 @@ namespace AgroForm.Web.Controllers
                     Message = "Estado fenológico creado correctamente"
                 });
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 return HandleException(ex, "Error al crear estado fenológico", "CreateEstadoFenologico", dto);
             }
@@ -402,7 +418,7 @@ namespace AgroForm.Web.Controllers
                 };
                 return Ok(response);
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 return HandleException(ex, "Error al obtener catálogos para configuración", "GetCatalogosConfig");
             }
@@ -449,7 +465,7 @@ namespace AgroForm.Web.Controllers
                     Message = "Visibilidad actualizada correctamente"
                 });
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 return HandleException(ex, "Error al alternar visibilidad de catálogo", "ToggleCatalogoVisibilidad", request);
             }
@@ -496,7 +512,7 @@ namespace AgroForm.Web.Controllers
                     Message = "Cultivo obtenido correctamente"
                 });
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 return HandleException(ex, "Error al obtener cultivo", "GetCultivo");
             }
@@ -561,7 +577,7 @@ namespace AgroForm.Web.Controllers
                     Message = "Cultivo actualizado correctamente"
                 });
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 return HandleException(ex, "Error al actualizar cultivo", "UpdateCultivo", dto);
             }
@@ -607,7 +623,7 @@ namespace AgroForm.Web.Controllers
                     Message = "Catálogo obtenido correctamente"
                 });
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 return HandleException(ex, "Error al obtener catálogo", "GetCatalogo");
             }
@@ -670,7 +686,7 @@ namespace AgroForm.Web.Controllers
                     Message = "Catálogo actualizado correctamente"
                 });
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 return HandleException(ex, "Error al actualizar catálogo", "UpdateCatalogo", dto);
             }
@@ -724,7 +740,7 @@ namespace AgroForm.Web.Controllers
                     Message = "Catálogo creado correctamente"
                 });
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 return HandleException(ex, "Error al crear catálogo", "CreateCatalogo", dto);
             }

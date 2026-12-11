@@ -59,9 +59,9 @@ BEGIN
     INNER JOIN Campos campo ON campo.Id = l.IdCampo
     INNER JOIN Campanias camp ON camp.Id = s.IdCampania
     INNER JOIN TiposActividad ta ON ta.Id = s.IdTipoActividad
-    INNER JOIN Cultivos c ON c.Id = s.IdCultivo
-    INNER JOIN CicloCultivos cc ON cc.Id = s.IdCicloCultivo
-    INNER JOIN Cultivos c2 ON c2.Id = cc.IdCultivo
+    INNER JOIN Cultivos c ON c.Id = s.IdCultivo AND (c.IdLicencia IS NULL OR c.IdLicencia = @IdLicencia)
+    INNER JOIN CicloCultivos cc ON cc.Id = s.IdCicloCultivo AND cc.IdLicencia = @IdLicencia
+    INNER JOIN Cultivos c2 ON c2.Id = cc.IdCultivo AND (c2.IdLicencia IS NULL OR c2.IdLicencia = @IdLicencia)
     LEFT JOIN UnidadesMedida um_siembra_sup ON s.IdUnidadSuperficie = um_siembra_sup.Id
     LEFT JOIN UnidadesMedida um_siembra_den ON s.IdUnidadDensidad = um_siembra_den.Id
     WHERE s.IdLicencia = @IdLicencia
@@ -111,8 +111,8 @@ BEGIN
     INNER JOIN Campos campo ON campo.Id = l.IdCampo
     INNER JOIN Campanias camp ON camp.Id = r.IdCampania
     INNER JOIN TiposActividad ta ON ta.Id = r.IdTipoActividad
-    INNER JOIN CicloCultivos cc ON cc.Id = r.IdCicloCultivo
-    INNER JOIN Cultivos c2 ON c2.Id = cc.IdCultivo
+    INNER JOIN CicloCultivos cc ON cc.Id = r.IdCicloCultivo AND cc.IdLicencia = @IdLicencia
+    INNER JOIN Cultivos c2 ON c2.Id = cc.IdCultivo AND (c2.IdLicencia IS NULL OR c2.IdLicencia = @IdLicencia)
     LEFT JOIN UnidadesMedida um_riego_vol ON r.IdUnidadVolumenAgua = um_riego_vol.Id
     WHERE r.IdLicencia = @IdLicencia
       AND (@IdCampaniaFilter IS NULL OR r.IdCampania = @IdCampaniaFilter)
@@ -168,9 +168,9 @@ BEGIN
     INNER JOIN Campos campo ON campo.Id = l.IdCampo
     INNER JOIN Campanias camp ON camp.Id = f.IdCampania
     INNER JOIN TiposActividad ta ON ta.Id = f.IdTipoActividad
-    LEFT JOIN Catalogos cat ON cat.Id = f.IdNutriente
-    INNER JOIN CicloCultivos cc ON cc.Id = f.IdCicloCultivo
-    INNER JOIN Cultivos c2 ON c2.Id = cc.IdCultivo
+    LEFT JOIN Catalogos cat ON cat.Id = f.IdNutriente AND (cat.IdLicencia IS NULL OR cat.IdLicencia = @IdLicencia)
+    INNER JOIN CicloCultivos cc ON cc.Id = f.IdCicloCultivo AND cc.IdLicencia = @IdLicencia
+    INNER JOIN Cultivos c2 ON c2.Id = cc.IdCultivo AND (c2.IdLicencia IS NULL OR c2.IdLicencia = @IdLicencia)
     LEFT JOIN UnidadesMedida um_fert_cant ON f.IdUnidadCantidad = um_fert_cant.Id
     LEFT JOIN UnidadesMedida um_fert_dosis ON f.IdUnidadDosis = um_fert_dosis.Id
     WHERE f.IdLicencia = @IdLicencia
@@ -222,9 +222,9 @@ BEGIN
     INNER JOIN Campos campo ON campo.Id = l.IdCampo
     INNER JOIN Campanias camp ON camp.Id = p.IdCampania
     INNER JOIN TiposActividad ta ON ta.Id = p.IdTipoActividad
-    LEFT JOIN Catalogos cat ON cat.Id = p.IdProductoAgroquimico
-    INNER JOIN CicloCultivos cc ON cc.Id = p.IdCicloCultivo
-    INNER JOIN Cultivos c2 ON c2.Id = cc.IdCultivo
+    LEFT JOIN Catalogos cat ON cat.Id = p.IdProductoAgroquimico AND (cat.IdLicencia IS NULL OR cat.IdLicencia = @IdLicencia)
+    INNER JOIN CicloCultivos cc ON cc.Id = p.IdCicloCultivo AND cc.IdLicencia = @IdLicencia
+    INNER JOIN Cultivos c2 ON c2.Id = cc.IdCultivo AND (c2.IdLicencia IS NULL OR c2.IdLicencia = @IdLicencia)
     LEFT JOIN UnidadesMedida um_pulv_vol ON p.IdUnidadVolumen = um_pulv_vol.Id
     LEFT JOIN UnidadesMedida um_pulv_dosis ON p.IdUnidadDosis = um_pulv_dosis.Id
     WHERE p.IdLicencia = @IdLicencia
@@ -272,9 +272,9 @@ BEGIN
     INNER JOIN Campos campo ON campo.Id = l.IdCampo
     INNER JOIN Campanias camp ON camp.Id = m.IdCampania
     INNER JOIN TiposActividad ta ON ta.Id = m.IdTipoActividad
-    INNER JOIN Catalogos catTipo ON catTipo.Id = m.IdTipoMonitoreo
-    INNER JOIN CicloCultivos cc ON cc.Id = m.IdCicloCultivo
-    INNER JOIN Cultivos c2 ON c2.Id = cc.IdCultivo
+    INNER JOIN Catalogos catTipo ON catTipo.Id = m.IdTipoMonitoreo AND (catTipo.IdLicencia IS NULL OR catTipo.IdLicencia = @IdLicencia)
+    INNER JOIN CicloCultivos cc ON cc.Id = m.IdCicloCultivo AND cc.IdLicencia = @IdLicencia
+    INNER JOIN Cultivos c2 ON c2.Id = cc.IdCultivo AND (c2.IdLicencia IS NULL OR c2.IdLicencia = @IdLicencia)
     WHERE m.IdLicencia = @IdLicencia
       AND (@IdCampaniaFilter IS NULL OR m.IdCampania = @IdCampaniaFilter)
       AND (@IdLoteFilter IS NULL OR m.IdLote = @IdLoteFilter)
@@ -325,9 +325,9 @@ BEGIN
     INNER JOIN Campos campo ON campo.Id = l.IdCampo
     INNER JOIN Campanias camp ON camp.Id = cs.IdCampania
     INNER JOIN TiposActividad ta ON ta.Id = cs.IdTipoActividad
-    INNER JOIN Cultivos c ON c.Id = cs.IdCultivo
-    INNER JOIN CicloCultivos cc ON cc.Id = cs.IdCicloCultivo
-    INNER JOIN Cultivos c2 ON c2.Id = cc.IdCultivo
+    INNER JOIN Cultivos c ON c.Id = cs.IdCultivo AND (c.IdLicencia IS NULL OR c.IdLicencia = @IdLicencia)
+    INNER JOIN CicloCultivos cc ON cc.Id = cs.IdCicloCultivo AND cc.IdLicencia = @IdLicencia
+    INNER JOIN Cultivos c2 ON c2.Id = cc.IdCultivo AND (c2.IdLicencia IS NULL OR c2.IdLicencia = @IdLicencia)
     LEFT JOIN UnidadesMedida um_cosecha_rend ON cs.IdUnidadRendimiento = um_cosecha_rend.Id
     LEFT JOIN UnidadesMedida um_cosecha_sup ON cs.IdUnidadSuperficieCosechada = um_cosecha_sup.Id
     WHERE cs.IdLicencia = @IdLicencia
@@ -395,8 +395,8 @@ BEGIN
     INNER JOIN Campos campo ON campo.Id = l.IdCampo
     INNER JOIN Campanias camp ON camp.Id = a.IdCampania
     INNER JOIN TiposActividad ta ON ta.Id = a.IdTipoActividad
-    INNER JOIN CicloCultivos cc ON cc.Id = a.IdCicloCultivo
-    INNER JOIN Cultivos c2 ON c2.Id = cc.IdCultivo
+    INNER JOIN CicloCultivos cc ON cc.Id = a.IdCicloCultivo AND cc.IdLicencia = @IdLicencia
+    INNER JOIN Cultivos c2 ON c2.Id = cc.IdCultivo AND (c2.IdLicencia IS NULL OR c2.IdLicencia = @IdLicencia)
     WHERE a.IdLicencia = @IdLicencia
       AND (@IdCampaniaFilter IS NULL OR a.IdCampania = @IdCampaniaFilter)
       AND (@IdLoteFilter IS NULL OR a.IdLote = @IdLoteFilter)
@@ -442,8 +442,8 @@ BEGIN
     INNER JOIN Campos campo ON campo.Id = l.IdCampo
     INNER JOIN Campanias camp ON camp.Id = o.IdCampania
     INNER JOIN TiposActividad ta ON ta.Id = o.IdTipoActividad
-    INNER JOIN CicloCultivos cc ON cc.Id = o.IdCicloCultivo
-    INNER JOIN Cultivos c2 ON c2.Id = cc.IdCultivo
+    INNER JOIN CicloCultivos cc ON cc.Id = o.IdCicloCultivo AND cc.IdLicencia = @IdLicencia
+    INNER JOIN Cultivos c2 ON c2.Id = cc.IdCultivo AND (c2.IdLicencia IS NULL OR c2.IdLicencia = @IdLicencia)
     WHERE o.IdLicencia = @IdLicencia
       AND (@IdCampaniaFilter IS NULL OR o.IdCampania = @IdCampaniaFilter)
       AND (@IdLoteFilter IS NULL OR o.IdLote = @IdLoteFilter)
@@ -494,8 +494,8 @@ BEGIN
     INNER JOIN Campos campo ON campo.Id = l.IdCampo
     INNER JOIN Campanias camp ON camp.Id = a.IdCampania
     INNER JOIN TiposActividad ta ON ta.Id = a.IdTipoActividad
-    INNER JOIN CicloCultivos cc ON cc.Id = a.IdCicloCultivo
-    INNER JOIN Cultivos c2 ON c2.Id = cc.IdCultivo
+    INNER JOIN CicloCultivos cc ON cc.Id = a.IdCicloCultivo AND cc.IdLicencia = @IdLicencia
+    INNER JOIN Cultivos c2 ON c2.Id = cc.IdCultivo AND (c2.IdLicencia IS NULL OR c2.IdLicencia = @IdLicencia)
     WHERE a.IdLicencia = @IdLicencia
       AND (@IdCampaniaFilter IS NULL OR a.IdCampania = @IdCampaniaFilter)
       AND (@IdLoteFilter IS NULL OR a.IdLote = @IdLoteFilter)

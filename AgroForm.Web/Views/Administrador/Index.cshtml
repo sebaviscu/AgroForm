@@ -21,6 +21,9 @@
 
 <body class="" id="body">
 
+    @* Token antiforgery para las llamadas AJAX de la consola: esta vista no carga site.js. *@
+    @Html.AntiForgeryToken()
+
     <style>
             #activoLicencia:checked {
                 background-color: #198754;
@@ -601,6 +604,24 @@
 
     <script src="https://unpkg.com/@@phosphor-icons/web"></script>
     <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <script>
+        // La consola de Administración (Layout = null) no carga site.js.
+        // Este prefilter agrega el token antiforgery global a cada AJAX no GET.
+        $.ajaxPrefilter(function (options, originalOptions, jqXHR) {
+            var metodo = (options.type || 'GET').toUpperCase();
+            if (metodo === 'GET' || metodo === 'HEAD' || metodo === 'OPTIONS') {
+                return;
+            }
+
+            var token = $('input[name="__RequestVerificationToken"]').val();
+            if (token) {
+                options.headers = options.headers || {};
+                if (!options.headers['X-CSRF-TOKEN']) {
+                    options.headers['X-CSRF-TOKEN'] = token;
+                }
+            }
+        });
+    </script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script src="https://cdn.datatables.net/2.2.2/js/dataTables.min.js"></script>
     <script src="https://cdn.datatables.net/2.2.2/js/dataTables.bootstrap5.min.js"></script>

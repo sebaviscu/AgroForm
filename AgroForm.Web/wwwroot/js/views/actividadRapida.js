@@ -1,4 +1,4 @@
-﻿let loteChoicesInstance = null;
+let loteChoicesInstance = null;
 let idCultivoSembrado = null;
 let cicloSeleccionadoCultivoId = null;
 
@@ -432,27 +432,33 @@ $(document).ready(function () {
                 minimumResultsForSearch: Infinity,
                 dropdownParent: $('#modalActividadRapida'),
                 templateResult: function (option) {
-                    if (!option.id) return option.text;
+                    if (!option.id) return $('<span>').text(option.text);
                     var icono = $(option.element).data('icono');
                     var iconoColor = $(option.element).data('icono-color') || '#000';
                     if (icono) {
                         var $span = $('<span></span>');
-                        $span.append($('<i></i>', { class: 'ph ' + icono + ' me-2', style: 'color: ' + iconoColor }));
+                        $span.append($('<i></i>', {
+                            class: 'ph ' + iconoPhSeguro(icono, 'ph-info') + ' me-2',
+                            style: 'color: ' + colorHexSeguro(iconoColor, '#000')
+                        }));
                         $span.append(option.text);
                         return $span;
                     }
-                    return option.text;
+                    return $('<span>').text(option.text);
                 },
                 templateSelection: function (option) {
                     var icono = $(option.element).data('icono');
                     var iconoColor = $(option.element).data('icono-color') || '#000';
                     if (icono && option.id) {
                         var $span = $('<span></span>');
-                        $span.append($('<i></i>', { class: 'ph ' + icono + ' me-2', style: 'color: ' + iconoColor }));
+                        $span.append($('<i></i>', {
+                            class: 'ph ' + iconoPhSeguro(icono, 'ph-info') + ' me-2',
+                            style: 'color: ' + colorHexSeguro(iconoColor, '#000')
+                        }));
                         $span.append(option.text);
                         return $span;
                     }
-                    return option.text;
+                    return $('<span>').text(option.text);
                 },
                 escapeMarkup: function (markup) { return markup; },
                 width: '100%',
@@ -869,7 +875,7 @@ $(document).ready(function () {
             contentType: 'application/json',
             data: JSON.stringify(data),
             headers: {
-                'RequestVerificationToken': $('input[name="__RequestVerificationToken"]').val()
+                'X-CSRF-TOKEN': $('input[name="__RequestVerificationToken"]').val()
             },
             success: function (result) {
                 if (result.success) {
@@ -1019,10 +1025,11 @@ $(document).ready(function () {
 
     function mostrarMensaje(mensaje, tipo) {
         if (typeof toastr !== 'undefined') {
+            var texto = escapeHtml(mensaje);
             if (tipo === 'success') {
-                toastr.success(mensaje);
+                toastr.success(texto);
             } else {
-                toastr.error(mensaje);
+                toastr.error(texto);
             }
         } else {
             alert(mensaje);
@@ -1060,7 +1067,7 @@ $(document).ready(function () {
             type: esEdicion ? 'PUT' : 'POST',
             contentType: 'application/json',
             data: JSON.stringify(data),
-            headers: { 'RequestVerificationToken': $('input[name="__RequestVerificationToken"]').val() },
+            headers: { 'X-CSRF-TOKEN': $('input[name="__RequestVerificationToken"]').val() },
             success: function (result) {
                 if (result.success) {
                     mostrarMensaje(mensajeExito, 'success');
@@ -1122,7 +1129,7 @@ $(document).ready(function () {
             type: 'POST',
             contentType: 'application/json',
             data: JSON.stringify(data),
-            headers: { 'RequestVerificationToken': $('input[name="__RequestVerificationToken"]').val() },
+            headers: { 'X-CSRF-TOKEN': $('input[name="__RequestVerificationToken"]').val() },
             success: function (result) {
                 if (result.success && result.object) {
                     mostrarMensaje('Ciclo creado correctamente', 'success');
@@ -1318,7 +1325,7 @@ function cerrarCiclo(idCicloCultivo) {
         type: 'POST',
         contentType: 'application/json',
         data: JSON.stringify(data),
-        headers: { 'RequestVerificationToken': $('input[name="__RequestVerificationToken"]').val() },
+        headers: { 'X-CSRF-TOKEN': $('input[name="__RequestVerificationToken"]').val() },
         success: function (result) {
             if (result.success) {
                 mostrarMensaje('Ciclo cerrado correctamente', 'success');
@@ -1414,7 +1421,7 @@ $('#formClima').on('submit', function (e) {
         type: esEdicion ? 'PUT' : 'POST',
         contentType: 'application/json',
         data: JSON.stringify(data),
-        headers: { 'RequestVerificationToken': $('input[name="__RequestVerificationToken"]').val() },
+        headers: { 'X-CSRF-TOKEN': $('input[name="__RequestVerificationToken"]').val() },
         success: function (result) {
             if (result.success) {
                 mostrarMensaje(mensajeExito, 'success');

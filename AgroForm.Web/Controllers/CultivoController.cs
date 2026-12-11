@@ -1,4 +1,4 @@
-﻿using AgroForm.Business.Contracts;
+using AgroForm.Business.Contracts;
 using AgroForm.Business.Services;
 using AgroForm.Model;
 using AgroForm.Web.Models;
@@ -57,7 +57,7 @@ namespace AgroForm.Web.Controllers
                 gResponse.Message = "Datos obtenidos correctamente";
                 return Ok(gResponse);
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 return HandleException(ex, "Error al obtener cultivos visibles", "GetVisible");
             }
@@ -81,7 +81,7 @@ namespace AgroForm.Web.Controllers
                 gResponse.Message = "Visibilidad actualizada correctamente";
                 return Ok(gResponse);
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 return HandleException(ex, "Error al establecer visibilidad del cultivo", "SetVisibility", idCultivo, ("Visible", (object)visible));
             }

@@ -1,4 +1,4 @@
-﻿using AgroForm.Business.Contracts;
+using AgroForm.Business.Contracts;
 using AgroForm.Business.Services;
 using AgroForm.Model;
 using AgroForm.Web.Models;
@@ -118,7 +118,7 @@ namespace AgroForm.Web.Controllers
                     Message = "Datos de licencia obtenidos correctamente"
                 });
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 return HandleException(ex, "Error al obtener datos de licencia", "GetMyLicencia");
             }
@@ -183,7 +183,7 @@ namespace AgroForm.Web.Controllers
                 gResponse.Message = "Licencia y usuario administrador creados correctamente";
                 return Ok(gResponse);
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 return HandleException(ex, "Error al crear licencia con administrador", "CreateWithAdmin", request);
             }
@@ -211,7 +211,7 @@ namespace AgroForm.Web.Controllers
                 gResponse.Message = "Pago agregado correctamente";
                 return Ok(gResponse);
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 return HandleException(ex, "Error al agregar pago de licencia", "CreatePagoLicencia", pago);
             }
@@ -237,7 +237,7 @@ namespace AgroForm.Web.Controllers
                 gResponse.Message = "Pago eliminado correctamente";
                 return Ok(gResponse);
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 return HandleException(ex, "Error al eliminar pago de licencia", "DeletePagoLicencia", idPago);
             }
@@ -266,7 +266,7 @@ namespace AgroForm.Web.Controllers
                 gResponse.Message = "Licencia encontrada con pagos";
                 return Ok(gResponse);
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 return HandleException(ex, "Error al obtener licencia con pagos", "GetByIdWithPagos", id);
             }

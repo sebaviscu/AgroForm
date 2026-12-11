@@ -101,10 +101,14 @@ namespace AgroForm.Web.Utilities
                     _user = new UserAuth
                     {
                         UserName = UtilidadService.GetClaimValue<string>(claimUser, ClaimTypes.Name),
-                        IdLicencia = UtilidadService.GetClaimValue<int>(claimUser, "Licencia"),
-                        IdCampaña = UtilidadService.GetClaimValue<int>(claimUser, "Campania"),
+                        // int? para no convertir la ausencia de claim en 0
+                        // (el filtro de tenant debe quedar fail-closed).
+                        IdLicencia = UtilidadService.GetClaimValue<int?>(claimUser, "Licencia"),
+                        IdCampaña = UtilidadService.GetClaimValue<int?>(claimUser, "Campania"),
                         IdUsuario = UtilidadService.GetClaimValue<int>(claimUser, ClaimTypes.NameIdentifier),
-                        IdRol = UtilidadService.GetClaimValue<Roles>(claimUser, ClaimTypes.Role),
+                        // Roles? para que un rol ausente/inválido no se
+                        // interprete como Administrador.
+                        IdRol = UtilidadService.GetClaimValue<Roles?>(claimUser, ClaimTypes.Role),
                         Moneda = UtilidadService.GetClaimValue<Monedas>(claimUser, "Moneda"),
                         IdMonedaReferencia = UtilidadService.GetClaimValue<int?>(claimUser, "IdMonedaReferencia")
                     };

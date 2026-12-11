@@ -89,10 +89,9 @@ Positivas:
 
 Costos y límites conocidos:
 
-- RLS **no bloquea `DELETE`**: los predicados `BLOCK` solo se definen para `INSERT` y
-  `UPDATE`. Un `DELETE` crudo fuera de EF sigue dependiendo del write guard de la
-  aplicación y de los permisos del login; está documentado como deuda en
-  `rls_multitenancy.sql`.
+- RLS aplica `FILTER` en lectura, `BLOCK` en `INSERT`/`UPDATE` y `BEFORE DELETE` en las
+  tablas de tenant; un `DELETE` cross-tenant se rechaza también a nivel SQL. `TRUNCATE` no
+  pasa por el predicado, por eso el login de aplicación no debe tener permisos crudos.
 - El write guard no inspecciona entidades `IGlobalEntity`; hoy su protección es la
   autorización de los controladores (`Moneda`, `TipoActividad`). Mover esa regla al guard
   es follow-up.

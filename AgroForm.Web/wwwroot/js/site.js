@@ -16,7 +16,10 @@ function getCsrfToken() {
 $.ajaxPrefilter(function (options, originalOptions, jqXHR) {
     var csrfToken = getCsrfToken();
     if (csrfToken) {
-        jqXHR.setRequestHeader('X-CSRF-TOKEN', csrfToken);
+        options.headers = options.headers || {};
+        if (!options.headers['X-CSRF-TOKEN']) {
+            options.headers['X-CSRF-TOKEN'] = csrfToken;
+        }
     }
 });
 
@@ -183,9 +186,49 @@ $(document).ready(function () {
 });
 
 // ========== FUNCIONES DE UTILIDAD (se mantienen igual) ==========
+
+/**
+ * Escapa un valor dinámico antes de interpolarlo en HTML.
+ * Convierte &, <, >, ", ' y ` a entidades para evitar XSS almacenado.
+ * No usar con fragmentos de HTML estático de la UI.
+ */
+function escapeHtml(valor) {
+    if (valor === null || valor === undefined) return '';
+    return String(valor)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;')
+        .replace(/`/g, '&#96;');
+}
+
+/**
+ * Devuelve el color solo si es un hexadecimal válido (#rgb, #rgba, #rrggbb,
+ * #rrggbbaa); si no, el valor por defecto. Se usa para interpolar colores en
+ * atributos style, donde escapeHtml no alcanza.
+ */
+function colorHexSeguro(valor, porDefecto) {
+    return /^#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(valor || '')
+        ? valor
+        : (porDefecto === undefined ? '#6c757d' : porDefecto);
+}
+
+/**
+ * Normaliza un nombre de icono Phosphor para interpolarlo en un atributo
+ * class. Devuelve un icono válido (prefijo ph-) o el valor por defecto.
+ */
+function iconoPhSeguro(valor, porDefecto) {
+    var icono = String(valor || '');
+    if (icono.indexOf('ph-') !== 0) {
+        icono = 'ph-' + icono;
+    }
+    return /^ph-[a-z0-9-]+$/i.test(icono) ? icono : (porDefecto || 'ph-info');
+}
+
 function mostrarConfirmacion(mensaje, titulo = 'Confirmar') {
     return Swal.fire({
-        title: titulo,
+        title: escapeHtml(titulo),
         text: mensaje,
         icon: 'question',
         showCancelButton: true,
@@ -203,7 +246,7 @@ function mostrarConfirmacion(mensaje, titulo = 'Confirmar') {
 
 function mostrarExito(mensaje, titulo = 'Éxito') {
     Swal.fire({
-        title: titulo,
+        title: escapeHtml(titulo),
         text: mensaje,
         icon: 'success',
         confirmButtonColor: '#198754',
@@ -215,7 +258,7 @@ function mostrarExito(mensaje, titulo = 'Éxito') {
 
 function mostrarError(mensaje, titulo = 'Error') {
     Swal.fire({
-        title: titulo,
+        title: escapeHtml(titulo),
         text: mensaje,
         icon: 'error',
         confirmButtonColor: '#dc3545',
@@ -225,7 +268,7 @@ function mostrarError(mensaje, titulo = 'Error') {
 
 function mostrarInfo(mensaje, titulo = 'Información') {
     Swal.fire({
-        title: titulo,
+        title: escapeHtml(titulo),
         text: mensaje,
         icon: 'info',
         confirmButtonColor: '#0dcaf0',
@@ -235,7 +278,7 @@ function mostrarInfo(mensaje, titulo = 'Información') {
 
 function mostrarLoading(mensaje = 'Procesando...') {
     Swal.fire({
-        title: mensaje,
+        title: escapeHtml(mensaje),
         allowOutsideClick: false,
         allowEscapeKey: false,
         allowEnterKey: false,
@@ -250,10 +293,12 @@ function cerrarAlertas() {
 }
 
 function mostrarMensaje(mensaje, tipo) {
+    // toastr interpreta el mensaje como HTML: se escapa para mostrar texto.
+    var texto = escapeHtml(mensaje);
     if (tipo === 'success') {
-        toastr.success(mensaje);
+        toastr.success(texto);
     } else {
-        toastr.error(mensaje);
+        toastr.error(texto);
     }
 }
 

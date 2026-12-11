@@ -55,6 +55,11 @@ namespace AgroForm.Web.Controllers
             return await base.Update(dto);
         }
 
+        public override async Task<IActionResult> Delete(int id)
+        {
+            ValidarAutorizacion(new[] { Roles.Administrador });
+            return await base.Delete(id);
+        }
 
         [HttpGet]
         public async Task<IActionResult> GetGatosIndex()
@@ -62,7 +67,7 @@ namespace AgroForm.Web.Controllers
             var gResponse = new GenericResponse<GastoDto>();
             try
             {
-                var user = ValidarAutorizacion(new[] { Roles.Administrador });
+                var user = ValidarAutorizacion();
 
                 var acividadesResult = await _actividadService.GetLaboresByAsync(user.IdCampaña);
                 if (!acividadesResult.Success)
@@ -92,7 +97,7 @@ namespace AgroForm.Web.Controllers
 
                 return Ok(gResponse);
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al obtener gastos");
                 gResponse.Success = false;

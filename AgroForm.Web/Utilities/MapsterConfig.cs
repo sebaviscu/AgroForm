@@ -7,13 +7,28 @@ namespace AgroForm.Web.Utilities
 {
     public static class MapsterConfig
     {
-        public static DateTime DateTimeNowArg = TimeZoneInfo.ConvertTime(TimeHelper.GetArgentinaTime(), TimeZoneInfo.FindSystemTimeZoneById("Argentina Standard Time"));
+        // TimeHelper ya devuelve la hora de Argentina; no usar IDs de zona
+        // dependientes de Windows para que el arranque funcione también en Linux.
+        public static DateTime DateTimeNowArg = TimeHelper.GetArgentinaTime();
 
         public static void Configure()
         {
             // Configuración global de Mapster
             TypeAdapterConfig.GlobalSettings.Default.PreserveReference(true);
             TypeAdapterConfig.GlobalSettings.Default.MaxDepth(3);
+
+            // Un DTO de entrada no puede fijar la auditoría de una entidad: el
+            // servidor la completa en AppDbContext.AplicarAuditoria. Solo se
+            // ignoran destinos declarados en EntityBase, por lo que el mapeo
+            // entidad -> VM (lectura) sigue exponiendo la auditoría real.
+            TypeAdapterConfig.GlobalSettings.Default.IgnoreMember((member, side) =>
+                side == MemberSide.Destination
+                && member.Info is System.Reflection.PropertyInfo propiedad
+                && typeof(EntityBase).IsAssignableFrom(propiedad.DeclaringType)
+                && (propiedad.Name == nameof(EntityBase.RegistrationDate)
+                    || propiedad.Name == nameof(EntityBase.RegistrationUser)
+                    || propiedad.Name == nameof(EntityBase.ModificationDate)
+                    || propiedad.Name == nameof(EntityBase.ModificationUser)));
 
             // Mapeos complejos con configuración personalizada (solo los necesarios)
             

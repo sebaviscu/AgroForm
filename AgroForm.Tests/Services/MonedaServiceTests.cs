@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using AgroForm.Business.Externos.DolarApi;
 using AgroForm.Business.Services;
 using AgroForm.Business.Contracts;
 using AgroForm.Model;
@@ -322,6 +323,86 @@ namespace AgroForm.Tests.Services
             // Verificar que el query incluye todas las monedas (sin filtro por licencia)
             var resultados = await query.ToListAsync();
             Assert.Equal(2, resultados.Count); // Todas las monedas (sin filtro por licencia)
+        }
+
+        [Fact]
+        public async Task ObtenerTipoCambioActualAsync_UsuarioPeso_DebeRetornarPeso()
+        {
+            // Arrange
+            await AddTestDataAsync(new Moneda
+            {
+                Id = (int)EnumClass.Monedas.Peso,
+                Nombre = "Peso Argentino",
+                Codigo = "ARS",
+                TipoCambioReferencia = 1m
+            });
+
+            // Act
+            var moneda = await _monedaService.ObtenerTipoCambioActualAsync();
+
+            // Assert
+            Assert.Equal((int)EnumClass.Monedas.Peso, moneda.Id);
+        }
+
+        [Fact]
+        public async Task ObtenerMonedaConfiguradaUsuarioAsync_SinPreferencia_DebeRetornarDolarOficial()
+        {
+            // Arrange
+            await AddTestDataAsync(new Moneda
+            {
+                Id = (int)EnumClass.Monedas.DolarOficial,
+                Nombre = "Dólar Oficial",
+                Codigo = "USD",
+                TipoCambioReferencia = 1000m
+            });
+
+            // Act
+            var moneda = await _monedaService.ObtenerMonedaConfiguradaUsuarioAsync();
+
+            // Assert
+            Assert.Equal((int)EnumClass.Monedas.DolarOficial, moneda.Id);
+        }
+
+        [Fact]
+        public async Task ActualizarMonedasCotizacionAsync_DebeActualizarExistenteYCrearNueva()
+        {
+            // Arrange
+            await AddTestDataAsync(new Moneda
+            {
+                Id = (int)EnumClass.Monedas.DolarOficial,
+                Nombre = "Oficial",
+                Codigo = "USD",
+                TipoCambioReferencia = 1000m
+            });
+
+            var cotizaciones = new List<DolarInfo>
+            {
+                new()
+                {
+                    Nombre = "Oficial",
+                    Venta = 1500m,
+                    FechaActualizacion = TimeHelper.GetArgentinaTime()
+                },
+                new()
+                {
+                    Nombre = "Blue",
+                    Venta = 1600m,
+                    FechaActualizacion = TimeHelper.GetArgentinaTime()
+                }
+            };
+
+            // Act
+            var actualizado = await _monedaService.ActualizarMonedasCotizacionAsync(cotizaciones);
+
+            // Assert
+            Assert.True(actualizado);
+            var monedas = await DbContext.Monedas.OrderBy(m => m.Id).ToListAsync();
+            Assert.Equal(2, monedas.Count);
+            Assert.Equal(1500m, monedas.Single(m => m.Nombre == "Oficial").TipoCambioReferencia);
+            Assert.Equal(1600m, monedas.Single(m => m.Nombre == "Blue").TipoCambioReferencia);
+            Assert.All(monedas, m => Assert.NotNull(m.ModificationDate));
+            // Nota: AppDbContext.AplicarAuditoria pisa ModificationUser con el
+            // usuario del scope; por eso no se valida la marca "DolarApi" acá.
         }
     }
 }

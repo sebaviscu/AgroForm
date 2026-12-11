@@ -182,7 +182,7 @@ function mostrarError(msg) {
     $('#reportLoading').html(`
         <i class="ph ph-warning-circle display-1 text-danger mb-3"></i>
         <h5 class="text-muted">Error al generar el informe</h5>
-        <p class="text-danger">${msg}</p>
+        <p class="text-danger">${escapeHtml(msg)}</p>
         <button class="btn btn-primary" onclick="generarReporte()">
             <i class="ph ph-arrow-clockwise me-1"></i> Reintentar
         </button>
@@ -238,7 +238,7 @@ function renderizarResumenEjecutivo(r) {
             var bgClass = isActive ? 'bg-success' : 'bg-secondary';
             var textClass = isActive ? 'text-success' : 'text-secondary';
             cultivosHtml += `<span class="badge ${bgClass} bg-opacity-10 border ${bgClass} border-opacity-25 ${textClass} px-2 py-1 d-inline-flex align-items-center gap-1" style="font-size:0.75rem;white-space:nowrap;">
-                ${c.nombre}
+                ${escapeHtml(c.nombre)}
                 ${isActive ? '<span class="badge bg-success text-white ms-1" style="font-size:0.55rem;">Activo</span>' : ''}
                 <small class="text-muted" style="font-size:0.65rem;">${formatNum(c.superficieHa, 1)} ha</small>
             </span>`;
@@ -301,7 +301,7 @@ function renderizarResumenEjecutivo(r) {
                                     <small class="text-muted text-uppercase fw-semibold">Superficie</small>
                                     <h5 class="mb-0 fw-bold">${formatNum(r.superficieHa, 1)} <small>ha</small></h5>
                                     <small class="text-muted">
-                                        ${reporteData.nombreCampaniaSeleccionada || r.campania || ''}
+                                        ${escapeHtml(reporteData.nombreCampaniaSeleccionada || r.campania || '')}
                                         ${reporteData.esCampaniaActual === false
                                             ? '<span class="badge bg-warning text-dark ms-1" style="font-size:0.6rem;">Histórica</span>'
                                             : '<span class="badge bg-success ms-1" style="font-size:0.6rem;">Actual</span>'}
@@ -318,8 +318,8 @@ function renderizarResumenEjecutivo(r) {
                                 </div>
                                 <div>
                                     <small class="text-muted text-uppercase fw-semibold">Días desde siembra</small>
-                                    <h5 class="mb-0 fw-bold">${r.diasDesdeSiembra || '-'} <small>días</small></h5>
-                                    <small class="text-muted">${formatDate(r.fechaSiembra)}</small>
+                                    <h5 class="mb-0 fw-bold">${escapeHtml(r.diasDesdeSiembra || '-')} <small>días</small></h5>
+                                    <small class="text-muted">${escapeHtml(formatDate(r.fechaSiembra))}</small>
                                 </div>
                             </div>
                         </div>
@@ -332,8 +332,8 @@ function renderizarResumenEjecutivo(r) {
                                 </div>
                                 <div>
                                     <small class="text-muted text-uppercase fw-semibold">Última lluvia</small>
-                                    <h5 class="mb-0 fw-bold">${r.ultimaLluvia || 'Sin datos'}</h5>
-                                    <small class="text-muted">NDVI: ${r.ndviPromedio != null ? r.ndviPromedio : '-'}</small>
+                                    <h5 class="mb-0 fw-bold">${escapeHtml(r.ultimaLluvia || 'Sin datos')}</h5>
+                                    <small class="text-muted">NDVI: ${escapeHtml(r.ndviPromedio != null ? r.ndviPromedio : '-')}</small>
                                 </div>
                             </div>
                         </div>
@@ -503,7 +503,7 @@ function renderizarMapa(r) {
         // Fallback: add marker at lat/lng
         if (!polygonAdded && lat && lng) {
             L.marker([lat, lng]).addTo(map)
-                .bindPopup('<strong>' + (r.campo || 'Campo') + '</strong><br>Lat: ' + lat.toFixed(4) + '<br>Lng: ' + lng.toFixed(4));
+                .bindPopup('<strong>' + escapeHtml(r.campo || 'Campo') + '</strong><br>Lat: ' + lat.toFixed(4) + '<br>Lng: ' + lng.toFixed(4));
         }
     } catch (e) {
         console.error('Error rendering map:', e);
@@ -522,27 +522,24 @@ function renderizarTimeline(timeline) {
 
     var html = '<div class="timeline">';
     $.each(timeline, function (i, evt) {
-        var iconClass = evt.icono || 'ph-activity';
-        // Ensure icon has ph prefix
-        if (iconClass.indexOf('ph-') !== 0) {
-            iconClass = 'ph-' + iconClass;
-        }
+        var iconClass = iconoPhSeguro(evt.icono, 'ph-activity');
+        var colorEvento = colorHexSeguro(evt.color, '#6c757d');
         html += `
             <div class="timeline-item">
-                <div class="timeline-icon" style="background: ${evt.color || '#6c757d'};">
+                <div class="timeline-icon" style="background: ${colorEvento};">
                     <i class="ph ${iconClass}"></i>
                 </div>
                 <div class="timeline-content">
                     <div class="d-flex justify-content-between align-items-start">
                         <div>
-                            <strong>${evt.tipoActividad}</strong>
-                            <p class="mb-0 text-muted small">${evt.descripcion}</p>
+                            <strong>${escapeHtml(evt.tipoActividad)}</strong>
+                            <p class="mb-0 text-muted small">${escapeHtml(evt.descripcion)}</p>
                         </div>
-                        <small class="text-muted text-nowrap ms-2">${formatDate(evt.fecha)}</small>
+                        <small class="text-muted text-nowrap ms-2">${escapeHtml(formatDate(evt.fecha))}</small>
                     </div>
-                    ${evt.responsable ? `<small class="text-muted"><i class="ph ph-user-circle me-1"></i>${evt.responsable}</small>` : ''}
-                    ${evt.lote ? `<small class="text-muted ms-2"><i class="ph ph-map-pin me-1"></i>${evt.lote}</small>` : ''}
-                    ${evt.cicloCultivo ? `<small class="text-muted ms-2"><i class="ph ph-arrows-clockwise me-1"></i>${evt.cicloCultivo}</small>` : ''}
+                    ${evt.responsable ? `<small class="text-muted"><i class="ph ph-user-circle me-1"></i>${escapeHtml(evt.responsable)}</small>` : ''}
+                    ${evt.lote ? `<small class="text-muted ms-2"><i class="ph ph-map-pin me-1"></i>${escapeHtml(evt.lote)}</small>` : ''}
+                    ${evt.cicloCultivo ? `<small class="text-muted ms-2"><i class="ph ph-arrows-clockwise me-1"></i>${escapeHtml(evt.cicloCultivo)}</small>` : ''}
                 </div>
             </div>
         `;
@@ -645,7 +642,7 @@ function renderizarEvolucion(evo) {
                 <div class="col-md-6">
                     <div class="card bg-success bg-opacity-10 border-success border-opacity-25 h-100">
                         <div class="card-body text-center">
-                            <h6 class="fw-semibold">${reporteData.nombreCampaniaSeleccionada || 'Campaña Actual'}</h6>
+                            <h6 class="fw-semibold">${escapeHtml(reporteData.nombreCampaniaSeleccionada || 'Campaña Actual')}</h6>
                             <h3 class="fw-bold text-success">${formatNum(cmp.rendimientoActual, 2) || '-'} <small>tn/ha</small></h3>
                             <small class="text-muted">NDVI Prom: ${formatNum(cmp.ndviPromedioActual, 2) || '-'}</small>
                         </div>
@@ -654,7 +651,7 @@ function renderizarEvolucion(evo) {
                 <div class="col-md-6">
                     <div class="card bg-info bg-opacity-10 border-info border-opacity-25 h-100">
                         <div class="card-body text-center">
-                            <h6 class="fw-semibold">${cmp.campaniaAnterior || 'Anterior'}</h6>
+                            <h6 class="fw-semibold">${escapeHtml(cmp.campaniaAnterior || 'Anterior')}</h6>
                             <h3 class="fw-bold text-info">${formatNum(cmp.rendimientoAnterior, 2) || '-'} <small>tn/ha</small></h3>
                             <small class="text-muted">NDVI Prom: ${formatNum(cmp.ndviPromedioAnterior, 2) || '-'}</small>
                         </div>
@@ -750,14 +747,14 @@ function renderizarClima(clima) {
 
     // Open-Meteo: Current Conditions Card
     if (hasCurrentConditions) {
-        var icono = clima.iconoClima || 'ph-thermometer';
+        var icono = iconoPhSeguro(clima.iconoClima, 'ph-thermometer');
         var descripcion = clima.descripcionClima || 'Datos actuales';
         html += `
             <div class="clima-current-card mb-4">
                 <div class="d-flex align-items-center gap-4">
                     <div class="text-center" style="min-width: 100px;">
                         <i class="ph ${icono} display-4 text-primary"></i>
-                        <div class="fw-semibold text-muted small mt-1">${descripcion}</div>
+                        <div class="fw-semibold text-muted small mt-1">${escapeHtml(descripcion)}</div>
                     </div>
                     <div class="flex-grow-1">
                         <div class="h2 fw-bold mb-0">${formatNum(clima.tempPromedio, 1)}°C</div>
@@ -790,7 +787,7 @@ function renderizarClima(clima) {
                             </div>
                             <div class="clima-mini-stat">
                                 <i class="ph ph-drop" style="color: ${balanceColor}"></i>
-                                <span style="color: ${balanceColor}">${clima.balanceHidrico}</span>
+                                <span style="color: ${balanceColor}">${escapeHtml(clima.balanceHidrico)}</span>
                                 <small class="text-muted d-block">Balance Hídrico</small>
                             </div>
                         </div>
@@ -807,7 +804,7 @@ function renderizarClima(clima) {
         <div class="alert alert-info d-flex align-items-center gap-2 mb-4">
             <i class="ph ph-clock-counter-clockwise fs-5"></i>
             <span>
-                <strong>Datos climáticos históricos.</strong> Las condiciones meteorológicas actuales (Open-Meteo) corresponden al día de hoy y no a ${campaniaNombre}.
+                <strong>Datos climáticos históricos.</strong> Las condiciones meteorológicas actuales (Open-Meteo) corresponden al día de hoy y no a ${escapeHtml(campaniaNombre)}.
                 Las precipitaciones y heladas mostradas corresponden al período de la campaña seleccionada.
             </span>
         </div>`;
@@ -833,9 +830,9 @@ function renderizarClima(clima) {
                     <tbody>
                         ${(clima.registros || []).slice(0, 30).map(function (r) {
                             return `<tr>
-                                <td>${formatDate(r.fecha)}</td>
+                                <td>${escapeHtml(formatDate(r.fecha))}</td>
                                 <td>${formatNum(r.precipitacion, 1) || '-'}</td>
-                                <td>${r.tipoClima || '-'}</td>
+                                <td>${escapeHtml(r.tipoClima || '-')}</td>
                             </tr>`;
                         }).join('')}
                     </tbody>
@@ -872,13 +869,13 @@ function renderizarSuelo(suelo) {
 
     var html = '';
     if (suelo.fechaAnalisis) {
-        html += `<div class="mb-3"><strong>Fecha del análisis:</strong> ${formatDate(suelo.fechaAnalisis)}</div>`;
+        html += `<div class="mb-3"><strong>Fecha del análisis:</strong> ${escapeHtml(formatDate(suelo.fechaAnalisis))}</div>`;
     }
     if (suelo.profundidadCm) {
-        html += `<div class="mb-3"><strong>Profundidad:</strong> ${suelo.profundidadCm} cm</div>`;
+        html += `<div class="mb-3"><strong>Profundidad:</strong> ${escapeHtml(suelo.profundidadCm)} cm</div>`;
     }
     if (suelo.textura) {
-        html += `<div class="mb-3"><strong>Textura:</strong> ${suelo.textura}</div>`;
+        html += `<div class="mb-3"><strong>Textura:</strong> ${escapeHtml(suelo.textura)}</div>`;
     }
 
     html += '<div class="table-responsive"><table class="table table-hover"><thead><tr><th>Parámetro</th><th>Valor</th><th>Nivel</th><th>Interpretación</th></tr></thead><tbody>';
@@ -893,8 +890,8 @@ function renderizarSuelo(suelo) {
         html += `
             <tr>
                 <td><strong>${p.label}</strong></td>
-                <td>${formatNum(p.data.valor, 2) || '-'} ${p.data.unidad || ''}</td>
-                <td><span class="badge bg-${nivelClass}">${p.data.nivel || 'N/A'}</span></td>
+                <td>${formatNum(p.data.valor, 2) || '-'} ${escapeHtml(p.data.unidad || '')}</td>
+                <td><span class="badge bg-${nivelClass}">${escapeHtml(p.data.nivel || 'N/A')}</span></td>
                 <td>
                     <div class="d-flex align-items-center gap-2">
                         <div class="soil-bar flex-grow-1">
@@ -902,8 +899,8 @@ function renderizarSuelo(suelo) {
                         </div>
                         <small class="text-muted" style="min-width: 30px;">${pct.toFixed(0)}%</small>
                     </div>
-                    <small class="text-muted d-block mt-1">${p.data.interpretacion || ''}</small>
-                    ${advertencia ? `<small class="d-block mt-1 text-warning"><i class="ph ph-warning me-1"></i>${advertencia}</small>` : ''}
+                    <small class="text-muted d-block mt-1">${escapeHtml(p.data.interpretacion || '')}</small>
+                    ${advertencia ? `<small class="d-block mt-1 text-warning"><i class="ph ph-warning me-1"></i>${escapeHtml(advertencia)}</small>` : ''}
                 </td>
             </tr>
         `;
@@ -917,7 +914,7 @@ function renderizarSuelo(suelo) {
                 <h6 class="fw-semibold mb-2"><i class="ph ph-warning-circle text-warning me-1"></i> Advertencias</h6>
                 <ul class="list-group">
                     ${suelo.recomendaciones.map(function (r) {
-                        return `<li class="list-group-item border-0 ps-0"><i class="ph ph-arrow-right text-warning me-1"></i>${r}</li>`;
+                        return `<li class="list-group-item border-0 ps-0"><i class="ph ph-arrow-right text-warning me-1"></i>${escapeHtml(r)}</li>`;
                     }).join('')}
                 </ul>
             </div>
@@ -1096,7 +1093,7 @@ function renderizarRendimiento(rend) {
                 <div class="card bg-warning bg-opacity-10 border-warning border-opacity-25 text-center h-100">
                     <div class="card-body">
                         <i class="ph ph-calendar-check display-6 text-warning"></i>
-                        <h4 class="fw-bold mt-2">${formatDate(rend.fechaCosecha) || '-'}</h4>
+                        <h4 class="fw-bold mt-2">${escapeHtml(formatDate(rend.fechaCosecha) || '-')}</h4>
                         <small class="text-muted">Fecha de Cosecha</small>
                     </div>
                 </div>
@@ -1120,8 +1117,8 @@ function renderizarRendimiento(rend) {
                             <tbody>
                                 ${rend.historico.map(function (h) {
                                     return `<tr>
-                                        <td>${h.campania}</td>
-                                        <td>${h.cultivo || '-'}</td>
+                                        <td>${escapeHtml(h.campania)}</td>
+                                        <td>${escapeHtml(h.cultivo || '-')}</td>
                                         <td class="fw-semibold">${formatNum(h.rendimientoTonHa, 2) || '-'}</td>
                                     </tr>`;
                                 }).join('')}
@@ -1198,7 +1195,8 @@ function renderizarAlertas(alertas) {
     var html = '<div class="row"><div class="col-12">';
     $.each(alertas, function (i, a) {
         var sevClass = a.severidad === 'Alta' ? 'alta' : a.severidad === 'Media' ? 'media' : 'baja';
-        var sevIcon = a.icono || (a.severidad === 'Alta' ? 'ph-warning-circle' : a.severidad === 'Media' ? 'ph-warning' : 'ph-info');
+        var sevIcon = iconoPhSeguro(a.icono,
+            a.severidad === 'Alta' ? 'ph-warning-circle' : a.severidad === 'Media' ? 'ph-warning' : 'ph-info');
         html += `
             <div class="alert-card alert-severity-${sevClass}">
                 <div class="d-flex gap-3">
@@ -1207,11 +1205,11 @@ function renderizarAlertas(alertas) {
                     </div>
                     <div class="flex-grow-1">
                         <div class="d-flex justify-content-between">
-                            <h6 class="fw-semibold mb-1">${a.tipo}</h6>
-                            <span class="badge bg-${a.severidad === 'Alta' ? 'danger' : a.severidad === 'Media' ? 'warning' : 'info'}">${a.severidad}</span>
+                            <h6 class="fw-semibold mb-1">${escapeHtml(a.tipo)}</h6>
+                            <span class="badge bg-${a.severidad === 'Alta' ? 'danger' : a.severidad === 'Media' ? 'warning' : 'info'}">${escapeHtml(a.severidad || 'Info')}</span>
                         </div>
-                        <p class="mb-1">${a.mensaje}</p>
-                        ${a.recomendacion ? `<small class="text-muted"><i class="ph ph-lightbulb me-1"></i> ${a.recomendacion}</small>` : ''}
+                        <p class="mb-1">${escapeHtml(a.mensaje)}</p>
+                        ${a.recomendacion ? `<small class="text-muted"><i class="ph ph-lightbulb me-1"></i> ${escapeHtml(a.recomendacion)}</small>` : ''}
                     </div>
                 </div>
             </div>
@@ -1241,8 +1239,8 @@ function renderizarHistorial(historial) {
                     <div class="d-flex align-items-center gap-3">
                         <i class="ph ph-caret-right fs-5 transition-rotate"></i>
                         <div>
-                            <h6 class="fw-semibold mb-0">${h.campania}</h6>
-                            <small class="text-muted">${h.cultivo || 'Sin cultivo'} · ${h.cantidadLabores} labores</small>
+                            <h6 class="fw-semibold mb-0">${escapeHtml(h.campania)}</h6>
+                            <small class="text-muted">${escapeHtml(h.cultivo || 'Sin cultivo')} · ${escapeHtml(h.cantidadLabores)} labores</small>
                         </div>
                     </div>
                     <div class="text-end">
@@ -1318,7 +1316,7 @@ function renderizarComparativa() {
                     <label class="form-label fw-semibold">
                         <i class="ph ph-map-pin me-1"></i> Campo Actual
                     </label>
-                    <input type="text" class="form-control" value="${campoPrincipal}" readonly disabled>
+                    <input type="text" class="form-control" value="${escapeHtml(campoPrincipal)}" readonly disabled>
                 </div>
                 <div class="col-md-6">
                     <label for="selectCampoComparativa" class="form-label fw-semibold">
@@ -1387,7 +1385,7 @@ function cargarComparativa(idCampoSecundario) {
             } else {
                 $('#comparativaResult').html(`
                     <div class="alert alert-warning">
-                        <i class="ph ph-warning me-1"></i> ${result.message || 'Error al cargar la comparativa'}
+                        <i class="ph ph-warning me-1"></i> ${escapeHtml(result.message || 'Error al cargar la comparativa')}
                     </div>
                 `);
             }
@@ -1440,9 +1438,9 @@ function renderizarComparativaResult(comp) {
 
     html += `
         <div class="d-flex align-items-center gap-2 mb-3">
-            <span class="badge bg-primary">${p.nombre}</span>
+            <span class="badge bg-primary">${escapeHtml(p.nombre)}</span>
             <i class="ph ph-arrows-left-right text-muted"></i>
-            ${hasSecundario ? `<span class="badge bg-secondary">${s.nombre}</span>` : '<span class="text-muted">(sin comparación)</span>'}
+            ${hasSecundario ? `<span class="badge bg-secondary">${escapeHtml(s.nombre)}</span>` : '<span class="text-muted">(sin comparación)</span>'}
         </div>
 
         <div class="table-responsive">
@@ -1450,8 +1448,8 @@ function renderizarComparativaResult(comp) {
                 <thead class="table-light">
                     <tr>
                         <th style="width: 30%;">Métrica</th>
-                        <th style="width: 35%;" class="text-center text-primary">${p.nombre}</th>
-                        ${hasSecundario ? `<th style="width: 35%;" class="text-center text-secondary">${s.nombre}</th>` : ''}
+                        <th style="width: 35%;" class="text-center text-primary">${escapeHtml(p.nombre)}</th>
+                        ${hasSecundario ? `<th style="width: 35%;" class="text-center text-secondary">${escapeHtml(s.nombre)}</th>` : ''}
                     </tr>
                 </thead>
                 <tbody>
@@ -1460,14 +1458,14 @@ function renderizarComparativaResult(comp) {
                         var sClass = k.sWinner ? 'comparativa-ganador' : '';
                         return `<tr>
                             <td><i class="ph ${k.icon} me-2 text-muted"></i>${k.label}</td>
-                            <td class="text-center fw-semibold ${pClass}">${k.pVal}</td>
-                            ${hasSecundario ? `<td class="text-center fw-semibold ${sClass}">${k.sVal}</td>` : ''}
+                            <td class="text-center fw-semibold ${pClass}">${escapeHtml(k.pVal)}</td>
+                            ${hasSecundario ? `<td class="text-center fw-semibold ${sClass}">${escapeHtml(k.sVal)}</td>` : ''}
                         </tr>`;
                     }).join('')}
                     <tr>
                         <td><i class="ph ph-shield-check me-2 text-muted"></i>Estado General</td>
-                        <td class="text-center fw-semibold"><span class="badge" style="background: ${pEstadoColor};">${p.estadoGeneral || 'N/A'}</span></td>
-                        ${hasSecundario ? `<td class="text-center fw-semibold"><span class="badge" style="background: ${sEstadoColor};">${s.estadoGeneral || 'N/A'}</span></td>` : ''}
+                        <td class="text-center fw-semibold"><span class="badge" style="background: ${pEstadoColor};">${escapeHtml(p.estadoGeneral || 'N/A')}</span></td>
+                        ${hasSecundario ? `<td class="text-center fw-semibold"><span class="badge" style="background: ${sEstadoColor};">${escapeHtml(s.estadoGeneral || 'N/A')}</span></td>` : ''}
                     </tr>
                 </tbody>
             </table>
@@ -1494,8 +1492,8 @@ function renderizarComparativaResult(comp) {
                     <thead class="table-light">
                         <tr>
                             <th>Rubro</th>
-                            <th class="text-end text-primary">${p.nombre}</th>
-                            <th class="text-end text-secondary">${s.nombre}</th>
+                            <th class="text-end text-primary">${escapeHtml(p.nombre)}</th>
+                            <th class="text-end text-secondary">${escapeHtml(s.nombre)}</th>
                             <th class="text-end">Diferencia</th>
                         </tr>
                     </thead>
@@ -1840,9 +1838,10 @@ function formatDate(dateStr) {
 
 function mostrarMensaje(mensaje, tipo) {
     if (typeof toastr !== 'undefined') {
-        if (tipo === 'error') toastr.error(mensaje);
-        else if (tipo === 'warning') toastr.warning(mensaje);
-        else toastr.info(mensaje);
+        var texto = escapeHtml(mensaje);
+        if (tipo === 'error') toastr.error(texto);
+        else if (tipo === 'warning') toastr.warning(texto);
+        else toastr.info(texto);
     } else {
         alert(mensaje);
     }

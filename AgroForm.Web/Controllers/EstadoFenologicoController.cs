@@ -1,4 +1,4 @@
-﻿using AgroForm.Business.Contracts;
+using AgroForm.Business.Contracts;
 using AgroForm.Model;
 using AgroForm.Model.Actividades;
 using AgroForm.Web.Models;
@@ -57,7 +57,7 @@ namespace AgroForm.Web.Controllers
                 gResponse.Message = "Datos obtenidos correctamente";
                 return Ok(gResponse);
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 return HandleException(ex, "Error al obtener Fenologicos por idCultivo", "GetFenologicosByCultivoAsync", id);
             }

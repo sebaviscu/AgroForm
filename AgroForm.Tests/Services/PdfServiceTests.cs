@@ -1,3 +1,5 @@
+using iText.Kernel.Pdf;
+using iText.Kernel.Pdf.Canvas.Parser;
 using Microsoft.EntityFrameworkCore;
 using AgroForm.Business.Services;
 using AgroForm.Business.Contracts;
@@ -8,11 +10,13 @@ namespace AgroForm.Tests.Services
 {
     public class PdfServiceTests : ServiceTestBase
     {
-        private readonly IPdfService _pdfService;
+        private readonly PdfService _pdfService = new();
 
-        public PdfServiceTests()
+        private static string ExtraerTexto(byte[] pdfBytes)
         {
-            _pdfService = GetService<IPdfService>();
+            using var reader = new PdfReader(new MemoryStream(pdfBytes));
+            using var pdf = new PdfDocument(reader);
+            return PdfTextExtractor.GetTextFromPage(pdf.GetPage(1));
         }
 
         [Fact]
@@ -71,6 +75,10 @@ namespace AgroForm.Tests.Services
             // Verificar que es un PDF válido (debe comenzar con el header PDF)
             var pdfHeader = new byte[] { 0x25, 0x50, 0x44, 0x46 }; // %PDF
             Assert.Equal(pdfHeader, result.Data.Take(4));
+            var texto = ExtraerTexto(result.Data);
+            Assert.Contains("CAMPAÑA", texto, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("2024", texto);
+            Assert.Contains("SUPERFICIE", texto, StringComparison.OrdinalIgnoreCase);
         }
 
         [Fact]
@@ -108,6 +116,7 @@ namespace AgroForm.Tests.Services
             Assert.True(result.Success);
             Assert.NotNull(result.Data);
             Assert.True(result.Data.Length > 0);
+            Assert.Contains("CAMPAÑA TEST", ExtraerTexto(result.Data), StringComparison.OrdinalIgnoreCase);
         }
 
         [Fact]
@@ -131,6 +140,7 @@ namespace AgroForm.Tests.Services
             Assert.True(result.Success);
             Assert.NotNull(result.Data);
             Assert.True(result.Data.Length > 0);
+            Assert.NotEmpty(ExtraerTexto(result.Data));
         }
 
         [Fact]
@@ -164,7 +174,9 @@ namespace AgroForm.Tests.Services
             Assert.True(result.Success);
             Assert.NotNull(result.Data);
             Assert.True(result.Data.Length > 0);
-            Assert.True(result.Data.Length > 10000); // PDF grande con muchos datos
+            var texto = ExtraerTexto(result.Data);
+            Assert.Contains("CAMPAÑA 2024", texto, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("5.000", texto); // superficie formateada es-AR
         }
 
         [Fact]
@@ -195,6 +207,7 @@ namespace AgroForm.Tests.Services
             Assert.True(result.Success);
             Assert.NotNull(result.Data);
             Assert.True(result.Data.Length > 0);
+            Assert.NotEmpty(ExtraerTexto(result.Data));
         }
     }
 }

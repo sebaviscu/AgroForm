@@ -1,4 +1,4 @@
-﻿using AgroForm.Business.Contracts;
+using AgroForm.Business.Contracts;
 using AgroForm.Model;
 using AgroForm.Model.Actividades;
 using AgroForm.Web.Models;
@@ -33,12 +33,24 @@ namespace AgroForm.Web.Controllers
             return await base.Delete(id);
         }
 
+        public override async Task<IActionResult> Create([FromBody] CampoVM dto)
+        {
+            ValidarAutorizacion(new[] { Roles.Administrador });
+            return await base.Create(dto);
+        }
+
+        public override async Task<IActionResult> Update([FromBody] CampoVM dto)
+        {
+            ValidarAutorizacion(new[] { Roles.Administrador });
+            return await base.Update(dto);
+        }
+
         [HttpGet]
         public virtual async Task<IActionResult> GetCamposConLotesYActividades()
         {
             try
             {
-                var user = ValidarAutorizacion(new[] { Roles.Administrador });
+                var user = ValidarAutorizacion();
 
                 var result = await _service.GetAllWithDetailsAsync();
                 if (!result.Success)
@@ -71,7 +83,7 @@ namespace AgroForm.Web.Controllers
                 gResponse.Message = "Datos obtenidos correctamente";
                 return Ok(gResponse);
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 return HandleException(ex, "Error al cargar campos y lotes con actividades", "GetCamposConLotesYActividades");
             }

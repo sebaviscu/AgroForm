@@ -116,10 +116,17 @@
 
         var $header = $('<div>', {
             class: 'campo-header d-flex align-items-center pb-1 mb-2'
-        }).html(
-            '<h5 class="mb-0 fw-semibold">' + campo.nombre + '</h5>' +
-            (campo.ubicacion ? '<small class="text-muted ms-2">' + campo.ubicacion + '</small>' : '')
-        );
+        });
+
+        $header.append($('<h5>', {
+            class: 'mb-0 fw-semibold'
+        }).text(campo.nombre || ''));
+
+        if (campo.ubicacion) {
+            $header.append($('<small>', {
+                class: 'text-muted ms-2'
+            }).text(campo.ubicacion));
+        }
 
         var $lotesList = $('<div>', {
             class: 'lotes-list'
@@ -145,21 +152,30 @@
 
     // Función para crear elemento de lote
     function crearLoteElement(lote) {
-        var superficieText = lote.superficieHectareas ?
-            '<small class="text-muted">(' + lote.superficieHectareas + ' ha)</small>' : '';
-
         var $loteDiv = $('<div>', {
             class: 'lote-item border rounded p-2 mb-2'
         });
 
         var $loteHeader = $('<div>', {
             class: 'd-flex justify-content-between align-items-center mb-2'
-        }).html(
-            '<h6 class="mb-0">' +
-            lote.nombre +
-            ' ' + superficieText +
-            '</h6>' +
-            '<span class="badge bg-info">' + (lote.actividades ? lote.actividades.length : 0) + ' actividades</span>'
+        });
+
+        var $loteTitulo = $('<h6>', {
+            class: 'mb-0'
+        }).text(lote.nombre || '');
+
+        if (lote.superficieHectareas) {
+            $loteTitulo.append(' ', $('<small>', {
+                class: 'text-muted'
+            }).text('(' + lote.superficieHectareas + ' ha)'));
+        }
+
+        $loteHeader.append(
+            $loteTitulo,
+            $('<span>', {
+                class: 'badge bg-info',
+                text: (lote.actividades ? lote.actividades.length : 0) + ' actividades'
+            })
         );
 
         $loteDiv.append($loteHeader);
@@ -194,12 +210,17 @@
 
                 var $cicloHeader = $('<div>', {
                     class: 'ciclo-header d-flex align-items-center py-1 px-2 mb-1 rounded'
-                }).html(
-                    '<small class="fw-semibold me-2">' + displayNombre + '</small>' +
-                    (isCerrado
-                        ? '<span class="badge bg-secondary" style="font-size:0.65rem;">Finalizado</span>'
-                        : '<span class="badge bg-success" style="font-size:0.65rem;">Activo</span>')
-                );
+                });
+
+                $cicloHeader.append($('<small>', {
+                    class: 'fw-semibold me-2'
+                }).text(displayNombre));
+
+                $cicloHeader.append($('<span>', {
+                    class: isCerrado ? 'badge bg-secondary' : 'badge bg-success',
+                    style: 'font-size:0.65rem;',
+                    text: isCerrado ? 'Finalizado' : 'Activo'
+                }));
 
                 $cicloDiv.append($cicloHeader);
 
@@ -263,8 +284,8 @@
     // Función para crear elemento de actividad
     function crearActividadElement(actividad) {
         var fecha = new Date(actividad.fecha).toLocaleDateString();
-        var icono = actividad.iconoTipoActividad || 'ph ph-activity';
-        var colorIcono = actividad.iconoColorTipoActividad;
+        var icono = iconoPhSeguro(actividad.iconoTipoActividad, 'ph-activity');
+        var colorIcono = colorHexSeguro(actividad.iconoColorTipoActividad, '#6c757d');
 
         // Calculate days elapsed for tooltip
         var days = diasDesde(actividad.fecha);
@@ -290,7 +311,17 @@
         // Icono
         var $iconContainer = $('<div>', {
             class: 'me-2 flex-shrink-0'
-        }).html('<div class="actividad-icono me-2 flex-shrink-0"> <i class="ph ' + icono + '" style="color:' + colorIcono + '"></i> </div>');
+        });
+
+        var $iconoDiv = $('<div>', {
+            class: 'actividad-icono me-2 flex-shrink-0'
+        });
+
+        $iconoDiv.append($('<i>', {
+            class: 'ph ' + icono
+        }).css('color', colorIcono));
+
+        $iconContainer.append($iconoDiv);
 
         // Contenedor principal del contenido
         var $contentContainer = $('<div>', {
@@ -298,34 +329,40 @@
         });
 
         // Fila 1: Tipo de actividad + Insumo
-        var fila1Html = '<div class="d-flex align-items-baseline">' +
-            '<strong class="text-dark me-2">' + (actividad.tipoActividad || 'Actividad') + '</strong>';
+        var $fila1 = $('<div>', {
+            class: 'd-flex align-items-baseline'
+        });
 
+        $fila1.append($('<strong>', {
+            class: 'text-dark me-2'
+        }).text(actividad.tipoActividad || 'Actividad'));
 
-        fila1Html += `<div class="actividad-insumo text-muted small">
-                            <i class="ph ph-eye ms-1"
-                                role="button"
-                                tabindex="0"
-                                data-bs-toggle="popover"
-                                data-bs-trigger="focus"
-                                data-bs-html="true"
-                                title="Detalle de la labor"
-                                data-bs-content="${
-                                    actividad.detalle
-                                        ? actividad.detalle.replace(/\n/g, '<br>') +
-                                            (actividad.observacion
-                                                ? '<br><br><strong>Observacion:</strong> ' + actividad.observacion
-                                                : '')
-                                        : actividad.observacion
-                                            ? '<strong>Observacion:</strong> ' + actividad.observacion
-                                            : 'Sin detalle disponible'
-                                }">
-                            </i>
-                        </div>`;
+        // El popover usa texto plano (sin data-bs-html) para que Bootstrap lo escape.
+        var textoDetalle;
+        if (actividad.detalle) {
+            textoDetalle = actividad.detalle +
+                (actividad.observacion ? '\n\nObservacion: ' + actividad.observacion : '');
+        } else if (actividad.observacion) {
+            textoDetalle = 'Observacion: ' + actividad.observacion;
+        } else {
+            textoDetalle = 'Sin detalle disponible';
+        }
 
+        var $insumo = $('<div>', {
+            class: 'actividad-insumo text-muted small'
+        });
 
-        fila1Html += '</div>';
-        $contentContainer.append(fila1Html);
+        $insumo.append($('<i>', {
+            class: 'ph ph-eye ms-1',
+            role: 'button',
+            tabindex: 0,
+            'data-bs-toggle': 'popover',
+            'data-bs-trigger': 'focus',
+            title: 'Detalle de la labor'
+        }).attr('data-bs-content', textoDetalle));
+
+        $fila1.append($insumo);
+        $contentContainer.append($fila1);
 
         var $fechaContainer = $('<div>', {
             class: 'actividad-fecha flex-shrink-0 ms-2 small text-muted',

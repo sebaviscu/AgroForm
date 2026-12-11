@@ -75,7 +75,7 @@ namespace AgroForm.Web.Controllers
                     date = TimeHelper.GetArgentinaTime()
                 });
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 _logger.LogError(ex, "Error actualizando cotizaciones");
 
@@ -111,7 +111,7 @@ namespace AgroForm.Web.Controllers
                     date = TimeHelper.GetArgentinaTime()
                 });
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 _logger.LogError(ex, "Error generando resumen semanal");
 
@@ -147,7 +147,7 @@ namespace AgroForm.Web.Controllers
                     date = TimeHelper.GetArgentinaTime()
                 });
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al consultar lluvia");
 

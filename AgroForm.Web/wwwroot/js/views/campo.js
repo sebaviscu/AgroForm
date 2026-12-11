@@ -1,4 +1,4 @@
-﻿// Variables globales
+// Variables globales
 var table;
 let map;
 let drawnItems;
@@ -55,12 +55,14 @@ function inicializarDataTable() {
         columns: [
             {
                 data: 'nombre',
-                className: 'fw-semibold'
+                className: 'fw-semibold',
+                render: DataTable.render.text()
             },
             {
                 data: 'ubicacion',
                 render: function (data, type, row) {
-                    return data || '<span class="text-muted">No especificada</span>';
+                    if (!data) return '<span class="text-muted">No especificada</span>';
+                    return escapeHtml(data);
                 }
             },
             {
@@ -84,15 +86,15 @@ function inicializarDataTable() {
                     return `
                         <div class="btn-group btn-group-sm">
                             <button type="button" class="btn btn-outline-success btn-report"
-                                    title="Ver informe integral del campo" data-id="${data}">
+                                    title="Ver informe integral del campo" data-id="${escapeHtml(data)}">
                                 <i class="ph ph-file-text"></i>
                             </button>
                             <button type="button" class="btn btn-outline-primary btn-edit" 
-                                    title="Editar campo" data-id="${data}">
+                                    title="Editar campo" data-id="${escapeHtml(data)}">
                                 <i class="ph ph-pencil"></i>
                             </button>
                             <button type="button" class="btn btn-outline-danger btn-delete" 
-                                    title="Eliminar campo" data-id="${data}">
+                                    title="Eliminar campo" data-id="${escapeHtml(data)}">
                                 <i class="ph ph-trash"></i>
                             </button>
                         </div>
@@ -266,7 +268,7 @@ function guardarCampo() {
         contentType: 'application/json',
         data: JSON.stringify(datos),
         headers: {
-            'RequestVerificationToken': $('input[name="__RequestVerificationToken"]').val()
+            'X-CSRF-TOKEN': $('input[name="__RequestVerificationToken"]').val()
         },
         success: function (response) {
             if (response.success) {
@@ -298,7 +300,7 @@ function eliminarCampo(id) {
                 url: '/Campo/Eliminar/' + id,
                 type: 'DELETE',
                 headers: {
-                    'RequestVerificationToken': $('input[name="__RequestVerificationToken"]').val()
+                    'X-CSRF-TOKEN': $('input[name="__RequestVerificationToken"]').val()
                 },
                 success: function (response) {
                     cerrarAlertas();

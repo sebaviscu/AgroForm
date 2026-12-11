@@ -99,25 +99,33 @@ namespace AgroForm.Web.Controllers
 
                 var tipoCambioUSD = await _monedaService.ObtenerTipoCambioActualAsync();
 
-                var actividad = await ArmarLaborAsync(model, user, tipoCambioUSD.TipoCambioReferencia);
+                var actividad = await ArmarLaborAsync(model, user, tipoCambioUSD.TipoCambioReferencia, esEdicion: true);
 
                 var result = await _service.UpdateActividadAsync(actividad);
 
-                gResponse.Success = result.Success;
-                gResponse.Message = result.ErrorMessage;
+                if (!result.Success)
+                {
+                    gResponse.Success = false;
+                    gResponse.Message = result.ErrorMessage;
+                    return result.ErrorCode == "NOT_FOUND"
+                        ? NotFound(gResponse)
+                        : BadRequest(gResponse);
+                }
 
+                gResponse.Success = true;
+                gResponse.Message = "Labor actualizada correctamente.";
                 return Ok(gResponse);
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
-                _logger.LogError(ex, "Error al crear labor rápida");
+                _logger.LogError(ex, "Error al editar labor rápida");
                 gResponse.Success = false;
                 gResponse.Message = "Ah ocurrido un error";
                 return BadRequest(gResponse);
             }
         }
 
-        private async Task<ILabor> ArmarLaborAsync(ActividadRapidaVM model, UserAuth user, decimal tipoCambioUSD)
+        private async Task<ILabor> ArmarLaborAsync(ActividadRapidaVM model, UserAuth user, decimal tipoCambioUSD, bool esEdicion = false)
         {
             ILabor actividad = null;
 
@@ -318,10 +326,14 @@ namespace AgroForm.Web.Controllers
             if (model.IdLabor.HasValue)
                 actividad.Id = model.IdLabor.GetValueOrDefault();
 
-            actividad.IdCampania = user.IdCampaña.GetValueOrDefault();
-            actividad.RegistrationDate = TimeHelper.GetArgentinaTime();
-            actividad.RegistrationUser = user.UserName;
-            actividad.IdLicencia = user.IdLicencia;
+            if (!esEdicion)
+            {
+                actividad.IdCampania = user.IdCampaña.GetValueOrDefault();
+                actividad.RegistrationDate = TimeHelper.GetArgentinaTime();
+                actividad.RegistrationUser = user.UserName;
+                actividad.IdLicencia = user.IdLicencia;
+            }
+
             actividad.Costo = model.DatosEspecificos?.Costo;
             actividad.IdMoneda = esDolar ? (int)Monedas.DolarOficial : (int)Monedas.Peso;
             actividad.Fecha = model.Fecha;
@@ -422,7 +434,7 @@ namespace AgroForm.Web.Controllers
 
                 return Ok(gResponse);
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al crear labor rápida");
                 gResponse.Success = false;
@@ -467,7 +479,7 @@ namespace AgroForm.Web.Controllers
                 gResponse.Message = "Labor recuperado correctamente";
                 return Ok(gResponse);
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al recuperar labor");
                 gResponse.Success = false;
@@ -482,6 +494,8 @@ namespace AgroForm.Web.Controllers
         {
             var gResponse = new GenericResponse<int>();
 
+            ValidarAutorizacion(new[] { Roles.Administrador });
+
             try
             {
                 await _service.DeteleActividadAsync(id, (TipoActividadEnum)idTipoActividad);
@@ -490,7 +504,7 @@ namespace AgroForm.Web.Controllers
                 gResponse.Message = "Labor eliminada correctamente";
                 return Ok(gResponse);
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al borrar labor");
                 gResponse.Success = false;
@@ -509,20 +523,26 @@ namespace AgroForm.Web.Controllers
 
             var userName = UtilidadService.GetClaimValue<string>(claimUser, ClaimTypes.Name) ?? string.Empty;
 
+            // Un claim de rol ausente o inválido no puede interpretarse como
+            // Administrador (Roles.Administrador == 0 es el default del enum).
+            var rol = UtilidadService.GetClaimValue<Roles?>(claimUser, ClaimTypes.Role);
+
             var userAuth = new UserAuth
             {
                 UserName = userName,
                 IdLicencia = UtilidadService.GetClaimValue<int?>(claimUser, "Licencia"),
                 IdCampaña = UtilidadService.GetClaimValue<int?>(claimUser, "Campania"),
                 IdUsuario = UtilidadService.GetClaimValue<int>(claimUser, ClaimTypes.NameIdentifier),
-                IdRol = UtilidadService.GetClaimValue<Roles>(claimUser, ClaimTypes.Role),
+                IdRol = rol,
                 Moneda = UtilidadService.GetClaimValue<Monedas>(claimUser, "Moneda")
             };
 
             if (rolesPermitidos != null)
             {
-                // SuperAdmin siempre tiene acceso (incluso cuando "simula" una licencia)
-                userAuth.Result = userAuth.IdRol == Roles.SuperAdmin || rolesPermitidos.Contains((Roles)userAuth.IdRol);
+                // SuperAdmin siempre tiene acceso (incluso cuando "simula" una licencia).
+                // Sin rol válido la autorización falla cerrada.
+                userAuth.Result = rol == Roles.SuperAdmin
+                    || (rol.HasValue && rolesPermitidos.Contains(rol.Value));
 
                 if (!userAuth.Result)
                 {

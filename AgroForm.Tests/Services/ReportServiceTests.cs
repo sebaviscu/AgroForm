@@ -338,5 +338,160 @@ namespace AgroForm.Tests.Services
             Assert.False(result.Success);
             Assert.Equal("NOT_FOUND", result.ErrorCode);
         }
+
+        [Fact]
+        public async Task GetAplicacionesAsync_SinDatos_DebeRetornarReporteVacio()
+        {
+            var result = await _reportService.GetAplicacionesAsync();
+
+            Assert.True(result.Success);
+            Assert.NotNull(result.Data);
+        }
+
+        [Fact]
+        public async Task GetRendimientoCosechaAsync_SinDatos_DebeRetornarReporteVacio()
+        {
+            var result = await _reportService.GetRendimientoCosechaAsync();
+
+            Assert.True(result.Success);
+            Assert.NotNull(result.Data);
+        }
+
+        [Fact]
+        public async Task GetRendimientoCosechaAsync_ConDatos_DebeCalcularKpis()
+        {
+            await SeedReporteBaseAsync();
+            await AddTestDataAsync(new Cosecha
+            {
+                Id = 1,
+                IdLicencia = 1,
+                IdCampania = 1,
+                IdLote = 1,
+                IdCultivo = 1,
+                IdCicloCultivo = 1,
+                IdTipoActividad = 1,
+                IdMoneda = 1,
+                Fecha = TimeHelper.GetArgentinaTime(),
+                Rendimiento = 5m,
+                SuperficieCosechada = 10m,
+                HumedadGrano = 14m,
+                Costo = 1000m,
+                CostoARS = 1000m
+            });
+
+            var result = await _reportService.GetRendimientoCosechaAsync(idCampania: 1);
+
+            Assert.True(result.Success);
+            Assert.NotNull(result.Data);
+            Assert.Equal(5m, result.Data.Kpis.RendimientoPromedioTonHa);
+            Assert.Equal(50m, result.Data.Kpis.ProduccionTotalTon);
+            Assert.Equal(10m, result.Data.Kpis.SuperficieTotalCosechadaHa);
+            Assert.Single(result.Data.DatosLotes);
+            Assert.Single(result.Data.RankingLotes);
+        }
+
+        [Fact]
+        public async Task GetAplicacionesAsync_ConDatos_DebeCalcularKpis()
+        {
+            await SeedReporteBaseAsync();
+            await AddTestDataAsync(new Catalogo
+            {
+                Id = 1,
+                Nombre = "Glifosato",
+                Tipo = TipoCatalogoEnum.ProductoAgroquimico,
+                Activo = true
+            });
+            await AddTestDataAsync(new Pulverizacion
+            {
+                Id = 1,
+                IdLicencia = 1,
+                IdCampania = 1,
+                IdLote = 1,
+                IdCicloCultivo = 1,
+                IdTipoActividad = 3,
+                IdProductoAgroquimico = 1,
+                IdMoneda = 1,
+                Fecha = TimeHelper.GetArgentinaTime(),
+                Volumen = 2m,
+                Dosis = 1m,
+                CostoARS = 100m,
+                Costo = 100m
+            });
+            await AddTestDataAsync(new Fertilizacion
+            {
+                Id = 1,
+                IdLicencia = 1,
+                IdCampania = 1,
+                IdLote = 1,
+                IdCicloCultivo = 1,
+                IdTipoActividad = 4,
+                IdMoneda = 1,
+                Fecha = TimeHelper.GetArgentinaTime(),
+                Cantidad = 5m,
+                Dosis = 5m,
+                CostoARS = 200m,
+                Costo = 200m
+            });
+
+            var result = await _reportService.GetAplicacionesAsync(idCampania: 1);
+
+            Assert.True(result.Success);
+            Assert.NotNull(result.Data);
+            Assert.Equal(2, result.Data.Kpis.TotalAplicaciones);
+            Assert.Equal(1, result.Data.Kpis.TotalPulverizaciones);
+            Assert.Equal(1, result.Data.Kpis.TotalFertilizaciones);
+            Assert.Equal(20m, result.Data.Kpis.TotalLitrosAplicados);
+            Assert.Equal(50m, result.Data.Kpis.TotalKgAplicados);
+            Assert.Equal(2, result.Data.DatosAplicaciones.Count);
+        }
+
+        private async Task SeedReporteBaseAsync()
+        {
+            await AddTestDataAsync(new Campania
+            {
+                Id = 1,
+                Nombre = "Campaña 2025/26",
+                IdLicencia = 1,
+                EstadosCampania = EstadosCamapaña.EnCurso,
+                FechaInicio = TimeHelper.GetArgentinaTime().AddMonths(-6)
+            });
+            await AddTestDataAsync(new Campo
+            {
+                Id = 1,
+                Nombre = "Campo Test",
+                IdLicencia = 1
+            });
+            await AddTestDataAsync(new Lote
+            {
+                Id = 1,
+                Nombre = "Lote Test",
+                IdLicencia = 1,
+                IdCampania = 1,
+                IdCampo = 1,
+                SuperficieHectareas = 10m
+            });
+            await AddTestDataAsync(new Cultivo
+            {
+                Id = 1,
+                Nombre = "Soja",
+                IdLicencia = 1
+            });
+            await AddTestDataAsync(new Moneda
+            {
+                Id = 1,
+                Nombre = "Peso Argentino",
+                Codigo = "ARS"
+            });
+            await AddTestDataAsync(new CicloCultivo
+            {
+                Id = 1,
+                IdLicencia = 1,
+                IdCampania = 1,
+                IdLote = 1,
+                IdCultivo = 1,
+                Epoca = EpocaSiembra.primera,
+                FechaInicio = TimeHelper.GetArgentinaTime().AddMonths(-3)
+            });
+        }
     }
 }

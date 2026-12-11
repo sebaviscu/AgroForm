@@ -1,4 +1,4 @@
-﻿using AgroForm.Business.Contracts;
+using AgroForm.Business.Contracts;
 using AgroForm.Business.Services;
 using AgroForm.Model.Actividades;
 using AgroForm.Web.Models;
@@ -72,7 +72,7 @@ public class ReporteController : Controller
 
             return View(viewModel);
         }
-        catch (Exception ex)
+        catch (AccessViolationException) { throw; } catch (Exception ex)
         {
             _logger.LogError(ex, "Error al cargar vista ComparativaCampos");
             return View(new ReporteComparativaVM());
@@ -109,7 +109,7 @@ public class ReporteController : Controller
             gResponse.Message = "Reporte creado";
             return Ok(gResponse);
         }
-        catch (Exception ex)
+        catch (AccessViolationException) { throw; } catch (Exception ex)
         {
             _logger.LogError(ex, "Error al generar cierre de campaña para IdCampania {IdCampania}", idCampania);
             gResponse.Success = false;
@@ -143,7 +143,7 @@ public class ReporteController : Controller
             gResponse.Message = "Reporte generado correctamente";
             return Ok(gResponse);
         }
-        catch (Exception ex)
+        catch (AccessViolationException) { throw; } catch (Exception ex)
         {
             _logger.LogError(ex, "Error al generar reporte integral para IdCampo {IdCampo}, IdCampania {IdCampania}", request.IdCampo, request.IdCampania);
             gResponse.Success = false;
@@ -181,7 +181,7 @@ public class ReporteController : Controller
 
             return Ok(new { Success = true, Data = campanias });
         }
-        catch (Exception ex)
+        catch (AccessViolationException) { throw; } catch (Exception ex)
         {
             _logger.LogError(ex, "Error al obtener campañas para IdCampo {IdCampo}", idCampo);
             return BadRequest(new { Success = false, Message = "Ha ocurrido un error al obtener las campañas" });
@@ -214,7 +214,7 @@ public class ReporteController : Controller
 
             return Ok(new { Success = true, Data = lotes });
         }
-        catch (Exception ex)
+        catch (AccessViolationException) { throw; } catch (Exception ex)
         {
             _logger.LogError(ex, "Error al obtener lotes para IdCampo {IdCampo}", idCampo);
             return BadRequest(new { Success = false, Message = "Ha ocurrido un error al obtener los lotes" });
@@ -249,7 +249,7 @@ public class ReporteController : Controller
             gResponse.Message = "Datos comparativos obtenidos correctamente";
             return Ok(gResponse);
         }
-        catch (Exception ex)
+        catch (AccessViolationException) { throw; } catch (Exception ex)
         {
             _logger.LogError(ex, "Error al obtener datos comparativos de campos");
             gResponse.Success = false;
@@ -285,7 +285,7 @@ public class ReporteController : Controller
             gResponse.Message = "Comparativa generada correctamente";
             return Ok(gResponse);
         }
-        catch (Exception ex)
+        catch (AccessViolationException) { throw; } catch (Exception ex)
         {
             _logger.LogError(ex, "Error al generar comparativa integral entre campos");
             gResponse.Success = false;
@@ -326,7 +326,7 @@ public class ReporteController : Controller
 
             return View(viewModel);
         }
-        catch (Exception ex)
+        catch (AccessViolationException) { throw; } catch (Exception ex)
         {
             _logger.LogError(ex, "Error al cargar vista Cosecha");
             return View(new RendimientoCosechaVM());
@@ -367,7 +367,7 @@ public class ReporteController : Controller
             gResponse.Message = "Reporte de rendimiento generado correctamente";
             return Ok(gResponse);
         }
-        catch (Exception ex)
+        catch (AccessViolationException) { throw; } catch (Exception ex)
         {
             _logger.LogError(ex, "Error al generar reporte de rendimiento de cosecha");
             gResponse.Success = false;
@@ -431,7 +431,7 @@ public class ReporteController : Controller
 
             return View(viewModel);
         }
-        catch (Exception ex)
+        catch (AccessViolationException) { throw; } catch (Exception ex)
         {
             _logger.LogError(ex, "Error al cargar vista Aplicaciones");
             return View(new AplicacionesVM());
@@ -474,7 +474,7 @@ public class ReporteController : Controller
             gResponse.Message = "Reporte de aplicaciones generado correctamente";
             return Ok(gResponse);
         }
-        catch (Exception ex)
+        catch (AccessViolationException) { throw; } catch (Exception ex)
         {
             _logger.LogError(ex, "Error al generar reporte de aplicaciones");
             gResponse.Success = false;

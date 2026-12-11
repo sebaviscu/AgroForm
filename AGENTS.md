@@ -84,5 +84,6 @@ Cuatro capas; no agregues consultas que salteen el filtro:
 2. Cambio mínimo: no refactorices archivos no relacionados ni agregues dependencias/abstracciones.
 3. Verificá con build y tests enfocados antes de afirmar que algo funciona.
 4. No commitees salvo pedido explícito. Reportá archivos tocados y comandos ejecutados.
+5. Antes de desplegar, revisá `docs/seguridad/auditoria-2026-12.md`: los P0 de código están cerrados, pero sigue abierta la rotación/purga manual de secretos históricos y key ring (P0.1), más el backlog P1/P2.
 
 Skills en `.opencode/skills/` (`agroform-*`) y agentes en `.opencode/agents/` (`agroform-backend`, `agroform-frontend`, `agroform-reviewer`, `agroform-verifier`). Índice y ejemplos: `.opencode/README.md`. Cargá la skill que corresponda antes de improvisar.

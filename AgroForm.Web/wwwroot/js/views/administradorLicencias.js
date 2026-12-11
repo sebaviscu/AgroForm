@@ -2,6 +2,21 @@ let table;
 let tablePagos;
 let tableCatalogos;
 
+// La consola de Administración (Layout = null) no carga site.js.
+// Fallback local para que el escapado de datos siga disponible.
+if (typeof escapeHtml !== 'function') {
+    window.escapeHtml = function (valor) {
+        if (valor === null || valor === undefined) return '';
+        return String(valor)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;')
+            .replace(/`/g, '&#96;');
+    };
+}
+
 $(document).ready(function () {
     inicializarDataTable();
     configurarEventos();
@@ -53,14 +68,15 @@ function inicializarDataTable() {
         columns: [
             {
                 data: 'razonSocial',
-                className: 'fw-semibold'
+                className: 'fw-semibold',
+                render: DataTable.render.text()
             },
             {
                 data: null,
                 render: function (data) {
                     return `
-                        ${data.nombreContacto || 'N/A'}<br>
-                        <small class="text-muted">${data.numeroContacto || ''}</small>
+                        ${escapeHtml(data.nombreContacto || 'N/A')}<br>
+                        <small class="text-muted">${escapeHtml(data.numeroContacto || '')}</small>
                     `;
                 }
             },
@@ -71,7 +87,7 @@ function inicializarDataTable() {
                         0: '<span class="badge bg-secondary">Básica</span>',
                         1: '<span class="badge bg-warning">Premium</span>'
                     };
-                    return tipos[data] || data;
+                    return tipos[data] || escapeHtml(data);
                 }
             },
             {
@@ -102,7 +118,7 @@ function inicializarDataTable() {
                     if (data.ultimoPago) {
                         return `
                             ${new Date(data.ultimoPago.fecha).toLocaleDateString('es-ES')}<br>
-                            <small class="text-muted">$${data.ultimoPago.precio}</small>
+                            <small class="text-muted">$${escapeHtml(data.ultimoPago.precio)}</small>
                         `;
                     }
                     return 'Sin pagos';
@@ -116,19 +132,19 @@ function inicializarDataTable() {
                     return `
                         <div class="btn-group btn-group-sm">
                             <button type="button" class="btn btn-outline-primary btn-edit" 
-                                    title="Editar licencia" data-id="${data}">
+                                    title="Editar licencia" data-id="${escapeHtml(data)}">
                                 <i class="ph ph-pencil"></i>
                             </button>
                             <button type="button" class="btn btn-outline-info btn-pagos" 
-                                    title="Ver pagos" data-id="${data}">
+                                    title="Ver pagos" data-id="${escapeHtml(data)}">
                                 <i class="ph ph-currency-dollar"></i>
                             </button>
                             <button type="button" class="btn btn-outline-success btn-simular" 
-                                    title="Simular esta licencia" data-id="${data}" data-nombre="${row.razonSocial}">
+                                    title="Simular esta licencia" data-id="${escapeHtml(data)}" data-nombre="${escapeHtml(row.razonSocial)}">
                                 <i class="ph ph-eye"></i>
                             </button>
                             <button type="button" class="btn btn-outline-danger btn-delete ms-3" 
-                                    title="Eliminar licencia" data-id="${data}">
+                                    title="Eliminar licencia" data-id="${escapeHtml(data)}">
                                 <i class="ph ph-trash"></i>
                             </button>
                         </div>
@@ -337,7 +353,7 @@ function guardarLicencia() {
         contentType: 'application/json',
         data: JSON.stringify(datos),
         headers: {
-            'RequestVerificationToken': $('input[name="__RequestVerificationToken"]').val()
+            'X-CSRF-TOKEN': $('input[name="__RequestVerificationToken"]').val()
         },
         success: function (response) {
             if (response.success) {
@@ -371,7 +387,7 @@ function eliminarLicencia(id) {
                     url: '/Licencia/Delete/' + id,
                     type: 'DELETE',
                     headers: {
-                        'RequestVerificationToken': $('input[name="__RequestVerificationToken"]').val()
+                        'X-CSRF-TOKEN': $('input[name="__RequestVerificationToken"]').val()
                     },
                     success: function (response) {
                         cerrarAlertas();
@@ -453,7 +469,7 @@ function getBadgeTipoLicencia(tipo) {
         0: '<span class="badge bg-secondary">Básica</span>',
         1: '<span class="badge bg-warning">Premium</span>'
     };
-    return tipos[tipo] || tipo;
+    return tipos[tipo] || escapeHtml(tipo);
 }
 
 function inicializarTablaPagos(pagos) {
@@ -474,7 +490,7 @@ function inicializarTablaPagos(pagos) {
                     const tipos = {
                         0: '<span class="badge bg-primary">Mantenimiento</span>'
                     };
-                    return tipos[data] || data;
+                    return tipos[data] || escapeHtml(data);
                 }
             },
             {
@@ -503,7 +519,7 @@ function inicializarTablaPagos(pagos) {
                     return `
                         <div class="btn-group btn-group-sm">
                             <button type="button" class="btn btn-outline-danger btn-eliminar-pago" 
-                                    title="Eliminar pago" data-id="${data}">
+                                    title="Eliminar pago" data-id="${escapeHtml(data)}">
                                 <i class="ph ph-trash"></i>
                             </button>
                         </div>
@@ -577,7 +593,7 @@ function agregarPago() {
         contentType: 'application/json',
         data: JSON.stringify(datos),
         headers: {
-            'RequestVerificationToken': $('input[name="__RequestVerificationToken"]').val()
+            'X-CSRF-TOKEN': $('input[name="__RequestVerificationToken"]').val()
         },
         success: function (response) {
             if (response.success) {
@@ -616,7 +632,7 @@ function eliminarPago(idPago) {
                 url: '/Licencia/DeletePagoLicencia/' + idPago,
                 type: 'DELETE',
                 headers: {
-                    'RequestVerificationToken': $('input[name="__RequestVerificationToken"]').val()
+                    'X-CSRF-TOKEN': $('input[name="__RequestVerificationToken"]').val()
                 },
                 success: function (response) {
                     cerrarAlertas();
@@ -810,17 +826,18 @@ function inicializarDataTableCatalogos() {
                         50: '<span class="badge bg-secondary">Laboratorio</span>',
                         99: '<span class="badge bg-light text-dark">Otro</span>'
                     };
-                    return tipos[data] || data;
+                    return tipos[data] || escapeHtml(data);
                 }
             },
             {
                 data: 'nombre',
-                className: 'fw-semibold'
+                className: 'fw-semibold',
+                render: DataTable.render.text()
             },
             {
                 data: 'descripcion',
                 render: function (data) {
-                    return data || '<span class="text-muted">Sin descripción</span>';
+                    return data ? escapeHtml(data) : '<span class="text-muted">Sin descripción</span>';
                 }
             },
             {
@@ -839,11 +856,11 @@ function inicializarDataTableCatalogos() {
                     return `
                         <div class="btn-group btn-group-sm">
                             <button type="button" class="btn btn-outline-primary btn-edit" 
-                                    title="Editar catálogo" data-id="${data}">
+                                    title="Editar catálogo" data-id="${escapeHtml(data)}">
                                 <i class="ph ph-pencil"></i>
                             </button>
                             <button type="button" class="btn btn-outline-danger btn-delete" 
-                                    title="Eliminar catálogo" data-id="${data}">
+                                    title="Eliminar catálogo" data-id="${escapeHtml(data)}">
                                 <i class="ph ph-trash"></i>
                             </button>
                         </div>
@@ -968,7 +985,7 @@ function guardarCatalogo() {
         contentType: 'application/json',
         data: JSON.stringify(datos),
         headers: {
-            'RequestVerificationToken': $('input[name="__RequestVerificationToken"]').val()
+            'X-CSRF-TOKEN': $('input[name="__RequestVerificationToken"]').val()
         },
         success: function (response) {
             if (response.success) {
@@ -1002,7 +1019,7 @@ function eliminarCatalogo(id) {
                 url: '/Catalogo/Delete/' + id,
                 type: 'DELETE',
                 headers: {
-                    'RequestVerificationToken': $('input[name="__RequestVerificationToken"]').val()
+                    'X-CSRF-TOKEN': $('input[name="__RequestVerificationToken"]').val()
                 },
                 success: function (response) {
                     cerrarAlertas();
@@ -1032,7 +1049,7 @@ function eliminarCatalogo(id) {
 
 function mostrarConfirmacion(mensaje, titulo = 'Confirmar') {
     return Swal.fire({
-        title: titulo,
+        title: escapeHtml(titulo),
         text: mensaje,
         icon: 'question',
         showCancelButton: true,
@@ -1050,7 +1067,7 @@ function mostrarConfirmacion(mensaje, titulo = 'Confirmar') {
 
 function mostrarExito(mensaje, titulo = 'Éxito') {
     Swal.fire({
-        title: titulo,
+        title: escapeHtml(titulo),
         text: mensaje,
         icon: 'success',
         confirmButtonColor: '#198754',
@@ -1062,7 +1079,7 @@ function mostrarExito(mensaje, titulo = 'Éxito') {
 
 function mostrarError(mensaje, titulo = 'Error') {
     Swal.fire({
-        title: titulo,
+        title: escapeHtml(titulo),
         text: mensaje,
         icon: 'error',
         confirmButtonColor: '#dc3545',
@@ -1072,7 +1089,7 @@ function mostrarError(mensaje, titulo = 'Error') {
 
 function mostrarInfo(mensaje, titulo = 'Información') {
     Swal.fire({
-        title: titulo,
+        title: escapeHtml(titulo),
         text: mensaje,
         icon: 'info',
         confirmButtonColor: '#0dcaf0',
@@ -1082,7 +1099,7 @@ function mostrarInfo(mensaje, titulo = 'Información') {
 
 function mostrarLoading(mensaje = 'Procesando...') {
     Swal.fire({
-        title: mensaje,
+        title: escapeHtml(mensaje),
         allowOutsideClick: false,
         allowEscapeKey: false,
         allowEnterKey: false,
@@ -1109,7 +1126,7 @@ function simularLicencia(id, nombre) {
                 contentType: 'application/json',
                 data: JSON.stringify(id),
                 headers: {
-                    'RequestVerificationToken': $('input[name="__RequestVerificationToken"]').val()
+                    'X-CSRF-TOKEN': $('input[name="__RequestVerificationToken"]').val()
                 },
                 success: function (response) {
                     if (response.success) {
@@ -1141,7 +1158,7 @@ function detenerSimulacion() {
                 url: '/Simulacion/DetenerSimulacion',
                 type: 'POST',
                 headers: {
-                    'RequestVerificationToken': $('input[name="__RequestVerificationToken"]').val()
+                    'X-CSRF-TOKEN': $('input[name="__RequestVerificationToken"]').val()
                 },
                 success: function (response) {
                     if (response.success) {

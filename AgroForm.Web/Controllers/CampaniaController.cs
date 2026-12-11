@@ -90,7 +90,7 @@ namespace AgroForm.Web.Controllers
         {
             ValidarAutorizacion(new[] { Roles.Administrador });
 
-            var entity = Map<CampaniaVM, Campania>(dto);
+            var entity = MapEntradaSegura(dto, esAlta: false);
             var result = await _service.UpdateAsync(entity);
 
             if (!result.Success)
@@ -158,7 +158,7 @@ namespace AgroForm.Web.Controllers
                 gResponse.Message = "Campaña finalizada correctamente";
                 return Ok(gResponse);
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al cerrar campaña");
                 gResponse.Success = false;
@@ -191,7 +191,7 @@ namespace AgroForm.Web.Controllers
                 gResponse.Message = "Campaña iniciada correctamente";
                 return Ok(gResponse);
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al iniciar campaña {Id}", id);
                 gResponse.Success = false;
@@ -222,7 +222,7 @@ namespace AgroForm.Web.Controllers
         //        gResponse.Message = "Reporte creado";
         //        return Ok(gResponse);
         //    }
-        //    catch (Exception ex)
+        //    catch (AccessViolationException) { throw; } catch (Exception ex)
         //    {
         //        _logger.LogError(ex, "Error al generar pdf");
         //        gResponse.Success = false;
@@ -262,7 +262,7 @@ namespace AgroForm.Web.Controllers
                 gResponse.Success = true;
                 return Ok(gResponse);
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al cambiar de campaña");
                 gResponse.Success = false;

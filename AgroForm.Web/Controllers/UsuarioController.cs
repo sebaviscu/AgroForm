@@ -1,4 +1,4 @@
-﻿using AgroForm.Business.Contracts;
+using AgroForm.Business.Contracts;
 using AgroForm.Business.Services;
 using AgroForm.Model;
 using AgroForm.Web.Models;
@@ -72,7 +72,7 @@ namespace AgroForm.Web.Controllers
                 return BadRequest(gResponse);
             }
 
-            var entity = Map<UsuarioVM, Usuario>(dto);
+            var entity = MapEntradaSegura(dto, esAlta: true);
             entity.PasswordHash = UsuarioService.HashPassword(dto.Password);
             entity.PasswordSalt = Array.Empty<byte>();
 
@@ -166,7 +166,7 @@ namespace AgroForm.Web.Controllers
                 };
                 return Ok(successResponse);
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al actualizar configuración de moneda del usuario");
                 var errorResponse = new GenericResponse<object>
@@ -223,7 +223,7 @@ namespace AgroForm.Web.Controllers
                 };
                 return Ok(response);
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al obtener configuración de moneda del usuario");
                 var errorResponse = new GenericResponse<ConfiguracionMonedaVM>

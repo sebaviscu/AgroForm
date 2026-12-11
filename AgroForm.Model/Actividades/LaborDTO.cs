@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel.DataAnnotations.Schema;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
@@ -25,7 +26,7 @@ namespace AgroForm.Model.Actividades
         public DateTime Fecha { get; set; }
         public DateTime? RegistrationDate { get; set; }
 
-        public string Responsable { get; set; } = string.Empty;
+        public string? Responsable { get; set; }
         public string Detalle { get; set; } = string.Empty;
         public decimal? Costo { get; set; }
         public decimal? CostoARS { get; set; }
@@ -40,10 +41,12 @@ namespace AgroForm.Model.Actividades
         public int? IdUnidadSuperficieCosechada { get; set; }
 
         public string IconoTipoActividad { get; set; } = string.Empty;
-        public string IconoColorTipoActividad { get; set; } = string.Empty;
+        public string? IconoColorTipoActividad { get; set; }
 
 
-        public string Observacion { get; set; } = string.Empty;
+        public string? Observacion { get; set; }
+
+        [NotMapped]
         public string ObservacionCortada
         {
             get
@@ -58,6 +61,7 @@ namespace AgroForm.Model.Actividades
             }
         }
 
+        [NotMapped]
         public string FechaRelativa
         {
             get
@@ -95,6 +99,7 @@ namespace AgroForm.Model.Actividades
                 }
             }
         }
+        [NotMapped]
         public string FiltroTiempo
         {
             get

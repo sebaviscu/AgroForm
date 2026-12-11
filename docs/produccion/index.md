@@ -83,12 +83,12 @@ Límites que la documentación no oculta:
 | Health satelital | **[VERIFICADO EN CÓDIGO]** `GET /satelite/health` llama a Copernicus y devuelve HTTP 200 incluso con `status: unhealthy`. | Monitorear el campo JSON `status`, no solo el código HTTP. |
 | Migraciones | No hay migraciones EF Core ni baseline versionado. | `base_datos.sql` hace `DROP DATABASE`; solo sirve para una base nueva. Los cambios en bases existentes requieren script revisado y backup. |
 | Catálogos | `Catalogo`/`Cultivo` siguen con `IdLicencia` nullable en la misma tabla. | El modelo global + override es follow-up; no prometerlo como parte de este go-live. |
-| Fuente de tenant | La campaña activa de usuarios normales se guarda en sesión; quedan claims de simulación y `UpdateClaimAsync` en el flujo de SuperAdmin. | El middleware y los query filters son la fuente efectiva; no cambiar sin tests. |
+| Fuente de tenant | La campaña activa de usuarios normales se guarda en sesión; quedan claims de simulación y un helper interno `UpdateClaimAsync` (ya no es acción HTTP). | El middleware y los query filters son la fuente efectiva; no cambiar sin tests. |
 | Auditoría | Hay columnas `RegistrationDate/User` y `ModificationDate/User`; no hay tabla de auditoría central ni historial de bajas. | Para auditoría formal, implementar el registro descripto en `observabilidad.md`; mientras tanto, conservar logs y backups. |
 | Logs | Serilog escribe en `logs/logfile*.txt` con nivel mínimo `Warning`, retiene 3 archivos mensuales y excluye `UnauthorizedAccessException`. | No hay logs de requests ni de acciones exitosas. Ver brechas en `observabilidad.md`. |
-| `web.config` | **[VERIFICADO EN CÓDIGO]** Declara `ASPNETCORE_DETAILEDERRORS=true` y `stdoutLogEnabled=true`. | Corregir antes de producción: expone detalles y puede generar logs con información sensible. Ver pre-flight del runbook de despliegue. |
-| `insert.sql` | **[VERIFICADO EN CÓDIGO]** Inserta un administrador demo con un hash legacy y datos de catálogo. | No ejecutarlo completo en producción. Ver bootstrap de administrador en el runbook de despliegue. |
-| CI | Existe `.github/workflows/ci.yml` en el árbol de trabajo, pero no está commiteado ni validado en el remoto. | La evidencia de release debe incluir build/tests locales o el CI verde una vez integrado. |
+| `web.config` | **[VERIFICADO EN CÓDIGO]** Declara `ASPNETCORE_DETAILEDERRORS=false` y `stdoutLogEnabled=false`. | Verificar que la copia publicada conserve ambos en `false`. |
+| `insert.sql` | **[VERIFICADO EN CÓDIGO]** Solo inserta catálogos; ya no crea usuarios ni credenciales. | El primer SuperAdmin se crea con el bootstrap del runbook de despliegue. |
+| CI | `.github/workflows/ci.yml` está versionado; en esta sesión se ejecutó la verificación local, no el pipeline completo en el remoto. | La evidencia de release debe incluir build/tests locales y el CI verde una vez integrado. |
 | Multi-instancia | Sesión en memoria (`AddDistributedMemoryCache`) y claves de DataProtection en disco. | Requiere sticky sessions y clave compartida, o cambio de código. No asumir HA sin probarlo. |
 | Rotación de `Automation:ApiKey` | El código acepta **una sola** API key. | La rotación tiene una ventana de indisponibilidad para jobs; ver procedimiento y limitación. |
 

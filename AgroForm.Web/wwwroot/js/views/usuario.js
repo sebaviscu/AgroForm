@@ -46,7 +46,8 @@ function inicializarDataTable() {
         columns: [
             {
                 data: 'nombre',
-                className: 'fw-semibold'
+                className: 'fw-semibold',
+                render: DataTable.render.text()
             },
             {
                 data: 'rol',
@@ -57,11 +58,12 @@ function inicializarDataTable() {
                         1: 'Usuario',
                         2: 'Invitado'
                     };
-                    return roles[data] || data;
+                    return escapeHtml(roles[data] || data);
                 }
             },
             {
-                data: 'email'
+                data: 'email',
+                render: DataTable.render.text()
             },
             {
                 data: 'activo',
@@ -79,11 +81,11 @@ function inicializarDataTable() {
                     return `
                         <div class="btn-group btn-group-sm">
                             <button type="button" class="btn btn-outline-primary btn-edit" 
-                                    title="Editar usuario" data-id="${data}">
+                                    title="Editar usuario" data-id="${escapeHtml(data)}">
                                 <i class="ph ph-pencil"></i>
                             </button>
                             <button type="button" class="btn btn-outline-danger btn-delete" 
-                                    title="Eliminar usuario" data-id="${data}">
+                                    title="Eliminar usuario" data-id="${escapeHtml(data)}">
                                 <i class="ph ph-trash"></i>
                             </button>
                         </div>
@@ -266,7 +268,7 @@ function guardarUsuario() {
         contentType: 'application/json',
         data: JSON.stringify(datos),
         headers: {
-            'RequestVerificationToken': $('input[name="__RequestVerificationToken"]').val()
+            'X-CSRF-TOKEN': $('input[name="__RequestVerificationToken"]').val()
         },
         success: function (response) {
             if (response.success) {
@@ -298,7 +300,7 @@ function eliminarUsuario(id) {
                 url: '/Usuario/Delete/' + id,
                 type: 'DELETE',
                 headers: {
-                    'RequestVerificationToken': $('input[name="__RequestVerificationToken"]').val()
+                    'X-CSRF-TOKEN': $('input[name="__RequestVerificationToken"]').val()
                 },
                 success: function (response) {
                     cerrarAlertas();

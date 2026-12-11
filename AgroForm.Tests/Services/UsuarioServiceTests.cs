@@ -194,7 +194,7 @@ namespace AgroForm.Tests.Services
         }
 
         [Fact]
-        public async Task CreateAsync_DebeAsignarLicenciaYCampania()
+        public async Task CreateAsync_DebeAsignarLicenciaYAuditoria()
         {
             // Arrange
             var nuevoUsuario = new Usuario 
@@ -202,8 +202,8 @@ namespace AgroForm.Tests.Services
                 Nombre = "Nuevo Usuario", 
                 Email = "nuevo@ejemplo.com",
                 Activo = true,
-                PasswordHash = "hash-de-test",
-                IdLicencia = 1 // Asignar licencia para que funcione el filtrado
+                PasswordHash = "hash-de-test"
+                // No asignar IdLicencia: la completa ServiceBase para entidades opcionales
             };
 
             // Act
@@ -212,8 +212,9 @@ namespace AgroForm.Tests.Services
             // Assert
             Assert.True(result.Success);
             Assert.NotNull(result.Data);
-            Assert.Equal(1, result.Data.IdLicencia); // Asignado automáticamente
- // Asignado automáticamente
+            Assert.Equal(TestUserAuth.IdLicencia, result.Data.IdLicencia);
+            Assert.Equal(TestUserAuth.UserName, result.Data.RegistrationUser);
+            Assert.NotNull(result.Data.RegistrationDate);
         }
 
         [Fact]
@@ -308,7 +309,6 @@ namespace AgroForm.Tests.Services
             var result = await _usuarioService.DeleteAsync(1);
 
             // Assert
-            Console.WriteLine($"Delete result - Success: {result.Success}, ErrorCode: {result.ErrorCode}, ErrorMessage: {result.ErrorMessage}");
             Assert.True(result.Success);
             
             // Verificar que solo se eliminó el de la licencia correcta

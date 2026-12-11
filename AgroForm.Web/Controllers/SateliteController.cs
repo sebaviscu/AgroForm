@@ -5,6 +5,8 @@ using AgroForm.Web.Utilities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Caching.Memory;
+using System.Security.Claims;
+using static AgroForm.Model.EnumClass;
 
 namespace AgroForm.Web.Controllers
 {
@@ -69,6 +71,38 @@ namespace AgroForm.Web.Controllers
             return !string.IsNullOrWhiteSpace(esperada)
                 && !string.IsNullOrWhiteSpace(recibida)
                 && string.Equals(recibida, esperada, StringComparison.Ordinal);
+        }
+
+        /// <summary>
+        /// Valida el rol del usuario autenticado por cookie antes de una escritura
+        /// administrativa. SuperAdmin siempre pasa (incluso simulando una licencia).
+        /// El filtro [Authorize] de la clase garantiza la autenticación; acá se
+        /// valida además el rol y se rechaza un rol ausente o inválido.
+        /// </summary>
+        private void ValidarAutorizacion(Roles[] rolesPermitidos)
+        {
+            if (HttpContext.User.Identity?.IsAuthenticated != true)
+                throw new UnauthorizedAccessException("El usuario no está autenticado");
+
+            var valorRol = HttpContext.User.FindFirst(ClaimTypes.Role)?.Value;
+
+            if (!int.TryParse(valorRol, out var rolNumerico) ||
+                !Enum.IsDefined(typeof(Roles), rolNumerico))
+            {
+                _logger.LogError(
+                    "Acceso denegado: Usuario {UserName} sin rol válido intentó acceder a {Path}",
+                    HttpContext.User.Identity.Name, HttpContext.Request.Path);
+                throw new AccessViolationException("USUARIO CON PERMISOS INSUFICIENTES");
+            }
+
+            var rol = (Roles)rolNumerico;
+            if (rol == Roles.SuperAdmin || rolesPermitidos.Contains(rol))
+                return;
+
+            _logger.LogError(
+                "Acceso denegado: Usuario {UserName} intentó acceder a {Path}",
+                HttpContext.User.Identity.Name, HttpContext.Request.Path);
+            throw new AccessViolationException("USUARIO CON PERMISOS INSUFICIENTES");
         }
 
         /// <summary>
@@ -139,7 +173,7 @@ namespace AgroForm.Web.Controllers
 
                 return File(tileBytes, "image/png");
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 _logger.LogError(ex, "Error sirviendo tile satelital: {Indice} {Fecha}", indice, fecha);
                 return StatusCode(500, new { error = "Error interno al procesar tile satelital." });
@@ -190,7 +224,7 @@ namespace AgroForm.Web.Controllers
                     Message = "Datos satelitales obtenidos correctamente"
                 });
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al obtener índices satelitales del lote {IdLote}", idLote);
                 return StatusCode(500, new GenericResponse<IndicesSatelitalesLoteDto>
@@ -241,7 +275,7 @@ namespace AgroForm.Web.Controllers
                     Message = "Datos satelitales del campo obtenidos correctamente"
                 });
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al obtener índices satelitales del campo {IdCampo}", idCampo);
                 return StatusCode(500, new GenericResponse<IndicesSatelitalesLoteDto>
@@ -295,7 +329,7 @@ namespace AgroForm.Web.Controllers
                     Message = $"Se encontraron {pendientes.Count} lotes pendientes de actualización"
                 });
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al obtener lotes pendientes de actualización satelital");
                 return StatusCode(500, new GenericResponse<List<LotePendienteActualizacionDto>>
@@ -315,6 +349,9 @@ namespace AgroForm.Web.Controllers
         [HttpPost("actualizar/{idLote}")]
         public async Task<IActionResult> ActualizarIndicesLote(int idLote, [FromBody] IndicesSatelitalesRequest? request = null)
         {
+            // Escritura administrativa con cookie: solo Administrador/SuperAdmin.
+            ValidarAutorizacion(new[] { Roles.Administrador });
+
             try
             {
                 // Validar pertenencia antes de disparar llamadas a Copernicus.
@@ -337,7 +374,7 @@ namespace AgroForm.Web.Controllers
                     registrosInsertados
                 });
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al actualizar índices satelitales del lote {IdLote}", idLote);
                 return StatusCode(500, new
@@ -351,6 +388,8 @@ namespace AgroForm.Web.Controllers
         /// <summary>
         /// Variante para el scheduler n8n: autenticación por API key en lugar de
         /// cookie + antiforgery. La licencia se deriva del propio lote.
+        /// No aplica la validación de rol por cookie: el flujo se autentica con
+        /// Automation:ApiKey y opera en un system scope explícito.
         /// </summary>
         [HttpPost("api/actualizar/{idLote}")]
         [AllowAnonymous]
@@ -395,7 +434,7 @@ namespace AgroForm.Web.Controllers
                     registrosInsertados
                 });
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al actualizar índices satelitales del lote {IdLote} (api key)", idLote);
                 return StatusCode(500, new

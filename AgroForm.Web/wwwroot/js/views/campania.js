@@ -1,4 +1,4 @@
-﻿// Variables globales
+// Variables globales
 var camposConLotes = []; // Array de objetos: { campo, lotes: [] }
 var campoSeleccionadoActual = null;
 var table;
@@ -62,7 +62,7 @@ function inicializarDataTable() {
                     return renderEnumBadge(data, estadoColors);
                 }
             },
-            { data: 'nombre' },
+            { data: 'nombre', render: DataTable.render.text() },
             {
                 data: 'fechaInicio',
                 render: function (data) {
@@ -89,15 +89,15 @@ function inicializarDataTable() {
                     if (estado === 'Planificada') {
                         botones += `
                         <button type="button" class="btn btn-outline-primary btn-edit"
-                                title="Editar" data-id="${data}">
+                                title="Editar" data-id="${escapeHtml(data)}">
                             <i class="ph ph-pencil"></i>
                         </button>
                         <button type="button" class="btn btn-outline-danger btn-delete"
-                                title="Eliminar" data-id="${data}">
+                                title="Eliminar" data-id="${escapeHtml(data)}">
                             <i class="ph ph-trash"></i>
                         </button>
                         <button type="button" class="btn btn-outline-success btn-iniciar ms-3"
-                                title="Iniciar campaña" data-id="${data}" data-nombre="${row.nombre}">
+                                title="Iniciar campaña" data-id="${escapeHtml(data)}" data-nombre="${escapeHtml(row.nombre)}">
                             <i class="ph ph-play"></i>
                             <span class="d-none d-sm-inline">Iniciar</span>
                         </button>
@@ -108,12 +108,12 @@ function inicializarDataTable() {
                     if (estado === 'En Curso') {
                         botones += `
                         <button type="button" class="btn btn-outline-primary btn-edit"
-                                title="Editar" data-id="${data}">
+                                title="Editar" data-id="${escapeHtml(data)}">
                             <i class="ph ph-pencil"></i>
                         </button>
 
                         <button type="button" class="btn btn-outline-secondary btn-finalizar ms-3"
-                                title="Cerrar campaña" data-id="${data}" data-nombre="${row.nombre}">
+                                title="Cerrar campaña" data-id="${escapeHtml(data)}" data-nombre="${escapeHtml(row.nombre)}">
                             <i class="ph ph-lock-key"></i>
                             <span class="d-none d-sm-inline">Finalizar</span>
                         </button>
@@ -124,7 +124,7 @@ function inicializarDataTable() {
                     if (estado === 'Finalizada') {
                         botones += `
                         <button type="button" class="btn btn-outline-info btn-ver"
-                                title="Ver campaña" data-id="${data}">
+                                title="Ver campaña" data-id="${escapeHtml(data)}">
                             <i class="ph ph-eye"></i>
                         </button>
                     `;
@@ -142,7 +142,7 @@ function inicializarDataTable() {
     });
     function renderEnumBadge(data, colorMap) {
         const color = colorMap[data] || 'secondary';
-        return `<span class="badge bg-${color}">${data}</span>`;
+        return `<span class="badge bg-${color}">${escapeHtml(data)}</span>`;
     }
 
 }
@@ -217,7 +217,7 @@ function eliminarCampania(id) {
                 url: '/Campania/Delete/' + id,
                 type: 'DELETE',
                 headers: {
-                    'RequestVerificationToken': $('input[name="__RequestVerificationToken"]').val()
+                    'X-CSRF-TOKEN': $('input[name="__RequestVerificationToken"]').val()
                 },
                 success: function (response) {
                     cerrarAlertas();
@@ -608,9 +608,9 @@ function renderizarCamposConLotes(esEdicion = false) {
             var templateCampo = item.campo.esExistente ? templateCampoSinBoton : templateCampoConBoton;
 
             var campoHtml = templateCampo
-                .replace(/{{idCampo}}/g, item.campo.id)
-                .replace(/{{campoNombre}}/g, item.campo.nombre)
-                .replace(/{{campoUbicacion}}/g, item.campo.ubicacion);
+                .replace(/{{idCampo}}/g, escapeHtml(item.campo.id))
+                .replace(/{{campoNombre}}/g, escapeHtml(item.campo.nombre))
+                .replace(/{{campoUbicacion}}/g, escapeHtml(item.campo.ubicacion ?? 'No especificada'));
 
             contenedor.append(campoHtml);
 
@@ -623,10 +623,10 @@ function renderizarCamposConLotes(esEdicion = false) {
                     // Elegir template según si el lote es existente o nuevo
                     var loteTemplate = lote.esExistente ? templateLoteExistente : templateLote;
                     var loteHtml = loteTemplate
-                        .replace(/{{IdLote}}/g, lote.id)
-                        .replace(/{{idCampo}}/g, item.campo.id)
-                        .replace(/{{nombre}}/g, lote.nombre)
-                        .replace(/{{superficie}}/g, lote.superficie.toFixed(2));
+                        .replace(/{{IdLote}}/g, escapeHtml(lote.id))
+                        .replace(/{{idCampo}}/g, escapeHtml(item.campo.id))
+                        .replace(/{{nombre}}/g, escapeHtml(lote.nombre))
+                        .replace(/{{superficie}}/g, escapeHtml(lote.superficie.toFixed(2)));
 
                     lotesContainer.append(loteHtml);
                 });
@@ -682,7 +682,7 @@ function actualizarResumen() {
             html += `
                 <div class="card mb-2">
                     <div class="card-body py-2">
-                        <h6 class="mb-1">${item.campo.nombre}</h6>
+                        <h6 class="mb-1">${escapeHtml(item.campo.nombre)}</h6>
                         <div class="row small">
                             <div class="col-3"><strong>Lotes:</strong> ${item.lotes.length}</div>
                             <div class="col-3"><strong>Usado:</strong> ${superficieCampo.toFixed(2)} Ha</div>
@@ -790,7 +790,7 @@ function guardarCampania() {
         contentType: 'application/json',
         data: JSON.stringify(data),
         headers: {
-            'RequestVerificationToken': $('input[name="__RequestVerificationToken"]').val()
+            'X-CSRF-TOKEN': $('input[name="__RequestVerificationToken"]').val()
         },
         success: function (response) {
             cerrarAlertas();
@@ -821,7 +821,7 @@ function iniciarCampania(id, nombre) {
                 url: '/Campania/Iniciar/' + id,
                 type: 'PUT',
                 headers: {
-                    'RequestVerificationToken': $('input[name="__RequestVerificationToken"]').val()
+                    'X-CSRF-TOKEN': $('input[name="__RequestVerificationToken"]').val()
                 },
                 success: function (response) {
                     cerrarAlertas();

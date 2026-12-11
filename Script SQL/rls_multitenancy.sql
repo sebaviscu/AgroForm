@@ -14,8 +14,24 @@
     NO con el login de la aplicación.
   * La cadena ConnectionStrings:SQL de la aplicación debe apuntar al
     login agroform_app creado aquí. Ese login NO debe ser owner de la
-    base ni miembro de db_owner: los owners y sysadmin evitan RLS.
-  * Cambiar la contraseña de ejemplo antes de ejecutar.
+    base, miembro de db_owner, de agroform_system_role ni de sysadmin:
+    esos privilegios evitan RLS. El script lo verifica y aborta.
+  * Las claves NO se versionan. Reemplazá los placeholders
+    CAMBIAR_ESTA_CLAVE_ANTES_DE_EJECUTAR (agroform_app) y
+    CAMBIAR_ESTA_CLAVE_SYSTEM_ANTES_DE_EJECUTAR (agroform_system) antes
+    de ejecutar, o inyectalas desde el pipeline de secretos. La
+    validación se repite antes de cada CREATE LOGIN: cada batch vuelve a
+    declarar la variable y aborta si quedó el placeholder o la clave
+    tiene menos de 12 caracteres, aunque se haya reemplazado solo el
+    bloque 0. El bloque 0 además exige que ambas claves sean distintas.
+    Nunca se imprimen claves.
+  * Los logins se crean con CHECK_POLICY = ON (contraseñas complejas) y
+    CHECK_EXPIRATION = OFF: son cuentas de servicio que rotan con el
+    runbook de secretos, no por expiración automática. Si el login ya
+    existe, el script no rota su clave; usá ALTER LOGIN y el runbook.
+  * La política aplica FILTER de lectura y BLOCK en INSERT, UPDATE y
+    DELETE (BEFORE DELETE): un DELETE fuera de la licencia de la sesión
+    o de un scope de sistema se rechaza con error.
   * El interceptor TenantSessionContextInterceptor publica en cada
     conexión:
         SESSION_CONTEXT('IdLicencia') = licencia activa (o NULL)
@@ -36,20 +52,64 @@ SET XACT_ABORT ON;
 GO
 
 /* ------------------------------------------------------------------
+   0. Claves obligatorias (no se imprimen)
+   Las variables se completan reemplazando los placeholders o
+   inyectando el valor desde el pipeline de secretos. Este bloque es el
+   chequeo temprano; como GO cierra el batch, cada bloque que crea un
+   login repite la validación sobre su propia variable.
+   ------------------------------------------------------------------ */
+DECLARE @appPassword NVARCHAR(128) = N'CAMBIAR_ESTA_CLAVE_ANTES_DE_EJECUTAR';
+DECLARE @systemPassword NVARCHAR(128) = N'CAMBIAR_ESTA_CLAVE_SYSTEM_ANTES_DE_EJECUTAR';
+
+IF CHARINDEX(N'CAMBIAR_ESTA_CLAVE', @appPassword) > 0
+   OR CHARINDEX(N'CAMBIAR_ESTA_CLAVE', @systemPassword) > 0
+   OR LEN(@appPassword) < 12
+   OR LEN(@systemPassword) < 12
+   OR @appPassword = @systemPassword
+BEGIN
+    ;THROW 51000, N'Definí claves robustas (12+ caracteres y distintas) para agroform_app y agroform_system: reemplazá los placeholders del script o inyectalas desde el gestor de secretos.', 1;
+END
+GO
+
+/* ------------------------------------------------------------------
    1. Login y usuario dedicados (permisos mínimos, sin ownership)
+   La validación se repite en este batch: GO cerró el batch 0 y acá se
+   vuelve a declarar @appPassword, así que reemplazar solo el bloque 0
+   no alcanza para llegar al CREATE LOGIN con una clave real.
    ------------------------------------------------------------------ */
 DECLARE @appLogin SYSNAME = N'agroform_app';
 DECLARE @appPassword NVARCHAR(128) = N'CAMBIAR_ESTA_CLAVE_ANTES_DE_EJECUTAR';
+
+IF CHARINDEX(N'CAMBIAR_ESTA_CLAVE', @appPassword) > 0
+   OR LEN(@appPassword) < 12
+BEGIN
+    ;THROW 51003, N'La clave de agroform_app sigue siendo el placeholder o tiene menos de 12 caracteres: reemplazala en este bloque antes de ejecutar.', 1;
+END
 
 IF NOT EXISTS (SELECT 1 FROM sys.server_principals WHERE name = @appLogin)
 BEGIN
     DECLARE @sqlLogin NVARCHAR(MAX) =
         N'CREATE LOGIN ' + QUOTENAME(@appLogin)
         + N' WITH PASSWORD = ' + QUOTENAME(@appPassword, '''')
-        + N', CHECK_POLICY = OFF, CHECK_EXPIRATION = OFF;';
+        + N', CHECK_POLICY = ON, CHECK_EXPIRATION = OFF;';
     EXEC sys.sp_executesql @sqlLogin;
-    -- CHECK_POLICY = OFF solo para no fallar con la clave de ejemplo.
-    -- Al definir la clave real, volver a CHECK_POLICY = ON.
+END
+ELSE
+BEGIN
+    -- No se rota la clave acá para no romper un ambiente en uso: si el
+    -- login viene de una ejecución anterior, rotala con ALTER LOGIN y
+    -- el runbook de secretos.
+    DECLARE @sqlPolicy NVARCHAR(MAX) =
+        N'ALTER LOGIN ' + QUOTENAME(@appLogin)
+        + N' WITH CHECK_POLICY = ON, CHECK_EXPIRATION = OFF;';
+    EXEC sys.sp_executesql @sqlPolicy;
+END
+
+-- Un login de aplicación que sea owner de la base o sysadmin evita RLS.
+IF EXISTS (SELECT 1 FROM sys.databases WHERE name = DB_NAME() AND SUSER_SNAME(owner_sid) = @appLogin)
+   OR IS_SRVROLEMEMBER(N'sysadmin', @appLogin) = 1
+BEGIN
+    ;THROW 51001, N'El login de aplicación es owner de la base o sysadmin y evita RLS. Corregí el ownership/rol antes de continuar.', 1;
 END
 GO
 
@@ -86,20 +146,71 @@ GRANT EXECUTE ON SCHEMA::dbo TO agroform_app_role;
 GO
 
 /* ------------------------------------------------------------------
+   El login de aplicación tampoco puede quedar en db_owner ni en
+   agroform_system_role: ambos roles evitan RLS. Se quita la membresía
+   si existe y, si no se pudo corregir, se aborta.
+   ------------------------------------------------------------------ */
+DECLARE @appLogin SYSNAME = N'agroform_app';
+DECLARE @sqlQuitarRol NVARCHAR(MAX) = N'';
+
+SELECT @sqlQuitarRol = @sqlQuitarRol
+    + N'ALTER ROLE ' + QUOTENAME(r.name) + N' DROP MEMBER ' + QUOTENAME(m.name) + N';'
+FROM sys.database_role_members drm
+INNER JOIN sys.database_principals r ON r.principal_id = drm.role_principal_id
+INNER JOIN sys.database_principals m ON m.principal_id = drm.member_principal_id
+WHERE m.name = @appLogin
+  AND r.name IN (N'db_owner', N'agroform_system_role');
+
+IF LEN(@sqlQuitarRol) > 0
+BEGIN
+    EXEC sys.sp_executesql @sqlQuitarRol;
+    PRINT N'Se quitó el login de aplicación de db_owner/agroform_system_role.';
+END
+
+IF EXISTS (
+        SELECT 1
+        FROM sys.database_role_members drm
+        INNER JOIN sys.database_principals r ON r.principal_id = drm.role_principal_id
+        INNER JOIN sys.database_principals m ON m.principal_id = drm.member_principal_id
+        WHERE m.name = @appLogin
+          AND r.name IN (N'db_owner', N'agroform_system_role'))
+BEGIN
+    ;THROW 51002, N'El login de aplicación sigue siendo miembro de db_owner/agroform_system_role y evita RLS. Corregilo antes de continuar.', 1;
+END
+GO
+
+/* ------------------------------------------------------------------
    Login de sistema: solo se usa dentro de un BeginSystemScope.
    El rol agroform_system_role es el que habilita el bypass de RLS;
    el login de aplicación nunca pertenece a este rol.
+   Igual que en el bloque 1, la clave se valida en este batch antes de
+   usarla: GO no conserva las variables del bloque 0.
    ------------------------------------------------------------------ */
 DECLARE @systemLogin SYSNAME = N'agroform_system';
 DECLARE @systemPassword NVARCHAR(128) = N'CAMBIAR_ESTA_CLAVE_SYSTEM_ANTES_DE_EJECUTAR';
+
+IF CHARINDEX(N'CAMBIAR_ESTA_CLAVE', @systemPassword) > 0
+   OR LEN(@systemPassword) < 12
+BEGIN
+    ;THROW 51004, N'La clave de agroform_system sigue siendo el placeholder o tiene menos de 12 caracteres: reemplazala en este bloque antes de ejecutar.', 1;
+END
 
 IF NOT EXISTS (SELECT 1 FROM sys.server_principals WHERE name = @systemLogin)
 BEGIN
     DECLARE @sqlSystemLogin NVARCHAR(MAX) =
         N'CREATE LOGIN ' + QUOTENAME(@systemLogin)
         + N' WITH PASSWORD = ' + QUOTENAME(@systemPassword, '''')
-        + N', CHECK_POLICY = OFF, CHECK_EXPIRATION = OFF;';
+        + N', CHECK_POLICY = ON, CHECK_EXPIRATION = OFF;';
     EXEC sys.sp_executesql @sqlSystemLogin;
+END
+ELSE
+BEGIN
+    -- Igual que con el login de aplicación: la rotación de la clave es
+    -- un paso operativo aparte, no parte de este script.
+    DECLARE @sqlSystemPolicy NVARCHAR(MAX) =
+        N'ALTER LOGIN ' + QUOTENAME(@systemLogin)
+        + N' WITH CHECK_POLICY = ON, CHECK_EXPIRATION = OFF;';
+    EXEC sys.sp_executesql @sqlSystemPolicy;
 END
 GO
 
@@ -204,6 +315,12 @@ GO
    3. Funciones de predicado
    ------------------------------------------------------------------ */
 
+-- La política debe liberarse antes de recrear las funciones: una función
+-- referenciada por una política con SCHEMABINDING no se puede ALTER.
+IF EXISTS (SELECT 1 FROM sys.security_policies WHERE name = N'TenantPolicy')
+    DROP SECURITY POLICY dbo.TenantPolicy;
+GO
+
 -- Entidades estrictas: la fila pertenece a una única licencia.
 CREATE OR ALTER FUNCTION dbo.fn_TenantStrictPredicate(@IdLicencia INT)
 RETURNS TABLE
@@ -246,11 +363,8 @@ GO
 
 /* ------------------------------------------------------------------
    4. Política de seguridad
+   (La política anterior se quitó antes de recrear las funciones.)
    ------------------------------------------------------------------ */
-IF EXISTS (SELECT 1 FROM sys.security_policies WHERE name = N'TenantPolicy')
-    DROP SECURITY POLICY dbo.TenantPolicy;
-GO
-
 CREATE SECURITY POLICY dbo.TenantPolicy
     ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.PagoLicencias,
     ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.Campos,
@@ -279,60 +393,87 @@ CREATE SECURITY POLICY dbo.TenantPolicy
     ADD FILTER PREDICATE dbo.fn_TenantOptionalPredicate(IdLicencia) ON dbo.EstadosFenologicos,
     ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.Usuarios,
 
-    -- Escrituras: ninguna fila puede nacer ni quedar asignada a otra
-    -- licencia fuera de un scope de sistema (INSERT/UPDATE).
+    -- Escrituras: ninguna fila puede nacer, quedar asignada ni borrarse
+    -- fuera de la licencia de la sesión o de un scope de sistema.
+    -- BEFORE DELETE rechaza el borrado de filas ajenas.
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.PagoLicencias AFTER INSERT,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.PagoLicencias AFTER UPDATE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.PagoLicencias BEFORE DELETE,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.Campos AFTER INSERT,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.Campos AFTER UPDATE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.Campos BEFORE DELETE,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.Campanias AFTER INSERT,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.Campanias AFTER UPDATE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.Campanias BEFORE DELETE,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.Lotes AFTER INSERT,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.Lotes AFTER UPDATE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.Lotes BEFORE DELETE,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.CicloCultivos AFTER INSERT,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.CicloCultivos AFTER UPDATE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.CicloCultivos BEFORE DELETE,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.Siembras AFTER INSERT,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.Siembras AFTER UPDATE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.Siembras BEFORE DELETE,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.Riegos AFTER INSERT,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.Riegos AFTER UPDATE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.Riegos BEFORE DELETE,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.Fertilizaciones AFTER INSERT,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.Fertilizaciones AFTER UPDATE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.Fertilizaciones BEFORE DELETE,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.Pulverizaciones AFTER INSERT,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.Pulverizaciones AFTER UPDATE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.Pulverizaciones BEFORE DELETE,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.Monitoreos AFTER INSERT,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.Monitoreos AFTER UPDATE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.Monitoreos BEFORE DELETE,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.AnalisisSuelos AFTER INSERT,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.AnalisisSuelos AFTER UPDATE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.AnalisisSuelos BEFORE DELETE,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.Cosechas AFTER INSERT,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.Cosechas AFTER UPDATE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.Cosechas BEFORE DELETE,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.OtrasLabores AFTER INSERT,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.OtrasLabores AFTER UPDATE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.OtrasLabores BEFORE DELETE,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.Acopios AFTER INSERT,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.Acopios AFTER UPDATE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.Acopios BEFORE DELETE,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.RegistrosClima AFTER INSERT,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.RegistrosClima AFTER UPDATE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.RegistrosClima BEFORE DELETE,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.Gastos AFTER INSERT,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.Gastos AFTER UPDATE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.Gastos BEFORE DELETE,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.ReporteCierreCampania AFTER INSERT,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.ReporteCierreCampania AFTER UPDATE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.ReporteCierreCampania BEFORE DELETE,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.LicenciasCultivos AFTER INSERT,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.LicenciasCultivos AFTER UPDATE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.LicenciasCultivos BEFORE DELETE,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.LicenciasCatalogos AFTER INSERT,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.LicenciasCatalogos AFTER UPDATE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.LicenciasCatalogos BEFORE DELETE,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.IndicesSatelitales AFTER INSERT,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.IndicesSatelitales AFTER UPDATE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.IndicesSatelitales BEFORE DELETE,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.LotesGeometria AFTER INSERT,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.LotesGeometria AFTER UPDATE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.LotesGeometria BEFORE DELETE,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.LogsConsultasSatelitales AFTER INSERT,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.LogsConsultasSatelitales AFTER UPDATE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.LogsConsultasSatelitales BEFORE DELETE,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.Cultivos AFTER INSERT,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.Cultivos AFTER UPDATE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.Cultivos BEFORE DELETE,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.Catalogos AFTER INSERT,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.Catalogos AFTER UPDATE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.Catalogos BEFORE DELETE,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.EstadosFenologicos AFTER INSERT,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.EstadosFenologicos AFTER UPDATE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.EstadosFenologicos BEFORE DELETE,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.Usuarios AFTER INSERT,
-    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.Usuarios AFTER UPDATE
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.Usuarios AFTER UPDATE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.Usuarios BEFORE DELETE
     WITH (STATE = ON);
 GO
 
@@ -377,12 +518,25 @@ GO
         DROP FUNCTION dbo.fn_TenantWritePredicate;
         -- (El login y los grants pueden quedar; no afectan el esquema.)
 
-  5. Límite conocido de RLS
-        BLOCK PREDICATE cubre INSERT y UPDATE. SQL Server no ofrece un
-        block predicate para DELETE y el FILTER PREDICATE no impide el
-        DELETE: una sentencia SQL cruda con el login de app puede borrar
-        filas de otra licencia. La aplicación lo bloquea en
-        AppDbContext/ServiceBase y en los repositorios, pero el cierre a
-        nivel SQL queda pendiente (ver plan de producción, P0.2/P0.3).
+  5. Cobertura de DELETE
+        La política agrega BLOCK PREDICATE ... BEFORE DELETE en cada
+        tabla de tenant: un DELETE fuera de la licencia de la sesión (o
+        fuera de un scope de sistema) se rechaza con error. Además, el
+        FILTER PREDICATE ya oculta esas filas al DELETE, así que una
+        sentencia cruda del login de aplicación no puede borrar filas de
+        otra licencia. El write guard de la aplicación sigue siendo la
+        primera barrera.
+        TRUNCATE TABLE no pasa por RLS; el rol agroform_app_role no
+        tiene permisos ALTER/DDL sobre las tablas, por lo que el login de
+        aplicación no puede ejecutarlo.
+        Los owners de la base y sysadmin siguen evitando RLS por diseño:
+        el script verifica que agroform_app no sea owner, db_owner,
+        agroform_system_role ni sysadmin.
+
+  6. Claves de los logins
+        El script no crea credenciales por defecto: exige reemplazar los
+        placeholders o inyectar las claves, aborta si quedan y no las
+        imprime. Si un login ya existe, no rota la clave; hacelo con
+        ALTER LOGIN desde el gestor de secretos.
 =====================================================================
 */

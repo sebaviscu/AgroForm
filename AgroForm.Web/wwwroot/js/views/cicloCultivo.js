@@ -144,7 +144,7 @@ function abrirModalCrearCiclo() {
             contentType: 'application/json',
             data: JSON.stringify(data),
             headers: {
-                'RequestVerificationToken': $('input[name="__RequestVerificationToken"]').val()
+                'X-CSRF-TOKEN': $('input[name="__RequestVerificationToken"]').val()
             },
             success: function (result) {
                 if (result.success) {
@@ -178,13 +178,13 @@ function verDetalleCiclo(id) {
 
                 // Información general
                 html += '<div class="row mb-3">';
-                html += '    <div class="col-md-4"><strong>Lote:</strong> ' + (ciclo.lote?.nombre || '-') + '</div>';
-                html += '    <div class="col-md-4"><strong>Cultivo:</strong> ' + (ciclo.cultivo?.nombre || '-') + '</div>';
+                html += '    <div class="col-md-4"><strong>Lote:</strong> ' + escapeHtml(ciclo.lote?.nombre || '-') + '</div>';
+                html += '    <div class="col-md-4"><strong>Cultivo:</strong> ' + escapeHtml(ciclo.cultivo?.nombre || '-') + '</div>';
                 html += '</div>';
                 html += '<div class="row mb-3">';
-                html += '    <div class="col-md-4"><strong>Época:</strong> ' + ciclo.epocaDisplay + '</div>';
-                html += '    <div class="col-md-4"><strong>Inicio:</strong> ' + (ciclo.fechaInicio ? new Date(ciclo.fechaInicio).toLocaleDateString() : '-') + '</div>';
-                html += '    <div class="col-md-4"><strong>Fin:</strong> ' + (ciclo.fechaFin ? new Date(ciclo.fechaFin).toLocaleDateString() : '<span class="badge bg-success">Activo</span>') + '</div>';
+                html += '    <div class="col-md-4"><strong>Época:</strong> ' + escapeHtml(ciclo.epocaDisplay) + '</div>';
+                html += '    <div class="col-md-4"><strong>Inicio:</strong> ' + (ciclo.fechaInicio ? escapeHtml(new Date(ciclo.fechaInicio).toLocaleDateString()) : '-') + '</div>';
+                html += '    <div class="col-md-4"><strong>Fin:</strong> ' + (ciclo.fechaFin ? escapeHtml(new Date(ciclo.fechaFin).toLocaleDateString()) : '<span class="badge bg-success">Activo</span>') + '</div>';
                 html += '</div>';
 
                 // Resumen de labores
@@ -235,7 +235,7 @@ function cerrarCicloGestion(id, row) {
         contentType: 'application/json',
         data: JSON.stringify(data),
         headers: {
-            'RequestVerificationToken': $('input[name="__RequestVerificationToken"]').val()
+            'X-CSRF-TOKEN': $('input[name="__RequestVerificationToken"]').val()
         },
         success: function (result) {
             if (result.success) {

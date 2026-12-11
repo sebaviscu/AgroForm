@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Text.RegularExpressions;
 using AgroForm.Data.DBContext;
 using AgroForm.Model;
 using AgroForm.Model.Configuracion;
@@ -162,6 +163,66 @@ namespace AgroForm.Tests.Security
 
             Assert.True(faltantes.Count == 0,
                 "El script de RLS no menciona estas tablas de tenant: " + string.Join(", ", faltantes));
+        }
+
+        /// <summary>
+        /// GO cierra el batch: un bloque que crea un login vuelve a declarar
+        /// la clave y debe validarla en ese mismo batch. Si la validación
+        /// quedara solo en el bloque 0, reemplazar ese bloque alcanzaría
+        /// para crear el login con el placeholder.
+        /// </summary>
+        [Fact]
+        public void RlsScript_ValidaLasClavesAntesDeCadaCreateLogin()
+        {
+            var script = File.ReadAllText(BuscarArchivo("Script SQL", "rls_multitenancy.sql"));
+            const string marcaCreateLogin = "N'CREATE LOGIN ";
+            var batches = Regex.Split(script, @"(?im)^[ \t]*GO[ \t]*\r?$")
+                .Where(b => b.Contains(marcaCreateLogin, StringComparison.Ordinal))
+                .ToList();
+
+            Assert.True(batches.Count >= 2,
+                "Se esperaban los batches de CREATE LOGIN de agroform_app y agroform_system.");
+
+            foreach (var batch in batches)
+            {
+                var crear = batch.IndexOf(marcaCreateLogin, StringComparison.Ordinal);
+                var guardaPlaceholder = Regex.Match(
+                    batch, @"CHARINDEX\(N'CAMBIAR_ESTA_CLAVE',\s*@(\w+)\)\s*>\s*0");
+                Assert.True(guardaPlaceholder.Success,
+                    "El batch que crea un login debe rechazar el placeholder de la clave.");
+
+                var variable = guardaPlaceholder.Groups[1].Value;
+                var guardaLongitud = Regex.Match(batch, $@"LEN\(@{variable}\)\s*<\s*12");
+                Assert.True(guardaLongitud.Success && guardaLongitud.Index < crear,
+                    $"El batch del login debe exigir 12+ caracteres en @{variable} antes de usarla.");
+
+                var aborta = Regex.Match(batch, @";THROW\s+\d+");
+                Assert.True(aborta.Success
+                            && aborta.Index > guardaPlaceholder.Index
+                            && aborta.Index < crear,
+                    "La validación debe abortar con THROW antes del CREATE LOGIN.");
+            }
+        }
+
+        /// <summary>
+        /// El runbook de despliegue reemplaza los placeholders de forma global
+        /// sobre una copia del script. Todas las menciones al valor de ejemplo
+        /// deben ser la misma cadena literal, incluidas las repeticiones por
+        /// batch, o quedan logins con claves de ejemplo. El prefijo
+        /// CAMBIAR_ESTA_CLAVE de los CHARINDEX se conserva a propósito: es la
+        /// detección, no una credencial.
+        /// </summary>
+        [Fact]
+        public void RlsScript_ReemplazoGlobalDePlaceholders_NoDejaPlaceholders()
+        {
+            var script = File.ReadAllText(BuscarArchivo("Script SQL", "rls_multitenancy.sql"));
+
+            var reemplazado = script
+                .Replace("CAMBIAR_ESTA_CLAVE_ANTES_DE_EJECUTAR", "ClaveDePrueba_App_123!", StringComparison.Ordinal)
+                .Replace("CAMBIAR_ESTA_CLAVE_SYSTEM_ANTES_DE_EJECUTAR", "ClaveDePrueba_Sys_123!", StringComparison.Ordinal);
+
+            Assert.DoesNotContain("CAMBIAR_ESTA_CLAVE_ANTES_DE_EJECUTAR", reemplazado, StringComparison.Ordinal);
+            Assert.DoesNotContain("CAMBIAR_ESTA_CLAVE_SYSTEM_ANTES_DE_EJECUTAR", reemplazado, StringComparison.Ordinal);
         }
 
         private static string BuscarArchivo(params string[] partes)

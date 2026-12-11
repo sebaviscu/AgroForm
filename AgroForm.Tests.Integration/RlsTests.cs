@@ -29,6 +29,16 @@ public sealed class RlsTests
         return connection;
     }
 
+    private async Task<SqlConnection> OpenAdminAsync()
+    {
+        var connection = new SqlConnection(_fixture.AdminConnectionString);
+        await connection.OpenAsync();
+        // Aunque es la cuenta administradora, RLS también se aplica a dbo:
+        // para verificar filas de todas las licencias abrimos contexto de sistema.
+        await SetContextAsync(connection, null, sistema: true);
+        return connection;
+    }
+
     private static async Task SetContextAsync(SqlConnection connection, int? idLicencia, bool sistema = false)
     {
         await using var command = connection.CreateCommand();
@@ -160,6 +170,121 @@ VALUES (1, N'Lote cruzado', 2, 1);
 """;
 
         await Assert.ThrowsAsync<SqlException>(() => command.ExecuteNonQueryAsync());
+    }
+
+    [Fact]
+    public async Task DeleteConOtraLicencia_NoBorraLaFilaAjena()
+    {
+        await using var connection = await OpenAppAsync();
+        await SetContextAsync(connection, 1);
+
+        await using var command = connection.CreateCommand();
+        command.CommandText = "DELETE FROM dbo.Campos WHERE Id = 2;";
+
+        // El FILTER oculta la fila ajena y el BLOCK PREDICATE BEFORE DELETE
+        // la protege: el DELETE afecta 0 filas o falla con error de bloqueo.
+        try
+        {
+            var afectadas = await command.ExecuteNonQueryAsync();
+            Assert.Equal(0, afectadas);
+        }
+        catch (SqlException)
+        {
+            // Bloqueado por la política: resultado seguro.
+        }
+
+        await using var admin = await OpenAdminAsync();
+        Assert.Equal(1, await ScalarAsync(admin, "SELECT COUNT(*) FROM dbo.Campos WHERE Id = 2"));
+    }
+
+    [Fact]
+    public async Task DeleteDeLaLicenciaPropia_Funciona()
+    {
+        await using var connection = await OpenAppAsync();
+        await SetContextAsync(connection, 1);
+
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+BEGIN TRANSACTION;
+INSERT INTO dbo.Campos (IdLicencia, Nombre, Latitud, Longitud)
+VALUES (1, N'Campo temporal delete', 0, 0);
+DELETE FROM dbo.Campos WHERE Nombre = N'Campo temporal delete';
+ROLLBACK TRANSACTION;
+""";
+
+        var afectadas = await command.ExecuteNonQueryAsync();
+
+        Assert.Equal(2, afectadas);
+    }
+
+    [Fact]
+    public async Task DeleteDeRegistroGlobal_EsRechazadoPorBlockDelete()
+    {
+        await using var connection = await OpenAppAsync();
+        await SetContextAsync(connection, 1);
+
+        await using var command = connection.CreateCommand();
+        command.CommandText = "DELETE FROM dbo.Cultivos WHERE Nombre = N'Cultivo global';";
+
+        await Assert.ThrowsAsync<SqlException>(() => command.ExecuteNonQueryAsync());
+
+        await using var admin = await OpenAdminAsync();
+        Assert.Equal(1, await ScalarAsync(admin,
+            "SELECT COUNT(*) FROM dbo.Cultivos WHERE Nombre = N'Cultivo global'"));
+    }
+
+    [Fact]
+    public async Task DeleteBlockPredicate_CubreTodasLasTablasDeTenant()
+    {
+        await using var connection = await OpenAdminAsync();
+
+        var filtros = await ScalarAsync(connection, """
+SELECT COUNT(*)
+FROM sys.security_predicates f
+INNER JOIN sys.security_policies p ON p.object_id = f.object_id
+WHERE f.predicate_type = 0 AND p.is_enabled = 1;
+""");
+
+        var tablasSinBlockDelete = await ScalarAsync(connection, """
+SELECT COUNT(*)
+FROM (
+    SELECT f.target_object_id
+    FROM sys.security_predicates f
+    INNER JOIN sys.security_policies p ON p.object_id = f.object_id
+    WHERE f.predicate_type = 0 AND p.is_enabled = 1
+    EXCEPT
+    SELECT b.target_object_id
+    FROM sys.security_predicates b
+    INNER JOIN sys.security_policies p ON p.object_id = b.object_id
+    WHERE b.predicate_type = 1 AND b.operation = 4 AND p.is_enabled = 1
+) AS sinDelete;
+""");
+
+        Assert.True(filtros > 0, "La política de RLS no tiene predicados FILTER.");
+        Assert.Equal(0, tablasSinBlockDelete);
+    }
+
+    [Fact]
+    public async Task AppLogin_NoEsOwnerNiMiembroDelRolDeSistema()
+    {
+        await using var connection = await OpenAppAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = $"""
+SELECT CAST(IS_ROLEMEMBER(N'db_owner') AS VARCHAR(10)) + '|' +
+       CAST(IS_ROLEMEMBER(N'agroform_system_role') AS VARCHAR(10)) + '|' +
+       CAST(IS_ROLEMEMBER(N'{_fixture.AppRoleName}') AS VARCHAR(10)) + '|' +
+       CAST(COALESCE(IS_SRVROLEMEMBER(N'sysadmin'), 0) AS VARCHAR(10));
+""";
+        var estado = (string?)await command.ExecuteScalarAsync();
+
+        Assert.Equal("0|0|1|0", estado);
+
+        await using var admin = await OpenAdminAsync();
+        var esOwner = await ScalarAsync(admin, $"""
+SELECT COUNT(*) FROM sys.databases
+WHERE name = DB_NAME() AND SUSER_SNAME(owner_sid) = N'{_fixture.LoginName}';
+""");
+        Assert.Equal(0, esOwner);
     }
 
     [Fact]

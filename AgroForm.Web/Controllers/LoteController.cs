@@ -1,4 +1,4 @@
-﻿using AgroForm.Business.Contracts;
+using AgroForm.Business.Contracts;
 using AgroForm.Business.Services;
 using AgroForm.Model;
 using AgroForm.Web.Models;
@@ -28,6 +28,18 @@ namespace AgroForm.Web.Controllers
             return await base.Delete(id);
         }
 
+        public override async Task<IActionResult> Create([FromBody] LoteVM dto)
+        {
+            ValidarAutorizacion(new[] { Roles.Administrador });
+            return await base.Create(dto);
+        }
+
+        public override async Task<IActionResult> Update([FromBody] LoteVM dto)
+        {
+            ValidarAutorizacion(new[] { Roles.Administrador });
+            return await base.Update(dto);
+        }
+
         [HttpGet]
         public async Task<IActionResult> GetByCampos(int idCampo)
         {
@@ -46,7 +58,7 @@ namespace AgroForm.Web.Controllers
 
                 return Json(new { success = true, data });
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 return HandleException(ex, "Error al obtener lotes por campo", "GetByCampos", idCampo);
             }

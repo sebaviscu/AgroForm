@@ -92,18 +92,19 @@
         const totalGeneral = gastosOrdenados.reduce((sum, [, monto]) => sum + monto, 0);
         var totalGastos = formatearMoneda(totalGeneral, monedaActual);
 
-        $("#txtGastos").html(totalGastos);
+        $("#txtGastos").text(totalGastos);
 
         // Llenar tabla
         gastosOrdenados.forEach(([descripcion, total]) => {
-            const fila = `
-                <tr>
-                    <td class="small">${descripcion}</td>
-                    <td class="text-end fw-semibold small">
-                        ${formatearMoneda(total, monedaActual)}
-                    </td>
-                </tr>
-            `;
+            const fila = $('<tr>');
+            fila.append($('<td>', {
+                class: 'small',
+                text: descripcion
+            }));
+            fila.append($('<td>', {
+                class: 'text-end fw-semibold small',
+                text: formatearMoneda(total, monedaActual)
+            }));
             tbody.append(fila);
         });
 

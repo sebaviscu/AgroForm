@@ -16,7 +16,12 @@ namespace AgroForm.Web.Models
 
     public abstract class EntityBaseWithLicenciaVM : EntityBaseVM
     {
-        public int IdLicencia { get; set; }
+        /// <summary>
+        /// Solo informativo para la vista: el valor que envíe el cliente se
+        /// descarta al mapear el DTO a la entidad. La licencia la asigna el
+        /// servidor (claims + write guard de AppDbContext), nunca el payload.
+        /// </summary>
+        public int? IdLicencia { get; set; }
     }
 }
 

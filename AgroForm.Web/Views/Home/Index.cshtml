@@ -59,18 +59,7 @@
                                         data-bs-toggle="popover"
                                         data-bs-placement="bottom"
                                         data-bs-title="Detalle de Cultivos"
-                                        data-bs-html="true"
-                                        data-bs-content='
-                                            <div class="popover-cultivos">
-                                                @foreach (var cultivo in Model.Cultivos)
-                                                {
-                                                        <div class="d-flex justify-content-between small mb-2">
-                                                                <span>@cultivo.CultivoNombre</span>
-                                                                    <span class="fw-semibold">@cultivo.SuperficieHa.GetValueOrDefault().ToString("N1") Ha</span>
-                                                        </div>
-                                                }
-                                            </div>
-                                        '>
+                                        data-bs-content="@string.Join(" · ", Model.Cultivos.Select(c => $"{c.CultivoNombre}: {c.SuperficieHa.GetValueOrDefault():N1} Ha"))">
                                     <i class="ph ph-eye"></i>
                                 </button>
                             </div>
@@ -119,28 +108,7 @@
                                         data-bs-toggle="popover"
                                         data-bs-placement="bottom"
                                         data-bs-title="Distribución de Acopio"
-                                        data-bs-html="true"
-                                        data-bs-content='
-                                            <div class="popover-acopio" style="min-width:240px;">
-                                                @if (Model.AcopiosDetalle.Any())
-                                                {
-                                                    foreach (var item in Model.AcopiosDetalle)
-                                                    {
-                                                        <div class="d-flex justify-content-between small mb-2">
-                                                            <span class="text-nowrap me-2">
-                                                                <strong>@item.TipoAcopioNombre</strong>
-                                                                <span class="text-muted">· @item.CultivoNombre</span>
-                                                            </span>
-                                                            <span class="fw-semibold text-nowrap">@item.CantidadTotalTn.ToString("N1") Tn</span>
-                                                        </div>
-                                                    }
-                                                }
-                                                else
-                                                {
-                                                    <div class="text-muted small text-center">Sin registros de acopio</div>
-                                                }
-                                            </div>
-                                        '>
+                                        data-bs-content="@(Model.AcopiosDetalle.Any() ? string.Join(" · ", Model.AcopiosDetalle.Select(i => $"{i.TipoAcopioNombre} · {i.CultivoNombre}: {i.CantidadTotalTn:N1} Tn")) : "Sin registros de acopio")">
                                     <i class="ph ph-eye"></i>
                                 </button>
                             </div>
@@ -215,13 +183,20 @@
                         menuActividad.find('.filtro-campo-actividad:not([data-campo-id="0"])').remove();
 
                         result.listObject.forEach(function(campo) {
-                            menu.append(`
-                                <li><a class="dropdown-item filtro-campo" href="#" data-campo-id="${campo.id}">${campo.nombre}</a></li>
-                            `);
+                            var $link = $('<a>', {
+                                class: 'dropdown-item filtro-campo',
+                                href: '#',
+                                text: campo.nombre || ''
+                            }).attr('data-campo-id', campo.id);
 
-                            menuActividad.append(`
-                                <li><a class="dropdown-item filtro-campo-actividad" href="#" data-campo-id="${campo.id}">${campo.nombre}</a></li>
-                            `);
+                            var $linkActividad = $('<a>', {
+                                class: 'dropdown-item filtro-campo-actividad',
+                                href: '#',
+                                text: campo.nombre || ''
+                            }).attr('data-campo-id', campo.id);
+
+                            menu.append($('<li>').append($link));
+                            menuActividad.append($('<li>').append($linkActividad));
                         });
                     }
                 },

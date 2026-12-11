@@ -59,11 +59,17 @@ function initFiltros() {
                 $loteSelect.html('<option value="">Todos</option>');
                 if (response.success !== false && response.data) {
                     response.data.forEach(function (l) {
-                        $loteSelect.append(`<option value="${l.id || l.Id}">${l.nombre || l.Nombre}</option>`);
+                        $loteSelect.append($('<option>', {
+                            value: l.id || l.Id,
+                            text: l.nombre || l.Nombre
+                        }));
                     });
                 } else if (Array.isArray(response)) {
                     response.forEach(function (l) {
-                        $loteSelect.append(`<option value="${l.id || l.Id}">${l.nombre || l.Nombre}</option>`);
+                        $loteSelect.append($('<option>', {
+                            value: l.id || l.Id,
+                            text: l.nombre || l.Nombre
+                        }));
                     });
                 }
                 $loteSelect.prop('disabled', false);
@@ -239,9 +245,9 @@ function renderKpis() {
                         <i class="${kpi.icono}"></i>
                     </div>
                     <div class="flex-grow-1 min-width-0">
-                        <div class="kpi-value text-truncate">${kpi.valor}</div>
-                        <div class="kpi-label">${kpi.etiqueta}</div>
-                        ${kpi.detalle ? `<div class="kpi-trend text-muted">${kpi.detalle}</div>` : ''}
+                        <div class="kpi-value text-truncate">${escapeHtml(kpi.valor)}</div>
+                        <div class="kpi-label">${escapeHtml(kpi.etiqueta)}</div>
+                        ${kpi.detalle ? `<div class="kpi-trend text-muted">${escapeHtml(kpi.detalle)}</div>` : ''}
                     </div>
                 </div>
             </div>
@@ -266,20 +272,20 @@ function renderTabla() {
         const tipoClase = a.idTipoActividad === 3 || a.IdTipoActividad === 3
             ? 'bg-primary bg-opacity-10 text-primary'
             : 'bg-success bg-opacity-10 text-success';
-        const tipoIcono = a.tipoActividadIcono || a.TipoActividadIcono || 'ph-drop-half';
+        const tipoIcono = iconoPhSeguro(a.tipoActividadIcono || a.TipoActividadIcono, 'ph-drop-half');
         const tipoNombre = a.tipoActividad || a.TipoActividad || 'N/A';
         const obs = a.observacionCortada || a.ObservacionCortada || a.observacion || a.Observacion || '-';
 
         const tr = `
             <tr>
-                <td class="text-nowrap">${formatDate(a.fecha || a.Fecha)}</td>
-                <td><span class="tipo-badge ${tipoClase}"><i class="${tipoIcono}"></i>${tipoNombre}</span></td>
+                <td class="text-nowrap">${escapeHtml(formatDate(a.fecha || a.Fecha))}</td>
+                <td><span class="tipo-badge ${tipoClase}"><i class="${tipoIcono}"></i>${escapeHtml(tipoNombre)}</span></td>
                 <td>${escapeHtml(a.lote || a.Lote || 'N/A')}</td>
                 <td>${escapeHtml(a.campo || a.Campo || 'N/A')}</td>
                 <td>${escapeHtml(a.cultivo || a.Cultivo || '-')}</td>
                 <td>${escapeHtml(a.productoAplicado || a.ProductoAplicado || '-')}</td>
-                <td>${a.dosis || a.Dosis ? formatoNumero(a.dosis || a.Dosis) + ' ' + (a.unidadDosis || a.UnidadDosis || '') : '-'}</td>
-                <td>${a.cantidadTotal || a.CantidadTotal ? formatoNumero(a.cantidadTotal || a.CantidadTotal) + ' ' + (a.unidadCantidad || a.UnidadCantidad || '') : '-'}</td>
+                <td>${a.dosis || a.Dosis ? formatoNumero(a.dosis || a.Dosis) + ' ' + escapeHtml(a.unidadDosis || a.UnidadDosis || '') : '-'}</td>
+                <td>${a.cantidadTotal || a.CantidadTotal ? formatoNumero(a.cantidadTotal || a.CantidadTotal) + ' ' + escapeHtml(a.unidadCantidad || a.UnidadCantidad || '') : '-'}</td>
                 <td>${a.costoARS || a.CostoARS ? '$ ' + formatoNumero(a.costoARS || a.CostoARS) : '-'}</td>
                 <td>${a.costoUSD || a.CostoUSD ? '$ ' + formatoNumero(a.costoUSD || a.CostoUSD) : '-'}</td>
                 <td>${escapeHtml(a.responsable || a.Responsable || '-')}</td>
@@ -388,8 +394,8 @@ function renderTimeline() {
     }
 
     items.forEach(function (item) {
-        const color = item.color || item.Color || '#6c757d';
-        const icono = item.icono || item.Icono || 'ph-drop-half';
+        const color = colorHexSeguro(item.color || item.Color, '#6c757d');
+        const icono = iconoPhSeguro(item.icono || item.Icono, 'ph-drop-half');
         const tipo = item.tipoActividad || item.TipoActividad || 'Aplicación';
         const desc = item.descripcion || item.Descripcion || '';
         const resp = item.responsable || item.Responsable || '';
@@ -403,8 +409,8 @@ function renderTimeline() {
                 <div class="timeline-content">
                     <div class="d-flex justify-content-between align-items-start">
                         <div>
-                            <strong class="small" style="color:${color};">${tipo}</strong>
-                            <span class="text-muted small ms-2">${formatDate(item.fecha || item.Fecha)}</span>
+                            <strong class="small" style="color:${color};">${escapeHtml(tipo)}</strong>
+                            <span class="text-muted small ms-2">${escapeHtml(formatDate(item.fecha || item.Fecha))}</span>
                             ${item.cultivo || item.Cultivo ? `<span class="badge bg-light text-dark ms-2">${escapeHtml(item.cultivo || item.Cultivo)}</span>` : ''}
                         </div>
                         ${costo ? `<small class="text-muted">$ ${formatoNumero(costo)}</small>` : ''}
@@ -452,7 +458,7 @@ function renderInsumos() {
                 </td>
                 <td>${escapeHtml(item.tipoProducto || item.TipoProducto || '-')}</td>
                 <td class="fw-semibold">${formatoNumero(cant)}</td>
-                <td>${item.unidad || item.Unidad || '-'}</td>
+                <td>${escapeHtml(item.unidad || item.Unidad || '-')}</td>
                 <td>${item.costoTotalARS || item.CostoTotalARS ? '$ ' + formatoNumero(item.costoTotalARS || item.CostoTotalARS) : '-'}</td>
                 <td>${item.costoTotalUSD || item.CostoTotalUSD ? '$ ' + formatoNumero(item.costoTotalUSD || item.CostoTotalUSD) : '-'}</td>
                 <td>${item.cantidadAplicaciones || item.CantidadAplicaciones || 0}</td>
@@ -772,8 +778,8 @@ function renderTrazabilidad() {
     }
 
     items.forEach(function (item) {
-        const color = item.color || item.Color || '#6c757d';
-        const icono = item.icono || item.Icono || 'ph-drop-half';
+        const color = colorHexSeguro(item.color || item.Color, '#6c757d');
+        const icono = iconoPhSeguro(item.icono || item.Icono, 'ph-drop-half');
         const tipo = item.tipoActividad || item.TipoActividad || 'Aplicación';
         const regDate = item.registrationDate || item.RegistrationDate
             ? formatDateTime(item.registrationDate || item.RegistrationDate)
@@ -787,13 +793,13 @@ function renderTrazabilidad() {
                 <div class="d-flex justify-content-between align-items-start">
                     <div>
                         <span class="badge me-1" style="background:${color};">
-                            <i class="${icono} me-1"></i>${tipo}
+                            <i class="${icono} me-1"></i>${escapeHtml(tipo)}
                         </span>
                         <strong>${escapeHtml(item.lote || item.Lote || 'N/A')}</strong>
                         <span class="text-muted small">· ${escapeHtml(item.campo || item.Campo || '')}</span>
                         ${item.campania || item.Campania ? `<span class="text-muted small">· ${escapeHtml(item.campania || item.Campania)}</span>` : ''}
                     </div>
-                    <small class="text-muted text-nowrap">${formatDate(item.fecha || item.Fecha)}</small>
+                    <small class="text-muted text-nowrap">${escapeHtml(formatDate(item.fecha || item.Fecha))}</small>
                 </div>
                 <div class="mt-1 small">
                     <span><i class="ph-flask me-1"></i>${escapeHtml(item.productoAplicado || item.ProductoAplicado || '-')}</span>
@@ -803,8 +809,8 @@ function renderTrazabilidad() {
                 </div>
                 <div class="mt-1 small text-muted">
                     <i class="ph-user me-1"></i>${escapeHtml(item.responsable || item.Responsable || item.registrationUser || item.RegistrationUser || 'Sistema')}
-                    <span class="ms-3"><i class="ph-calendar-plus me-1"></i>Reg: ${regDate}</span>
-                    ${modDate ? `<span class="ms-3"><i class="ph-pencil me-1"></i>Mod: ${modDate}</span>` : ''}
+                    <span class="ms-3"><i class="ph-calendar-plus me-1"></i>Reg: ${escapeHtml(regDate)}</span>
+                    ${modDate ? `<span class="ms-3"><i class="ph-pencil me-1"></i>Mod: ${escapeHtml(modDate)}</span>` : ''}
                     ${item.modificationUser || item.ModificationUser ? `<span class="ms-1">por ${escapeHtml(item.modificationUser || item.ModificationUser)}</span>` : ''}
                 </div>
             </div>
@@ -914,13 +920,6 @@ function formatDateTime(fecha) {
     } catch (e) {
         return fecha;
     }
-}
-
-function escapeHtml(text) {
-    if (!text) return '';
-    const div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
 }
 
 function destroyChart(canvasId) {

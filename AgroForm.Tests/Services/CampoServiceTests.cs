@@ -206,13 +206,13 @@ namespace AgroForm.Tests.Services
         }
 
         [Fact]
-        public async Task CreateAsync_DebeAsignarLicenciaYCampania()
+        public async Task CreateAsync_DebeAsignarLicenciaYAuditoria()
         {
             // Arrange
             var nuevoCampo = new Campo 
             { 
                 Nombre = "Nuevo Campo", 
-                // No asignar IdLicencia ni IdCampania
+                // No asignar IdLicencia: la completa el write guard
             };
 
             // Act
@@ -221,6 +221,9 @@ namespace AgroForm.Tests.Services
             // Assert
             Assert.True(result.Success);
             Assert.NotNull(result.Data);
+            Assert.Equal(TestUserAuth.IdLicencia, result.Data.IdLicencia);
+            Assert.Equal(TestUserAuth.UserName, result.Data.RegistrationUser);
+            Assert.NotNull(result.Data.RegistrationDate);
         }
 
         [Fact]
@@ -300,7 +303,6 @@ namespace AgroForm.Tests.Services
             var result = await _campoService.DeleteAsync(1);
 
             // Assert
-            Console.WriteLine($"Delete result - Success: {result.Success}, ErrorCode: {result.ErrorCode}, ErrorMessage: {result.ErrorMessage}");
             Assert.True(result.Success);
             
             // Verificar que solo se eliminó el de la licencia correcta

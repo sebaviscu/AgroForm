@@ -64,20 +64,18 @@ namespace AgroForm.Tests.Services
 
             // Configurar DbContext en memoria
             services.AddDbContext<AppDbContext>(options =>
-                options.UseInMemoryDatabase(databaseName: databaseName)
-                       .EnableSensitiveDataLogging());
+                options.UseInMemoryDatabase(databaseName: databaseName));
 
             // Configurar IDbContextFactory con el mismo nombre
             services.AddDbContextFactory<AppDbContext>(options =>
-                options.UseInMemoryDatabase(databaseName: databaseName)
-                       .EnableSensitiveDataLogging());
+                options.UseInMemoryDatabase(databaseName: databaseName));
 
             // Configurar logging mock para DbContext
             var dbContextLoggerMock = new Mock<ILogger<AppDbContext>>();
             services.AddSingleton(dbContextLoggerMock.Object);
 
             // Configurar logging genérico para todos los servicios
-            services.AddLogging(builder => builder.ClearProviders().AddConsole());
+            services.AddLogging(builder => builder.ClearProviders());
 
             // Configurar HttpContextAccessor real con claims configurados
             var httpContext = new DefaultHttpContext();

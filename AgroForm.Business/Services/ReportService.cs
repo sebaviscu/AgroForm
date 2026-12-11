@@ -1857,6 +1857,10 @@ namespace AgroForm.Business.Services
         {
             try
             {
+                // Evitar paginación degenerada o consumo excesivo desde el cliente.
+                pagina = Math.Max(1, pagina);
+                tamanoPagina = Math.Clamp(tamanoPagina, 1, 200);
+
                 // 1. Query base de Cosecha con includes
                 var query = _unitOfWork.Repository<Cosecha>().Query()
                     .Include(c => c.Lote)
@@ -2368,6 +2372,10 @@ namespace AgroForm.Business.Services
         {
             try
             {
+                // Evitar paginación degenerada o consumo excesivo desde el cliente.
+                pagina = Math.Max(1, pagina);
+                tamanoPagina = Math.Clamp(tamanoPagina, 1, 200);
+
                 var idLicencia = _userContext.IdLicencia;
 
                 // ============================================================

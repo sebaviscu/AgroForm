@@ -471,5 +471,5 @@
             productos: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Productos.Select(p => new { p.Id, p.Nombre })))
         };
     </script>
-    <script src="~/js/views/reporteAplicaciones.js"></script>
+    <script src="~/js/views/reporteAplicaciones.js" asp-append-version="true"></script>
 }

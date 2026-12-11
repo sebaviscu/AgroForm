@@ -67,7 +67,7 @@ Recomendaciones:
 
 - Recolectar los logs con un agente de la plataforma (Filebeat/Promtail/OMS/agente del hosting) antes de que roten.
 - Si el content root se reemplaza en cada deploy, usar un junction/copia persistente para `logs` o desplegar en un directorio estable. Ver `runbook-despliegue.md`, sección 7.1.
-- No habilitar `stdoutLogEnabled=true` de forma permanente en producción. El `web.config` actual lo tiene en `true`; corregirlo. Puede generar archivos grandes y duplicar información.
+- No habilitar `stdoutLogEnabled=true` de forma permanente en producción. El `web.config` del repositorio ya lo tiene en `false`; verificar la copia publicada. Puede generar archivos grandes y duplicar información.
 - Asegurar ACL: la cuenta de la app escribe; el resto solo lee si es necesario.
 - No incluir secretos, tokens, contraseñas ni cuerpos completos de request en logs.
 

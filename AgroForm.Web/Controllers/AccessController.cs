@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.Caching.Memory;
 using System.Security.Claims;
 using static AgroForm.Model.EnumClass;
 
@@ -22,8 +23,25 @@ namespace AgroForm.Web.Controllers
         private readonly ILicenciaService _licenciaService;
         private readonly IUserContext _userContext;
         private readonly IWebHostEnvironment _env;
+        private readonly IMemoryCache _cache;
 
-        public AccessController(ILogger<AccessController> logger, IUsuarioService userService, ICampaniaService campaniaService, ILicenciaService licenciaService, IUserContext userContext, IWebHostEnvironment env)
+        // Lockout por cuenta: 3 intentos fallidos bloquean 15 minutos. Vive en
+        // IMemoryCache (no en la sesión) para que borrar la cookie o cambiar de
+        // navegador no reinicie el contador. Además se limita la cantidad de
+        // POST de login por cuenta para complementar el rate limit por IP.
+        private const int MaxIntentosFallidos = 3;
+        private const int MaxSolicitudesDeCuentaPorMinuto = 10;
+        private static readonly TimeSpan DuracionBloqueo = TimeSpan.FromMinutes(15);
+        private static readonly TimeSpan DuracionVentanaSolicitudes = TimeSpan.FromMinutes(1);
+
+        public AccessController(
+            ILogger<AccessController> logger,
+            IUsuarioService userService,
+            ICampaniaService campaniaService,
+            ILicenciaService licenciaService,
+            IUserContext userContext,
+            IWebHostEnvironment env,
+            IMemoryCache cache)
         {
             _logger = logger;
             _userService = userService;
@@ -31,6 +49,7 @@ namespace AgroForm.Web.Controllers
             _licenciaService = licenciaService;
             _userContext = userContext;
             _env = env;
+            _cache = cache;
         }
 
         protected async Task<UserAuth> ValidarAutorizacion(Roles[]? rolesPermitidos = null)
@@ -42,13 +61,22 @@ namespace AgroForm.Web.Controllers
 
             var userName = UtilidadService.GetClaimValue<string>(claimUser, ClaimTypes.Name) ?? string.Empty;
 
+            // Un rol ausente o inválido no puede interpretarse como
+            // Roles.Administrador (valor 0 del enum): se rechaza la sesión.
+            var rol = UtilidadService.GetRol(claimUser);
+            if (!rol.HasValue)
+            {
+                _logger.LogError("Sesión sin rol válido para el usuario {UserName}", userName);
+                throw new UnauthorizedAccessException("La sesión no tiene un rol válido. Vuelva a iniciar sesión.");
+            }
+
             var userAuth = new UserAuth
             {
                 UserName = userName,
                 IdLicencia = UtilidadService.GetClaimValue<int?>(claimUser, "Licencia"),
                 IdCampaña = UtilidadService.GetClaimValue<int?>(claimUser, "Campania"),
                 IdUsuario = UtilidadService.GetClaimValue<int>(claimUser, ClaimTypes.NameIdentifier),
-                IdRol = UtilidadService.GetClaimValue<Roles>(claimUser, ClaimTypes.Role),
+                IdRol = rol,
                 Moneda = UtilidadService.GetClaimValue<Monedas>(claimUser, "Moneda")
             };
 
@@ -83,7 +111,7 @@ namespace AgroForm.Web.Controllers
             if (rolesPermitidos != null)
             {
                 // SuperAdmin siempre tiene acceso (incluso cuando "simula" una licencia)
-                userAuth.Result = userAuth.IdRol == Roles.SuperAdmin || rolesPermitidos.Contains((Roles)userAuth.IdRol);
+                userAuth.Result = userAuth.IdRol == Roles.SuperAdmin || rolesPermitidos.Contains(rol.Value);
 
                 if (!userAuth.Result)
                 {
@@ -160,7 +188,7 @@ namespace AgroForm.Web.Controllers
                 return View();
 
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al mostrar el formulario de login");
                 ViewBag.Error = "Ocurrió un error al cargar el inicio de sesión.";
@@ -177,30 +205,27 @@ namespace AgroForm.Web.Controllers
             var lockoutKey = $"LoginLockout_{normalizedEmail}";
             var attemptKey = $"LoginAttempts_{normalizedEmail}";
 
-            // Verificar bloqueo por intentos fallidos
-            var lockoutEnd = HttpContext.Session.GetString(lockoutKey);
-            if (!string.IsNullOrEmpty(lockoutEnd))
+            // Rate limit por cuenta (complementa el "login" por IP del
+            // Program.cs). El contador también vive en IMemoryCache.
+            if (!PermitirSolicitudDeCuenta(normalizedEmail))
             {
-                if (long.TryParse(lockoutEnd, out var ticks))
-                {
-                    var lockoutTime = new DateTime(ticks, DateTimeKind.Utc);
-                    if (DateTime.UtcNow < lockoutTime)
-                    {
-                        var remaining = (int)(lockoutTime - DateTime.UtcNow).TotalMinutes;
-                        ViewBag.Error = $"Demasiados intentos fallidos. Espere {Math.Max(1, remaining)} minuto(s) e intente nuevamente.";
-                        return View();
-                    }
-                }
-                // Bloqueo expirado, limpiar
-                HttpContext.Session.Remove(lockoutKey);
-                HttpContext.Session.Remove(attemptKey);
+                _logger.LogWarning("Rate limit por cuenta alcanzado para {Email}", normalizedEmail);
+                ViewBag.Error = "Demasiadas solicitudes de inicio de sesión. Espere un minuto e intente nuevamente.";
+                return View();
+            }
+
+            // Verificar bloqueo por intentos fallidos
+            if (EstaBloqueado(lockoutKey, attemptKey, out var minutosRestantes))
+            {
+                ViewBag.Error = $"Demasiados intentos fallidos. Espere {Math.Max(1, minutosRestantes)} minuto(s) e intente nuevamente.";
+                return View();
             }
 
             var user = await _userService.GetUserByEmailAsync(email);
             
             if (user == null)
             {
-                await RegistrarIntentoFallido(attemptKey, lockoutKey, normalizedEmail);
+                RegistrarIntentoFallido(attemptKey, lockoutKey, normalizedEmail);
                 ViewBag.Error = "Email o contraseña incorrectos.";
                 return View();
             }
@@ -209,7 +234,7 @@ namespace AgroForm.Web.Controllers
             // de la licencia. Un usuario inactivo tampoco puede iniciar sesión.
             if (!user.Activo || !await _userService.ValidateUserAsync(email, password))
             {
-                await RegistrarIntentoFallido(attemptKey, lockoutKey, normalizedEmail);
+                RegistrarIntentoFallido(attemptKey, lockoutKey, normalizedEmail);
                 ViewBag.Error = "Email o contraseña incorrectos.";
                 return View();
             }
@@ -219,7 +244,7 @@ namespace AgroForm.Web.Controllers
             {
                 if (!user.IdLicencia.HasValue)
                 {
-                    await RegistrarIntentoFallido(attemptKey, lockoutKey, normalizedEmail);
+                    RegistrarIntentoFallido(attemptKey, lockoutKey, normalizedEmail);
                     ViewBag.Error = "Usuario sin licencia asignada. Contacte al administrador.";
                     return View();
                 }
@@ -227,7 +252,7 @@ namespace AgroForm.Web.Controllers
                 var licenciaResult = await _licenciaService.GetByIdAsync(user.IdLicencia.Value);
                 if (!licenciaResult.Success || !licenciaResult.Data.Activo)
                 {
-                    await RegistrarIntentoFallido(attemptKey, lockoutKey, normalizedEmail);
+                    RegistrarIntentoFallido(attemptKey, lockoutKey, normalizedEmail);
                     ViewBag.Error = "Su licencia está deshabilitada. Contacte al administrador.";
                     return View();
                 }
@@ -237,7 +262,7 @@ namespace AgroForm.Web.Controllers
                 {
                     if (licenciaResult.Data.FechaFinPrueba.Value.Date <= TimeHelper.GetArgentinaTime().Date)
                     {
-                        await RegistrarIntentoFallido(attemptKey, lockoutKey, normalizedEmail);
+                        RegistrarIntentoFallido(attemptKey, lockoutKey, normalizedEmail);
                         ViewBag.Error = "Su licencia de prueba ha expirado. Contacte al administrador.";
                         return View();
                     }
@@ -263,8 +288,11 @@ namespace AgroForm.Web.Controllers
             await CreateAuthenticationCookie(claims, rememberMe);
 
             // Limpiar bloqueo por intentos fallidos tras login exitoso
-            HttpContext.Session.Remove(lockoutKey);
-            HttpContext.Session.Remove(attemptKey);
+            LimpiarIntentosFallidos(attemptKey, lockoutKey);
+
+            // Un login nuevo invalida la foto cacheada de la sesión anterior
+            // (por si cambió el rol o la licencia del usuario).
+            _cache.Remove(UtilidadService.SessionCacheKeyPrefix + user.Id);
 
             if (user.SuperAdmin)
             {
@@ -280,18 +308,77 @@ namespace AgroForm.Web.Controllers
             return RedirectToAction("Index", "Home");
         }
         
-        private async Task RegistrarIntentoFallido(string attemptKey, string lockoutKey, string email)
+        private void RegistrarIntentoFallido(string attemptKey, string lockoutKey, string email)
         {
-            var attempts = HttpContext.Session.GetInt32(attemptKey) ?? 0;
-            attempts++;
-            HttpContext.Session.SetInt32(attemptKey, attempts);
+            var intentos = _cache.TryGetValue(attemptKey, out int previos) ? previos + 1 : 1;
+            _cache.Set(attemptKey, intentos, DuracionBloqueo);
 
-            if (attempts >= 3)
+            if (intentos >= MaxIntentosFallidos)
             {
-                HttpContext.Session.SetString(lockoutKey, DateTime.UtcNow.AddMinutes(15).Ticks.ToString());
-                _logger.LogWarning("Cuenta bloqueada por 15 min para {Email} tras {Attempts} intentos fallidos", email, attempts);
+                _cache.Set(lockoutKey, DateTimeOffset.UtcNow.Add(DuracionBloqueo), DuracionBloqueo);
+                _logger.LogWarning("Cuenta bloqueada por 15 min para {Email} tras {Attempts} intentos fallidos", email, intentos);
             }
         }
+
+        private void LimpiarIntentosFallidos(string attemptKey, string lockoutKey)
+        {
+            _cache.Remove(attemptKey);
+            _cache.Remove(lockoutKey);
+        }
+
+        private bool EstaBloqueado(string lockoutKey, string attemptKey, out int minutosRestantes)
+        {
+            minutosRestantes = 0;
+
+            if (!_cache.TryGetValue(lockoutKey, out DateTimeOffset lockoutEnd))
+                return false;
+
+            var restante = lockoutEnd - DateTimeOffset.UtcNow;
+            if (restante <= TimeSpan.Zero)
+            {
+                // El bloqueo venció: limpiar también el contador para que un
+                // único fallo nuevo no vuelva a bloquear la cuenta de inmediato.
+                _cache.Remove(lockoutKey);
+                _cache.Remove(attemptKey);
+                return false;
+            }
+
+            minutosRestantes = Math.Max(1, (int)Math.Ceiling(restante.TotalMinutes));
+            return true;
+        }
+
+        /// <summary>
+        /// Ventana fija de un minuto por cuenta. No reinicia el vencimiento con
+        /// cada intento: si no, un atacante que espacia los requests nunca
+        /// saldría de la ventana.
+        /// </summary>
+        private bool PermitirSolicitudDeCuenta(string normalizedEmail)
+        {
+            if (string.IsNullOrEmpty(normalizedEmail))
+                return true;
+
+            var key = $"LoginWindow_{normalizedEmail}";
+            var ahora = DateTimeOffset.UtcNow;
+
+            if (_cache.TryGetValue(key, out VentanaSolicitudes? ventana)
+                && ventana != null
+                && ahora < ventana.Inicio.Add(DuracionVentanaSolicitudes))
+            {
+                if (ventana.Total >= MaxSolicitudesDeCuentaPorMinuto)
+                    return false;
+
+                _cache.Set(
+                    key,
+                    ventana with { Total = ventana.Total + 1 },
+                    ventana.Inicio.Add(DuracionVentanaSolicitudes));
+                return true;
+            }
+
+            _cache.Set(key, new VentanaSolicitudes(1, ahora), ahora.Add(DuracionVentanaSolicitudes));
+            return true;
+        }
+
+        private sealed record VentanaSolicitudes(int Total, DateTimeOffset Inicio);
 
         private async Task CreateAuthenticationCookie(List<Claim> claims, bool rememberMe)
         {
@@ -362,7 +449,7 @@ namespace AgroForm.Web.Controllers
                     return Json(new { success = false, message = result.ErrorMessage });
                 }
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 return HandleException(ex, "Error al obtener el perfil del usuario");
             }
@@ -393,7 +480,7 @@ namespace AgroForm.Web.Controllers
                     return Json(new { success = false, message = result.ErrorMessage });
                 }
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 return HandleException(ex, "Error al actualizar el perfil del usuario");
             }
@@ -441,7 +528,7 @@ namespace AgroForm.Web.Controllers
 
                 return Json(result);
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 return HandleException(ex, "Error al obtener información de licencia de prueba");
             }

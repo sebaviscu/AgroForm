@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Caching.Memory;
 using Moq;
 using System.Reflection;
 using Microsoft.AspNetCore.Mvc.ViewFeatures;
@@ -92,7 +93,8 @@ namespace AgroForm.Tests.Services
                 mockCampaniaService.Object,
                 mockLicenciaService.Object,
                 mockUserContext.Object,
-                mockWebHostEnv.Object
+                mockWebHostEnv.Object,
+                new MemoryCache(new MemoryCacheOptions())
             );
 
             var httpContext = new DefaultHttpContext();

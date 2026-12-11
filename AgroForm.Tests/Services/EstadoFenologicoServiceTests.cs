@@ -346,5 +346,82 @@ namespace AgroForm.Tests.Services
             Assert.False(result.Success);
             Assert.Equal("NOT_FOUND", result.ErrorCode);
         }
+
+        [Fact]
+        public async Task GetFenologicosByCultivoAsync_DebeRetornarSoloLosDelCultivo()
+        {
+            await AddTestDataAsync(new EstadoFenologico
+            {
+                Id = 1, IdCultivo = 1, Codigo = "E", Nombre = "Emergencia",
+                IdLicencia = 1, Activo = true
+            });
+            await AddTestDataAsync(new EstadoFenologico
+            {
+                Id = 2, IdCultivo = 2, Codigo = "E", Nombre = "Emergencia otro cultivo",
+                IdLicencia = 1, Activo = true
+            });
+
+            var result = await _estadoFenologicoService.GetFenologicosByCultivoAsync(1);
+
+            Assert.True(result.Success);
+            Assert.Single(result.Data);
+            Assert.Equal(1, result.Data[0].IdCultivo);
+        }
+
+        [Fact]
+        public async Task CreateWithValidationAsync_DebeCrearEstadoDeCultivoPropio()
+        {
+            await AddTestDataAsync(new Cultivo { Id = 1, Nombre = "Soja", IdLicencia = 1 });
+
+            var estado = new EstadoFenologico
+            {
+                IdCultivo = 1,
+                Codigo = "R1",
+                Nombre = "R1",
+                Activo = true
+            };
+
+            var result = await _estadoFenologicoService.CreateWithValidationAsync(estado);
+
+            Assert.True(result.Success);
+            Assert.NotNull(result.Data);
+            Assert.Equal(TestUserAuth.IdLicencia, result.Data.IdLicencia);
+            Assert.Equal(TestUserAuth.UserName, result.Data.RegistrationUser);
+        }
+
+        [Fact]
+        public async Task CreateWithValidationAsync_DebeRechazarCultivoDeOtraLicencia()
+        {
+            await AddTestDataAsync(new Cultivo { Id = 2, Nombre = "Ajeno", IdLicencia = 2 });
+
+            var estado = new EstadoFenologico
+            {
+                IdCultivo = 2,
+                Codigo = "R1",
+                Nombre = "R1"
+            };
+
+            var result = await _estadoFenologicoService.CreateWithValidationAsync(estado);
+
+            Assert.False(result.Success);
+            Assert.Equal("VALIDATION_ERROR", result.ErrorCode);
+        }
+
+        [Fact]
+        public async Task ToggleActivoAsync_EstadoPropio_DebeCambiarElEstado()
+        {
+            await AddTestDataAsync(new EstadoFenologico
+            {
+                Id = 1, IdCultivo = 1, Codigo = "E", Nombre = "Emergencia",
+                IdLicencia = 1, Activo = true
+            });
+
+            var result = await _estadoFenologicoService.ToggleActivoAsync(1);
+
+            Assert.True(result.Success);
+            var estado = await DbContext.EstadosFenologicos.IgnoreQueryFilters().SingleAsync(e => e.Id == 1);
+            Assert.False(estado.Activo);
+            Assert.Equal(TestUserAuth.UserName, estado.ModificationUser);
+        }
     }
 }

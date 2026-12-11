@@ -54,9 +54,9 @@ namespace AgroForm.Business.Services
 
                 return OperationResult<byte[]>.SuccessResult(memoryStream.ToArray());
             }
-            catch (Exception e)
+            catch (Exception)
             {
-                return OperationResult<byte[]>.Failure($"Error al generar PDF: {e.Message}");
+                return OperationResult<byte[]>.Failure("No se pudo generar el PDF.", "PDF_ERROR");
             }
         }
 

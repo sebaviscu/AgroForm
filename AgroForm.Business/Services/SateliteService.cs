@@ -131,6 +131,12 @@ namespace AgroForm.Business.Services
             }
 
             // 2. Construir ruta de caché en disco
+            if (z < 0 || z > 22 || x < 0 || y < 0 || x >= (1 << z) || y >= (1 << z))
+            {
+                _logger.LogWarning("Tile inválido: z={Z}, x={X}, y={Y}", z, x, y);
+                return null;
+            }
+
             var tileRelPath = Path.Combine(indice, fecha, z.ToString(), x.ToString(), $"{y}.png");
             var tileFullPath = Path.Combine(_tilesRoot, tileRelPath);
 

@@ -22,7 +22,7 @@ namespace AgroForm.Tests.Services
         }
 
         [Fact]
-        public async Task GetLaboresByAsync_DebeRetornarListaVacia_CuandoNoHayActividades()
+        public async Task GetLaboresByAsyncLegacy_DebeRetornarListaVacia_CuandoNoHayActividades()
         {
             // Act
             var result = await _actividadService.GetLaboresByAsyncLegacy();
@@ -34,7 +34,7 @@ namespace AgroForm.Tests.Services
         }
 
         [Fact]
-        public async Task GetLaboresByAsync_DebeRetornarSiembras_CuandoExistenSiembras()
+        public async Task GetLaboresByAsyncLegacy_DebeRetornarSiembras_CuandoExistenSiembras()
         {
             // Arrange
             var campania = new Campania { Id = 1, Nombre = "Campaña 2024", IdLicencia = 1 };
@@ -167,7 +167,7 @@ namespace AgroForm.Tests.Services
         }
 
         [Fact]
-        public async Task GetLaboresByAsync_DebeFiltrarPorCampania_CuandoSeEspecificaIdCampania()
+        public async Task GetLaboresByAsyncLegacy_DebeFiltrarPorCampania_CuandoSeEspecificaIdCampania()
         {
             // Arrange
             var campania1 = new Campania { Id = 1, Nombre = "Campaña 2024", IdLicencia = 1 };
@@ -232,7 +232,7 @@ namespace AgroForm.Tests.Services
         }
 
         [Fact]
-        public async Task GetLaboresByAsync_DebeFiltrarPorLote_CuandoSeEspecificaIdLote()
+        public async Task GetLaboresByAsyncLegacy_DebeFiltrarPorLote_CuandoSeEspecificaIdLote()
         {
             // Arrange
             var campania = new Campania { Id = 1, Nombre = "Campaña 2024", IdLicencia = 1 };
@@ -297,7 +297,7 @@ namespace AgroForm.Tests.Services
         }
 
         [Fact]
-        public async Task GetLaboresByAsync_DebeFiltrarPorMultiplesLotes_CuandoSeEspecificanIdsLotes()
+        public async Task GetLaboresByAsyncLegacy_DebeFiltrarPorMultiplesLotes_CuandoSeEspecificanIdsLotes()
         {
             // Arrange
             var campania = new Campania { Id = 1, Nombre = "Campaña 2024", IdLicencia = 1 };
@@ -516,6 +516,48 @@ namespace AgroForm.Tests.Services
         }
 
         [Fact]
+        public async Task SaveActividadAsync_ConCicloDeOtraLicencia_DevuelveValidationError()
+        {
+            var campania = new Campania { Id = 1, Nombre = "Campaña 2024", IdLicencia = 1 };
+            var campo = new Campo { Id = 1, Nombre = "Campo Test", IdLicencia = 1 };
+            var lote = new Lote { Id = 1, Nombre = "Lote Test", IdCampo = 1, IdLicencia = 1 };
+            var cultivo = new Cultivo { Id = 1, Nombre = "Soja" };
+            var tipoActividad = new TipoActividad { Id = 1, Nombre = "Siembra", Icono = "seeding", ColorIcono = "green" };
+            var cicloAjeno = new CicloCultivo
+            {
+                Id = 2,
+                IdLicencia = 2,
+                IdCampania = 1,
+                IdLote = 1,
+                IdCultivo = 1
+            };
+
+            await AddTestDataAsync(campania);
+            await AddTestDataAsync(campo);
+            await AddTestDataAsync(lote);
+            await AddTestDataAsync(cultivo);
+            await AddTestDataAsync(tipoActividad);
+            await AddTestDataAsync(cicloAjeno);
+
+            var siembra = new Siembra
+            {
+                IdCampania = 1,
+                IdLote = 1,
+                IdCultivo = 1,
+                IdCicloCultivo = 2,
+                IdTipoActividad = (int)TipoActividadEnum.Siembra,
+                Fecha = DateTime.Now,
+                Superficie = 100,
+                Densidad = 80
+            };
+
+            var result = await _actividadService.SaveActividadAsync(new List<ILabor> { siembra });
+
+            Assert.False(result.Success);
+            Assert.Equal("VALIDATION_ERROR", result.ErrorCode);
+        }
+
+        [Fact]
         public async Task SaveActividadAsync_ConCampaniaDeOtraLicencia_DevuelveValidationError()
         {
             var campaniaAjena = new Campania { Id = 2, Nombre = "Campaña ajena", IdLicencia = 2 };
@@ -549,9 +591,26 @@ namespace AgroForm.Tests.Services
         public async Task UpdateActividadAsync_ConLoteDeOtraLicencia_DevuelveValidationError()
         {
             var loteAjeno = new Lote { Id = 2, Nombre = "Lote ajeno", IdCampo = 1, IdLicencia = 2 };
+            var lotePropio = new Lote { Id = 1, Nombre = "Lote propio", IdCampo = 1, IdLicencia = 1 };
             var campania = new Campania { Id = 1, Nombre = "Campaña 2024", IdLicencia = 1 };
+            var cultivo = new Cultivo { Id = 1, Nombre = "Soja" };
             await AddTestDataAsync(loteAjeno);
+            await AddTestDataAsync(lotePropio);
             await AddTestDataAsync(campania);
+            await AddTestDataAsync(cultivo);
+
+            var existente = new Siembra
+            {
+                Id = 1,
+                IdCampania = 1,
+                IdLote = 1,
+                IdCultivo = 1,
+                IdTipoActividad = (int)TipoActividadEnum.Siembra,
+                Fecha = DateTime.Now,
+                Superficie = 100,
+                Densidad = 80
+            };
+            await AddTestDataAsync(existente);
 
             var siembra = new Siembra
             {
@@ -559,7 +618,7 @@ namespace AgroForm.Tests.Services
                 IdCampania = 1,
                 IdLote = 2,
                 IdCultivo = 1,
-                IdTipoActividad = 1,
+                IdTipoActividad = (int)TipoActividadEnum.Siembra,
                 Fecha = DateTime.Now,
                 Superficie = 100,
                 Densidad = 80
@@ -569,6 +628,84 @@ namespace AgroForm.Tests.Services
 
             Assert.False(result.Success);
             Assert.Equal("VALIDATION_ERROR", result.ErrorCode);
+        }
+
+        [Fact]
+        public async Task UpdateActividadAsync_ConIdInexistente_DevuelveNotFound()
+        {
+            var siembra = new Siembra
+            {
+                Id = 999,
+                IdCampania = 1,
+                IdLote = 1,
+                IdCultivo = 1,
+                IdTipoActividad = (int)TipoActividadEnum.Siembra,
+                Fecha = DateTime.Now,
+                Superficie = 100,
+                Densidad = 80
+            };
+
+            var result = await _actividadService.UpdateActividadAsync(siembra);
+
+            Assert.False(result.Success);
+            Assert.Equal("NOT_FOUND", result.ErrorCode);
+        }
+
+        [Fact]
+        public async Task UpdateActividadAsync_PreservaAuditoriaLicenciaYCampania()
+        {
+            var campania = new Campania { Id = 1, Nombre = "Campaña 2024", IdLicencia = 1 };
+            var campo = new Campo { Id = 1, Nombre = "Campo Test", IdLicencia = 1 };
+            var lote = new Lote { Id = 1, Nombre = "Lote Test", IdCampo = 1, IdLicencia = 1 };
+            var cultivo = new Cultivo { Id = 1, Nombre = "Soja" };
+            var fechaOriginal = new DateTime(2020, 1, 2, 3, 4, 5, DateTimeKind.Utc);
+
+            await AddTestDataAsync(campania);
+            await AddTestDataAsync(campo);
+            await AddTestDataAsync(lote);
+            await AddTestDataAsync(cultivo);
+
+            var existente = new Siembra
+            {
+                Id = 1,
+                IdCampania = 1,
+                IdLote = 1,
+                IdCultivo = 1,
+                IdTipoActividad = (int)TipoActividadEnum.Siembra,
+                Fecha = fechaOriginal,
+                Superficie = 100,
+                Densidad = 80,
+                IdLicencia = 1,
+                RegistrationDate = fechaOriginal,
+                RegistrationUser = "usuario-original"
+            };
+            await AddTestDataAsync(existente);
+
+            var cambios = new Siembra
+            {
+                Id = 1,
+                IdCampania = 2,
+                IdLote = 1,
+                IdCultivo = 1,
+                IdTipoActividad = (int)TipoActividadEnum.Siembra,
+                Fecha = DateTime.Now,
+                Superficie = 150,
+                Densidad = 90,
+                IdLicencia = 2,
+                RegistrationDate = DateTime.Now,
+                RegistrationUser = "atacante"
+            };
+
+            var result = await _actividadService.UpdateActividadAsync(cambios);
+
+            Assert.True(result.Success);
+            var actualizada = Assert.IsType<Siembra>(result.Data);
+            Assert.Equal(150, actualizada.Superficie);
+            Assert.Equal(90, actualizada.Densidad);
+            Assert.Equal(1, actualizada.IdCampania);
+            Assert.Equal(1, actualizada.IdLicencia);
+            Assert.Equal(fechaOriginal, actualizada.RegistrationDate);
+            Assert.Equal("usuario-original", actualizada.RegistrationUser);
         }
 
         [Fact]
@@ -600,6 +737,55 @@ namespace AgroForm.Tests.Services
             Assert.True(result.Success);
             Assert.Equal(2, result.Data.IdCampania);
             Assert.Equal("Editado", result.Data.Observacion);
+        }
+
+        [Fact]
+        public async Task GetAcopiosAsync_DebeRetornarSoloLaCampaniaActiva()
+        {
+            // Arrange
+            await AddTestDataAsync(new Campania { Id = 1, Nombre = "Campaña 1", IdLicencia = 1 });
+            await AddTestDataAsync(new Campania { Id = 2, Nombre = "Campaña 2", IdLicencia = 1 });
+            await AddTestDataAsync(new Cultivo { Id = 1, Nombre = "Soja" });
+            await AddTestDataAsync(new Moneda { Id = 1, Nombre = "Peso", Codigo = "ARS" });
+            await AddTestDataAsync(new TipoActividad { Id = 1, Nombre = "Acopio" });
+
+            await AddTestDataAsync(new Acopio
+            {
+                Id = 1,
+                IdLicencia = 1,
+                IdCampania = 1,
+                IdCultivo = 1,
+                IdLote = 1,
+                IdTipoActividad = 1,
+                IdMoneda = 1,
+                IdCicloCultivo = 1,
+                Fecha = TimeHelper.GetArgentinaTime(),
+                CantidadActualTn = 100,
+                RegistrationUser = TestUserAuth.UserName
+            });
+            await AddTestDataAsync(new Acopio
+            {
+                Id = 2,
+                IdLicencia = 1,
+                IdCampania = 2,
+                IdCultivo = 1,
+                IdLote = 1,
+                IdTipoActividad = 1,
+                IdMoneda = 1,
+                IdCicloCultivo = 2,
+                Fecha = TimeHelper.GetArgentinaTime(),
+                CantidadActualTn = 200,
+                RegistrationUser = TestUserAuth.UserName
+            });
+
+            // Act
+            var result = await _actividadService.GetAcopiosAsync();
+
+            // Assert
+            Assert.True(result.Success);
+            Assert.Single(result.Data);
+            Assert.Equal(1, result.Data[0].Id);
+            Assert.Equal("Soja", result.Data[0].Cultivo.Nombre);
         }
     }
 }

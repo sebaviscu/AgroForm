@@ -1,4 +1,4 @@
-﻿using AgroForm.Business.Contracts;
+using AgroForm.Business.Contracts;
 using AgroForm.Business.Services;
 using AgroForm.Model.Actividades;
 using AgroForm.Web.Models;
@@ -54,7 +54,7 @@ namespace AgroForm.Web.Controllers
                 gResponse.Message = "Datos obtenidos correctamente";
                 return Ok(gResponse);
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 return HandleException(ex, "Error al obtener catalogos por tipo", "GetByTipo", tipo);
             }
@@ -74,7 +74,7 @@ namespace AgroForm.Web.Controllers
                 gResponse.Message = "Datos obtenidos correctamente";
                 return Ok(gResponse);
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 return HandleException(ex, "Error al obtener catalogos activos", "GetAllActive");
             }
@@ -97,7 +97,7 @@ namespace AgroForm.Web.Controllers
                 gResponse.Message = "Datos obtenidos correctamente";
                 return Ok(gResponse);
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 return HandleException(ex, "Error al obtener catálogos visibles", "GetVisible");
             }
@@ -121,7 +121,7 @@ namespace AgroForm.Web.Controllers
                 gResponse.Message = "Visibilidad actualizada correctamente";
                 return Ok(gResponse);
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 return HandleException(ex, "Error al establecer visibilidad del catálogo", "SetVisibility", idCatalogo, ("Visible", (object)visible));
             }

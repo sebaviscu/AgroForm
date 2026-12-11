@@ -427,42 +427,98 @@ namespace AgroForm.Business.Services
             }
         }
 
+        /// <summary>
+        /// Valida que todas las referencias de la labor existan dentro de la
+        /// licencia activa (o sean globales, cuando la entidad lo permite).
+        /// </summary>
+        private async Task<string?> ValidarReferenciasLaborAsync(ILabor actividad)
+        {
+            if (!await ExisteEnLicenciaAsync<Lote>(actividad.IdLote))
+                return "El lote no existe o no pertenece a su licencia.";
+
+            if (!await ExisteEnLicenciaAsync<Campania>(actividad.IdCampania))
+                return "La campaña no existe o no pertenece a su licencia.";
+
+            var idCiclo = (int?)actividad.GetType().GetProperty("IdCicloCultivo")?.GetValue(actividad);
+            if (!await ExisteEnLicenciaAsync<CicloCultivo>(idCiclo))
+                return "El ciclo de cultivo no existe o no pertenece a su licencia.";
+
+            switch (actividad)
+            {
+                case Siembra siembra:
+                    if (!await ExisteEnLicenciaAsync<Cultivo>(siembra.IdCultivo))
+                        return "El cultivo no existe o no pertenece a su licencia.";
+                    if (!await ExisteEnLicenciaAsync<Catalogo>(siembra.IdMetodoSiembra))
+                        return "El método de siembra no existe o no pertenece a su licencia.";
+                    break;
+
+                case Cosecha cosecha:
+                    if (!await ExisteEnLicenciaAsync<Cultivo>(cosecha.IdCultivo))
+                        return "El cultivo no existe o no pertenece a su licencia.";
+                    break;
+
+                case Acopio acopio:
+                    if (!await ExisteEnLicenciaAsync<Cultivo>(acopio.IdCultivo))
+                        return "El cultivo no existe o no pertenece a su licencia.";
+                    break;
+
+                case Fertilizacion fertilizacion:
+                    if (!await ExisteEnLicenciaAsync<Catalogo>(fertilizacion.IdNutriente))
+                        return "El nutriente no existe o no pertenece a su licencia.";
+                    if (!await ExisteEnLicenciaAsync<Catalogo>(fertilizacion.IdTipoFertilizante))
+                        return "El tipo de fertilizante no existe o no pertenece a su licencia.";
+                    if (!await ExisteEnLicenciaAsync<Catalogo>(fertilizacion.IdMetodoAplicacion))
+                        return "El método de aplicación no existe o no pertenece a su licencia.";
+                    break;
+
+                case Pulverizacion pulverizacion:
+                    if (!await ExisteEnLicenciaAsync<Catalogo>(pulverizacion.IdProductoAgroquimico))
+                        return "El producto agroquímico no existe o no pertenece a su licencia.";
+                    break;
+
+                case Monitoreo monitoreo:
+                    if (!await ExisteEnLicenciaAsync<Catalogo>(monitoreo.IdTipoMonitoreo))
+                        return "El tipo de monitoreo no existe o no pertenece a su licencia.";
+                    if (!await ExisteEnLicenciaAsync<EstadoFenologico>(monitoreo.IdEstadoFenologico))
+                        return "El estado fenológico no existe o no pertenece a su licencia.";
+                    break;
+
+                case Riego riego:
+                    if (!await ExisteEnLicenciaAsync<Catalogo>(riego.IdMetodoRiego))
+                        return "El método de riego no existe o no pertenece a su licencia.";
+                    if (!await ExisteEnLicenciaAsync<Catalogo>(riego.IdFuenteAgua))
+                        return "La fuente de agua no existe o no pertenece a su licencia.";
+                    break;
+
+                case AnalisisSuelo analisis:
+                    if (!await ExisteEnLicenciaAsync<Catalogo>(analisis.IdLaboratorio))
+                        return "El laboratorio no existe o no pertenece a su licencia.";
+                    break;
+            }
+
+            return null;
+        }
+
+        private async Task<bool> ExisteEnLicenciaAsync<T>(int? id) where T : class
+        {
+            if (!id.HasValue || id.Value <= 0)
+                return true;
+
+            return await _unitOfWork.Repository<T>()
+                .Query()
+                .AnyAsync(e => EF.Property<int>(e, nameof(EntityBase.Id)) == id.Value);
+        }
+
         public async Task<OperationResult<bool>> SaveActividadAsync(List<ILabor> actividades)
         {
             foreach (var actividad in actividades)
             {
                 try
                 {
-                    // El grafo de FKs no puede cruzar licencias: el query
-                    // filter valida que el lote y la campaña sean propios.
-                    var lote = await _unitOfWork.Repository<Lote>()
-                        .GetAsync(l => l.Id == actividad.IdLote);
-                    if (lote == null)
+                    var errorReferencia = await ValidarReferenciasLaborAsync(actividad);
+                    if (errorReferencia != null)
                     {
-                        return OperationResult<bool>.Failure(
-                            "El lote no existe o no pertenece a su licencia.",
-                            "VALIDATION_ERROR");
-                    }
-
-                    var campania = await _unitOfWork.Repository<Campania>()
-                        .GetAsync(c => c.Id == actividad.IdCampania);
-                    if (campania == null)
-                    {
-                        return OperationResult<bool>.Failure(
-                            "La campaña no existe o no pertenece a su licencia.",
-                            "VALIDATION_ERROR");
-                    }
-
-                    if (actividad is Siembra siembra)
-                    {
-                        var cultivo = await _unitOfWork.Repository<Cultivo>()
-                            .GetAsync(c => c.Id == siembra.IdCultivo);
-                        if (cultivo == null)
-                        {
-                            return OperationResult<bool>.Failure(
-                                "El cultivo no existe o no pertenece a su licencia.",
-                                "VALIDATION_ERROR");
-                        }
+                        return OperationResult<bool>.Failure(errorReferencia, "VALIDATION_ERROR");
                     }
 
                     var tipoClr = actividad.GetType();
@@ -627,34 +683,11 @@ namespace AgroForm.Business.Services
         {
             try
             {
-                var lote = await _unitOfWork.Repository<Lote>()
-                    .GetAsync(l => l.Id == actividad.IdLote);
-                if (lote == null)
+                if (actividad == null || actividad.Id <= 0)
                 {
                     return OperationResult<ILabor>.Failure(
-                        "El lote no existe o no pertenece a su licencia.",
-                        "VALIDATION_ERROR");
-                }
-
-                var campania = await _unitOfWork.Repository<Campania>()
-                    .GetAsync(c => c.Id == actividad.IdCampania);
-                if (campania == null)
-                {
-                    return OperationResult<ILabor>.Failure(
-                        "La campaña no existe o no pertenece a su licencia.",
-                        "VALIDATION_ERROR");
-                }
-
-                if (actividad is Siembra siembra)
-                {
-                    var cultivo = await _unitOfWork.Repository<Cultivo>()
-                        .GetAsync(c => c.Id == siembra.IdCultivo);
-                    if (cultivo == null)
-                    {
-                        return OperationResult<ILabor>.Failure(
-                            "El cultivo no existe o no pertenece a su licencia.",
-                            "VALIDATION_ERROR");
-                    }
+                        "La labor no existe o no pertenece a su licencia.",
+                        "NOT_FOUND");
                 }
 
                 var tipoClr = actividad.GetType();
@@ -663,16 +696,81 @@ namespace AgroForm.Business.Services
                     return OperationResult<ILabor>.Failure($"Tipo de actividad no soportado: {tipoClr.Name}", "UNSUPPORTED_TYPE");
                 }
 
+                // Cargar la fila real y validar la licencia antes de copiar.
+                // FindAsync puede saltar el query filter; la comparación
+                // explícita mantiene el aislamiento multi-licencia.
+                var existente = await _dbContext.FindAsync(tipoClr, new object[] { actividad.Id }) as ILabor;
+                var licenciaActual = _userContext.IdLicencia;
+
+                if (existente == null
+                    || (!_userContext.IsSuperAdmin
+                        && (!licenciaActual.HasValue || existente.IdLicencia != licenciaActual)))
+                {
+                    return OperationResult<ILabor>.Failure(
+                        "La labor no existe o no pertenece a su licencia.",
+                        "NOT_FOUND");
+                }
+
+                CopiarPropiedadesEditables(existente, actividad);
+
+                var errorReferencia = await ValidarReferenciasLaborAsync(existente);
+                if (errorReferencia != null)
+                {
+                    return OperationResult<ILabor>.Failure(errorReferencia, "VALIDATION_ERROR");
+                }
+
                 dynamic repo = repoObj;
-                await repo.UpdateAsync((dynamic)actividad);
+                if (!await repo.UpdateAsync((dynamic)existente))
+                {
+                    return OperationResult<ILabor>.Failure(
+                        "La labor no existe o no pertenece a su licencia.",
+                        "NOT_FOUND");
+                }
+
                 await _unitOfWork.SaveAsync();
 
-                return OperationResult<ILabor>.SuccessResult(actividad);
+                return OperationResult<ILabor>.SuccessResult(existente);
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error editar actividad tipo {Tipo}", actividad.GetType().Name);
                 return OperationResult<ILabor>.Failure($"Ocurrió un problema al actualizar el registro.", "DATABASE_ERROR");
+            }
+        }
+
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, System.Reflection.PropertyInfo[]> PropiedadesEditablesCache = new();
+
+        /// <summary>
+        /// Copia solo escalares editables. Excluye claves, tenant, campaña,
+        /// tipo de actividad, usuario y auditoría, además de [NonUpdatable].
+        /// </summary>
+        private static void CopiarPropiedadesEditables(ILabor destino, ILabor origen)
+        {
+            var tipo = destino.GetType();
+            if (tipo != origen.GetType())
+                return;
+
+            var propiedades = PropiedadesEditablesCache.GetOrAdd(tipo, t =>
+                t.GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance)
+                    .Where(p => p.CanRead && p.CanWrite)
+                    .Where(p => !p.IsDefined(typeof(NonUpdatableAttribute), inherit: true))
+                    .Where(p => p.PropertyType.IsValueType
+                             || p.PropertyType == typeof(string)
+                             || p.PropertyType == typeof(byte[]))
+                    .Where(p => p.Name != nameof(ILabor.Id)
+                             && p.Name != nameof(ILabor.IdLicencia)
+                             && p.Name != nameof(ILabor.IdCampania)
+                             && p.Name != nameof(ILabor.IdTipoActividad)
+                             && p.Name != nameof(ILabor.IdUsuario)
+                             && p.Name != nameof(ILabor.RegistrationDate)
+                             && p.Name != nameof(ILabor.RegistrationUser)
+                             && p.Name != nameof(ILabor.ModificationDate)
+                             && p.Name != nameof(ILabor.ModificationUser))
+                    .ToArray());
+
+            foreach (var propiedad in propiedades)
+            {
+                propiedad.SetValue(destino, propiedad.GetValue(origen));
             }
         }
 
@@ -702,7 +800,8 @@ namespace AgroForm.Business.Services
             }
             catch (Exception e)
             {
-                return OperationResult<List<Siembra>>.Failure(e.Message, "DATABASE_ERROR");
+                _logger.LogError(e, "Error al obtener siembras");
+                return OperationResult<List<Siembra>>.Failure("No se pudieron obtener las siembras.", "DATABASE_ERROR");
             }
         }
 
@@ -730,7 +829,8 @@ namespace AgroForm.Business.Services
             }
             catch (Exception e)
             {
-                return OperationResult<List<Acopio>>.Failure(e.Message, "DATABASE_ERROR");
+                _logger.LogError(e, "Error al obtener acopios");
+                return OperationResult<List<Acopio>>.Failure("No se pudieron obtener los acopios.", "DATABASE_ERROR");
             }
         }
     }

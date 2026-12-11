@@ -50,6 +50,9 @@ namespace AgroForm.Web.Controllers
         [HttpPost]
         public virtual async Task<IActionResult> ActualizarCotizacion()
         {
+            // La cotización afecta a la moneda global: solo SuperAdmin.
+            ValidarAutorizacion(new[] { Roles.SuperAdmin });
+
             var result = await _dolarApiService.ObtenerCotizacionesAsync();
             if (!result.Success)
             {

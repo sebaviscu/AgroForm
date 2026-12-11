@@ -1,5 +1,28 @@
 let tableCultivos;
 
+// La consola de Administración (Layout = null) no carga site.js.
+// Fallbacks locales para que el escapado de datos siga disponible.
+if (typeof escapeHtml !== 'function') {
+    window.escapeHtml = function (valor) {
+        if (valor === null || valor === undefined) return '';
+        return String(valor)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;')
+            .replace(/`/g, '&#96;');
+    };
+}
+
+if (typeof colorHexSeguro !== 'function') {
+    window.colorHexSeguro = function (valor, porDefecto) {
+        return /^#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(valor || '')
+            ? valor
+            : (porDefecto === undefined ? '#6c757d' : porDefecto);
+    };
+}
+
 $(document).ready(function () {
     inicializarDataTableCategorias();
     configurarEventosCategorias();
@@ -19,15 +42,16 @@ function inicializarDataTableCategorias() {
             }
         },
         columns: [
-            { data: 'nombre', className: 'fw-bold' },
-            { data: 'orden', className: 'text-center' },
+            { data: 'nombre', className: 'fw-bold', render: DataTable.render.text() },
+            { data: 'orden', className: 'text-center', render: DataTable.render.text() },
             {
                 data: 'color',
                 render: function(data) {
-                    if (!data) return '<span class="text-muted">-</span>';
+                    var color = colorHexSeguro(data, '');
+                    if (!color) return '<span class="text-muted">-</span>';
                     return `<div class="d-flex align-items-center cultivo-color-box">
-                        <div class="cultivo-color-display" style="--cultivo-color: ${data}; width: 20px; height: 20px; border-radius: 3px; margin-right: 8px;"></div>
-                        <span>${data}</span>
+                        <div class="cultivo-color-display" style="--cultivo-color: ${color}; width: 20px; height: 20px; border-radius: 3px; margin-right: 8px;"></div>
+                        <span>${escapeHtml(color)}</span>
                     </div>`;
                 }
             },
@@ -43,8 +67,8 @@ function inicializarDataTableCategorias() {
                 render: function (data) {
                     return `
                         <div class="btn-group btn-group-sm">
-                            <button class="btn btn-outline-primary btn-edit-cultivo" data-id="${data}"><i class="ph ph-pencil"></i></button>
-                            <button class="btn btn-outline-danger btn-delete-cultivo" data-id="${data}"><i class="ph ph-trash"></i></button>
+                            <button class="btn btn-outline-primary btn-edit-cultivo" data-id="${escapeHtml(data)}"><i class="ph ph-pencil"></i></button>
+                            <button class="btn btn-outline-danger btn-delete-cultivo" data-id="${escapeHtml(data)}"><i class="ph ph-trash"></i></button>
                         </div>`;
                 }
             }

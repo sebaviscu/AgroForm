@@ -5,9 +5,12 @@ using AgroForm.Web.Utilities;
 using AgroForm.Model;
 using AgroForm.Model.Tenancy;
 using AgroForm.Business.Contracts;
+using AgroForm.Business.Services;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Diagnostics;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -15,6 +18,7 @@ using Microsoft.Extensions.Caching.Memory;
 using Polly;
 using Serilog;
 using System.Globalization;
+using System.Net;
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
@@ -26,8 +30,13 @@ public class Program
     {
         try
         {
-            var environment = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") ?? "Development";
-            Log.Error($"- Environment: {environment}");
+            // Default seguro: si falta ASPNETCORE_ENVIRONMENT/DOTNET_ENVIRONMENT
+            // la app no debe arrancar como Development (UseDeveloperExceptionPage,
+            // sin HSTS, detalles de excepción expuestos).
+            var environment = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT")
+                ?? Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT")
+                ?? "Production";
+            Log.Information("- Environment: {Environment}", environment);
 
             var configuration = new ConfigurationBuilder()
                     .AddJsonFile("appsettings.json")
@@ -59,6 +68,35 @@ public class Program
 
             builder.Host.UseSerilog();
 
+            // ==========================================
+            // Forwarded headers (IP real y esquema detrás de proxy)
+            // ==========================================
+            // Se procesan X-Forwarded-For/X-Forwarded-Proto SOLO cuando la
+            // conexión viene de un proxy conocido. Por defecto el framework
+            // confía únicamente en loopback (127.0.0.0/8 y ::1), que cubre el
+            // caso de IIS/Nginx en la misma máquina. Si el proxy está en otra
+            // IP, configurar sus direcciones (nunca limpiar KnownProxies ni
+            // KnownNetworks: eso permitiría que cualquier cliente falsifique
+            // X-Forwarded-For y evada el rate limit del login).
+            //   "ForwardedHeaders": { "KnownProxies": [ "10.0.0.10" ] }
+            // ForwardLimit = 1: se confía en el último salto agregado por el
+            // proxy conocido; no se aceptan cadenas largas de proxies.
+            builder.Services.Configure<ForwardedHeadersOptions>(options =>
+            {
+                options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+                options.ForwardLimit = 1;
+
+                var knownProxies = builder.Configuration
+                    .GetSection("ForwardedHeaders:KnownProxies")
+                    .Get<string[]>() ?? Array.Empty<string>();
+
+                foreach (var proxy in knownProxies)
+                {
+                    if (IPAddress.TryParse(proxy, out var ip))
+                        options.KnownProxies.Add(ip);
+                }
+            });
+
             builder.Services.AddAuthentication("AgroFormAuth")
                 .AddCookie("AgroFormAuth", options =>
                 {
@@ -71,6 +109,68 @@ public class Program
                     options.Cookie.HttpOnly = true;
                     options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
                     options.Cookie.SameSite = SameSiteMode.Lax;
+
+                    // Revocación de sesión: la cookie no basta por sí sola.
+                    // En cada request (con caché de 1 minuto) se revalida que
+                    // el usuario siga activo, que su rol no haya cambiado y,
+                    // salvo SuperAdmin, que su licencia siga vigente. Si algo
+                    // falla se rechaza el principal y se cierra la sesión.
+                    options.Events = new CookieAuthenticationEvents
+                    {
+                        OnValidatePrincipal = async cookieContext =>
+                        {
+                            var httpContext = cookieContext.HttpContext;
+                            var services = httpContext.RequestServices;
+                            var logger = services.GetRequiredService<ILogger<Program>>();
+
+                            bool sesionValida;
+                            var usuarioAnterior = httpContext.User;
+                            try
+                            {
+                                // OnValidatePrincipal corre antes de que el
+                                // middleware de autenticación asigne el
+                                // principal al HttpContext; IUserContext (lo usa
+                                // UsuarioService, por ejemplo para detectar un
+                                // SuperAdmin global) necesita ver los claims de
+                                // la cookie durante la validación.
+                                httpContext.User = cookieContext.Principal ?? usuarioAnterior;
+
+                                // Scope propio: la validación abre un system scope
+                                // (login de sistema) y no debe dejar el DbContext
+                                // del request apuntando a esa conexión.
+                                using var validationScope = services
+                                    .GetRequiredService<IServiceScopeFactory>()
+                                    .CreateScope();
+                                var validationServices = validationScope.ServiceProvider;
+
+                                sesionValida = await UtilidadService.ValidarSesionAsync(
+                                    cookieContext.Principal,
+                                    validationServices.GetRequiredService<IUsuarioService>(),
+                                    validationServices.GetRequiredService<ILicenciaService>(),
+                                    services.GetRequiredService<ITenantScopeAccessor>(),
+                                    services.GetRequiredService<IMemoryCache>(),
+                                    logger);
+                            }
+                            catch (Exception ex)
+                            {
+                                // Fail-closed: cualquier error inesperado obliga a loguearse de nuevo.
+                                logger.LogError(ex, "No se pudo revalidar la sesión; se rechaza el principal");
+                                sesionValida = false;
+                            }
+                            finally
+                            {
+                                // El middleware asignará HttpContext.User recién
+                                // con el resultado final de la autenticación.
+                                httpContext.User = usuarioAnterior;
+                            }
+
+                            if (sesionValida)
+                                return;
+
+                            cookieContext.RejectPrincipal();
+                            await httpContext.SignOutAsync("AgroFormAuth");
+                        }
+                    };
                 });
 
             builder.Services.AddHttpClient();
@@ -86,6 +186,9 @@ public class Program
 
             // Session (usada para simulación de licencia y otros estados)
             builder.Services.AddDistributedMemoryCache();
+            // Caché en proceso compartida por los requests: lockout de login por
+            // cuenta y revalidación de sesión (no depende de la cookie/sesión).
+            builder.Services.AddMemoryCache();
             builder.Services.AddSession(options =>
             {
                 options.Cookie.Name = ".AgroForm.Session";
@@ -262,6 +365,12 @@ public class Program
 
             var app = builder.Build();
 
+            // 0. Debe ir antes de HttpsRedirection, del rate limiter y de
+            // cualquier lectura de RemoteIpAddress: reemplaza la IP/esquema
+            // por los de X-Forwarded-For/Proto solo si el salto inmediato es
+            // un proxy conocido (loopback por defecto + ForwardedHeaders:KnownProxies).
+            app.UseForwardedHeaders();
+
             // 1. Middlewares de configuración inicial
             if (app.Environment.IsDevelopment())
             {
@@ -269,7 +378,6 @@ public class Program
             }
             else
             {
-                app.UseExceptionHandler("/Home/Error");
                 app.UseHsts();
             }
 
@@ -302,9 +410,37 @@ public class Program
                     errorApp.Run(async context =>
                     {
                         var exception = context.Features.Get<IExceptionHandlerFeature>()?.Error;
+                        var esAjax = context.Request.Headers["X-Requested-With"] == "XMLHttpRequest"
+                            || context.Request.Headers.Accept.ToString().Contains("application/json");
+
                         if (exception is UnauthorizedAccessException)
                         {
+                            if (esAjax)
+                            {
+                                context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                                context.Response.ContentType = "application/json";
+                                await context.Response.WriteAsync("{\"success\":false,\"message\":\"La sesión no está autenticada.\"}");
+                                return;
+                            }
+
                             context.Response.Redirect("/Access/Login");
+                            return;
+                        }
+
+                        if (exception is AccessViolationException)
+                        {
+                            Log.Warning(exception, "Acceso denegado");
+                            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                            if (esAjax)
+                            {
+                                context.Response.ContentType = "application/json";
+                                await context.Response.WriteAsync("{\"success\":false,\"message\":\"No tiene permisos para realizar esta acción.\"}");
+                            }
+                            else
+                            {
+                                context.Response.ContentType = "text/plain; charset=utf-8";
+                                await context.Response.WriteAsync("No tiene permisos para realizar esta acción.");
+                            }
                             return;
                         }
 
@@ -418,10 +554,6 @@ public class Program
             );
 
             app.MapRazorPages();
-
-            // Endpoint de health check básico
-            app.MapGet("/health", () => Results.Ok(new { status = "Healthy", timestamp = TimeHelper.GetArgentinaTime() }));
-
 
             app.Run();
         }

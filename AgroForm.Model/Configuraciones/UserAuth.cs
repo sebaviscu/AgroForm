@@ -14,7 +14,9 @@ namespace AgroForm.Model.Configuracion
         public int? IdCampaña { get; set; }
         public Monedas Moneda { get; set; }
         public int? IdMonedaReferencia { get; set; }
-        public Roles IdRol { get; set; }
+        // Null = rol ausente o inválido en los claims. No se debe interpretar
+        // como Roles.Administrador (el valor 0 del enum).
+        public Roles? IdRol { get; set; }
         public string UserName { get; set; } = string.Empty;
         public bool Result { get; set; }
     }

@@ -124,18 +124,8 @@ namespace AgroForm.Tests.Services
             await AddTestDataAsync(registro1);
             await AddTestDataAsync(registroOtraLicencia);
 
-            // DEBUG
-            var allFromDb = await DbContext.Set<RegistroClima>().ToListAsync();
-            System.IO.File.AppendAllText("d:\\Repositorios\\AgroForm\\debug_log.txt",
-                $"DEBUG DbSet().ToListAsync() Count={allFromDb.Count}{Environment.NewLine}");
-            var queryFromDb = await DbContext.Set<RegistroClima>().AsQueryable().Where(e => EF.Property<int>(e, "IdLicencia") == 1).ToListAsync();
-            System.IO.File.AppendAllText("d:\\Repositorios\\AgroForm\\debug_log.txt",
-                $"DEBUG DbSet().Where(IdLicencia==1) Count={queryFromDb.Count}{Environment.NewLine}");
-
             // Act
             var result = await _registroClimaService.GetAllWithDetailsAsync();
-            System.IO.File.AppendAllText("d:\\Repositorios\\AgroForm\\debug_log.txt",
-                $"DEBUG RegistroClima GetAllWithDetails: Success={result.Success}, DataCount={result.Data?.Count}, ErrorCode={result.ErrorCode}, ErrorMessage={result.ErrorMessage}{Environment.NewLine}");
 
             // Assert
             Assert.True(result.Success);
@@ -294,7 +284,7 @@ namespace AgroForm.Tests.Services
             // Assert
             Assert.True(result.Success);
             Assert.NotNull(result.Data);
-            Assert.Equal(DateTime.Now.Date, result.Data.Fecha.Date);
+            Assert.Equal(registroActualizado.Fecha.Date, result.Data.Fecha.Date);
             Assert.Equal(1, result.Data.IdLicencia); // Preservado
             Assert.Equal(1, result.Data.IdCampania); // Preservado
             Assert.Equal("usuario_original", result.Data.RegistrationUser); // Preservado
@@ -359,8 +349,6 @@ namespace AgroForm.Tests.Services
 
             // Act
             var result = await _registroClimaService.DeleteAsync(1);
-            System.IO.File.AppendAllText("d:\\Repositorios\\AgroForm\\debug_log.txt",
-                $"DEBUG RegistroClima DeleteAsync: Success={result.Success}, ErrorCode={result.ErrorCode}, ErrorMessage={result.ErrorMessage}{Environment.NewLine}");
 
             // Assert
             Assert.True(result.Success);
@@ -495,6 +483,120 @@ namespace AgroForm.Tests.Services
 
             Assert.False(result.Success);
             Assert.Equal("VALIDATION_ERROR", result.ErrorCode);
+        }
+
+        [Fact]
+        public async Task GetByCampaniaAsync_DebeFiltrarSoloLaCampaniaIndicada()
+        {
+            // Arrange
+            var ahora = TimeHelper.GetArgentinaTime();
+            await AddTestDataAsync(new Campo { Id = 1, Nombre = "Campo Test", IdLicencia = 1 });
+            await AddTestDataAsync(new RegistroClima
+            {
+                Id = 1, Fecha = ahora.AddMonths(-1), TipoClima = EnumClass.TipoClima.Lluvia,
+                IdCampania = 1, IdLicencia = 1, IdCampo = 1
+            });
+            await AddTestDataAsync(new RegistroClima
+            {
+                Id = 2, Fecha = ahora.AddMonths(-8), TipoClima = EnumClass.TipoClima.Lluvia,
+                IdCampania = 1, IdLicencia = 1, IdCampo = 1
+            });
+            await AddTestDataAsync(new RegistroClima
+            {
+                Id = 3, Fecha = ahora.AddMonths(-1), TipoClima = EnumClass.TipoClima.Lluvia,
+                IdCampania = 2, IdLicencia = 1, IdCampo = 1
+            });
+
+            // Act
+            var result = await _registroClimaService.GetByCampaniaAsync(1);
+
+            // Assert
+            Assert.True(result.Success);
+            Assert.Equal(2, result.Data.Count);
+            Assert.All(result.Data, r => Assert.Equal(1, r.IdCampania));
+        }
+
+        [Fact]
+        public async Task GetRegistroClimasAsync_DebeFiltrarCampaniaFechaTipoYCampo()
+        {
+            // Arrange
+            var ahora = TimeHelper.GetArgentinaTime();
+            await AddTestDataAsync(new Campo { Id = 1, Nombre = "Campo Test", IdLicencia = 1 });
+            await AddTestDataAsync(new Campo { Id = 2, Nombre = "Otro Campo", IdLicencia = 1 });
+
+            await AddTestDataAsync(new RegistroClima
+            {
+                Id = 1, Fecha = ahora.AddMonths(-1), TipoClima = EnumClass.TipoClima.Lluvia,
+                IdCampania = 1, IdLicencia = 1, IdCampo = 1
+            });
+            await AddTestDataAsync(new RegistroClima
+            {
+                Id = 2, Fecha = ahora.AddMonths(-8), TipoClima = EnumClass.TipoClima.Lluvia,
+                IdCampania = 1, IdLicencia = 1, IdCampo = 1
+            });
+            await AddTestDataAsync(new RegistroClima
+            {
+                Id = 3, Fecha = ahora.AddMonths(-1), TipoClima = EnumClass.TipoClima.Lluvia,
+                IdCampania = 2, IdLicencia = 1, IdCampo = 1
+            });
+            await AddTestDataAsync(new RegistroClima
+            {
+                Id = 4, Fecha = ahora.AddMonths(-1), TipoClima = EnumClass.TipoClima.Granizo,
+                IdCampania = 1, IdLicencia = 1, IdCampo = 1
+            });
+            await AddTestDataAsync(new RegistroClima
+            {
+                Id = 5, Fecha = ahora.AddMonths(-1), TipoClima = EnumClass.TipoClima.Lluvia,
+                IdCampania = 1, IdLicencia = 1, IdCampo = 2
+            });
+
+            // Act
+            var todos = await _registroClimaService.GetRegistroClimasAsync(6);
+            var soloCampo1 = await _registroClimaService.GetRegistroClimasAsync(6, 1);
+
+            // Assert
+            Assert.True(todos.Success);
+            Assert.Equal(3, todos.Data.Count);
+            Assert.DoesNotContain(todos.Data, r => r.Id == 2); // fuera de la ventana
+            Assert.DoesNotContain(todos.Data, r => r.Id == 3); // otra campaña
+
+            Assert.True(soloCampo1.Success);
+            Assert.Equal(2, soloCampo1.Data.Count);
+            Assert.All(soloCampo1.Data, r => Assert.Equal(1, r.IdCampo));
+        }
+
+        [Fact]
+        public async Task GetRegistroClimasHistoricoAsync_DebeRetornarMismoPeriodoDelAnioAnterior()
+        {
+            // Arrange
+            var ahora = TimeHelper.GetArgentinaTime();
+            await AddTestDataAsync(new Campo { Id = 1, Nombre = "Campo Test", IdLicencia = 1 });
+            await AddTestDataAsync(new RegistroClima
+            {
+                Id = 1,
+                Fecha = ahora.AddYears(-1).AddMonths(-1),
+                TipoClima = EnumClass.TipoClima.Lluvia,
+                IdCampania = 1,
+                IdLicencia = 1,
+                IdCampo = 1
+            });
+            await AddTestDataAsync(new RegistroClima
+            {
+                Id = 2,
+                Fecha = ahora.AddMonths(-1),
+                TipoClima = EnumClass.TipoClima.Lluvia,
+                IdCampania = 1,
+                IdLicencia = 1,
+                IdCampo = 1
+            });
+
+            // Act
+            var result = await _registroClimaService.GetRegistroClimasHistoricoAsync(6);
+
+            // Assert
+            Assert.True(result.Success);
+            Assert.Single(result.Data);
+            Assert.Equal(1, result.Data[0].Id);
         }
     }
 }

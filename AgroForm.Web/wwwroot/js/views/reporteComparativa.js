@@ -143,12 +143,12 @@ function cargarDatos() {
                 sortConfig = { col: null, asc: true };
                 renderizarDatos(datosActuales);
             } else {
-                toastr.error(response.message || 'Error al cargar datos');
+                toastr.error(escapeHtml(response.message || 'Error al cargar datos'));
             }
         },
         error: function (xhr) {
             var msg = xhr.responseJSON?.message || 'Error al conectar con el servidor';
-            toastr.error(msg);
+            toastr.error(escapeHtml(msg));
         },
         complete: function () {
             mostrarLoading(false);
@@ -221,8 +221,8 @@ function renderizarTabla(datos) {
             '<td><span class="lote-name">' + escapeHtml(item.lote) + '</span></td>' +
             '<td class="text-end">' + formatNum(item.superficieHa, 2) + '</td>' +
             '<td>' + escapeHtml(item.cultivo || '-') + '</td>' +
-            '<td>' + formatDate(item.fechaSiembra) + '</td>' +
-            '<td>' + formatDate(item.fechaCosecha) + '</td>' +
+            '<td>' + escapeHtml(formatDate(item.fechaSiembra)) + '</td>' +
+            '<td>' + escapeHtml(formatDate(item.fechaCosecha)) + '</td>' +
             '<td class="text-end fw-semibold">' + formatNum(item.rendimientoTonHa, 2) + '</td>' +
             '<td class="text-end">' + formatNum(item.rendimientoTotalTon, 2) + '</td>' +
             '<td class="text-end">' + formatNum(item.totalFertilizantesKgHa, 1) + '</td>' +
@@ -505,11 +505,6 @@ function formatDate(dateStr) {
     var d = new Date(dateStr);
     if (isNaN(d.getTime())) return dateStr;
     return d.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' });
-}
-
-function escapeHtml(str) {
-    if (!str) return '';
-    return $('<span>').text(str).html();
 }
 
 function mostrarLoading(show) {

@@ -54,7 +54,7 @@
 
 | Tema | Estado | Tratamiento en UAT |
 |---|---|---|
-| RLS no bloquea `DELETE` a nivel SQL | Conocido | Verificar que la app no permita borrar datos de otra licencia; no dar acceso SQL crudo. Documentar como riesgo aceptado o bloquear el go-live si el negocio no lo acepta. |
+| RLS `DELETE` cross-tenant | Resuelto | El script agrega `BEFORE DELETE` en las tablas de tenant; UAT debe probar que un borrado de otra licencia no afecta filas. No dar acceso SQL crudo (TRUNCATE). |
 | `/health` no prueba SQL | Conocido | No usar como criterio de readiness; el smoke incluye login y consulta real. |
 | `Automation:ApiKey` única | Conocido | La rotación tiene ventana; no probar doble key como si existiera. |
 | Sin tabla de auditoría central | Conocido | Validar columnas de auditoría y logs; si el negocio exige auditoría formal, es un gap de release. |

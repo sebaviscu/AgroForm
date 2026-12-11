@@ -11,6 +11,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Moq;
 using System.Collections.Generic;
+using System.Security.Claims;
 using Xunit;
 
 namespace AgroForm.Tests.Services
@@ -37,6 +38,18 @@ namespace AgroForm.Tests.Services
                 })
                 .Build();
 
+            // El endpoint con cookie exige rol administrativo. [Authorize] ya
+            // rechaza anónimos en el pipeline; los tests invocan la acción
+            // directamente, por eso simulan un Administrador autenticado.
+            var httpContext = new DefaultHttpContext();
+            httpContext.User = new ClaimsPrincipal(new ClaimsIdentity(new[]
+            {
+                new Claim(ClaimTypes.NameIdentifier, "1"),
+                new Claim(ClaimTypes.Name, "tester"),
+                new Claim(ClaimTypes.Role, ((int)AgroForm.Model.EnumClass.Roles.Administrador).ToString()),
+                new Claim("Licencia", "1")
+            }, "AgroFormAuth"));
+
             _controller = new SateliteController(
                 _sateliteService.Object,
                 _loteService.Object,
@@ -48,7 +61,7 @@ namespace AgroForm.Tests.Services
             {
                 ControllerContext = new ControllerContext
                 {
-                    HttpContext = new DefaultHttpContext()
+                    HttpContext = httpContext
                 }
             };
         }

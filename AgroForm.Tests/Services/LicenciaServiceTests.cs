@@ -407,5 +407,80 @@ namespace AgroForm.Tests.Services
             Assert.Contains(licenciasCatalogos, lc => lc.IdCatalogo == catalogoGlobal1.Id && lc.Activo);
             Assert.Contains(licenciasCatalogos, lc => lc.IdCatalogo == catalogoGlobal2.Id && lc.Activo);
         }
+
+        [Fact]
+        public async Task CreatePagarLicencia_DebeCrearPagoDeLaLicenciaActual()
+        {
+            // Arrange
+            var pago = new PagoLicencia
+            {
+                IdLicencia = TestUserAuth.IdLicencia,
+                TipoPagoLicencia = TipoPagoLicenciaEnum.Mantenimiento,
+                Precio = 1500m,
+                Fecha = TimeHelper.GetArgentinaTime()
+            };
+
+            // Act
+            var result = await _licenciaService.CreatePagarLicencia(pago);
+
+            // Assert
+            Assert.True(result.Success);
+            var pagos = await DbContext.PagoLicencias.IgnoreQueryFilters().ToListAsync();
+            Assert.Single(pagos);
+            Assert.Equal(TestUserAuth.IdLicencia, pagos[0].IdLicencia);
+            Assert.Equal(1500m, pagos[0].Precio);
+        }
+
+        [Fact]
+        public async Task CreatePagarLicencia_DeOtraLicencia_DevuelveError()
+        {
+            // Arrange: el write guard debe impedir pagos de otra licencia.
+            var pago = new PagoLicencia
+            {
+                IdLicencia = 2,
+                TipoPagoLicencia = TipoPagoLicenciaEnum.Mantenimiento,
+                Precio = 1500m,
+                Fecha = TimeHelper.GetArgentinaTime()
+            };
+
+            // Act
+            var result = await _licenciaService.CreatePagarLicencia(pago);
+
+            // Assert
+            Assert.False(result.Success);
+            Assert.Equal("DATABASE_ERROR", result.ErrorCode);
+            Assert.Empty(await DbContext.PagoLicencias.IgnoreQueryFilters().ToListAsync());
+        }
+
+        [Fact]
+        public async Task DeletePagoLicencia_DebeEliminarPagoPropio()
+        {
+            // Arrange
+            var pago = new PagoLicencia
+            {
+                Id = 1,
+                IdLicencia = TestUserAuth.IdLicencia,
+                TipoPagoLicencia = TipoPagoLicenciaEnum.Mantenimiento,
+                Precio = 1500m,
+                Fecha = TimeHelper.GetArgentinaTime()
+            };
+            await AddTestDataAsync(pago);
+
+            // Act
+            var result = await _licenciaService.DeletePagoLicencia(1);
+
+            // Assert
+            Assert.True(result.Success);
+            Assert.Empty(await DbContext.PagoLicencias.IgnoreQueryFilters().ToListAsync());
+        }
+
+        [Fact]
+        public async Task DeletePagoLicencia_DebeRetornarNotFound_CuandoNoExiste()
+        {
+            var result = await _licenciaService.DeletePagoLicencia(999);
+
+            Assert.False(result.Success);
+            Assert.Equal("NOT_FOUND", result.ErrorCode);
+        }
     }
 }

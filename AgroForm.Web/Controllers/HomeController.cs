@@ -71,4 +71,16 @@ public class HomeController : Controller
     {
         return View(new ErrorViewModel { RequestId = Activity.Current?.Id ?? HttpContext.TraceIdentifier });
     }
+
+    /// <summary>
+    /// Página 404. Es anónima a propósito: el middleware de status code la
+    /// re-ejecuta para requests no autenticados y no debe mandarlos al login.
+    /// </summary>
+    [AllowAnonymous]
+    [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
+    public IActionResult Error404()
+    {
+        Response.StatusCode = StatusCodes.Status404NotFound;
+        return View();
+    }
 }

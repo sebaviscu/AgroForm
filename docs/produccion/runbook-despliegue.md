@@ -59,10 +59,10 @@ Estas son brechas reales del árbol actual; no las ignores:
 
 | Archivo / punto | Situación actual | Acción antes de producción |
 |---|---|---|
-| `AgroForm.Web/web.config` | `ASPNETCORE_DETAILEDERRORS=true` y `stdoutLogEnabled=true` | Cambiar a `false` en producción. Si no se corrige, el despliegue no se considera listo. Es un cambio de configuración, no de código; hacelo en una copia revisada y registralo. |
+| `AgroForm.Web/web.config` | `ASPNETCORE_DETAILEDERRORS=false` y `stdoutLogEnabled=false` | Verificar que la copia publicada conserve ambos en `false`; si se cambian, el despliegue no se considera listo. |
 | `AgroForm.Web/appsettings.json` | `AllowedHosts: "*"` | Restringir al dominio real mediante `AllowedHosts` o configuración del host/reverse proxy. |
-| `Script SQL/insert.sql` | Inserta un administrador demo con hash legacy | No ejecutarlo completo en producción. Ver secciones 6.2 y 6.3. |
-| `Script SQL/IX_indices.sql` | No es idempotente y repite `IX_Usuarios_IdLicencia`, que ya existe en `base_datos.sql` | No ejecutarlo tal cual. Revisar índices faltantes y aplicar solo sentencias nuevas, con backup. |
+| `Script SQL/insert.sql` | Ya no inserta usuarios ni credenciales; solo catálogos | Revisar la copia y ejecutarla para la semilla de catálogos. El primer SuperAdmin se crea aparte (6.3). |
+| `Script SQL/IX_indices.sql` | Idempotente: usa `IF NOT EXISTS` y no repite índices existentes | Ejecutarlo con backup y revisar que no falte ningún índice nuevo. |
 | `DataProtection` | El código no configura cifrado explícito del key ring | Restringir ACL del directorio y tratar los archivos como secretos. Ver `runbook-rotacion-secretos.md`. |
 | Health check | `/health` verifica SQL con `AddDbContextCheck` | No valida DataProtection ni RLS; el smoke incluye login y consulta SQL real. |
 
@@ -240,7 +240,7 @@ Para una base nueva, el orden recomendado es:
 1. `Script SQL/base_datos.sql` — crea la base y el esquema.
 2. `Script SQL/sp_labores.sql` — crea el procedimiento `GetLaboresByAsync`, usado por la pantalla de labores. Es idempotente (`CREATE OR ALTER`).
 3. `Script SQL/fks_compuestas.sql` — agrega claves alternas y FKs `(Id, IdLicencia)`. Es idempotente.
-4. Semilla de catálogos (opcional pero necesaria para operar): copia revisada de `insert.sql` **sin** el bloque de `Usuarios`. Ver 6.2.
+4. Semilla de catálogos (opcional pero necesaria para operar): `insert.sql` revisado, que ya no contiene usuarios. Ver 6.2.
 5. `Script SQL/rls_multitenancy.sql` — crea logins/roles, backfill y política RLS. Ejecutar con cuenta administradora.
 6. Bootstrap del primer SuperAdmin. Ver 6.3.
 
@@ -367,7 +367,7 @@ SELECT COUNT(*) AS Todo FROM dbo.Campos; -- esperado todas; solo funciona con ro
 
 La última prueba debe ejecutarse con `agroform_system`, no con `agroform_app`: el login de aplicación no debe poder saltar RLS solo seteando `EsSistema`.
 
-> RLS no bloquea `DELETE` a nivel SQL. El write guard de la aplicación cubre las bajas hechas por la app; no des acceso SQL crudo a usuarios ni jobs no confiables. Ver `Script SQL/rls_multitenancy.sql`, nota 5.
+> RLS bloquea `DELETE` cross-tenant con predicados `BEFORE DELETE` en las tablas de tenant, además del FILTER de lectura y del write guard de la aplicación. `TRUNCATE TABLE` no pasa por el predicado: no des acceso SQL crudo a usuarios ni jobs no confiables. Ver `Script SQL/rls_multitenancy.sql`, notas operativas.
 
 ---
 
@@ -386,19 +386,16 @@ Para operar hacen falta, como mínimo:
 
 ### 6.2. Semilla de catálogos
 
-`Script SQL/insert.sql` contiene:
+`Script SQL/insert.sql` ya **no** crea usuarios ni credenciales. Contiene únicamente:
 
-- Un `INSERT INTO Usuarios` con un administrador demo y un hash legacy.
 - Monedas, tipos de actividad, cultivos, estados fenológicos, catálogos, unidades de medida y relaciones.
-
-**No ejecutes `insert.sql` completo en producción.** El administrador demo tiene un hash histórico y una contraseña que no debe usarse; además, el hash queda en el historial si el script se versiona.
 
 Procedimiento propuesto:
 
-1. Crear una copia revisada de `insert.sql` en un directorio seguro, **sin** el bloque `INSERT INTO Usuarios`.
-2. Ejecutarla **antes** de aplicar RLS (recomendado), o después con `EsSistema = 1` y una cuenta con rol de sistema.
+1. Revisar `insert.sql` y ejecutarlo para la semilla de catálogos.
+2. Ejecutarlo **antes** de aplicar RLS (recomendado), o después con `EsSistema = 1` y una cuenta con rol de sistema.
 3. Verificar los conteos.
-4. Destruir la copia si contiene datos de ambiente.
+4. Crear el primer SuperAdmin con el procedimiento de 6.3; no agregues usuarios demo al script.
 
 Si se ejecuta antes de RLS:
 
@@ -430,7 +427,7 @@ Los catálogos globales deben tener `IdLicencia NULL`; los propios, la licencia 
 
 El código usa `PasswordHasher<Usuario>` de ASP.NET Identity (PBKDF2) y conserva compatibilidad con el formato legacy HMAC-SHA512. No hay un flujo de "primer arranque" ni un CLI de bootstrap en el repositorio.
 
-**No uses el hash de `insert.sql` en producción.** Es un hash demo/legacy y no es una credencial segura.
+`insert.sql` ya no incluye un hash demo; el primer SuperAdmin debe crearse con este procedimiento, nunca con una credencial versionada.
 
 Procedimiento propuesto, pendiente de validar en staging:
 
@@ -553,7 +550,7 @@ WantedBy=multi-user.target
 ```
 
 - El archivo `/etc/agroform/agroform.env` debe tener permisos `600` y pertenecer a la cuenta del servicio.
-- El reverse proxy debe enviar `X-Forwarded-Proto` y `X-Forwarded-For`; la aplicación no configura `ForwardedHeaders` en el código actual. Sin esa configuración, la redirección HTTPS puede entrar en loop o registrar IPs incorrectas. Verificá este punto antes de elegir Linux.
+- El reverse proxy debe enviar `X-Forwarded-Proto` y `X-Forwarded-For`. La aplicación configura `ForwardedHeaders` y, por defecto, solo confía en loopback; si el proxy está en otra IP, agregala en `ForwardedHeaders:KnownProxies`. Sin esa configuración, la redirección HTTPS puede entrar en loop o registrar IPs incorrectas.
 - El proxy debe permitir cuerpos grandes solo si se usan cargas de geometrías; no lo abras sin necesidad.
 
 ### 7.4. DataProtection
@@ -587,7 +584,7 @@ Select-String -Path ".\logs\logfile*.txt" -Pattern "Fatal|Error|Exception" |
   Select-Object -Last 50
 ```
 
-> El arranque emite un evento de nivel Error con el texto `- Environment: Production`. Es un log de diagnóstico mal clasificado, no necesariamente un fallo. No confundirlo con un error real.
+> El arranque emite un evento informativo `- Environment: Production`. No es un error; si ves `Fatal`/`Error`, revisá el stack y el contexto.
 
 ---
 

@@ -85,7 +85,7 @@ namespace AgroForm.Web.Controllers
 
                 return Ok(gResponse);
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al obtener Licencia con ID {Id}", id);
                 gResponse.Success = false;
@@ -122,7 +122,7 @@ namespace AgroForm.Web.Controllers
                 gResponse.Message = "Licencia y usuario administrador creados correctamente";
                 return Ok(gResponse);
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al crear licencia");
                 gResponse.Success = false;
@@ -141,7 +141,7 @@ namespace AgroForm.Web.Controllers
                 var result = await _service.CreatePagarLicencia(Map<PagoLicenciaVM, PagoLicencia>(pagoLicencia));
                 return Json(new { success = result.Success, message = result.Success ? "Pago agregado correctamente" : result.ErrorMessage });
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al registrar pago de licencia");
                 return Json(new { success = false, message = "Ha ocurrido un error al registrar el pago." });
@@ -157,7 +157,7 @@ namespace AgroForm.Web.Controllers
                 var result = await _service.DeletePagoLicencia(id);
                 return Json(new { success = result.Success, message = result.Success ? "Pago eliminado correctamente" : result.ErrorMessage });
             }
-            catch (Exception ex)
+            catch (AccessViolationException) { throw; } catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al eliminar pago de licencia {Id}", id);
                 return Json(new { success = false, message = "Ha ocurrido un error al eliminar el pago." });

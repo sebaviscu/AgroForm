@@ -188,7 +188,7 @@ namespace AgroForm.Tests.Services
         }
 
         [Fact]
-        public async Task CreateAsync_DebeAsignarLicenciaYCampania()
+        public async Task CreateAsync_DebeAsignarLicenciaYAuditoria()
         {
             // Arrange
             var nuevaCampania = new Campania 
@@ -203,9 +203,11 @@ namespace AgroForm.Tests.Services
             var result = await _campaniaService.CreateAsync(nuevaCampania);
 
             // Assert
-            Console.WriteLine($"Create result - Success: {result.Success}, ErrorCode: {result.ErrorCode}, ErrorMessage: {result.ErrorMessage}");
             Assert.True(result.Success);
             Assert.NotNull(result.Data);
+            Assert.Equal(TestUserAuth.IdLicencia, result.Data.IdLicencia);
+            Assert.Equal(TestUserAuth.UserName, result.Data.RegistrationUser);
+            Assert.NotNull(result.Data.RegistrationDate);
         }
 
         [Fact]

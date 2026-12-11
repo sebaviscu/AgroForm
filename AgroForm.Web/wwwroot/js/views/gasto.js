@@ -1,4 +1,4 @@
-﻿let table;
+let table;
 let graficoTorta;
 let graficoBarras;
 let monedaActual = 'ARS';
@@ -104,7 +104,7 @@ function actualizarTablaResumen() {
     gastosOrdenados.forEach(([descripcion, total]) => {
         const fila = `
             <tr>
-                <td class="small">${descripcion}</td>
+                <td class="small">${escapeHtml(descripcion)}</td>
                 <td class="text-end fw-semibold small">
                     ${formatearMoneda(total, monedaActual)}
                 </td>
@@ -392,7 +392,10 @@ function inicializarDataTable() {
             },
             {
                 data: 'tipoGastoString',
-                className: 'fw-semibold'
+                className: 'fw-semibold',
+                render: function (data) {
+                    return escapeHtml(data);
+                }
             },
             {
                 data: null,
@@ -411,7 +414,10 @@ function inicializarDataTable() {
                 }
             },
             {
-                data: 'observacion'
+                data: 'observacion',
+                render: function (data) {
+                    return escapeHtml(data);
+                }
             },
             {
                 data: 'id',
@@ -421,11 +427,11 @@ function inicializarDataTable() {
                     return `
                         <div class="btn-group btn-group-sm">
                             <button type="button" class="btn btn-outline-primary btn-edit" 
-                                    title="Editar gasto" data-id="${data}">
+                                    title="Editar gasto" data-id="${escapeHtml(data)}">
                                 <i class="ph ph-pencil"></i>
                             </button>
                             <button type="button" class="btn btn-outline-danger btn-delete" 
-                                    title="Eliminar gasto" data-id="${data}">
+                                    title="Eliminar gasto" data-id="${escapeHtml(data)}">
                                 <i class="ph ph-trash"></i>
                             </button>
                         </div>
@@ -461,7 +467,7 @@ function eliminarGasto(id) {
                 url: '/Gasto/Delete/' + id,
                 type: 'DELETE',
                 headers: {
-                    'RequestVerificationToken': $('input[name="__RequestVerificationToken"]').val()
+                    'X-CSRF-TOKEN': $('input[name="__RequestVerificationToken"]').val()
                 },
                 success: function (response) {
                     cerrarAlertas();
