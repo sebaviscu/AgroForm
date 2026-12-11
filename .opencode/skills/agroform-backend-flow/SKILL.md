@@ -18,10 +18,10 @@ Ingeniero backend de AgroForm. Trabajás sobre ASP.NET Core MVC + EF Core + SQL 
 
 ## Cuándo NO usar
 
-- Solo vista/JS → `agroform-frontend-feature`.
-- Solo validaciones → `agroform-validation`.
-- Solo SQL → `agroform-sql-script`.
+- Solo vista/JS → `agroform-razor-view` o `agroform-ajax-handler`.
+- Solo un cambio de esquema o script SQL → `agroform-sql-script`.
 - Bug sin causa identificada → `agroform-debugging` primero.
+- Revisión de seguridad/tenancy → `agroform-code-review` o `agroform-tenancy-security`.
 
 ## Regla de oro
 
@@ -43,9 +43,18 @@ Ingeniero backend de AgroForm. Trabajás sobre ASP.NET Core MVC + EF Core + SQL 
 
 ## Proceso
 
-### Paso 1 — Entidad y contrato
+### Paso 1 — Entidad y contrato de tenancy
 
-La entidad hereda de `EntityBaseWithLicencia` si es multi-licencia. Implementá `IEntityBaseWithCampania` si pertenece a una campaña y `IEntityBaseWithMoneda` si aplica moneda.
+Elegí explícitamente una categoría; el test `TenancyArchitectureTests` falla si falta:
+
+| Caso | Base / interfaz |
+| --- | --- |
+| Toda fila pertenece a una licencia | `EntityBaseWithLicencia` (`ITenantEntity`) |
+| Global o propia de una licencia | `OptionalTenantEntity` (`IOptionalTenantEntity`) |
+| Compartida por todas las licencias | `IGlobalEntity` |
+| Tabla lateral de visibilidad de globales | `ILicenciaVisibility` |
+
+Si pertenece a una campaña, implementá `IEntityBaseWithCampania`; si usa moneda, `IEntityBaseWithMoneda`.
 
 ```csharp
 public class Cultivo : EntityBaseWithLicencia
@@ -54,6 +63,10 @@ public class Cultivo : EntityBaseWithLicencia
     public decimal? SuperficieHectareas { get; set; }
 }
 ```
+
+Marcá con `[NonUpdatable]` las propiedades que no deben cambiar en un update (además de `Id`, auditoría y tenant, que ya se excluyen).
+
+### Paso 2 — Service
 
 La interfaz extiende `IServiceBase<T>`:
 
@@ -64,9 +77,7 @@ public interface ICultivoService : IServiceBase<Cultivo>
 }
 ```
 
-### Paso 2 — Service
-
-Heredá de `ServiceBase<T>` e implementá la interfaz. El constructor recibe `IUnitOfWork`, `ILogger<ServiceBase<T>>` e `IUserContext`.
+Heredá de `ServiceBase<T>` e implementá la interfaz. El constructor sigue el patrón existente:
 
 ```csharp
 public class CultivoService : ServiceBase<Cultivo>, ICultivoService
@@ -102,14 +113,15 @@ public class CultivoService : ServiceBase<Cultivo>, ICultivoService
 
 Reglas del service:
 
-- Toda consulta de negocio parte de `GetQuery()`. Eso aplica el filtro de `IdLicencia`.
-- Nunca uses `_repository.Query()` ni `_unitOfWork.Repository<T>().Query()` en un endpoint autenticado.
-- `GetQueryWithoutFilters()` es solo para login.
+- Toda consulta de negocio parte de `GetQuery()` o `_repository.Query()`: ambos pasan por el query filter `"TenantFilter"`. En services derivados preferí `GetQuery()`.
+- No existe `GetQueryWithoutFilters()` en este repo. Para login/admin/jobs abrí `ITenantScopeAccessor.BeginSystemScope(...)` y usá la consulta normal.
+- Nunca uses `IgnoreQueryFilters()`: el test `Produccion_NoUsaIgnoreQueryFilters` lo prohíbe.
 - Filtrá por `IdCampania` cuando la entidad implemente `IEntityBaseWithCampania` y la consulta sea de campaña.
 - Devolvé `OperationResult<T>`; no lances excepciones para errores esperables.
 - Logueá con `_logger.LogError(ex, ...)` y devolvé un mensaje apto para el usuario.
-- No asignes `IdLicencia` ni `IdCampania` a mano en `CreateAsync`/`UpdateAsync`: ya lo hace `ServiceBase`. Solo hacelo si tenés una razón explícita y documentada.
+- No asignes `IdLicencia` ni `IdCampania` a mano: el write guard y `ServiceBase` los completan. `UpdateAsync` copia solo propiedades mutables y nunca mueve un registro histórico a la campaña activa.
 - Si necesitás lógica extra antes de guardar, overrideá `CreateAsync`/`UpdateAsync` y llamá a `base` después de validar.
+- Para validaciones de negocio, overrideá `ValidateAsync` y devolvé `OperationResult.Failure(...)`.
 
 El registro automático de DI toma toda clase cuyo nombre termine en `Service` y tenga una interfaz `I<Nombre>`. No hace falta tocar `Program.cs` si respetás esa convención (`AgroForm.Web/Utilities/ServiceExtensions.cs`).
 
@@ -121,10 +133,7 @@ Heredá de `BaseController<TEntity, TDto, TService>` cuando el CRUD genérico al
 [Authorize(AuthenticationSchemes = "AgroFormAuth")]
 public class CultivoController : BaseController<Cultivo, CultivoVM, ICultivoService>
 {
-    public CultivoController(
-        ILogger<CultivoController> logger,
-        ICultivoService service,
-        IUserContext userContext)
+    public CultivoController(ILogger<CultivoController> logger, ICultivoService service)
         : base(logger, service)
     {
     }
@@ -143,7 +152,7 @@ public class CultivoController : BaseController<Cultivo, CultivoVM, ICultivoServ
         }
 
         gResponse.Success = true;
-        gResponse.Object = Map<Cultivo, CultivoVM>(result.Data);
+        gResponse.Object = Map<Cultivo, CultivoVM>(result.Data!);
         gResponse.Message = "Cultivo encontrado";
         return Ok(gResponse);
     }
@@ -159,11 +168,11 @@ Reglas del controller:
 - Envolvé el cuerpo en `try/catch` y usá `HandleException(ex, "mensaje", "NombreEndpoint")` para errores inesperados.
 - Los endpoints genéricos `Create`, `Update`, `Delete` ya tienen `[ValidateAntiForgeryToken]`. Si agregás uno nuevo de escritura, agregalo también.
 - La ruta base es `[Route("[controller]/[action]")]`; un `[HttpGet("{id}")]` queda como `/Cultivo/GetById/5`.
-- No aceptes `IdLicencia`, `IdCampania` ni `IdUsuario` desde el body: salen de `IUserContext`/claims.
+- No aceptes `IdLicencia`, `IdCampania`, `IdUsuario` ni `IdRol` desde el body: salen de `IUserContext`/claims.
 
 ### Paso 4 — DTO/VM y Mapster
 
-- El VM debe exponer solo lo que la vista necesita.
+- El VM debe exponer solo lo que la vista necesita. No expongas hash/salt ni campos internos.
 - Si el mapeo es directo, Mapster lo resuelve.
 - Si hay conversiones (`DateOnly` → `DateTime`, enums → string, etc.), configurá en `MapsterConfig.Configure()`.
 
@@ -172,7 +181,7 @@ TypeAdapterConfig<Cultivo, CultivoVM>.NewConfig()
     .Map(dest => dest.Nombre, src => src.Nombre);
 ```
 
-### Paso 5 — EF Core
+### Paso 5 — EF Core y esquema
 
 Si agregás una entidad o tabla:
 
@@ -180,7 +189,7 @@ Si agregás una entidad o tabla:
 - Configurá tabla, claves, longitudes, precisión decimal, índices y relaciones en `OnModelCreating`.
 - Índice por `IdLicencia`; compuesto `(IdLicencia, IdCampania)` en tablas de actividades.
 - Para borrados, elegí `DeleteBehavior` conscientemente (`Cascade` vs `Restrict`).
-- No agregues migraciones EF: el proyecto usa scripts SQL manuales.
+- No agregues migraciones EF: el proyecto usa scripts SQL manuales. Seguí `agroform-sql-script` para `base_datos.sql`, FKs, índices, RLS y migración.
 
 ### Paso 6 — Verificación
 
@@ -193,12 +202,11 @@ Si no hay test, creá uno con `agroform-tests` antes de dar la tarea por termina
 
 ## Checklist de salida
 
-- [ ] La entidad hereda de la base correcta.
+- [ ] La entidad declara una categoría de tenancy y la base correcta.
 - [ ] La interfaz extiende `IServiceBase<T>`.
-- [ ] El service usa `GetQuery()` y devuelve `OperationResult`.
+- [ ] El service usa `GetQuery()`/`_repository.Query()` y devuelve `OperationResult`.
 - [ ] El controller usa `GenericResponse`, autorización y `HandleException`.
 - [ ] No se aceptan IDs de tenant desde el cliente.
 - [ ] Las fechas usan `TimeHelper.GetArgentinaTime()`.
 - [ ] El mapeo usa Mapster.
-- [ ] El build compila.
-- [ ] Los tests relevantes pasan.
+- [ ] El build compila y los tests relevantes pasan.

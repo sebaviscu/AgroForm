@@ -14,11 +14,13 @@ Desarrollador frontend de AgroForm especializado en Razor Views y Bootstrap 5.
 - Crear una vista nueva (`Index`, `Create`, `Edit`, `Details`, reporte).
 - Modificar estructura HTML de una vista existente.
 - Agregar un modal, tabla o formulario.
+- Integrar un JS de vista existente.
 
 ## Cuándo NO usar
 
-- Agregar comportamiento AJAX complejo → `agroform-frontend-feature` o `agroform-ajax-handler`.
-- Solo validaciones → `agroform-validation`.
+- Agregar comportamiento AJAX complejo → `agroform-ajax-handler`.
+- Lógica de negocio o endpoints → `agroform-backend-flow`.
+- Cambios de tenancy/autorización → `agroform-tenancy-security`.
 
 ## Ubicación y layout
 
@@ -27,7 +29,9 @@ Desarrollador frontend de AgroForm especializado en Razor Views y Bootstrap 5.
 - Parciales: `AgroForm.Web/Views/Shared/`.
 - JS de vista: `AgroForm.Web/wwwroot/js/views/<vista>.js`.
 
-El layout ya carga Bootstrap 5.3, jQuery, DataTables, SweetAlert2, Select2, Choices, Toastr, Phosphor Icons y `site.js`. No agregues esas librerías de nuevo.
+El layout ya carga Bootstrap 5.3.3, jQuery 3.7.1, DataTables 2.2.2 + Buttons, SweetAlert2, Select2, Choices, Toastr, Phosphor Icons y `site.js`. No agregues esas librerías de nuevo.
+
+El layout también renderiza `@Html.AntiForgeryToken()` fuera de los formularios para que `site.js` lo use en AJAX.
 
 ## Estructura base
 
@@ -104,10 +108,10 @@ El layout ya carga Bootstrap 5.3, jQuery, DataTables, SweetAlert2, Select2, Choi
 - `ViewData["Title"]` siempre presente.
 - Contenedor principal `container-fluid` (las vistas existentes lo usan).
 - Bootstrap 5: `mb-3`, `form-label`, `form-select`, `data-bs-dismiss`, `btn-close`. No uses clases de Bootstrap 4 (`form-group`, `data-dismiss`, `input-group-addon`).
-- Iconos: Phosphor (`ph ph-*`), que ya está cargado en el layout.
+- Iconos: Phosphor (`ph ph-*`), ya cargado en el layout.
 - Formularios: `asp-antiforgery="true"` o `@Html.AntiForgeryToken()`.
 - Inputs con `id` estable y `name` solo si se hace model binding tradicional. Para AJAX, el JS arma el objeto.
-- Modales: `bootstrap.Modal`, no `$('#modal').modal('show')` si la vista ya usa la API de Bootstrap 5.
+- Modales: usá la API de Bootstrap 5 (`new bootstrap.Modal(...)`, `bootstrap.Modal.getOrCreateInstance(...)`), no `$('#modal').modal('show')`.
 - Scripts de vista: siempre en `@section Scripts`, con `asp-append-version="true"`.
 - No pongas lógica de negocio en la vista. La vista solo presenta y delega al JS/controller.
 - No uses `@Html.Raw` con datos de usuario.
@@ -127,6 +131,13 @@ El layout ya carga Bootstrap 5.3, jQuery, DataTables, SweetAlert2, Select2, Choi
 - Usá `w-100` y `table-responsive` para el ancho.
 - Definí columnas en JS; el `<thead>` existe para accesibilidad y orden visual.
 - Para acciones, usá `btn-group btn-group-sm` y botones con `data-id`.
+- El endpoint `GetAllDataTable` devuelve `{ success: true, data: [...] }`.
+
+## Números y fechas
+
+- La cultura del servidor es `es-AR` (coma decimal). En HTML `type="number"` el valor viaja con punto; no hagas `parseFloat` de un texto formateado con coma.
+- Para mostrar importes/fechas usá `toLocaleString('es-AR')` o el helper existente de la vista.
+- Las fechas de negocio se calculan en el backend con `TimeHelper.GetArgentinaTime()`.
 
 ## Checklist de salida
 

@@ -17,9 +17,9 @@ Desarrollador full-stack del stack MVC de AgroForm, especializado en endpoints J
 
 ## Cuándo NO usar
 
-- Vista completa nueva → `agroform-frontend-feature`.
 - Solo estructura Razor sin AJAX → `agroform-razor-view`.
 - Lógica de negocio nueva → `agroform-backend-flow` primero.
+- Cambios de autorización/tenancy → `agroform-tenancy-security`.
 
 ## Contrato de respuesta
 
@@ -39,8 +39,9 @@ public class GenericResponse<TObject>
 - Éxito con lista: `ListObject`.
 - Error: `Success = false` + `Message`.
 - DataTables espera `{ success: true, data: [...] }`; el genérico `GetAllDataTable` ya lo devuelve así.
+- El JSON sale camelCase. En JS se lee `response.success`, `response.object`, `response.listObject`.
 
-## Endpoint: ejemplo GET para DataTables
+## Endpoint: GET para DataTables
 
 ```csharp
 [HttpGet]
@@ -60,7 +61,7 @@ public virtual async Task<IActionResult> GetAllDataTable()
 }
 ```
 
-## Endpoint: ejemplo GET por id
+## Endpoint: GET por id
 
 ```csharp
 [HttpGet("{id}")]
@@ -77,13 +78,13 @@ public virtual async Task<IActionResult> GetById(int id)
     }
 
     gResponse.Success = true;
-    gResponse.Object = Map<Cultivo, CultivoVM>(result.Data);
+    gResponse.Object = Map<Cultivo, CultivoVM>(result.Data!);
     gResponse.Message = "Registro encontrado";
     return Ok(gResponse);
 }
 ```
 
-## Endpoint: ejemplo Create
+## Endpoint: Create
 
 ```csharp
 [HttpPost]
@@ -101,7 +102,7 @@ public virtual async Task<IActionResult> Create([FromBody] CultivoVM dto)
     }
 
     gResponse.Success = true;
-    gResponse.Object = Map<Cultivo, CultivoVM>(result.Data);
+    gResponse.Object = Map<Cultivo, CultivoVM>(result.Data!);
     gResponse.Message = "Registro creado correctamente";
     return Ok(gResponse);
 }
@@ -113,7 +114,7 @@ Para `Update` usá `[HttpPut]` y `[ValidateAntiForgeryToken]`; para `Delete`, `[
 
 - Autorización: `[Authorize(AuthenticationSchemes = "AgroFormAuth")]` en el controller.
 - Acciones sensibles: `ValidarAutorizacion(new[] { Roles.Administrador })`.
-- Errores de negocio: `BadRequest(gResponse)`; no encontrado: `NotFound(gResponse)`; inesperado: `HandleException`.
+- Errores de negocio: `BadRequest(gResponse)`; no encontrado: `NotFound(gResponse)`; inesperado: `HandleException(ex, "mensaje", "Endpoint")`.
 - No devuelvas `Exception.Message` crudo al cliente en endpoints nuevos; logueá el detalle y devolvé un mensaje claro.
 - No aceptes `IdLicencia`, `IdCampania`, `IdUsuario` ni `IdRol` desde el body.
 - El service aplica el filtro de licencia. Si el endpoint usa una consulta directa, usá `GetQuery()`.
@@ -169,6 +170,8 @@ function inicializarDataTable() {
 
 ## JavaScript: guardar con antiforgery
 
+`site.js` ya agrega `X-CSRF-TOKEN` a todos los `$.ajax` leyendo el input `__RequestVerificationToken` del layout. No agregues headers manuales salvo que tengas una razón; si lo hacés, el nombre correcto es `X-CSRF-TOKEN` (nunca `RequestVerificationToken`).
+
 ```javascript
 function guardarCultivo() {
     var form = $('#formCultivo')[0];
@@ -178,34 +181,31 @@ function guardarCultivo() {
     }
 
     var datos = {
-        Id: $('#idCultivo').val() ? parseInt($('#idCultivo').val()) : 0,
-        Nombre: $('#nombre').val().trim(),
-        SuperficieHectareas: $('#superficieHectareas').val()
+        id: $('#idCultivo').val() ? parseInt($('#idCultivo').val()) : 0,
+        nombre: $('#nombre').val().trim(),
+        superficieHectareas: $('#superficieHectareas').val()
             ? parseFloat($('#superficieHectareas').val())
             : null
     };
 
-    var esEdicion = datos.Id > 0;
+    var esEdicion = datos.id > 0;
 
     $.ajax({
         url: esEdicion ? '/Cultivo/Update' : '/Cultivo/Create',
         type: esEdicion ? 'PUT' : 'POST',
         contentType: 'application/json',
         data: JSON.stringify(datos),
-        headers: {
-            'RequestVerificationToken': $('input[name="__RequestVerificationToken"]').val()
-        },
         success: function (response) {
             if (response.success) {
                 mostrarExito(response.message || 'Guardado correctamente');
-                $('#modalCultivo').modal('hide');
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('modalCultivo')).hide();
                 table.ajax.reload();
             } else {
                 mostrarError(response.message || 'No se pudo guardar');
             }
         },
         error: function (xhr) {
-            mostrarError('Error al conectar con el servidor');
+            mostrarError(xhr.responseJSON?.message || 'Error al conectar con el servidor');
         }
     });
 }
@@ -222,9 +222,6 @@ function eliminarCultivo(id) {
             $.ajax({
                 url: '/Cultivo/Delete/' + id,
                 type: 'DELETE',
-                headers: {
-                    'RequestVerificationToken': $('input[name="__RequestVerificationToken"]').val()
-                },
                 success: function (response) {
                     if (response.success) {
                         mostrarExito(response.message || 'Eliminado correctamente');
@@ -233,8 +230,8 @@ function eliminarCultivo(id) {
                         mostrarError(response.message || 'No se pudo eliminar');
                     }
                 },
-                error: function () {
-                    mostrarError('Error al conectar con el servidor');
+                error: function (xhr) {
+                    mostrarError(xhr.responseJSON?.message || 'Error al conectar con el servidor');
                 }
             });
         });
@@ -256,17 +253,22 @@ No dupliques estos helpers en la vista si ya existen. Si la vista ya define una 
 
 ## CSRF
 
-- La vista debe incluir el token: `@Html.AntiForgeryToken()` dentro del formulario.
-- El JS envía `RequestVerificationToken` en los headers.
-- `site.js` agrega `X-CSRF-TOKEN` desde la cookie si existe; no reemplaza el token del formulario.
-- Un `400` por antiforgery suele significar token ausente, vencido o cookie de sesión perdida.
+- El layout incluye `@Html.AntiForgeryToken()` fuera de los formularios; `site.js` lo lee del input y lo envía en `X-CSRF-TOKEN`.
+- La cookie de antiforgery es HttpOnly: no intentes leerla desde JavaScript.
+- En formularios nativos, `asp-antiforgery="true"` o `@Html.AntiForgeryToken()`.
+- Un `400` por antiforgery suele significar token ausente, vencido, cookie de sesión perdida o header con el nombre equivocado.
+
+## Números
+
+- El backend usa cultura `es-AR` (coma decimal). En `type="number"` el DOM usa punto; no parsees texto formateado con coma.
+- Para mostrar importes usá `toLocaleString('es-AR')`.
 
 ## Checklist de salida
 
 - [ ] El endpoint devuelve `GenericResponse` o el shape de DataTables.
 - [ ] El controller tiene autorización y `[ValidateAntiForgeryToken]` en escrituras.
-- [ ] El JS usa `$.ajax`, no `fetch` mezclado con jQuery sin razón.
-- [ ] El token se envía en `POST`/`PUT`/`DELETE`.
+- [ ] El JS usa `$.ajax` (no `fetch` en código nuevo).
+- [ ] El token se envía en `POST`/`PUT`/`DELETE` (por `site.js` o con `X-CSRF-TOKEN`).
 - [ ] Los errores se muestran con los helpers existentes.
 - [ ] La tabla se recarga después de guardar/eliminar.
 - [ ] No se envían IDs de tenant desde el cliente.
