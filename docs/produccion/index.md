@@ -20,11 +20,14 @@
 | 3 | [Runbook de rotación de secretos](runbook-rotacion-secretos.md) | Rotación programada, sospecha de filtración o purga de Git | Inventario, rotación sin downtime, verificación, rollback y purga de historial |
 | 4 | [Observabilidad](observabilidad.md) | Antes del go-live, incidentes y revisión mensual | Serilog, health checks reales y brechas, métricas, alertas, dashboards y auditoría |
 | 5 | [UAT y go-live](uat-go-live.md) | Aceptación funcional, seguridad y decisión go/no-go | Matriz de escenarios, criterios de aceptación, checklist y firmas |
+| 6 | [Integración satelital con Copernicus](copernicus-integracion.md) | Entender cómo funciona, configurarla, usarla y ver brechas conocidas | Arquitectura, credenciales, endpoints, tablas, operación y faltantes |
+| 7 | [Automatización satelital con Activepieces](activepieces-copernicus.md) | Configurar o probar la actualización programada de índices satelitales | Contrato HTTP, flujo recomendado, API key, timezone y manejo de errores |
 
 ### Lectura según el escenario
 
-- **Ambiente nuevo:** 1 → 2 → 3 → 4 → 5.
+- **Ambiente nuevo:** 1 → 2 → 3 → 4 → 5 → 6 → 7.
 - **Release normal:** 5 (regresión UAT) → 1 (despliegue) → 4 (monitoreo).
+- **Automatización satelital (Copernicus + Activepieces):** 6 → 7 → 1 (despliegue/configuración) → 4 (monitoreo).
 - **Incidente de disponibilidad:** 4 (diagnóstico) → 1 (rollback) → 2 (restore si hay datos comprometidos).
 - **Incidente de seguridad:** 3 (rotación inmediata) → 4 (evidencia y alertas) → 5 (revalidación).
 - **Pérdida de datos:** 2 (restore) → 1 (verificación de aplicación) → 5 (aceptación del restore).
@@ -126,6 +129,7 @@ Completar antes del go-live. No inventar nombres ni teléfonos.
 | Fecha | Cambio | Autor | Revisión |
 |---|---|---|---|
 | 2026-12-09 | Creación inicial de los seis documentos operativos | `[completar]` | Pendiente de revisión por DBA, Seguridad y Product Owner |
+| 2026-12-21 | Se agrega la guía de automatización satelital con Activepieces y la integración Copernicus | `[completar]` | Pendiente de validación en staging |
 
 ---
 

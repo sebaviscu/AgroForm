@@ -90,7 +90,7 @@ La aplicación falla al arrancar si falta `ConnectionStrings:SQL` o `ConnectionS
 | `Copernicus__TileCacheRoot` | Recomendada | Caché de tiles | Ruta absoluta persistente y escribible, por ejemplo `D:\AgroForm\satelite-tiles`. Si es relativa, queda bajo el content root. |
 | `Copernicus__ClientId` | Para satélite | Cliente OAuth de Copernicus | Secreto de configuración; no es password de usuario. |
 | `Copernicus__ClientSecret` | Para satélite | Secreto OAuth de Copernicus | Bóveda/variable de entorno. |
-| `Automation__ApiKey` | Para automatización | API key de n8n/Activepieces y endpoints satelitales | Si está vacía, los endpoints que la requieren devuelven 401. |
+| `Automation__ApiKey` | Para automatización | API key de Activepieces y endpoints satelitales | Si está vacía, los endpoints que la requieren devuelven 401. |
 | `Cors__AllowedOrigins__0` | Solo si hay frontend cruzado | Origen permitido | Si está vacío, el código permite solo orígenes `localhost`. Revisar antes de publicar. |
 | `AllowedHosts` | Recomendada | Hosts aceptados | Restringir al dominio real. |
 | `ASPNETCORE_DETAILEDERRORS` | Sí en producción | Página de error detallada | `false`. El `web.config` actual lo deja en `true` y **prevalece** sobre la variable de entorno; corregir el `web.config`. |

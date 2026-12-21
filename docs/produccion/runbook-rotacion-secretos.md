@@ -17,7 +17,7 @@
 | `ConnectionStrings:SQLSystem` (usuario `agroform_system`) | Password de login SQL de sistema | `TenantSessionContextInterceptor` en scopes de sistema | `ConnectionStrings__SQLSystem` | 90 días, cambio de personal o sospecha | Acceso cross-license; es la credencial más crítica. |
 | `Copernicus:ClientId` | Identificador OAuth | `SateliteService` | `Copernicus__ClientId` | Cuando cambie el cliente o proveedor | No es secreto por sí solo, pero se usa con el secret. |
 | `Copernicus:ClientSecret` | Secret OAuth | `SateliteService` | `Copernicus__ClientSecret` | 180 días o ante sospecha | Consumo no autorizado de Copernicus; costo/cuota y datos satelitales. |
-| `Automation:ApiKey` | API key compartida | n8n/Activepieces y endpoints `/api/automation/*`, `/satelite/pendientes`, `/satelite/api/actualizar/*` | `Automation__ApiKey` | 90 días o ante sospecha | Ejecución de jobs y actualización satelital; no da acceso a la UI. |
+| `Automation:ApiKey` | API key compartida | Activepieces y endpoints `/api/automation/*`, `/satelite/pendientes`, `/satelite/api/actualizar/*` | `Automation__ApiKey` | 90 días o ante sospecha | Ejecución de jobs y actualización satelital; no da acceso a la UI. |
 | Key ring de DataProtection | Claves criptográficas | Cookies de autenticación, antiforgery y sesión | `DataProtection__KeysPath` | Automática cada 90 días; emergencia ante compromiso | Suplantación de cookies/sesiones si se obtiene el key ring; no descifra la base. |
 | Certificado TLS | Clave privada + certificado | HTTPS del sitio | Binding del host / almacén | 90 días–1 año según CA | Interceptación de tráfico y robo de sesiones. |
 | Credenciales de despliegue (Web Deploy/FTP/panel) | Usuario/password o token | Operador de release | Perfil local / panel del hosting | 90 días o cambio de personal | Publicación de código malicioso o acceso al hosting. |
@@ -241,7 +241,7 @@ El código compara la key recibida en el header `x-api-key` contra un único val
 
 1. Generar una key nueva con un CSPRNG (32+ bytes, base64url o hexadecimal). No usar frases humanas.
 2. Actualizar `Automation__ApiKey` en la aplicación.
-3. Actualizar todos los consumidores (n8n/Activepieces) en la misma ventana.
+3. Actualizar todos los consumidores (Activepieces) en la misma ventana.
 4. Reiniciar la aplicación.
 5. Verificar:
 

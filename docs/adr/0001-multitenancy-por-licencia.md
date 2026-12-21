@@ -97,7 +97,7 @@ Costos y límites conocidos:
   es follow-up.
 - `Usuarios` tiene RLS estricta: el login resuelve el email dentro de un scope de sistema
   (`EsSistema = 1`) y, fuera de ese flujo, cada usuario solo ve las cuentas de su licencia.
-- Las tablas satelitales insertadas por procesos externos (n8n) deben informar
+- Las tablas satelitales insertadas por procesos externos (Activepieces) deben informar
   `IdLicencia`; el script de RLS backfillea desde `Lotes` y documenta el contexto de
   sesión requerido.
 - `InMemory` no valida RLS ni FKs: la capa SQL debe verificarse contra una base real con

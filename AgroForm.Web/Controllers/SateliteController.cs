@@ -1,9 +1,12 @@
 using AgroForm.Business.Contracts;
+using AgroForm.Business.Services;
 using AgroForm.Model;
 using AgroForm.Model.Tenancy;
 using AgroForm.Web.Utilities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Caching.Memory;
 using System.Security.Claims;
 using static AgroForm.Model.EnumClass;
@@ -14,20 +17,23 @@ namespace AgroForm.Web.Controllers
     /// Controlador de proxy de tiles satelitales y consultas analíticas.
     /// 
     /// Tiles (FASE 0):
-    /// - Sirve como intermediario entre el frontend Leaflet y Sentinel Hub
+    /// - Sirve como intermediario entre el frontend Leaflet y Copernicus
     /// - Frontend solicita tiles a este endpoint (autenticado)
-    /// - Backend verifica caché en disco, proxy a Sentinel Hub WMTS si no está cacheado
+    /// - Backend verifica caché en disco y consulta Rendering API si no está cacheado
     /// - Cachea en disco con TTL 7 días
     /// 
     /// Datos analíticos (FASE 1):
     /// - Endpoints para consultar índices satelitales persistidos en SQL
-    /// - Endpoint para scheduler n8n (lotes pendientes de actualización)
-    /// - Endpoint para actualización bajo demanda
     /// 
-    /// Seguridad: toda comunicación con Sentinel Hub es server-side.
-    /// Las credenciales (instanceId, client secret) NUNCA se exponen al frontend.
+    /// Automatización (Activepieces):
+    /// - Listado de lotes pendientes de actualización con API key
+    /// - Actualización satelital por lote con API key
+    /// 
+    /// Seguridad: toda comunicación con Copernicus es server-side.
+    /// Las credenciales (client id/secret) NUNCA se exponen al frontend.
     /// </summary>
     [Authorize(AuthenticationSchemes = "AgroFormAuth")]
+    [EnableRateLimiting("satelite")]
     [Route("satelite")]
     [ApiExplorerSettings(IgnoreApi = true)]
     public class SateliteController : Controller
@@ -61,16 +67,15 @@ namespace AgroForm.Web.Controllers
         }
 
         /// <summary>
-        /// Valida la API key usada por procesos externos (n8n).
+        /// Valida la API key usada por Activepieces y otros procesos externos.
+        /// La comparación se hace en tiempo constante mediante ApiKeyComparer.
         /// </summary>
         private bool ApiKeyValida()
         {
             var esperada = _configuration["Automation:ApiKey"];
             var recibida = Request.Headers["x-api-key"].ToString();
 
-            return !string.IsNullOrWhiteSpace(esperada)
-                && !string.IsNullOrWhiteSpace(recibida)
-                && string.Equals(recibida, esperada, StringComparison.Ordinal);
+            return ApiKeyComparer.IsMatch(recibida, esperada);
         }
 
         /// <summary>
@@ -288,10 +293,10 @@ namespace AgroForm.Web.Controllers
 
         /// <summary>
         /// Obtiene la lista de lotes pendientes de actualización satelital.
-        /// Usado por n8n scheduler para orquestar actualizaciones batch.
+        /// Usado por Activepieces para orquestar actualizaciones batch.
         /// </summary>
         /// <param name="diasSinActualizar">Días sin actualizar para considerar pendiente. Default: 5</param>
-        /// <param name="idLicencia">Obligatorio cuando se invoca con API key (n8n).</param>
+        /// <param name="idLicencia">Obligatorio cuando se invoca con API key (Activepieces).</param>
         [HttpGet("pendientes")]
         [AllowAnonymous]
         public async Task<IActionResult> GetLotesPendientes(
@@ -341,16 +346,71 @@ namespace AgroForm.Web.Controllers
         }
 
         /// <summary>
+        /// Valida ModelState y consistencia del rango de fechas recibido por body.
+        /// </summary>
+        private IActionResult? ValidarRequestActualizacion(IndicesSatelitalesRequest? request)
+        {
+            if (!ModelState.IsValid)
+            {
+                return BadRequest(new
+                {
+                    success = false,
+                    message = "Parámetros inválidos. Revise las fechas (formato YYYY-MM-DD)."
+                });
+            }
+
+            if (request?.FechaDesde.HasValue == true &&
+                request.FechaHasta.HasValue &&
+                request.FechaDesde.Value.Date > request.FechaHasta.Value.Date)
+            {
+                return BadRequest(new
+                {
+                    success = false,
+                    message = "La fecha desde no puede ser posterior a la fecha hasta."
+                });
+            }
+
+            return null;
+        }
+
+        private IActionResult RespuestaErrorActualizacion(
+            int idLote, OperationResult<int> resultado, bool esApiKey)
+        {
+            _logger.LogWarning(
+                "No se pudo actualizar el lote {IdLote}{Origen}: {ErrorCode} {ErrorMessage}",
+                idLote, esApiKey ? " (api key)" : string.Empty,
+                resultado.ErrorCode, resultado.ErrorMessage);
+
+            var statusCode = resultado.ErrorCode == "NOT_FOUND"
+                ? StatusCodes.Status404NotFound
+                : resultado.ErrorCode == "GEOMETRY_MISSING"
+                    ? StatusCodes.Status409Conflict
+                    : StatusCodes.Status502BadGateway;
+
+            return StatusCode(statusCode, new
+            {
+                success = false,
+                message = resultado.ErrorMessage
+            });
+        }
+
+        /// <summary>
         /// Actualiza bajo demanda los índices satelitales de un lote.
-        /// Consulta Sentinel Hub Statistics API y persiste en SQL.
+        /// Consulta Copernicus Statistical API y persiste en SQL.
         /// </summary>
         /// <param name="idLote">ID del lote a actualizar</param>
         /// <param name="request">Parámetros opcionales (fecha desde/hasta)</param>
         [HttpPost("actualizar/{idLote}")]
-        public async Task<IActionResult> ActualizarIndicesLote(int idLote, [FromBody] IndicesSatelitalesRequest? request = null)
+        public async Task<IActionResult> ActualizarIndicesLote(
+            int idLote,
+            [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] IndicesSatelitalesRequest? request = null)
         {
             // Escritura administrativa con cookie: solo Administrador/SuperAdmin.
             ValidarAutorizacion(new[] { Roles.Administrador });
+
+            var validacion = ValidarRequestActualizacion(request);
+            if (validacion != null)
+                return validacion;
 
             try
             {
@@ -362,11 +422,15 @@ namespace AgroForm.Web.Controllers
                 if (!PermitirActualizacion(idLote))
                     return StatusCode(429, new { success = false, message = "Actualización en curso o solicitada recientemente. Intentá nuevamente en un minuto." });
 
-                var registrosInsertados = await _sateliteService.ActualizarIndicesLoteAsync(
+                var resultado = await _sateliteService.ActualizarIndicesLoteAsync(
                     idLote,
                     request?.FechaDesde,
                     request?.FechaHasta);
 
+                if (!resultado.Success)
+                    return RespuestaErrorActualizacion(idLote, resultado, esApiKey: false);
+
+                var registrosInsertados = resultado.Data;
                 return Ok(new
                 {
                     success = true,
@@ -386,7 +450,7 @@ namespace AgroForm.Web.Controllers
         }
 
         /// <summary>
-        /// Variante para el scheduler n8n: autenticación por API key en lugar de
+        /// Variante para Activepieces: autenticación por API key en lugar de
         /// cookie + antiforgery. La licencia se deriva del propio lote.
         /// No aplica la validación de rol por cookie: el flujo se autentica con
         /// Automation:ApiKey y opera en un system scope explícito.
@@ -396,37 +460,45 @@ namespace AgroForm.Web.Controllers
         [IgnoreAntiforgeryToken]
         public async Task<IActionResult> ActualizarIndicesLoteApi(
             int idLote,
-            [FromBody] IndicesSatelitalesRequest? request = null)
+            [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] IndicesSatelitalesRequest? request = null)
         {
             if (!ApiKeyValida())
                 return Unauthorized(new { success = false, message = "API key inválida." });
 
-            // Validar la existencia del lote antes del rate limit para no
-            // penalizar un id inexistente y devolver 404 en lugar de 500.
-            using (_tenantAccessor.BeginSystemScope("scheduler satelital (api key)"))
-            {
-                var lote = await _loteService.GetByIdAsync(idLote);
-                if (!lote.Success)
-                    return NotFound(new { success = false, message = "Lote no encontrado." });
-            }
-
-            if (!PermitirActualizacion(idLote))
-                return StatusCode(429, new { success = false, message = "Actualización en curso o solicitada recientemente. Intentá nuevamente en un minuto." });
+            var validacion = ValidarRequestActualizacion(request);
+            if (validacion != null)
+                return validacion;
 
             try
             {
-                int registrosInsertados;
+                // Validar la existencia del lote antes del rate limit para no
+                // penalizar un id inexistente y devolver 404 en lugar de 500.
+                using (_tenantAccessor.BeginSystemScope("scheduler satelital (api key)"))
+                {
+                    var lote = await _loteService.GetByIdAsync(idLote);
+                    if (!lote.Success)
+                        return NotFound(new { success = false, message = "Lote no encontrado." });
+                }
+
+                if (!PermitirActualizacion(idLote))
+                    return StatusCode(429, new { success = false, message = "Actualización en curso o solicitada recientemente. Intentá nuevamente en un minuto." });
+
+                OperationResult<int> resultado;
 
                 // El job no tiene tenant propio: scope de sistema explícito. El
                 // servicio deriva la licencia del lote antes de persistir.
                 using (_tenantAccessor.BeginSystemScope("scheduler satelital (api key)"))
                 {
-                    registrosInsertados = await _sateliteService.ActualizarIndicesLoteAsync(
+                    resultado = await _sateliteService.ActualizarIndicesLoteAsync(
                         idLote,
                         request?.FechaDesde,
                         request?.FechaHasta);
                 }
 
+                if (!resultado.Success)
+                    return RespuestaErrorActualizacion(idLote, resultado, esApiKey: true);
+
+                var registrosInsertados = resultado.Data;
                 return Ok(new
                 {
                     success = true,

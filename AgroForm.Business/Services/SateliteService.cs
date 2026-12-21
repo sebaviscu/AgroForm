@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
@@ -14,7 +15,7 @@ namespace AgroForm.Business.Services
 {
     /// <summary>
     /// Servicio de integración con Copernicus Data Space Ecosystem.
-    /// Maneja autenticación OIDC, proxy de tiles via Processing API, caché en disco,
+    /// Maneja autenticación OIDC, proxy de tiles vía Processing API, caché en disco,
     /// consultas de series temporales y persistencia local en SQL Server.
     /// 
     /// Flujo de tiles:
@@ -23,12 +24,11 @@ namespace AgroForm.Business.Services
     /// 3. Si no existe: lo solicita a Copernicus Processing API y lo cachea
     /// 4. Devuelve bytes del tile
     /// 
-    /// Flujo de datos analíticos (Processing API + STAC):
-    /// 1. Busca primero en SQL (datos persistidos)
-    /// 2. Si no hay datos recientes, descubre escenas vía STAC API
-    /// 3. Consulta Processing API para calcular índices sobre el polígono
-    /// 4. Persiste el resultado en SQL
-    /// 5. Devuelve DTO con promedios y serie temporal
+    /// Flujo de actualización analítica (STAC + Statistical API):
+    /// 1. Descubre escenas vía STAC API
+    /// 2. Consulta Statistical API para calcular NDVI/NDWI sobre el polígono
+    /// 3. Persiste el resultado en SQL
+    /// 4. Las consultas de lectura devuelven DTO con promedios y serie temporal desde SQL
     /// 
     /// NOTA: Registro gratuito en https://dataspace.copernicus.eu/
     /// Crear OAuth Client en el dashboard de Copernicus.
@@ -49,6 +49,11 @@ namespace AgroForm.Business.Services
 
         // MemoryCache keys
         private const string CACHE_KEY_TOKEN = "Copernicus_AccessToken";
+        private const string HttpClientName = "Copernicus";
+        private const string CrsEpsg4326 = "http://www.opengis.net/def/crs/EPSG/0/4326";
+        private const string CrsEpsg3857 = "http://www.opengis.net/def/crs/EPSG/0/3857";
+        private static readonly TimeZoneInfo ArgentinaTimeZone =
+            TimeZoneInfo.FindSystemTimeZoneById("Argentina Standard Time");
         private static readonly TimeSpan TokenCacheDuration = TimeSpan.FromMinutes(55); // Token expira a los 60 min
 
         // Cache keys para datos analíticos (JSON, no PNG)
@@ -197,7 +202,7 @@ namespace AgroForm.Business.Services
 
         /// <summary>
         /// Obtiene los índices satelitales de un lote.
-        /// Busca primero en SQL; si no hay datos, retorna null (el scheduler n8n se encarga de poblar).
+        /// Busca primero en SQL; si no hay datos, retorna null (Activepieces se encarga de poblar).
         /// </summary>
         public async Task<IndicesSatelitalesLoteDto?> GetIndicesLoteAsync(int idLote, int? idCampania = null)
         {
@@ -318,7 +323,7 @@ namespace AgroForm.Business.Services
 
         /// <summary>
         /// Obtiene la lista de lotes pendientes de actualización satelital
-        /// (para el scheduler n8n, FASE 2).
+        /// (para el scheduler Activepieces, FASE 2).
         /// </summary>
         public async Task<List<LotePendienteActualizacionDto>> GetLotesPendientesAsync(
             int diasSinActualizar = 5, int? idLicencia = null)
@@ -393,23 +398,24 @@ namespace AgroForm.Business.Services
         }
 
         /// <summary>
-        /// Actualiza los índices satelitales de un lote consultando Copernicus Processing API
+        /// Actualiza los índices satelitales de un lote consultando Copernicus Statistical API
         /// y persistiendo en SQL.
         ///
         /// Flujo optimizado:
         /// 1. Descubre escenas disponibles vía STAC API para determinar fechas con datos
-        /// 2. Acota el rango de fechas a aquellas con escenas disponibles
-        /// 3. Consulta Processing API con evalscripts para calcular NDVI/NDWI promedio
-        /// 4. Persiste resultados en SQL con metadatos de nubosidad (priorizando STAC)
+        /// 2. Acota el rango de fechas a días UTC completos con escenas disponibles
+        /// 3. Consulta Statistical API con evalscripts para calcular NDVI/NDWI promedio diario
+        /// 4. Persiste resultados en SQL con metadatos de nubosidad de STAC
         ///
-        /// En producción, n8n scheduler orquesta las actualizaciones.
+        /// En producción, Activepieces orquesta las actualizaciones.
         /// </summary>
-        public async Task<int> ActualizarIndicesLoteAsync(
+        public async Task<OperationResult<int>> ActualizarIndicesLoteAsync(
             int idLote, DateTime? fechaDesde = null, DateTime? fechaHasta = null)
         {
             var stopwatch = System.Diagnostics.Stopwatch.StartNew();
-            var fechaDesdeEfectiva = fechaDesde ?? TimeHelper.GetArgentinaTime().AddDays(-30);
-            var fechaHastaEfectiva = fechaHasta ?? TimeHelper.GetArgentinaTime();
+            var ahoraArgentina = TimeHelper.GetArgentinaTime();
+            var fechaDesdeEfectiva = NormalizarInicioDiaUtc(fechaDesde ?? ahoraArgentina.AddDays(-30));
+            var fechaHastaEfectiva = NormalizarFinDiaUtc(fechaHasta ?? ahoraArgentina);
             var registrosInsertados = 0;
             var stacScenes = new List<(DateTime Fecha, decimal CloudCover)>();
             int? licenciaId = null;
@@ -422,23 +428,24 @@ namespace AgroForm.Business.Services
                 var lote = await _unitOfWork.Repository<Lote>().Query()
                     .Where(l => l.Id == idLote
                              && (!licenciaContexto.HasValue || l.IdLicencia == licenciaContexto))
-                    .Select(l => new { l.IdLicencia, l.IdCampo })
+                    .Select(l => new { l.IdLicencia, l.IdCampo, l.IdCampania })
                     .FirstOrDefaultAsync();
 
                 if (lote == null)
                 {
                     _logger.LogWarning("No se encontró el lote {IdLote} para la licencia activa.", idLote);
-                    return 0;
+                    // Sin licencia resoluble no se puede persistir LogConsultaSatelital (tenant estricto).
+                    return OperationResult<int>.Failure("Lote no encontrado.", "NOT_FOUND");
                 }
 
                 licenciaId = lote.IdLicencia ?? licenciaContexto;
                 if (!licenciaId.HasValue)
                 {
                     _logger.LogWarning("El lote {IdLote} no tiene licencia asignada.", idLote);
-                    return 0;
+                    return OperationResult<int>.Failure("El lote no tiene licencia asignada.", "LICENSE_MISSING");
                 }
 
-                // 1. Obtener geometría del lote (necesaria para Processing API y STAC)
+                // 1. Obtener geometría del lote (necesaria para Statistical API y STAC)
                 var geometria = await _unitOfWork.Repository<LoteGeometria>().Query()
                     .FirstOrDefaultAsync(g => g.IdLote == idLote);
 
@@ -446,7 +453,13 @@ namespace AgroForm.Business.Services
                 {
                     _logger.LogWarning("Lote {IdLote} no tiene geometría simplificada. " +
                         "Debe cargarse previamente en LotesGeometria.", idLote);
-                    return 0;
+                    stopwatch.Stop();
+                    await LogConsultaAsync(idLote, "TIME_SERIES", "ALL",
+                        fechaDesdeEfectiva, fechaHastaEfectiva,
+                        stopwatch.ElapsedMilliseconds, false, "GEOMETRY_MISSING",
+                        "error=GEOMETRY_MISSING", idLicencia: licenciaId);
+                    return OperationResult<int>.Failure(
+                        "El lote no tiene geometría simplificada cargada.", "GEOMETRY_MISSING");
                 }
 
                 // 2. Descubrir escenas disponibles via STAC API para acotar fechas
@@ -459,11 +472,11 @@ namespace AgroForm.Business.Services
 
                 if (stacScenes.Count > 0)
                 {
-                    // Acotar rango de fechas a aquellas con escenas disponibles
-                    var stacMinDate = stacScenes.Min(s => s.Fecha);
-                    var stacMaxDate = stacScenes.Max(s => s.Fecha);
-                    fechaDesdeEfectiva = stacMinDate.AddDays(-1);
-                    fechaHastaEfectiva = stacMaxDate.AddDays(1);
+                    // Acotar rango a días UTC completos alrededor de las escenas disponibles
+                    var stacMinDate = stacScenes.Min(s => s.Fecha).Date;
+                    var stacMaxDate = stacScenes.Max(s => s.Fecha).Date;
+                    fechaDesdeEfectiva = NormalizarInicioDiaUtc(stacMinDate.AddDays(-1));
+                    fechaHastaEfectiva = NormalizarFinDiaUtc(stacMaxDate.AddDays(1));
 
                     _logger.LogInformation(
                         "STAC: {Count} escenas disponibles para lote {IdLote}, " +
@@ -474,8 +487,18 @@ namespace AgroForm.Business.Services
                 {
                     _logger.LogWarning(
                         "STAC: sin escenas disponibles para lote {IdLote} en [{Desde:yyyy-MM-dd}, {Hasta:yyyy-MM-dd}]. " +
-                        "Se usará rango original sin optimización STAC.",
+                        "No se consulta Statistical API.",
                         idLote, fechaDesdeEfectiva, fechaHastaEfectiva);
+
+                    stopwatch.Stop();
+                    await LogConsultaAsync(idLote, "TIME_SERIES", "ALL",
+                        fechaDesdeEfectiva, fechaHastaEfectiva,
+                        stopwatch.ElapsedMilliseconds, false,
+                        "Sin escenas disponibles en el rango.",
+                        "insertados=0|stac_scenes=0",
+                        idLicencia: licenciaId);
+
+                    return OperationResult<int>.SuccessResult(0);
                 }
 
                 // 3. Parsear GeoJSON simplificado
@@ -486,20 +509,60 @@ namespace AgroForm.Business.Services
                 var token = await GetAccessTokenAsync();
                 if (string.IsNullOrEmpty(token))
                 {
-                    _logger.LogError("No se pudo obtener token OIDC para Copernicus Processing API");
-                    return 0;
+                    _logger.LogError("No se pudo obtener token OIDC para Copernicus Statistical API");
+                    stopwatch.Stop();
+                    await LogConsultaAsync(idLote, "TIME_SERIES", "ALL",
+                        fechaDesdeEfectiva, fechaHastaEfectiva,
+                        stopwatch.ElapsedMilliseconds, false,
+                        "No se pudo autenticar contra Copernicus.",
+                        "error=COPERNICUS_AUTH_FAILED", idLicencia: licenciaId);
+                    return OperationResult<int>.Failure(
+                        "No se pudo autenticar contra Copernicus.", "COPERNICUS_AUTH_FAILED");
                 }
 
-                // 5. Consultar Processing API para NDVI y NDWI
+                // 5. Consultar Statistical API para NDVI y NDWI
                 var ndviResultados = await FetchStatisticsFromCopernicusAsync(
                     token, geometry, fechaDesdeEfectiva, fechaHastaEfectiva, "NDVI");
 
                 var ndwiResultados = await FetchStatisticsFromCopernicusAsync(
                     token, geometry, fechaDesdeEfectiva, fechaHastaEfectiva, "NDWI");
 
+                // Si una de las dos consultas falló, no presentar la actualización como exitosa
+                if (ndviResultados == null || ndwiResultados == null)
+                {
+                    _logger.LogWarning(
+                        "Copernicus no devolvió estadísticas completas para lote {IdLote}: NDVI={NdviOk}, NDWI={NdwiOk}",
+                        idLote, ndviResultados != null, ndwiResultados != null);
+                    stopwatch.Stop();
+                    await LogConsultaAsync(idLote, "TIME_SERIES", "ALL",
+                        fechaDesdeEfectiva, fechaHastaEfectiva,
+                        stopwatch.ElapsedMilliseconds, false,
+                        "Copernicus no devolvió estadísticas completas para el lote.",
+                        "error=COPERNICUS_API_ERROR", idLicencia: licenciaId);
+                    return OperationResult<int>.Failure(
+                        "Copernicus no devolvió estadísticas completas para el lote.", "COPERNICUS_API_ERROR");
+                }
+
                 // 6. Parsear respuestas
                 var fechasNdvi = ParseProcessingResponse(ndviResultados, "NDVI");
                 var fechasNdwi = ParseProcessingResponse(ndwiResultados, "NDWI");
+
+                var fechasNdviSet = fechasNdvi.Select(f => f.Fecha.Date).ToHashSet();
+                var fechasNdwiSet = fechasNdwi.Select(f => f.Fecha.Date).ToHashSet();
+                if (!fechasNdviSet.SetEquals(fechasNdwiSet))
+                {
+                    _logger.LogWarning(
+                        "Copernicus devolvió series NDVI/NDWI desalineadas para lote {IdLote}: NDVI={NdviCount}, NDWI={NdwiCount}",
+                        idLote, fechasNdvi.Count, fechasNdwi.Count);
+                    stopwatch.Stop();
+                    await LogConsultaAsync(idLote, "TIME_SERIES", "ALL",
+                        fechaDesdeEfectiva, fechaHastaEfectiva,
+                        stopwatch.ElapsedMilliseconds, false,
+                        "Copernicus devolvió estadísticas incompletas para el lote.",
+                        "error=COPERNICUS_API_ERROR", idLicencia: licenciaId);
+                    return OperationResult<int>.Failure(
+                        "Copernicus devolvió estadísticas incompletas para el lote.", "COPERNICUS_API_ERROR");
+                }
 
                 // Crear lookup rápido para NDWI y STAC
                 var ndwiDict = fechasNdwi.ToDictionary(e => e.Fecha, e => e);
@@ -525,7 +588,7 @@ namespace AgroForm.Business.Services
 
                     ndwiDict.TryGetValue(fecha, out var ndwiEntry);
 
-                    // Priorizar cloud cover de STAC (más preciso que el de Processing API)
+                    // Cloud cover tomado de los metadatos STAC de la escena (si existe)
                     decimal? cloudCoverFinal = cloudCoverNdvi ?? ndwiEntry.CloudCover;
                     if (stacDict.TryGetValue(fecha.Date, out var stacScene) && stacScene.CloudCover < (cloudCoverFinal ?? 100))
                     {
@@ -543,11 +606,13 @@ namespace AgroForm.Business.Services
                         CloudCover = cloudCoverFinal,
                         NDVI = ndvi,
                         NDWI = ndwiEntry.Valor,
-                        EsValido = (cloudCoverFinal ?? 0) < 80, // Válido si <80% nubes
-                        IdCampania = null // Se asigna con el scheduler en producción
+                        // Sin nubosidad STAC confiable no se marca el registro como válido
+                        EsValido = cloudCoverFinal.HasValue && cloudCoverFinal.Value < 80,
+                        IdCampania = lote.IdCampania
                     };
 
                     await repo.AddAsync(indice);
+                    existentesSet.Add(fecha.Date);
                     registrosInsertados++;
                 }
 
@@ -566,14 +631,18 @@ namespace AgroForm.Business.Services
                 }
 
                 // 8. Log de auditoría
+                // Si la API respondió sin estadísticas (ambas series vacías), se audita
+                // como no exitoso para que el lote siga pendiente de reintento.
+                var sinDatos = fechasNdvi.Count == 0;
                 stopwatch.Stop();
                 await LogConsultaAsync(idLote, "TIME_SERIES", "ALL",
                     fechaDesdeEfectiva, fechaHastaEfectiva,
-                    stopwatch.ElapsedMilliseconds, true, null,
+                    stopwatch.ElapsedMilliseconds, !sinDatos,
+                    sinDatos ? "Sin estadísticas para el rango solicitado." : null,
                     $"insertados={registrosInsertados}|stac_scenes={stacScenes.Count}",
                     idLicencia: licenciaId);
 
-                return registrosInsertados;
+                return OperationResult<int>.SuccessResult(registrosInsertados);
             }
             catch (Exception ex)
             {
@@ -585,7 +654,8 @@ namespace AgroForm.Business.Services
                     stopwatch.ElapsedMilliseconds, false, ex.Message,
                     idLicencia: licenciaId);
 
-                return 0;
+                return OperationResult<int>.Failure(
+                    "Ocurrió un error al actualizar los índices satelitales.", "COPERNICUS_UPDATE_ERROR");
             }
         }
 
@@ -621,7 +691,9 @@ namespace AgroForm.Business.Services
         ///
         /// Retorna las escenas ordenadas por cobertura de nubes ascendente (mejores primero).
         /// La STAC API no requiere autenticación.
+        /// Lanza HttpRequestException si STAC responde un error HTTP no exitoso.
         /// </summary>
+        /// <exception cref="HttpRequestException">STAC devolvió un código de error HTTP.</exception>
         public async Task<List<(DateTime Fecha, decimal CloudCover)>> DiscoverBestScenesAsync(
             string geometryJson, DateTime fechaDesde, DateTime fechaHasta,
             int maxCloudCover = 80, int maxResults = 10)
@@ -631,22 +703,24 @@ namespace AgroForm.Business.Services
                 // Parsear geometría GeoJSON para incluir en el filtro CQL2
                 var geometry = JsonSerializer.Deserialize<JsonElement>(geometryJson);
 
-                // Construir payload CQL2 JSON para STAC API
-                var stacPayload = new
+                // Payload CQL2 JSON para STAC API. CDSE exige "collections" en el nivel
+                // raíz (no alcanza con el filtro CQL sobre la propiedad collection).
+                var stacPayload = new Dictionary<string, object?>
                 {
-                    filter = new
+                    ["collections"] = new[] { "sentinel-2-l2a" },
+                    ["limit"] = maxResults,
+                    ["filter-lang"] = "cql2-json",
+                    ["filter"] = new
                     {
                         op = "and",
                         args = new object[]
                         {
-                            new { op = "=", args = new object[] { new { property = "collection" }, "sentinel-2-l2a" } },
                             new { op = "<=", args = new object[] { new { property = "eo:cloud_cover" }, maxCloudCover } },
-                            new { op = ">=", args = new object[] { new { property = "datetime" }, new { timestamp = fechaDesde.ToString("o") } } },
-                            new { op = "<=", args = new object[] { new { property = "datetime" }, new { timestamp = fechaHasta.ToString("o") } } },
+                            new { op = ">=", args = new object[] { new { property = "datetime" }, new { timestamp = FormatearFechaUtc(fechaDesde) } } },
+                            new { op = "<=", args = new object[] { new { property = "datetime" }, new { timestamp = FormatearFechaUtc(fechaHasta) } } },
                             new { op = "s_intersects", args = new object[] { new { property = "geometry" }, geometry } }
                         }
-                    },
-                    limit = maxResults
+                    }
                 };
 
                 var jsonPayload = JsonSerializer.Serialize(stacPayload, new JsonSerializerOptions
@@ -654,9 +728,9 @@ namespace AgroForm.Business.Services
                     PropertyNamingPolicy = JsonNamingPolicy.CamelCase
                 });
 
-                var stacUrl = $"https://{_config.StacBaseUrl}/v1/search";
+                var stacUrl = BuildAbsoluteUrl(_config.StacBaseUrl, "v1/search");
 
-                using var client = _httpClientFactory.CreateClient();
+                using var client = _httpClientFactory.CreateClient(HttpClientName);
                 var request = new HttpRequestMessage(HttpMethod.Post, stacUrl)
                 {
                     Content = new StringContent(jsonPayload, Encoding.UTF8, "application/json")
@@ -670,7 +744,10 @@ namespace AgroForm.Business.Services
                     _logger.LogWarning("STAC API error {StatusCode}: {Error}",
                         (int)response.StatusCode,
                         errorBody.Length > 300 ? errorBody[..300] : errorBody);
-                    return new List<(DateTime, decimal)>();
+                    throw new HttpRequestException(
+                        $"STAC API respondió {(int)response.StatusCode}.",
+                        null,
+                        response.StatusCode);
                 }
 
                 var responseBody = await response.Content.ReadAsStringAsync();
@@ -686,13 +763,11 @@ namespace AgroForm.Business.Services
                         if (!feature.TryGetProperty("properties", out var properties))
                             continue;
 
-                        // Extraer datetime del feature
+                        // Extraer datetime del feature (STAC lo devuelve en UTC)
                         DateTime? fecha = null;
                         if (properties.TryGetProperty("datetime", out var dtProp))
                         {
-                            var dtStr = dtProp.GetString();
-                            if (!string.IsNullOrEmpty(dtStr) && DateTime.TryParse(dtStr, out var parsedDt))
-                                fecha = parsedDt;
+                            fecha = ParsearFechaUtc(dtProp.GetString());
                         }
 
                         if (fecha == null)
@@ -721,7 +796,7 @@ namespace AgroForm.Business.Services
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al descubrir escenas via STAC API");
-                return new List<(DateTime, decimal)>();
+                throw;
             }
         }
 
@@ -783,13 +858,17 @@ namespace AgroForm.Business.Services
                 return null;
             }
 
-            return await _memoryCache.GetOrCreateAsync(CACHE_KEY_TOKEN, async entry =>
+            if (_memoryCache.TryGetValue<string>(CACHE_KEY_TOKEN, out var cachedToken) &&
+                !string.IsNullOrWhiteSpace(cachedToken))
             {
-                entry.AbsoluteExpirationRelativeToNow = TokenCacheDuration;
+                return cachedToken;
+            }
 
+            try
+            {
                 _logger.LogDebug("Solicitando nuevo token OIDC a Copernicus...");
 
-                using var client = _httpClientFactory.CreateClient();
+                using var client = _httpClientFactory.CreateClient(HttpClientName);
                 var request = new HttpRequestMessage(HttpMethod.Post, _config.AuthUrl)
                 {
                     Content = new FormUrlEncodedContent(new[]
@@ -801,25 +880,49 @@ namespace AgroForm.Business.Services
                 };
 
                 using var response = await client.SendAsync(request);
-                response.EnsureSuccessStatusCode();
+                if (!response.IsSuccessStatusCode)
+                {
+                    var errorBody = await response.Content.ReadAsStringAsync();
+                    _logger.LogError("Copernicus OIDC error {StatusCode}: {Error}",
+                        (int)response.StatusCode,
+                        errorBody.Length > 500 ? errorBody[..500] : errorBody);
+                    return null;
+                }
 
                 var json = await response.Content.ReadAsStringAsync();
                 using var doc = JsonDocument.Parse(json);
 
                 // OIDC response: el token puede venir como "access_token" (estándar OAuth2/OIDC)
-                var token = doc.RootElement.GetProperty("access_token").GetString();
+                if (!doc.RootElement.TryGetProperty("access_token", out var tokenProperty))
+                {
+                    _logger.LogError("Respuesta OIDC de Copernicus sin access_token");
+                    return null;
+                }
 
+                var token = tokenProperty.GetString();
+                if (string.IsNullOrWhiteSpace(token))
+                {
+                    _logger.LogError("Token OIDC de Copernicus vacío");
+                    return null;
+                }
+
+                _memoryCache.Set(CACHE_KEY_TOKEN, token, TokenCacheDuration);
                 _logger.LogDebug("Token OIDC obtenido exitosamente de Copernicus");
                 return token;
-            });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error obteniendo token OIDC de Copernicus");
+                return null;
+            }
         }
 
         /// <summary>
         /// Solicita un tile a Copernicus Processing API.
-        /// Usa el endpoint POST /process/v1 con evalscript para generar el tile NDVI/NDWI.
+        /// Usa POST /api/v1/process con evalscript para generar el tile NDVI/NDWI.
         /// 
         /// Documentación: https://documentation.dataspace.copernicus.eu/APIs/SentinelHub/Evalscript.html
-        /// Base URL: https://sh.dataspace.copernicus.eu/process/v1
+        /// Base URL: https://sh.dataspace.copernicus.eu
         /// 
         /// NOTA: Copernicus NO tiene WMTS público para índices personalizados (NDVI, NDWI).
         /// La Processing API es el equivalente oficial y gratuito dentro del ecosistema Copernicus.
@@ -832,7 +935,7 @@ namespace AgroForm.Business.Services
                 var token = await GetAccessTokenAsync();
                 if (string.IsNullOrEmpty(token))
                 {
-                    _logger.LogWarning("FetchTile: sin token OIDC. Copernicus no disponible (ClientId/ClientSecret vacíos).");
+                    _logger.LogWarning("FetchTile: sin token OIDC. Copernicus no disponible o credenciales inválidas.");
                     return null;
                 }
 
@@ -843,6 +946,7 @@ namespace AgroForm.Business.Services
 
                 // 3. Construir payload para Processing API
                 // Documentación: https://documentation.dataspace.copernicus.eu/APIs/SentinelHub/ApiReference.html
+                var fechaReferencia = DateTime.ParseExact(fecha, "yyyy-MM-dd", CultureInfo.InvariantCulture);
                 var payload = new
                 {
                     input = new
@@ -850,7 +954,7 @@ namespace AgroForm.Business.Services
                         bounds = new
                         {
                             bbox = new[] { bbox.XMin, bbox.YMin, bbox.XMax, bbox.YMax },
-                            properties = new { crs = "http://www.opengis.net/def/crs/EPSG/0/3857" }
+                            properties = new { crs = CrsEpsg3857 }
                         },
                         data = new[]
                         {
@@ -861,8 +965,8 @@ namespace AgroForm.Business.Services
                                 {
                                     timeRange = new
                                     {
-                                        from = DateTime.Parse(fecha).AddDays(-15).ToString("yyyy-MM-dd") + "T00:00:00Z",
-                                        to = $"{fecha}T23:59:59Z"
+                                        from = fechaReferencia.AddDays(-15).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + "T00:00:00Z",
+                                        to = fechaReferencia.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + "T23:59:59Z"
                                     },
                                     maxCloudCoverage = 80
                                 }
@@ -894,8 +998,8 @@ namespace AgroForm.Business.Services
                 });
 
                 // URL correcta de Copernicus Processing API: /api/v1/process (NO /process/v1)
-                var processUrl = $"{_config.BaseUrl}/api/v1/process";
-                using var client = _httpClientFactory.CreateClient("Copernicus");
+                var processUrl = BuildAbsoluteUrl(_config.BaseUrl, "api/v1/process");
+                using var client = _httpClientFactory.CreateClient(HttpClientName);
                 var request = new HttpRequestMessage(HttpMethod.Post, processUrl)
                 {
                     Content = new StringContent(jsonPayload, Encoding.UTF8, "application/json")
@@ -926,10 +1030,8 @@ namespace AgroForm.Business.Services
         }
 
         /// <summary>
-        /// Consulta Copernicus Processing API para obtener estadísticas de un índice sobre un polígono.
-        /// Usa width:0, height:0 para obtener solo estadísticas agregadas, no una imagen.
-        /// 
-        /// Documentación: https://documentation.dataspace.copernicus.eu/APIs/SentinelHub/Process.html
+        /// Consulta la Statistical API de Copernicus (POST /statistics/v1) para obtener
+        /// estadísticas de un índice sobre un polígono, agregadas por día.
         /// </summary>
         private async Task<JsonDocument?> FetchStatisticsFromCopernicusAsync(
             string token,
@@ -940,7 +1042,9 @@ namespace AgroForm.Business.Services
         {
             try
             {
-                var evalscript = GetEvalScript(indice, isVisual: false);
+                var evalscript = GetStatisticsEvalScript(indice);
+                var desdeUtc = FormatearFechaUtc(fechaDesde);
+                var hastaUtc = FormatearFechaUtc(fechaHasta);
 
                 var payload = new
                 {
@@ -949,7 +1053,7 @@ namespace AgroForm.Business.Services
                         bounds = new
                         {
                             geometry = JsonSerializer.Deserialize<object>(geometry.GetRawText()),
-                            properties = new { crs = "http://www.opengis.net/def/crs/EPSG/0/4326" }
+                            properties = new { crs = CrsEpsg4326 }
                         },
                         data = new[]
                         {
@@ -960,8 +1064,8 @@ namespace AgroForm.Business.Services
                                 {
                                     timeRange = new
                                     {
-                                        from = fechaDesde.ToString("o"),
-                                        to = fechaHasta.ToString("o")
+                                        from = desdeUtc,
+                                        to = hastaUtc
                                     },
                                     maxCloudCoverage = 80
                                 }
@@ -970,15 +1074,16 @@ namespace AgroForm.Business.Services
                     },
                     aggregation = new
                     {
-                        timeInterval = new
+                        timeRange = new
                         {
-                            from = fechaDesde.ToString("o"),
-                            to = fechaHasta.ToString("o")
+                            from = desdeUtc,
+                            to = hastaUtc
                         },
-                        temporalLoops = new[] { "P1D" }, // Agregación por día
+                        aggregationInterval = new { of = "P1D" },
                         evalscript = evalscript,
-                        width = 0, // Estadísticas, no imágenes
-                        height = 0
+                        // En EPSG:4326 la resolución se expresa en grados: 0.0001° ~ 11 m.
+                        resx = 0.0001,
+                        resy = 0.0001
                     }
                 };
 
@@ -987,21 +1092,21 @@ namespace AgroForm.Business.Services
                     PropertyNamingPolicy = JsonNamingPolicy.CamelCase
                 });
 
-                // URL correcta de Copernicus Processing API: /api/v1/process (NO /process/v1)
-                var processUrl = $"{_config.BaseUrl}/api/v1/process";
-                using var client = _httpClientFactory.CreateClient("Copernicus");
-                var request = new HttpRequestMessage(HttpMethod.Post, processUrl)
+                var statisticsUrl = BuildAbsoluteUrl(_config.BaseUrl, "statistics/v1");
+                using var client = _httpClientFactory.CreateClient(HttpClientName);
+                var request = new HttpRequestMessage(HttpMethod.Post, statisticsUrl)
                 {
                     Content = new StringContent(jsonPayload, Encoding.UTF8, "application/json")
                 };
                 request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+                request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
 
                 using var response = await client.SendAsync(request);
 
                 if (!response.IsSuccessStatusCode)
                 {
                     var errorBody = await response.Content.ReadAsStringAsync();
-                    _logger.LogWarning("Copernicus Processing API (stats) error {StatusCode} para {Indice}: {Error}",
+                    _logger.LogWarning("Copernicus Statistical API error {StatusCode} para {Indice}: {Error}",
                         (int)response.StatusCode, indice,
                         errorBody.Length > 500 ? errorBody[..500] : errorBody);
                     return null;
@@ -1012,16 +1117,15 @@ namespace AgroForm.Business.Services
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error al consultar Processing API para {Indice}", indice);
+                _logger.LogError(ex, "Error al consultar Statistical API para {Indice}", indice);
                 return null;
             }
         }
 
         /// <summary>
-        /// Obtiene el evalscript para calcular un índice específico.
-        /// Los evalscripts son compatibles tanto con Sentinel Hub como con Copernicus Processing API.
-        /// Si isVisual es true, retorna un evalscript que mapea el índice a colores RGBA,
-        /// necesario para que Processing API genere un PNG (image/png no soporta FLOAT32).
+        /// Obtiene el evalscript visual para calcular un índice y mapearlo a colores RGBA.
+        /// Processing API usa /api/v1/process con sampleType UINT8 para responder PNG;
+        /// si isVisual es false se delega al evalscript de la Statistical API.
         /// </summary>
         private static string GetEvalScript(string indice, bool isVisual = false)
         {
@@ -1034,7 +1138,7 @@ namespace AgroForm.Business.Services
                         function setup() {
                             return {
                                 input: ["B04", "B08", "dataMask"],
-                                output: { bands: 4, sampleType: "AUTO8" }
+                                output: { bands: 4, sampleType: "UINT8" }
                             };
                         }
                         function evaluatePixel(sample) {
@@ -1061,7 +1165,7 @@ namespace AgroForm.Business.Services
                         function setup() {
                             return {
                                 input: ["B03", "B08", "dataMask"],
-                                output: { bands: 4, sampleType: "AUTO8" }
+                                output: { bands: 4, sampleType: "UINT8" }
                             };
                         }
                         function evaluatePixel(sample) {
@@ -1081,51 +1185,59 @@ namespace AgroForm.Business.Services
                 };
             }
 
+            return GetStatisticsEvalScript(indice);
+        }
+
+        /// <summary>
+        /// Evalscript para la Statistical API de Copernicus. Devuelve el índice
+        /// (ndvi/ndwi) y dataMask, requerido por la API para excluir píxeles no válidos.
+        /// </summary>
+        private static string GetStatisticsEvalScript(string indice)
+        {
             return indice switch
             {
                 "NDVI" => """
                     //VERSION=3
                     function setup() {
                         return {
-                            input: ["B04", "B08"],
-                            output: { bands: 1, sampleType: "FLOAT32" }
+                            input: ["B04", "B08", "dataMask"],
+                            output: [
+                                { id: "ndvi", bands: 1, sampleType: "FLOAT32" },
+                                { id: "dataMask", bands: 1, sampleType: "UINT8" }
+                            ]
                         };
                     }
                     function evaluatePixel(sample) {
-                        let ndvi = (sample.B08 - sample.B04) / (sample.B08 + sample.B04);
-                        return [ndvi];
+                        let denom = sample.B08 + sample.B04;
+                        let ndvi = denom === 0 ? 0 : (sample.B08 - sample.B04) / denom;
+                        return { ndvi: [ndvi], dataMask: [sample.dataMask] };
                     }
                     """,
                 "NDWI" => """
                     //VERSION=3
                     function setup() {
                         return {
-                            input: ["B03", "B08"],
-                            output: { bands: 1, sampleType: "FLOAT32" }
+                            input: ["B03", "B08", "dataMask"],
+                            output: [
+                                { id: "ndwi", bands: 1, sampleType: "FLOAT32" },
+                                { id: "dataMask", bands: 1, sampleType: "UINT8" }
+                            ]
                         };
                     }
                     function evaluatePixel(sample) {
-                        let ndwi = (sample.B03 - sample.B08) / (sample.B03 + sample.B08);
-                        return [ndwi];
+                        let denom = sample.B03 + sample.B08;
+                        let ndwi = denom === 0 ? 0 : (sample.B03 - sample.B08) / denom;
+                        return { ndwi: [ndwi], dataMask: [sample.dataMask] };
                     }
                     """,
-                _ => throw new ArgumentException($"Índice no soportado: {indice}")
+                _ => throw new ArgumentException($"Índice no soportado para estadísticas: {indice}")
             };
         }
 
         /// <summary>
-        /// Parsea la respuesta de Processing API (con agregación) extrayendo fecha, valor promedio y cloud cover.
-        /// El formato de respuesta es diferente al de Sentinel Hub Statistics API:
-        /// Processing API devuelve datos en formato similar a:
-        /// {
-        ///   "data": [
-        ///     {
-        ///       "interval": { "from": "...", "to": "..." },
-        ///       "outputs": { "B0": { "bands": { "B0": { "stats": { "mean": 0.5, "stDev": 0.1 } } } } },
-        ///       "data": { "cloudCover": 12.5 }
-        ///     }
-        ///   ]
-        /// }
+        /// Parsea la respuesta de la Statistical API de Copernicus:
+        /// data[].interval.from + outputs.&lt;id&gt;.bands.B0.stats.mean.
+        /// El cloud cover se completa en el flujo con los metadatos de STAC.
         /// </summary>
         private static List<(DateTime Fecha, decimal? Valor, decimal? CloudCover)> ParseProcessingResponse(
             JsonDocument? responseDoc, string indice)
@@ -1136,52 +1248,40 @@ namespace AgroForm.Business.Services
                 return resultados;
 
             var root = responseDoc.RootElement;
+            if (!root.TryGetProperty("data", out var dataArray) || dataArray.ValueKind != JsonValueKind.Array)
+                return resultados;
 
-            // Buscar los datos en la respuesta de Processing API
-            // La estructura puede variar, intentamos diferentes formatos
-            if (root.TryGetProperty("data", out var dataArray) && dataArray.ValueKind == JsonValueKind.Array)
+            var outputId = indice.ToLowerInvariant();
+            var fechasAgregadas = new HashSet<DateTime>();
+
+            foreach (var item in dataArray.EnumerateArray())
             {
-                foreach (var item in dataArray.EnumerateArray())
+                if (!item.TryGetProperty("interval", out var interval) ||
+                    !interval.TryGetProperty("from", out var fromProperty))
+                    continue;
+
+                var fecha = ParsearFechaUtc(fromProperty.GetString());
+                if (fecha == null || !fechasAgregadas.Add(fecha.Value.Date))
+                    continue;
+
+                decimal? valor = null;
+
+                if (item.TryGetProperty("outputs", out var outputs) &&
+                    outputs.ValueKind == JsonValueKind.Object &&
+                    outputs.TryGetProperty(outputId, out var output) &&
+                    output.TryGetProperty("bands", out var bands) &&
+                    bands.TryGetProperty("B0", out var band) &&
+                    band.TryGetProperty("stats", out var stats) &&
+                    stats.TryGetProperty("mean", out var mean) &&
+                    mean.ValueKind == JsonValueKind.Number)
                 {
-                    if (!item.TryGetProperty("interval", out var interval))
-                        continue;
-
-                    var fromStr = interval.GetProperty("from").GetString();
-                    if (string.IsNullOrEmpty(fromStr) || !DateTime.TryParse(fromStr, out var fecha))
-                        continue;
-
-                    decimal? valor = null;
-                    decimal? cloudCover = null;
-
-                    // Extraer valor del índice de outputs
-                    if (item.TryGetProperty("outputs", out var outputs))
-                    {
-                        // Processing API con aggregation devuelve outputs.B0.bands.B0.statistics.mean
-                        if (outputs.TryGetProperty("B0", out var b0Output) &&
-                            b0Output.TryGetProperty("bands", out var bands) &&
-                            bands.TryGetProperty("B0", out var b0Band) &&
-                            b0Band.TryGetProperty("statistics", out var stats) &&
-                            stats.TryGetProperty("mean", out var mean))
-                        {
-                            valor = (decimal?)mean.GetDouble();
-                        }
-                    }
-
-                    // Cloud cover del intervalo
-                    if (item.TryGetProperty("data", out var intervalData) &&
-                        intervalData.TryGetProperty("cloudCover", out var cc))
-                    {
-                        cloudCover = (decimal?)cc.GetDouble();
-                    }
-
-                    resultados.Add((fecha, valor, cloudCover));
+                    valor = (decimal)mean.GetDouble();
                 }
-            }
-            // Si no hay aggregation, probar formato simple (imagen única, no estadísticas)
-            else if (root.TryGetProperty("value", out var value))
-            {
-                // Formato simple: solo un valor, sin series temporales
-                // Esto ocurre cuando no se usa aggregation
+
+                if (valor == null)
+                    continue;
+
+                resultados.Add((fecha.Value.Date, valor, null));
             }
 
             return resultados;
@@ -1209,7 +1309,7 @@ namespace AgroForm.Business.Services
                     DuracionMs = (int)Math.Min(duracionMs, int.MaxValue),
                     Exitoso = exitoso,
                     ErrorMessage = errorMessage?.Length > 500 ? errorMessage[..500] : errorMessage,
-                    CostoEstimado = null, // Copernicus Processing API no tiene costo unitario
+                    CostoEstimado = null, // Copernicus Statistical API no tiene costo unitario
                     IdLicencia = idLicencia ?? _userContext.IdLicencia,
                     Parametros = parametrosExtra
                 };
@@ -1222,6 +1322,80 @@ namespace AgroForm.Business.Services
                 // No propagar error de logging
                 _logger.LogWarning(ex, "Error al registrar log de consulta satelital");
             }
+        }
+
+        // ============================================================
+        // UTILIDADES DE URL Y FECHAS
+        // ============================================================
+
+        /// <summary>
+        /// Combina una URL base (con o sin esquema) con una ruta relativa sin duplicar https://.
+        /// </summary>
+        private static string BuildAbsoluteUrl(string baseUrl, string relativePath)
+        {
+            var baseNormalizada = (baseUrl ?? string.Empty).Trim().TrimEnd('/');
+            if (!baseNormalizada.StartsWith("http://", StringComparison.OrdinalIgnoreCase) &&
+                !baseNormalizada.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            {
+                baseNormalizada = "https://" + baseNormalizada;
+            }
+
+            return $"{baseNormalizada}/{relativePath.TrimStart('/')}";
+        }
+
+        /// <summary>
+        /// Convierte una fecha de negocio (Argentina, Kind Unspecified) a UTC.
+        /// </summary>
+        private static DateTime ToUtc(DateTime fecha)
+        {
+            return fecha.Kind switch
+            {
+                DateTimeKind.Utc => fecha,
+                DateTimeKind.Local => fecha.ToUniversalTime(),
+                _ => TimeZoneInfo.ConvertTimeToUtc(
+                    DateTime.SpecifyKind(fecha, DateTimeKind.Unspecified), ArgentinaTimeZone)
+            };
+        }
+
+        /// <summary>
+        /// Formato ISO-8601 UTC aceptado por Copernicus (con Z explícita).
+        /// </summary>
+        private static string FormatearFechaUtc(DateTime fecha)
+        {
+            return ToUtc(fecha).ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>
+        /// Normaliza una fecha de rango a las 00:00:00 UTC del día calendario indicado.
+        /// </summary>
+        private static DateTime NormalizarInicioDiaUtc(DateTime fecha)
+        {
+            return DateTime.SpecifyKind(fecha.Date, DateTimeKind.Utc);
+        }
+
+        /// <summary>
+        /// Normaliza una fecha de rango al final del día calendario (23:59:59 UTC).
+        /// </summary>
+        private static DateTime NormalizarFinDiaUtc(DateTime fecha)
+        {
+            return DateTime.SpecifyKind(fecha.Date.AddDays(1).AddSeconds(-1), DateTimeKind.Utc);
+        }
+
+        /// <summary>
+        /// Parsea fechas ISO-8601 de Copernicus (STAC/Statistical API) como UTC.
+        /// </summary>
+        private static DateTime? ParsearFechaUtc(string? valor)
+        {
+            if (string.IsNullOrWhiteSpace(valor))
+                return null;
+
+            if (DateTimeOffset.TryParse(valor, CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var fecha))
+            {
+                return fecha.UtcDateTime;
+            }
+
+            return null;
         }
 
         // ============================================================

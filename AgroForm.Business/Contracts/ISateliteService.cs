@@ -1,9 +1,11 @@
+using AgroForm.Business.Services;
+
 namespace AgroForm.Business.Contracts
 {
     /// <summary>
     /// Servicio de integración con Copernicus Data Space Ecosystem para índices satelitales.
     /// Maneja autenticación OIDC, proxy de tiles vía Processing API, caché en disco,
-    /// consultas de series temporales (STAC + Processing API) y persistencia local en SQL Server.
+    /// consultas de series temporales (STAC + Statistical API) y persistencia local en SQL Server.
     ///
     /// Registro gratuito: https://dataspace.copernicus.eu/
     /// </summary>
@@ -24,7 +26,7 @@ namespace AgroForm.Business.Contracts
         /// <summary>
         /// Obtiene los índices satelitales recientes de un lote.
         /// Busca primero en SQL (datos persistidos); si no hay datos, retorna null
-        /// (el scheduler n8n se encarga de poblar los datos).
+        /// (Activepieces se encarga de poblar los datos).
         /// </summary>
         /// <param name="idLote">ID del lote</param>
         /// <param name="idCampania">Campaña para filtrar (opcional)</param>
@@ -41,7 +43,7 @@ namespace AgroForm.Business.Contracts
 
         /// <summary>
         /// Obtiene la lista de lotes pendientes de actualización satelital
-        /// (para el scheduler n8n).
+        /// (para el scheduler Activepieces).
         /// </summary>
         /// <param name="diasSinActualizar">Días sin actualizar para considerar pendiente. Default: 5</param>
         /// <param name="idLicencia">Licencia específica (opcional)</param>
@@ -53,7 +55,8 @@ namespace AgroForm.Business.Contracts
         /// usando la STAC API de Copernicus (stac.dataspace.copernicus.eu).
         ///
         /// Retorna las escenas ordenadas por cobertura de nubes ascendente (mejores primero).
-        /// Útil para determinar qué fechas tienen datos disponibles antes de llamar a Processing API.
+        /// Útil para determinar qué fechas tienen datos disponibles antes de llamar a Statistical API.
+        /// Lanza HttpRequestException si STAC responde un error HTTP no exitoso.
         /// </summary>
         /// <param name="geometryJson">Geometría GeoJSON del polígono del lote</param>
         /// <param name="fechaDesde">Inicio del rango de búsqueda</param>
@@ -66,17 +69,17 @@ namespace AgroForm.Business.Contracts
             int maxCloudCover = 80, int maxResults = 10);
 
         /// <summary>
-        /// Actualiza los índices satelitales de un lote consultando Copernicus Processing API
-        /// y persistiendo en SQL. Usado por n8n scheduler o bajo demanda.
+        /// Actualiza los índices satelitales de un lote consultando la Statistical API de
+        /// Copernicus y persistiendo en SQL. Usado por Activepieces o bajo demanda.
         ///
-        /// Para optimizar, primero descubre escenas vía STAC API y solo consulta Processing API
-        /// para las fechas con datos disponibles.
+        /// Para optimizar, primero descubre escenas vía STAC API y luego consulta la
+        /// Statistical API para el rango solicitado.
         /// </summary>
         /// <param name="idLote">ID del lote a actualizar</param>
         /// <param name="fechaDesde">Fecha desde (opcional, default: 30 días atrás)</param>
         /// <param name="fechaHasta">Fecha hasta (opcional, default: hoy)</param>
-        /// <returns>Cantidad de registros insertados</returns>
-        Task<int> ActualizarIndicesLoteAsync(int idLote, DateTime? fechaDesde = null, DateTime? fechaHasta = null);
+        /// <returns>Resultado con la cantidad de registros insertados o el error controlado</returns>
+        Task<OperationResult<int>> ActualizarIndicesLoteAsync(int idLote, DateTime? fechaDesde = null, DateTime? fechaHasta = null);
 
         /// <summary>
         /// Verifica la salud del servicio satelital probando la conexión con Copernicus OIDC.

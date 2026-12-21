@@ -8,7 +8,8 @@ namespace AgroForm.Business.Contracts
     /// Crear OAuth Client en: https://identity.dataspace.copernicus.eu/
     /// 
     /// APIs utilizadas:
-    /// - Processing API: https://sh.dataspace.copernicus.eu/process/v1
+    /// - Processing API: https://sh.dataspace.copernicus.eu/api/v1/process
+    /// - Statistical API: https://sh.dataspace.copernicus.eu/statistics/v1
     /// - STAC API: https://stac.dataspace.copernicus.eu/v1
     /// - Auth OIDC: https://identity.dataspace.copernicus.eu/auth/realms/CDSE/protocol/openid-connect/token
     /// 
@@ -27,7 +28,7 @@ namespace AgroForm.Business.Contracts
         public string ClientSecret { get; set; } = string.Empty;
 
         /// <summary>
-        /// URL base de la Processing API de Copernicus (sin trailing slash)
+        /// URL base de las APIs Processing y Statistical de Copernicus (sin trailing slash)
         /// Default: https://sh.dataspace.copernicus.eu
         /// </summary>
         public string BaseUrl { get; set; } = "https://sh.dataspace.copernicus.eu";
@@ -39,7 +40,8 @@ namespace AgroForm.Business.Contracts
         public string AuthUrl { get; set; } = "https://identity.dataspace.copernicus.eu/auth/realms/CDSE/protocol/openid-connect/token";
 
         /// <summary>
-        /// URL base de la STAC API de Copernicus (sin trailing slash)
+        /// URL base de la STAC API de Copernicus (sin trailing slash).
+        /// Puede incluir el esquema https://; el servicio lo normaliza al construir la URL.
         /// Default: https://stac.dataspace.copernicus.eu
         /// </summary>
         public string StacBaseUrl { get; set; } = "https://stac.dataspace.copernicus.eu";

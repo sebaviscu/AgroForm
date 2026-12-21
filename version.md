@@ -84,7 +84,7 @@ cambios incompatibles y migración de esquema.
 - `EstadoFenologico` pasó a entidad opcional: los estados de un cultivo propio ya no son
   globales ni visibles para otras licencias.
 - Los mensajes de error ya no exponen `ex.Message` / SQL / stack traces al cliente.
-- Endpoints satelitales: API key para n8n, `idLicencia` obligatoria en `pendientes`,
+- Endpoints satelitales: API key para Activepieces, `idLicencia` obligatoria en `pendientes`,
   validación de pertenencia de lote/campo, rate limit por lote y 404 previo al rate limit.
 - `Automation:ApiKey` se retiró de `appsettings.json`: debe configurarse por entorno.
 - Se actualizaron `System.Security.Cryptography.Pkcs` (10.0.15) y

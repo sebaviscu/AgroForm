@@ -487,7 +487,7 @@ GO
   NOTAS OPERATIVAS
 =====================================================================
 
-  1. Jobs externos (n8n / scheduler satelital)
+  1. Jobs externos (Activepieces / scheduler satelital)
      Cada conexión debe declarar su contexto antes de leer o escribir:
         EXEC sys.sp_set_session_context N'IdLicencia', <id>, 0;
      Para procesos globales:

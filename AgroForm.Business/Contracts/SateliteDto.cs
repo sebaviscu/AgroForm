@@ -77,7 +77,7 @@ namespace AgroForm.Business.Contracts
     }
 
     /// <summary>
-    /// DTO para el endpoint de lotes pendientes de actualización (usado por n8n)
+    /// DTO para el endpoint de lotes pendientes de actualización (usado por Activepieces)
     /// </summary>
     public class LotePendienteActualizacionDto
     {
