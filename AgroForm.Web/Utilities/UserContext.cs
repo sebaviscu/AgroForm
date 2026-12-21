@@ -23,7 +23,9 @@ namespace AgroForm.Web.Utilities
 
         private const string SimLicenciaSessionKey = "SimulacionLicenciaId";
         private const string SimCampaniaSessionKey = "SimulacionCampaniaId";
+        private const string SimOriginalGuardadaSessionKey = "SimulacionOriginalGuardada";
         private const string CampaniaActivaSessionKey = "CampaniaActiva";
+        public const string SimulacionActivaClaimType = "SimulacionActiva";
 
         public UserContext(IHttpContextAccessor httpContextAccessor, IDataProtectionProvider protectionProvider)
         {
@@ -209,6 +211,7 @@ namespace AgroForm.Web.Utilities
                 session.Remove(SimCampaniaSessionKey);
                 session.Remove("SimulacionOriginalLicenciaId");
                 session.Remove("SimulacionOriginalCampaniaId");
+                session.Remove(SimOriginalGuardadaSessionKey);
             }
         }
 
@@ -234,6 +237,7 @@ namespace AgroForm.Web.Utilities
                 session.Remove(SimCampaniaSessionKey);
                 session.Remove("SimulacionOriginalLicenciaId");
                 session.Remove("SimulacionOriginalCampaniaId");
+                session.Remove(SimOriginalGuardadaSessionKey);
                 _simulationLoaded = true;
                 return;
             }
@@ -267,6 +271,22 @@ namespace AgroForm.Web.Utilities
                 {
                     session.Remove(SimCampaniaSessionKey);
                 }
+            }
+
+            // La sesión puede perderse (reinicio/expiración) antes que la cookie
+            // de autenticación. Si la cookie tiene la marca de simulación, se
+            // mantiene la simulación de forma explícita usando los claims
+            // simulados, y DetenerSimulacion restaura los originales desde la
+            // propia cookie.
+            if (!_simulatedLicenciaId.HasValue
+                && !_simulatedCampaniaId.HasValue
+                && string.Equals(
+                    httpContext?.User?.FindFirst(SimulacionActivaClaimType)?.Value,
+                    "1",
+                    StringComparison.Ordinal))
+            {
+                _simulatedLicenciaId = User.IdLicencia;
+                _simulatedCampaniaId = User.IdCampaña;
             }
 
             _simulationLoaded = true;

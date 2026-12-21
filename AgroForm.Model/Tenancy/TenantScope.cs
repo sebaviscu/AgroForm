@@ -36,6 +36,35 @@ namespace AgroForm.Model.Tenancy
         /// filtro de licencia. Debe usarse solo en login, administración y jobs.
         /// </summary>
         IDisposable BeginSystemScope(string motivo);
+
+        /// <summary>
+        /// Identificador de la cadena de scopes de sistema activa en el flujo
+        /// actual. Los scopes de sistema anidados comparten el mismo valor.
+        /// </summary>
+        long? CurrentSystemScopeId { get; }
+
+        /// <summary>
+        /// Se dispara cuando finaliza el scope de sistema raíz de una cadena,
+        /// es decir, al salir del último scope de sistema activo del flujo.
+        /// </summary>
+        event EventHandler<TenantSystemScopeEndedEventArgs>? SystemScopeEnded;
+    }
+
+    /// <summary>
+    /// Datos del fin de un scope de sistema. El motivo es el texto interno
+    /// declarado en <see cref="ITenantScopeAccessor.BeginSystemScope"/> y no
+    /// debe contener datos sensibles.
+    /// </summary>
+    public sealed class TenantSystemScopeEndedEventArgs : EventArgs
+    {
+        public TenantSystemScopeEndedEventArgs(long scopeId, string? motivo)
+        {
+            ScopeId = scopeId;
+            Motivo = motivo;
+        }
+
+        public long ScopeId { get; }
+        public string? Motivo { get; }
     }
 
     public sealed class TenantScope : ITenantScope
@@ -77,7 +106,11 @@ namespace AgroForm.Model.Tenancy
     public sealed class TenantScopeAccessor : ITenantScopeAccessor
     {
         private static readonly AsyncLocal<ITenantScope?> Ambient = new();
+        private static readonly AsyncLocal<SystemScopeState?> AmbientSystemScope = new();
+        private static long _nextSystemScopeId;
         private ITenantScope? _default;
+
+        public event EventHandler<TenantSystemScopeEndedEventArgs>? SystemScopeEnded;
 
         public ITenantScope? Default
         {
@@ -88,10 +121,16 @@ namespace AgroForm.Model.Tenancy
                 // Compatibilidad con tests/servicios que fijan el tenant por
                 // defecto sin abrir un scope explícito.
                 Ambient.Value = value;
+                AmbientSystemScope.Value = value?.EsScopeSistema == true
+                    ? new SystemScopeState(NextSystemScopeId(), motivo: null)
+                    : null;
             }
         }
 
         public ITenantScope? Current => Ambient.Value ?? _default;
+
+        public long? CurrentSystemScopeId =>
+            Current?.EsScopeSistema == true ? AmbientSystemScope.Value?.Id : null;
 
         /// <summary>
         /// Scope ambiental puro, sin el fallback de <see cref="Default"/>. Los
@@ -102,14 +141,34 @@ namespace AgroForm.Model.Tenancy
 
         public IDisposable BeginScope(ITenantScope scope)
         {
-            var previous = Ambient.Value;
+            var previousAmbient = Ambient.Value;
+            var previousSystemScope = AmbientSystemScope.Value;
+            SystemScopeState? enteredSystemScope = null;
+
+            if (scope?.EsScopeSistema == true)
+            {
+                enteredSystemScope = previousAmbient?.EsScopeSistema == true && previousSystemScope != null
+                    ? previousSystemScope
+                    : new SystemScopeState(NextSystemScopeId(), motivo: null);
+                AmbientSystemScope.Value = enteredSystemScope;
+            }
+            else
+            {
+                AmbientSystemScope.Value = null;
+            }
+
             Ambient.Value = scope;
-            return new ScopeRestorer(previous);
+            return new ScopeRestorer(this, previousAmbient, previousSystemScope, enteredSystemScope);
         }
 
         public IDisposable BeginSystemScope(string motivo)
         {
             var current = Current;
+            var previousSystemScope = AmbientSystemScope.Value;
+            var systemScope = current?.EsScopeSistema == true && previousSystemScope != null
+                ? previousSystemScope
+                : new SystemScopeState(NextSystemScopeId(), motivo);
+
             Ambient.Value = new TenantScope(
                 current?.IdLicencia,
                 current?.IdCampania,
@@ -117,21 +176,70 @@ namespace AgroForm.Model.Tenancy
                 current?.UserName ?? "sistema",
                 current?.EsSuperAdmin ?? false,
                 esScopeSistema: true);
-            return new ScopeRestorer(current);
+            AmbientSystemScope.Value = systemScope;
+            // Se conserva la semántica histórica: BeginSystemScope restaura el
+            // scope resuelto (Current), no el Ambient crudo.
+            return new ScopeRestorer(this, current, previousSystemScope, systemScope);
+        }
+
+        private static long NextSystemScopeId() => Interlocked.Increment(ref _nextSystemScopeId);
+
+        private void NotifySystemScopeEnded(long scopeId, string? motivo)
+        {
+            var handler = SystemScopeEnded;
+            handler?.Invoke(this, new TenantSystemScopeEndedEventArgs(scopeId, motivo));
+        }
+
+        private sealed class SystemScopeState
+        {
+            public SystemScopeState(long id, string? motivo)
+            {
+                Id = id;
+                Motivo = motivo;
+            }
+
+            public long Id { get; }
+            public string? Motivo { get; }
         }
 
         private sealed class ScopeRestorer : IDisposable
         {
-            private readonly ITenantScope? _previous;
+            private readonly TenantScopeAccessor _owner;
+            private readonly ITenantScope? _previousAmbient;
+            private readonly SystemScopeState? _previousSystemScope;
+            private readonly SystemScopeState? _enteredSystemScope;
             private bool _disposed;
 
-            public ScopeRestorer(ITenantScope? previous) => _previous = previous;
+            public ScopeRestorer(
+                TenantScopeAccessor owner,
+                ITenantScope? previousAmbient,
+                SystemScopeState? previousSystemScope,
+                SystemScopeState? enteredSystemScope)
+            {
+                _owner = owner;
+                _previousAmbient = previousAmbient;
+                _previousSystemScope = previousSystemScope;
+                _enteredSystemScope = enteredSystemScope;
+            }
 
             public void Dispose()
             {
                 if (_disposed) return;
                 _disposed = true;
-                Ambient.Value = _previous;
+
+                Ambient.Value = _previousAmbient;
+                AmbientSystemScope.Value = _previousSystemScope;
+
+                if (_enteredSystemScope == null)
+                    return;
+
+                // Si el scope restaurado sigue siendo de sistema (scope anidado),
+                // no se notifica el fin: la cadena sigue activa.
+                var restored = Ambient.Value ?? _owner._default;
+                if (restored?.EsScopeSistema == true)
+                    return;
+
+                _owner.NotifySystemScopeEnded(_enteredSystemScope.Id, _enteredSystemScope.Motivo);
             }
         }
     }

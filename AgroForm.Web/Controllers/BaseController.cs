@@ -57,6 +57,10 @@ namespace AgroForm.Web.Controllers
             entity.ModificationDate = null;
             entity.ModificationUser = null;
 
+            // La licencia y la auditoría de entidades anidadas (por ejemplo
+            // Lotes dentro de CampoVM/CampaniaVM) tampoco pueden venir del payload.
+            NestedEntitySanitizer.Sanitize(entity);
+
             // La licencia sale de IUserContext/claims, nunca del DTO.
             switch (entity)
             {

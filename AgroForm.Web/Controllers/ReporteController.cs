@@ -5,9 +5,11 @@ using AgroForm.Web.Models;
 using AgroForm.Web.Utilities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using static AgroForm.Model.EnumClass;
 
 [Authorize(AuthenticationSchemes = "AgroFormAuth")]
+[EnableRateLimiting("reportes")]
 [Route("[controller]")]
 public class ReporteController : Controller
 {

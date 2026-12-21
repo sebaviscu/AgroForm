@@ -240,7 +240,7 @@ namespace AgroForm.Web.Controllers
             }
 
             // Validar que la licencia esté activa (excepto para SuperAdmin)
-            if (!user.SuperAdmin)
+            if (user.Rol != Roles.SuperAdmin)
             {
                 if (!user.IdLicencia.HasValue)
                 {
@@ -294,7 +294,7 @@ namespace AgroForm.Web.Controllers
             // (por si cambió el rol o la licencia del usuario).
             _cache.Remove(UtilidadService.SessionCacheKeyPrefix + user.Id);
 
-            if (user.SuperAdmin)
+            if (user.Rol == Roles.SuperAdmin)
             {
                 var simulacionActiva = HttpContext.Session.GetString("SimulacionLicenciaId");
                 if (!string.IsNullOrEmpty(simulacionActiva))

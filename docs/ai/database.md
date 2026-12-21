@@ -23,7 +23,7 @@
 ```json
 {
   "ConnectionStrings": {
-    "SQL": "Server=tcp:TestAgroForm.mssql.somee.com,1433;Initial Catalog=TestAgroForm;User ID=andresgarcia_SQLLogin_1;Password=pcot6d83il;TrustServerCertificate=True;"
+    "SQL": "Server=[REDACTADO];Initial Catalog=TestAgroForm;User ID=[REDACTADO];Password=[REDACTADO];TrustServerCertificate=True;"
   }
 }
 ```

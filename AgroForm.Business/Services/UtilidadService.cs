@@ -157,7 +157,9 @@ namespace AgroForm.Business.Services
                         return new DatosSesionUsuario(false, usuario.Rol, false, usuario.IdLicencia, false, false, null);
 
                     // El SuperAdmin puede operar sin licencia propia (simula una).
-                    if (usuario.SuperAdmin || usuario.Rol == Roles.SuperAdmin)
+                    // La única fuente de verdad del rol privilegiado es Roles.SuperAdmin;
+                    // el flag booleano histórico no debe saltar la validación de licencia.
+                    if (usuario.Rol == Roles.SuperAdmin)
                         return new DatosSesionUsuario(true, usuario.Rol, true, usuario.IdLicencia, true, false, null);
 
                     if (!usuario.IdLicencia.HasValue)

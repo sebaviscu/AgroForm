@@ -8,6 +8,7 @@ using Humanizer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
+using Microsoft.AspNetCore.RateLimiting;
 using static AgroForm.Model.EnumClass;
 
 namespace AgroForm.Web.Controllers
@@ -120,8 +121,12 @@ namespace AgroForm.Web.Controllers
         }
 
         [HttpGet]
+        [EnableRateLimiting("reportes")]
         public async Task<IActionResult> GetDatosLluvia(int meses = 6, int campoId = 0)
         {
+            meses = Math.Clamp(meses, 1, 120);
+            campoId = Math.Max(0, campoId);
+
             try
             {
                 var result = await _service.GetRegistroClimasAsync(meses, campoId);

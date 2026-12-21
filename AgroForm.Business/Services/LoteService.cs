@@ -54,6 +54,13 @@ namespace AgroForm.Business.Services
                         "El campo no existe o no pertenece a su licencia.",
                         "VALIDATION_ERROR");
                 }
+
+                if (lote.IdCampania > 0 && !await ExisteEnLicenciaAsync<Campania>(lote.IdCampania))
+                {
+                    return OperationResult<List<Lote>>.Failure(
+                        "La campaña no existe o no pertenece a su licencia.",
+                        "VALIDATION_ERROR");
+                }
             }
 
             return await base.CreateRangeAsync(entityList);

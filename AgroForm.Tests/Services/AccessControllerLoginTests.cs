@@ -185,7 +185,8 @@ namespace AgroForm.Tests.Services
             var password = "password123";
             var user = new Usuario
             {
-                Id = 1, Email = email, Nombre = "Admin User", IdLicencia = 1, SuperAdmin = true
+                Id = 1, Email = email, Nombre = "Admin User", IdLicencia = 1,
+                Rol = AgroForm.Model.EnumClass.Roles.SuperAdmin, SuperAdmin = true
             };
 
             _mockUserService.Setup(x => x.GetUserByEmailAsync(email)).ReturnsAsync(user);
@@ -398,7 +399,8 @@ namespace AgroForm.Tests.Services
             var email = "super@example.com";
             var user = new Usuario
             {
-                Id = 1, Email = email, Nombre = "Super", IdLicencia = 1, SuperAdmin = true, Activo = true
+                Id = 1, Email = email, Nombre = "Super", IdLicencia = 1,
+                Rol = AgroForm.Model.EnumClass.Roles.SuperAdmin, SuperAdmin = true, Activo = true
             };
 
             _session.SetString("SimulacionLicenciaId", "1");

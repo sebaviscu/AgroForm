@@ -19,6 +19,7 @@ namespace AgroForm.Web.Controllers
 
         public IActionResult Index()
         {
+            ValidarAutorizacion(new[] { Model.EnumClass.Roles.Administrador });
             return View();
         }
 
@@ -86,6 +87,8 @@ namespace AgroForm.Web.Controllers
         {
             try
             {
+                ValidarAutorizacion(new[] { Model.EnumClass.Roles.Administrador });
+
                 // Obtener IdLicencia del usuario autenticado
                 var claimUser = HttpContext.User;
                 var idLicencia = UtilidadService.GetClaimValue<int?>(claimUser, "Licencia");

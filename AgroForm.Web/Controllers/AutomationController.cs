@@ -1,13 +1,16 @@
 using AgroForm.Business.Contracts;
 using AgroForm.Business.Externos.DolarApi;
 using AgroForm.Model;
+using AgroForm.Web.Utilities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace AgroForm.Web.Controllers
 {
     [ApiController]
     [Route("api/automation")]
+    [EnableRateLimiting("automation")]
     public class AutomationController : ControllerBase
     {
         private readonly ILogger<AutomationController> _logger;
@@ -38,8 +41,7 @@ namespace AgroForm.Web.Controllers
         {
             var validApiKey = _configuration["Automation:ApiKey"];
 
-            return !string.IsNullOrWhiteSpace(apiKey)
-                   && apiKey == validApiKey;
+            return ApiKeyComparer.IsMatch(apiKey, validApiKey);
         }
 
         /// <summary>

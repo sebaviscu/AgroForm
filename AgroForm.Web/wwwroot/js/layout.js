@@ -19,11 +19,16 @@ function cargarConfiguracionMonedaModal() {
                 // Cargar dropdown de tipos de dólar
                 var select = $('#tipoDolarModal');
                 select.empty();
-                select.append('<option value="">Seleccione un tipo de dólar</option>');
-                
+                select.append($('<option>').val('').text('Seleccione un tipo de dólar'));
+
                 response.object.monedasDisponibles.forEach(function(moneda) {
-                    var selected = moneda.id === response.object.idMonedaReferencia ? 'selected' : '';
-                    select.append(`<option value="${moneda.id}" ${selected}>${moneda.nombre}</option>`);
+                    // Construir la opción con DOM/jQuery para no interpretar el
+                    // nombre de la moneda como HTML.
+                    var $opcion = $('<option>').val(moneda.id).text(moneda.nombre);
+                    if (moneda.id === response.object.idMonedaReferencia) {
+                        $opcion.prop('selected', true);
+                    }
+                    select.append($opcion);
                 });
             } else {
                 mostrarMensaje(response.message || 'Error al cargar configuración', 'error');
@@ -98,18 +103,18 @@ function detenerSimulacion() {
                 },
                 success: function (response) {
                     if (response.success) {
-                        toastr.success(response.message);
+                        mostrarMensaje(response.message, 'success');
                         actualizarEstadoSimulacion();
                         // Volver a la vista de administrador
                         setTimeout(() => {
                             window.location.href = response.redirectUrl || '/Administrador/Index';
                         }, 800);
                     } else {
-                        toastr.error(response.message);
+                        mostrarMensaje(response.message, 'error');
                     }
                 },
                 error: function (xhr, status, error) {
-                    toastr.error('Error al detener simulación: ' + (xhr.responseJSON?.message || error));
+                    mostrarMensaje('Error al detener simulación: ' + (xhr.responseJSON?.message || error), 'error');
                 }
             });
         }

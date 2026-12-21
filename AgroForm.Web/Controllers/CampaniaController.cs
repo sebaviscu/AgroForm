@@ -103,6 +103,13 @@ namespace AgroForm.Web.Controllers
             // Los lotes solo se crean si la campaña se actualizó correctamente.
             if (entity.Lotes != null && entity.Lotes.Any())
             {
+                // La campaña destino sale del registro actualizado, nunca del
+                // payload del lote anidado.
+                foreach (var lote in entity.Lotes)
+                {
+                    lote.IdCampania = entity.Id;
+                }
+
                 var lotesResult = await _loteService.CreateRangeAsync(entity.Lotes.ToList());
                 if (!lotesResult.Success)
                 {

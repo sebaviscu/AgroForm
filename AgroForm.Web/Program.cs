@@ -45,6 +45,18 @@ public class Program
 
             var builder = WebApplication.CreateBuilder(args);
 
+            // En producción no se acepta wildcard de hosts: un Host header
+            // arbitrario puede envenenar enlaces/redirects. Configurar
+            // AllowedHosts con los dominios reales (separados por ';').
+            var allowedHostsConfig = builder.Configuration["AllowedHosts"];
+            if (!builder.Environment.IsDevelopment()
+                && (string.IsNullOrWhiteSpace(allowedHostsConfig)
+                    || allowedHostsConfig.Contains('*', StringComparison.Ordinal)))
+            {
+                throw new InvalidOperationException(
+                    "AllowedHosts debe configurarse con dominios explícitos en producción; no se permite '*'.");
+            }
+
             // Configuración de Serilog
             var logsDirectory = Path.Combine(builder.Environment.ContentRootPath, "logs");
             if (!Directory.Exists(logsDirectory))
@@ -54,6 +66,12 @@ public class Program
 
             Log.Logger = new LoggerConfiguration()
                 .MinimumLevel.Warning()
+                // Auditoría del fin de los scopes de sistema (motivo/ScopeId):
+                // se permite Information solo para esta categoría; el resto
+                // del logging sigue en Warning o superior.
+                .MinimumLevel.Override(
+                    "AgroForm.Data.Security.TenantSessionContextInterceptor",
+                    Serilog.Events.LogEventLevel.Information)
                 .Enrich.FromLogContext()
                 .Filter.ByExcluding(logEvent =>
                     logEvent.Exception is UnauthorizedAccessException)
@@ -61,7 +79,7 @@ public class Program
                     Path.Combine(logsDirectory, "logfile.txt"),
                     rollingInterval: RollingInterval.Month,
                     retainedFileCountLimit: 3,
-                    restrictedToMinimumLevel: Serilog.Events.LogEventLevel.Warning
+                    restrictedToMinimumLevel: Serilog.Events.LogEventLevel.Information
                 )
                 .WriteTo.Console()
                 .CreateLogger();
@@ -209,8 +227,10 @@ public class Program
                             .AllowAnyHeader()
                             .AllowAnyMethod();
                     }
-                    else
+                    else if (builder.Environment.IsDevelopment())
                     {
+                        // Solo en desarrollo se permite el fallback a localhost;
+                        // en producción sin orígenes configurados CORS queda cerrado.
                         app.WithOrigins()
                             .AllowAnyHeader()
                             .AllowAnyMethod()
@@ -229,7 +249,8 @@ public class Program
 
             builder.Services.AddSingleton(sp => new TenantSessionContextInterceptor(
                 sp.GetRequiredService<ITenantScopeAccessor>(),
-                systemConnectionString));
+                systemConnectionString,
+                sp.GetService<ILogger<TenantSessionContextInterceptor>>()));
 
             var connectionString = builder.Configuration.GetConnectionString("SQL");
             if (string.IsNullOrWhiteSpace(connectionString))
@@ -265,6 +286,12 @@ public class Program
                             Window = TimeSpan.FromMinutes(1),
                             QueueLimit = 0
                         }));
+
+                // Endpoints costosos: reportes/satelite por usuario (fallback IP)
+                // y automatizacion por huella de API key valida o IP si es invalida.
+                options.AddPolicy(RateLimitPolicies.Reportes, RateLimitPolicies.PartitionReportes);
+                options.AddPolicy(RateLimitPolicies.Satelite, RateLimitPolicies.PartitionSatelite);
+                options.AddPolicy(RateLimitPolicies.Automatizacion, RateLimitPolicies.PartitionAutomatizacion);
             });
 
             // Servicios de aplicación

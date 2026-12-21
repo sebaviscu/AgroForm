@@ -29,6 +29,8 @@ namespace AgroForm.Business.Services
 
                 foreach (var item in entity.Lotes ?? new List<Lote>())
                 {
+                    item.Id = 0;
+                    item.IdCampania = 0; // EF completa la FK con la campaña nueva
                     item.IdLicencia = _userContext.IdLicencia;
                 }
 
