@@ -154,7 +154,7 @@ EXEC sys.sp_set_session_context @key = N'EsSistema', @value = @EsSistema, @read_
                 ["App:PublicBaseUrl"] = "https://app.agroform.test",
                 ["Registro:TokenHorasVigencia"] = "24",
                 ["Email:OmitirEnvios"] = "true",
-                ["Email:FromName"] = "AgroLab"
+                ["Email:FromName"] = "RindeCampo"
             })
             .Build();
 

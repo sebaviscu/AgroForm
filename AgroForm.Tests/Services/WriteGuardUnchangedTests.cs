@@ -34,7 +34,7 @@ namespace AgroForm.Tests.Services
                 Asunto = "Global",
                 CuerpoHtml = "<p>ok</p>",
                 Estado = EstadoEmailEnviado.Omitido,
-                Emisor = "AgroLab"
+                Emisor = "RindeCampo"
             });
 
             await DbContext.SaveChangesAsync();

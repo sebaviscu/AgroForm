@@ -53,7 +53,7 @@ auto-registran por convención (`*Service` / `I*Service`).
 | `AgroForm.Web/Views/Registro/ReenviarActivacion.cshtml` | Formulario de reenvío de activación. |
 | `AgroForm.Web/Views/Access/Login.cshtml` | Enlaces a registro y reenvío; botón de reenvío cuando el login detecta cuenta sin confirmar. |
 | `AgroForm.Web/Program.cs` | Políticas de rate limit `registro`, `activacion` y `reenvio` (además de `login`). |
-| `AgroForm.Web/appsettings.Development.json` | `App:PublicBaseUrl`, `Email:OmitirEnvios = true`, `Email:FromName = AgroLab`. |
+| `AgroForm.Web/appsettings.Development.json` | `App:PublicBaseUrl`, `Email:OmitirEnvios = true`, `Email:FromName = RindeCampo`. |
 | `AgroForm.Web/Controllers/MailsEnviadosController.cs` | Visor SuperAdmin de mails: `Index` y `GetMailEnviado`, con autorización `AgroFormAuth` y verificación de rol SuperAdmin. |
 | `AgroForm.Web/Models/MailsEnviadosVM.cs` | ViewModel del visor: filtro, filas, tipos, estados, error funcional y KPIs `Total`, `Enviados`, `ConError`, `Omitidos`. |
 | `AgroForm.Web/Views/MailsEnviados/Index.cshtml` | Vista del visor: filtros, KPIs, acordeón por día, aviso de tope y modal de detalle. |
@@ -250,8 +250,8 @@ sequenceDiagram
 | Clave | Uso | Valor/estado |
 |---|---|---|
 | `Email:ResendKey` | API key de Resend usada como contraseña SMTP | **Secreto**: user-secrets en Development, `Email__ResendKey` en producción. Pendiente de alta. |
-| `Email:FromAddress` | Dirección remitente verificada | Pendiente de dominio verificado (p. ej. `no-reply@agrolab.com.ar`). |
-| `Email:FromName` | Marca visible del remitente | En Development: `AgroLab`. El `From` sale como `{FromName} {origen}` (p. ej. `AgroLab Activación`). |
+| `Email:FromAddress` | Dirección remitente verificada | Pendiente de dominio verificado (p. ej. `no-reply@rindecampo.com.ar`). |
+| `Email:FromName` | Marca visible del remitente | En Development: `RindeCampo`. El `From` sale como `{FromName} {origen}` (p. ej. `RindeCampo Activación`). |
 | `Email:ReplyTo` | Buzón de respuesta (`Reply-To`) | Opcional. |
 | `Email:ListUnsubscribe` | Buzón de baja | Opcional; se agrega como header `List-Unsubscribe: <mailto:{valor}?subject=Unsubscribe>`. |
 | `Email:OmitirEnvios` | Si es `true`, no abre SMTP y audita `Omitido` | `true` en `appsettings.Development.json` (dev/demo/tests). |
@@ -272,7 +272,7 @@ con rotación propuesta cada 180 días o ante sospecha.
   `SendMailAsync(mail, ct)` (se asigna además `SmtpClient.Timeout = 30000`, aunque el envío
   async se controla con el token).
 - **Formato:** `MailMessage` con `From = new MailAddress(FromAddress, "{FromName} Activación")`,
-  asunto "Activá tu cuenta en AgroLab", cuerpo `text/plain` generado por `HtmlToPlainText` y
+  asunto "Activá tu cuenta en RindeCampo", cuerpo `text/plain` generado por `HtmlToPlainText` y
   vista alternativa `text/html` (`AlternateView`), UTF-8.
 - **Headers:** `Reply-To` si `Email:ReplyTo` está configurado, `List-Unsubscribe` si
   `Email:ListUnsubscribe` está configurado y `X-Entity-Ref-ID` con un `Guid.NewGuid()`.
@@ -301,7 +301,7 @@ con rotación propuesta cada 180 días o ante sospecha.
 2. Dar de alta el dominio de envío en Resend y configurar los registros DNS que indique el
    proveedor, incluidos **SPF y DKIM**; esperar la verificación del dominio.
 3. Configurar `Email__FromAddress` con una dirección del dominio verificado y
-   `Email__FromName` (por ejemplo `AgroLab`).
+   `Email__FromName` (por ejemplo `RindeCampo`).
 4. Configurar `App__PublicBaseUrl` con la URL HTTPS pública real (afecta links de activación y
    logo de los mails).
 5. Configurar `Email__OmitirEnvios=false` en producción (en Development debe permanecer
@@ -331,7 +331,7 @@ con rotación propuesta cada 180 días o ante sospecha.
 | `CuerpoHtml` | `NVARCHAR(MAX) NOT NULL` | HTML final tal cual se envió; **incluye el link con el token**. |
 | `Estado` | `NVARCHAR(20) NOT NULL` | `Enviado`, `Error` u `Omitido`. |
 | `Error` | `NVARCHAR(MAX) NULL` | Detalle de la excepción o motivo de omisión. |
-| `Emisor` | `NVARCHAR(150) NULL` | Marca configurada (p. ej. `AgroLab`). |
+| `Emisor` | `NVARCHAR(150) NULL` | Marca configurada (p. ej. `RindeCampo`). |
 | `Referencia` | `NVARCHAR(100) NULL` | Contexto del envío; en activación: `Licencia:{id};Usuario:{id}`. |
 
 Índice: `IX_EmailEnviado_Fecha` sobre `Fecha`.

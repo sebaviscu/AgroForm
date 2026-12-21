@@ -279,7 +279,7 @@ function crearCuerpoExitoso(overrides = {}) {
     cuerpoHtml: '<p>Hola <strong>Ana</strong></p><script>window.parent.alert(1)</script>',
     estado: 'Enviado',
     error: null,
-    emisor: 'AgroLab',
+    emisor: 'RindeCampo',
     referencia: 'Licencia 12',
     ...overrides
   };
@@ -479,7 +479,7 @@ test('abrirDetalleMail exitoso carga metadatos con text y el HTML en srcdoc', ()
   );
   assert.equal(entorno.elemento('detalleMailEstado').textContent, 'Enviado');
   assert.equal(entorno.elemento('detalleMailEstado').getAttribute('class'), 'badge bg-success');
-  assert.equal(entorno.elemento('detalleMailEmisor').textContent, 'AgroLab');
+  assert.equal(entorno.elemento('detalleMailEmisor').textContent, 'RindeCampo');
   assert.equal(entorno.elemento('detalleMailReferencia').textContent, 'Licencia 12');
   assert.equal(entorno.elemento('detalleMailErrorFilaEtiqueta').classList.contains('d-none'), true);
   assert.equal(entorno.elemento('detalleMailErrorFila').classList.contains('d-none'), true);

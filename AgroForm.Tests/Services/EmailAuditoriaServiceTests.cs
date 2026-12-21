@@ -25,7 +25,7 @@ namespace AgroForm.Tests.Services
             Destinatarios = destinatario,
             Asunto = asunto,
             CuerpoHtml = "<p>cuerpo</p>",
-            Emisor = "AgroLab",
+            Emisor = "RindeCampo",
             Referencia = referencia,
             Error = estado == EstadoEmailEnviado.Error ? "boom" : null
         };
@@ -44,7 +44,7 @@ namespace AgroForm.Tests.Services
             Assert.Equal(EstadoEmailEnviado.Enviado, guardado.Estado);
             Assert.Equal("juan@example.com", guardado.Destinatarios);
             Assert.Equal("<p>cuerpo</p>", guardado.CuerpoHtml);
-            Assert.Equal("AgroLab", guardado.Emisor);
+            Assert.Equal("RindeCampo", guardado.Emisor);
             Assert.Equal("Licencia:1;Usuario:2", guardado.Referencia);
         }
 

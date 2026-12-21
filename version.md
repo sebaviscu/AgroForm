@@ -7,6 +7,110 @@ conserva como entrada de release y se actualiza al cerrar cada versión.
 
 ## Log de cambios
 
+### 2026-12-21 — Landing: botón "Ingresar" en la barra superior
+
+- Se reemplazó el botón "Iniciar sesión" de la barra superior de la landing por **Ingresar** (enlace a `/Access/Login`) y se ubicó como último botón a la derecha; también se actualizó el enlace del footer a "Ingresar".
+- Archivos tocados: `AgroForm.Web/wwwroot/index.html`, `version.md`.
+- Verificación:
+  - `dotnet build AgroForm.Web/AgroForm.Web.csproj --nologo --no-restore -v:q` → **0 errores** (advertencias preexistentes).
+  - Revisión estática del HTML: el botón superior derecho "Ingresar" enlaza a `/Access/Login`; el footer también.
+  - No aplica test automatizado de UI para la landing (no hay Playwright corriendo la app en esta tarea).
+
+### 2026-12-21 — Fase 0 (incremento 1): marca RindeCampo, landing inicial y base SEO/GEO
+
+- Se unificó la marca comercial a **RindeCampo** en toda la superficie visible: login, registro/activación/reenvío, layout, menú lateral, política de privacidad, PDFs, emails de activación, manifest PWA, `appsettings.Development.json`, landing pública y tests que asertaban la marca anterior. Se eliminó la referencia residual "AgroApp" del layout.
+- Se reescribió la landing pública (`wwwroot/index.html` y `wwwroot/css/landing.css`) con el posicionamiento "Que tu campo rinda cuentas": propuesta de valor, funcionalidades disponibles en beta (sin prometer offline/WhatsApp/IA/stock/ganadería), pasos, planes tentativos (beta gratuita Campo Único; Pro y Asesor/Empresa próximamente), FAQ, metadatos SEO/Open Graph/Twitter, `schema.org` (`Organization`, `SoftwareApplication`, `FAQPage`), contacto `hola@rindecampo.com.ar` y CTAs a registro/login. Se eliminaron el simulador de precios viejo, los módulos Base/Premium/Agro/Ganadero y el WhatsApp placeholder.
+- Se agregó la página pública `wwwroot/privacidad.html` y se enlazó desde el footer de la landing; se corrigieron `lang` y metadatos del login.
+- Se agregaron `wwwroot/llms.txt`, `wwwroot/robots.txt` y `wwwroot/sitemap.xml` como base de GEO/SEO. Queda pendiente la página `/ia` y la verificación/registro del dominio.
+- Se marcó `plans/landing-page-plan.md` como **SUPERSEDED** y se actualizaron `docs/registro-activacion-mails.md`, `docs/produccion/runbook-despliegue.md` y los documentos de producto (`docs/producto/analisis-competitivo-y-estrategia.md`, `docs/producto/hoja-de-ruta.md`) con el estado de avance.
+- Archivos tocados:
+  - Web/UI: `AgroForm.Web/Views/Access/Login.cshtml`,
+    `AgroForm.Web/Views/Registro/{Activar,ReenviarActivacion,Registro,RegistroEnviado}.cshtml`,
+    `AgroForm.Web/Views/Shared/_Layout.cshtml`,
+    `AgroForm.Web/Views/Shared/Components/MenuLateral/Default.cshtml`,
+    `AgroForm.Web/Views/Home/Privacy.cshtml`,
+    `AgroForm.Web/wwwroot/index.html`, `AgroForm.Web/wwwroot/css/landing.css`,
+    `AgroForm.Web/wwwroot/manifest.json`, `AgroForm.Web/wwwroot/llms.txt` (nuevo),
+    `AgroForm.Web/wwwroot/robots.txt` (nuevo), `AgroForm.Web/wwwroot/sitemap.xml` (nuevo),
+    `AgroForm.Web/wwwroot/privacidad.html` (nuevo),
+    `AgroForm.Web/appsettings.Development.json`.
+  - Business: `AgroForm.Business/Services/PdfService.cs`,
+    `AgroForm.Business/Utilities/EmailService.cs`.
+  - Tests: `AgroForm.Tests/Services/{EmailAuditoriaServiceTests,EmailServiceCoverageTests,EmailServiceTests,EmailSmtpAndAuditoriaEdgeTests,WriteGuardUnchangedTests}.cs`,
+    `AgroForm.Tests.Integration/{RegistroFlujoIntegrationTests,RegistroMailsIntegrationTests,RegistroRetryYMigrationIntegrationTests}.cs`,
+    `AgroForm.Tests.E2E/js-tests/mailsEnviados.test.cjs`, `AgroForm.Tests.E2E/tests/smoke.spec.ts`.
+  - Documentación: `docs/producto/{analisis-competitivo-y-estrategia,hoja-de-ruta}.md`,
+    `docs/registro-activacion-mails.md`, `docs/produccion/runbook-despliegue.md`,
+    `plans/landing-page-plan.md`, `version.md`.
+- Verificación:
+  - `dotnet build AgroForm.sln --nologo` → **0 errores** (144 advertencias preexistentes de nullable/analyzers).
+  - `dotnet test AgroForm.Tests/AgroForm.Tests.csproj --nologo --no-build` → **1271/1271**.
+  - `dotnet test AgroForm.Tests.Integration/AgroForm.Tests.Integration.csproj --nologo --no-build --filter "FullyQualifiedName~RegistroFlujoIntegrationTests|FullyQualifiedName~RegistroRetryYMigrationIntegrationTests|FullyQualifiedName~RegistroMailsIntegrationTests"` → **12/12**.
+  - `cd AgroForm.Tests.E2E && npm run test:js` → **89/89**.
+  - No aplica: no se ejecutó E2E Playwright completo (requiere app corriendo y credenciales), no se ejecutó DDL, no se desplegó y no se hizo commit.
+- Pendientes de Fase 0: verificación/registro de dominio y marca (NIC.ar/INPI/redes), P0.1/UAT/secretos, PWA móvil/offline, PDF compartible con marca, precio de grano configurable, importación Excel/KML, onboarding y entrevistas/design partners.
+
+### 2026-12-21 — Revisión de cambios recientes y consolidación de pendientes
+
+- Se revisó todo lo hecho desde el 11/12/2026 (`816c49a`, `c8481d7`) hasta hoy
+  (`4a634ff`, `040b8e7`, `77ed347`, `5f6bfdb`, `6f9fac2`), el estado del árbol
+  (limpio; `master` 5 commits adelante de `origin/master`, sin push) y los planes,
+  documentos de seguridad/implementación/producción/producto, scripts SQL, CI y
+  `version.md`.
+- Resumen del período: corrección de la integración Copernicus y guía Activepieces;
+  cierre parcial de brechas de seguridad (simulación SuperAdmin, system scope/RLS, rate
+  limits, XSS residual, higiene de secretos, CI estático); acopio en el PDF de cierre y
+  reemplazo por campaña; registro público, activación por mail con Resend SMTP y visor
+  `MailsEnviados`; lluvia automática Open-Meteo con avisos agrupados, campana y modal;
+  hoja de ruta y análisis competitivo RindeCampo; actualizaciones de documentación y
+  changelog.
+- Archivos tocados: `version.md` (esta entrada; revisión sin cambios de código).
+- Verificación: revisión de `git log`, `git status`, `git branch -vv`, `.github/workflows/ci.yml`,
+  scripts SQL y documentación de planes/seguridad/producción/producto. Cambio solo de
+  documentación; no aplica build ni tests.
+- Pendientes consolidados (detalle en `docs/seguridad/auditoria-2026-12.md`,
+  `docs/seguridad/implementacion-2026-12.md`, `docs/seguridad/implementacion-2026-12-21.md`,
+  `docs/registro-activacion-mails.md`, `docs/implementacion/lluvia-automatica-2026-12.md`,
+  `docs/produccion/copernicus-integracion.md`, `docs/produccion/activepieces-copernicus.md`
+  y `docs/producto/hoja-de-ruta.md`):
+  - **Bloqueantes operativos (P0.1, manuales):** rotar credenciales históricas
+    (`ConnectionStrings:SQL/SQLSystem`, Copernicus, `Automation:ApiKey`, `DefaultConnection`),
+    regenerar el key ring de DataProtection y revocar cookies viejas, purgar el historial Git
+    con coordinación de clones y pasar gitleaks a full-history; definir
+    `DataProtection:KeysPath` fuera del repo/artefacto con ACL/cifrado y probar restore;
+    completar UAT, staging con configuración de producción, backup/restore, monitoreo y
+    rollback probados; excluir `.pubxml.user`/perfiles del artefacto de publish.
+  - **Publicación pendiente:** los 5 commits del 21/12 están solo en local
+    (`master` adelante de `origin/master`).
+  - **Seguridad P1/P2:** CSP con nonces/hashes y SRI/versiones fijas de CDN (hoy `toastr`
+    `latest`, `sweetalert2@11`, Phosphor sin versión, etc.); grants RLS por tabla; FKs/validación
+    de referencias opcionales (`IdCicloCultivo`, cultivos/catálogos) y saneamiento del histórico
+    `SuperAdmin=1`; API keys por licencia con hash/rotación/scoping; cuota y limpieza proactiva
+    de caché de tiles; caché distribuida para lockout/sesión multi-instancia;
+    `AllowedHosts`/CORS reales por entorno, HSTS/headers y caché de estáticos; confirmar la
+    matriz de lecturas sensibles; MFA, recuperación/cambio de contraseña, sesiones activas,
+    lockout distribuido, fallback HMAC y timing de login; auditoría administrativa, health
+    checks sin detalle, gitleaks full-history + gate de vulnerabilidades + SAST/CodeQL en CI y
+    E2E autenticado en staging.
+  - **Operación de lo nuevo:** habilitar Resend (cuenta/dominio, SPF/DKIM,
+    `Email__ResendKey`, `Email__FromAddress/FromName`, `App__PublicBaseUrl` HTTPS real,
+    `Email__OmitirEnvios=false` en producción y prueba de entrega/visor); crear/importar el
+    workflow de Activepieces (no versionado), configurar `Automation__ApiKey` y credenciales
+    Copernicus, cargar `LotesGeometria` (sin UI/importador), completar migración/RLS en local y
+    staging, health check activo STAC/Statistical/Processing y smoke satelital; programar el job
+    de lluvia (`POST /api/automation/lluvia/consultar`) y evaluar el plan comercial de
+    Open-Meteo; aplicar los scripts SQL pendientes sobre bases existentes solo con backup y
+    autorización (no se ejecutó DDL).
+  - **Producto/RindeCampo:** verificar/reservar marca (NIC.ar/INPI/redes) y unificar
+    AgroLab/AgroForm→RindeCampo; definir límites y cupos del plan Gratis; recuperación de
+    contraseña, avisos de vencimiento/bienvenida, outbox si se exige reintento garantizado y
+    KPIs exactos del visor; MVP beta (PWA móvil/offline, PDF de cierre compartible con marca
+    configurable, precio de grano configurable, importación Excel/CSV/KML, onboarding,
+    landing/`llms.txt`/`/ia`, entrevistas y design partners); reescribir
+    `plans/landing-page-plan.md`; lluvia por lote/IoT, pronóstico persistido, alertas
+    push/email/SMS, SignalR, backfill > 92 días y fuentes alternativas; ganadería recién tras
+    el gate de Fase 4.
+
 ### 2026-12-21 — Revisión externa y cierre de cobertura de registro/activación/mails
 
 - Revisión externa independiente sin hallazgos bloqueantes (P0/Alto). Se corrigieron los

@@ -63,7 +63,7 @@ namespace AgroForm.Tests.Services
             Assert.Contains("Activá tu cuenta", capturado.Asunto);
             Assert.Equal(EstadoEmailEnviado.Omitido, capturado.Estado);
             Assert.Equal("Envío omitido por configuración.", capturado.Error);
-            Assert.Equal("AgroLab", capturado.Emisor);
+            Assert.Equal("RindeCampo", capturado.Emisor);
             Assert.Equal("Licencia:1;Usuario:2", capturado.Referencia);
             Assert.Contains(url, capturado.CuerpoHtml);
             Assert.Contains("https://app.agroform.test/images/logo.png", capturado.CuerpoHtml);

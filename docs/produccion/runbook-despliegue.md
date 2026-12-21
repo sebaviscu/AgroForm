@@ -89,7 +89,7 @@ La aplicación falla al arrancar si falta `ConnectionStrings:SQL`, `ConnectionSt
 | `App__PublicBaseUrl` | Sí en producción | URL pública canónica para links de activación, registro y logo de mails | Debe ser absoluta (`https://app.tudominio.com`); el arranque falla si falta o es inválida fuera de Development. |
 | `Email__ResendKey` | Si se envían mails reales | API key de Resend (contraseña SMTP `resend`) | Secreto en bóveda/variable de entorno; nunca en `appsettings*.json`. En Development puede omitirse con `Email__OmitirEnvios=true`. |
 | `Email__FromAddress` | Si se envían mails reales | Remitente verificado en Resend | Dominio con SPF/DKIM verificados; por ejemplo `no-reply@tudominio.com`. |
-| `Email__FromName` | Opcional | Nombre visible del remitente | Por defecto `AgroLab`; el `From` sale como `{FromName} Activación`. |
+| `Email__FromName` | Opcional | Nombre visible del remitente | Por defecto `RindeCampo`; el `From` sale como `{FromName} Activación`. |
 | `Email__ReplyTo` / `Email__ListUnsubscribe` | Opcional | Buzón de respuesta / baja | Solo si se configuró un buzón monitoreado. |
 | `Email__OmitirEnvios` | Recomendada en QA/demo | Si es `true`, no abre SMTP y audita `Omitido` | En producción real debe quedar `false` o ausente. En Development `appsettings.Development.json` lo deja en `true`. |
 | `DataProtection__KeysPath` | Muy recomendada | Key ring persistente | Ruta absoluta, por ejemplo `D:\AgroForm\keys`; nunca dentro del repo ni del artefacto. |

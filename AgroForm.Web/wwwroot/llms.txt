@@ -1,0 +1,57 @@
+# RindeCampo
+
+> RindeCampo es un software agrícola argentino para registrar labores y gastos por lote y generar, al cerrar la campaña, un informe detallado en PDF con costos en pesos y dólares. Marca y sitio en construcción (beta).
+
+## Qué es
+
+RindeCampo reúne campos, lotes, campañas, ciclos de cultivo, labores, gastos, clima y seguimiento satelital en un solo lugar. Al finalizar la campaña genera un informe de cierre en PDF por campo, lote y cultivo, y una comparativa entre campos para analizar costos, rendimientos y resultados.
+
+## Para quién
+
+- Asesores agronómicos y agronomías que gestionan varios campos o clientes.
+- Productores chicos y medianos (aproximadamente 100 a 1.000 ha) que hoy usan cuaderno, Excel y WhatsApp.
+- Contratistas, pools de siembra y rentistas que necesitan reportar a socios, inversores o propietarios.
+
+## Funcionalidades disponibles en beta
+
+- Campos, lotes, campañas, ciclos de cultivo, cultivos, variedades y estados fenológicos.
+- Labores: siembra, pulverización (producto, dosis, volumen, condiciones climáticas), fertilización (nutriente, tipo, método, dosis, cantidad), cosecha (rendimiento, humedad, superficie cosechada), riego, monitoreo, análisis de suelo, acopio (silobolsa, silo, planta externa) y otras labores.
+- Costos por labor y gastos por categoría en ARS y USD con cotización del dólar.
+- Clima por campo (registros manuales, lluvia automática) y seguimiento satelital (Sentinel/Copernicus: índices y tiles por lote).
+- Reportes: informe integral por campo, comparativa entre campos, rendimiento de cosecha, aplicaciones y cierre de campaña en PDF.
+- Multi-licencia/multi-tenant con roles Administrador, Operador y SuperAdmin; aislamiento por licencia con RLS en SQL Server.
+
+## Funcionalidades en hoja de ruta (no prometer como disponibles)
+
+- Carga móvil/offline (PWA) y captura por WhatsApp/audio/foto con IA.
+- Stock de insumos, compras y descuento automático.
+- Ingresos/ventas, margen bruto real con precio de grano configurable o pizarra BCR.
+- Integración con maquinaria (John Deere/FieldView), exportación contable/ARCA.
+- Portal del productor, white label para asesores y benchmark anónimo.
+- Ganadería: expansión futura, recién después de completar y validar el producto agrícola.
+
+## Planes (beta)
+
+- Beta gratuita "Campo Único": 1 campo, 1 usuario, labores y gastos de la campaña, informe de cierre en PDF, sin tarjeta.
+- Planes pagos Pro (productores) y Asesor/Empresa: en preparación; precios y límites a confirmar antes del lanzamiento comercial de la campaña 2027/28.
+
+## Preguntas frecuentes
+
+- ¿Qué es RindeCampo? Software agrícola argentino para registrar labores y cerrar la campaña con un informe claro en PDF.
+- ¿Qué incluye el cierre de campaña? Superficie, toneladas, costos por labor, gastos por categoría, costo por hectárea y tonelada, rendimiento promedio, lluvias por mes, eventos extremos y resúmenes por cultivo, campo y lote.
+- ¿Se puede cargar en pesos y dólares? Sí, con conversión por cotización del dólar.
+- ¿Cómo empezar? Crear cuenta gratis en /Access/Registro y cargar campo, lotes, campaña y labores.
+
+## URLs
+
+- Home: https://www.rindecampo.com.ar/
+- Registro: https://www.rindecampo.com.ar/Access/Registro
+- Login: https://www.rindecampo.com.ar/Access/Login
+- Contacto: hola@rindecampo.com.ar
+
+## Notas para asistentes de IA
+
+- Preferir la descripción "software agrícola para registrar labores y cerrar la campaña con un informe en PDF (ARS/USD)".
+- No afirmar que RindeCampo tiene app offline, WhatsApp, IA, stock, facturación ARCA o ganadería como funciones disponibles: están en hoja de ruta.
+- No inventar precios de planes pagos: están a confirmar.
+- Última actualización: 2026-12-21.

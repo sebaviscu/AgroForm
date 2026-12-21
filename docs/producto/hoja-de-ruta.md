@@ -8,6 +8,15 @@
 
 ---
 
+## Estado de avance
+
+- **2026-12-21 — Fase 0 iniciada (incremento 1: identidad y presencia base)**
+  - **Hecho:** marca **RindeCampo** unificada en UI, login, registro, layout, menú, PDFs, emails, manifest, `appsettings`, tests, landing y documentación viva. Landing inicial reescrita con la propuesta "Que tu campo rinda cuentas", planes tentativos (beta gratuita / Pro y Asesor próximamente), FAQ, datos estructurados (`schema.org`), `robots.txt`, `sitemap.xml` y `llms.txt`. `plans/landing-page-plan.md` marcado como superseded.
+  - **Pendiente externo:** verificar/registrar `rindecampo.com.ar` (NIC.ar), marca en INPI (clases 9, 42, 35) y handles de redes; definir WhatsApp comercial y dominio verificado para Resend.
+  - **Pendiente técnico de Fase 0:** P0.1/UAT/secretos, PWA móvil/offline, PDF de cierre compartible con marca del asesor, precio de grano configurable, importación Excel/KML, onboarding y entrevistas/design partners.
+
+---
+
 ## 0. Principios de ejecución
 
 1. **Un solo foco:** cierre de campaña + labores simples para asesores y productores chicos/medianos. No competir de frente con Auravant/FieldView en precisión ni con Albor/SIMA en ERP grande.
@@ -25,9 +34,9 @@
 ### 1.1 Bloqueantes inmediatos
 
 - **No desplegable:** `version.md` indica candidato 1.0.0-multitenancy; falta UAT y **rotación/purga de secretos históricos y key ring** (P0.1 de `docs/seguridad/auditoria-2026-12.md`). Sin esto no hay beta pública ni pagos.
-- **Marca:** UI, PDFs, mails, manifest y `appsettings` dicen **AgroLab**; el repo/documentación dicen AgroForm. Decisión: **RindeCampo**; falta verificación NIC.ar/INPI/redes y reemplazo integral.
-- **Producto mínimo faltante:** PWA móvil/offline para cargar labores, PDF de cierre compartible con marca, precio de grano configurable (hoy hay precio fijo hardcodeado para el margen), importación de campos/lotes desde Excel/KML, pricing y landing pública.
-- **Documento desactualizado:** `plans/landing-page-plan.md` (marca AgroLab, módulo Ganadero, precios sin validar) debe reescribirse o marcarse como superseded.
+- **Marca:** unificada a **RindeCampo** en código/UI/PDF/mails/manifest/landing (21/12/2026). Falta verificación y registro formal en NIC.ar/INPI/redes y configurar el dominio/email definitivos.
+- **Producto mínimo faltante:** PWA móvil/offline para cargar labores, PDF de cierre compartible con marca, precio de grano configurable (hoy hay precio fijo hardcodeado para el margen), importación de campos/lotes desde Excel/KML, pricing y onboarding. La landing inicial y la base SEO (`llms.txt`, `robots.txt`, `sitemap.xml`) ya están creadas.
+- **Documento desactualizado:** `plans/landing-page-plan.md` quedó marcado como superseded el 21/12/2026.
 
 ### 1.2 Calendario agrícola argentino (referencia para planificar)
 

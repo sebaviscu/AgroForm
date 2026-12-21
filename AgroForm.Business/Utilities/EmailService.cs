@@ -21,7 +21,7 @@ namespace AgroForm.Business.Utilities
         private const string SmtpUser = "resend";
         private const int SmtpPort = 587;
         private const int SmtpTimeoutSegundos = 30;
-        private const string MarcaDefault = "AgroLab";
+        private const string MarcaDefault = "RindeCampo";
         private const string BaseUrlDefault = "https://localhost:7001";
 
         private readonly IConfiguration _configuration;
@@ -44,7 +44,7 @@ namespace AgroForm.Business.Utilities
             await SendEmailAsync(
                 origen: "Activación",
                 recipientEmails: new[] { emailDestino },
-                subject: "Activá tu cuenta en AgroLab",
+                subject: "Activá tu cuenta en RindeCampo",
                 body: html,
                 marca: MarcaConfigurada(),
                 auditoriaTipo: TipoEmail.ActivacionCuenta,
@@ -219,7 +219,7 @@ namespace AgroForm.Business.Utilities
 
             var contenido = $$"""
                 <div style="background-color:#198754;border-radius:10px;padding:24px;text-align:center;color:#ffffff;">
-                    <div style="font-size:22px;font-weight:bold;">¡Bienvenido a AgroLab!</div>
+                    <div style="font-size:22px;font-weight:bold;">¡Bienvenido a RindeCampo!</div>
                     <div style="font-size:14px;color:#e8f5ec;margin-top:6px;">Activá tu cuenta para empezar a usar el sistema</div>
                 </div>
 
@@ -265,7 +265,7 @@ namespace AgroForm.Business.Utilities
                 <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:600px;max-width:600px;background-color:#ffffff;border-radius:12px;">
                 <tr>
                 <td align="center" style="padding:28px 24px 4px;">
-                <img src="{{logoUrlSeguro}}" alt="AgroLab" width="72" style="display:block;width:72px;height:auto;border:0;" />
+                <img src="{{logoUrlSeguro}}" alt="RindeCampo" width="72" style="display:block;width:72px;height:auto;border:0;" />
                 </td>
                 </tr>
                 <tr>

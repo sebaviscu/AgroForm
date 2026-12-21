@@ -1169,7 +1169,7 @@ namespace AgroForm.Business.Services
 
         private void AgregarFooter(Document document)
         {
-            var footer = new Paragraph($"Generado por el Sistema de Gestión AgroLab el {DateTime.Now:dd/MM/yyyy} a las {DateTime.Now:HH:mm}")
+            var footer = new Paragraph($"Generado por el Sistema de Gestión RindeCampo el {DateTime.Now:dd/MM/yyyy} a las {DateTime.Now:HH:mm}")
                 .SetFont(PdfFontFactory.CreateFont(StandardFonts.HELVETICA_OBLIQUE))
                 .SetFontSize(8)
                 .SetFontColor(_colorSecundario)

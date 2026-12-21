@@ -195,7 +195,7 @@ namespace AgroForm.Tests.Services
             Assert.NotNull(mail);
             Assert.Equal(TipoEmail.ActivacionCuenta, mail!.Tipo);
             Assert.Equal("juan@example.com", mail.Destinatarios);
-            Assert.Equal("Activá tu cuenta en AgroLab", mail.Asunto);
+            Assert.Equal("Activá tu cuenta en RindeCampo", mail.Asunto);
             Assert.Equal(EstadoEmailEnviado.Omitido, mail.Estado);
             Assert.Equal("Envío omitido por configuración.", mail.Error);
             Assert.Equal("Mi Campo", mail.Emisor);
@@ -210,7 +210,7 @@ namespace AgroForm.Tests.Services
         }
 
         [Fact]
-        public async Task EnviarActivacionCuentaAsync_FromNameVacio_UsaFallbackAgroLab()
+        public async Task EnviarActivacionCuentaAsync_FromNameVacio_UsaFallbackRindeCampo()
         {
             var auditoria = CrearAuditoria(out var capturado, out _);
             var config = CrearConfig(new Dictionary<string, string?>
@@ -225,7 +225,7 @@ namespace AgroForm.Tests.Services
                 "https://app.agroform.test/Access/Activar?token=abc123", 24);
 
             Assert.NotNull(capturado());
-            Assert.Equal("AgroLab", capturado()!.Emisor);
+            Assert.Equal("RindeCampo", capturado()!.Emisor);
             Assert.Contains("https://localhost:7001/images/logo.png", capturado()!.CuerpoHtml);
         }
 
@@ -272,7 +272,7 @@ namespace AgroForm.Tests.Services
             Assert.NotNull(capturado());
             Assert.Equal(EstadoEmailEnviado.Error, capturado()!.Estado);
             Assert.Contains("FromAddress", capturado()!.Error);
-            Assert.Equal("AgroLab", capturado()!.Emisor);
+            Assert.Equal("RindeCampo", capturado()!.Emisor);
         }
 
         [Fact]
@@ -342,7 +342,7 @@ namespace AgroForm.Tests.Services
             Destinatarios = destinatario,
             Asunto = asunto,
             CuerpoHtml = "<p>cuerpo</p>",
-            Emisor = "AgroLab",
+            Emisor = "RindeCampo",
             Referencia = referencia,
             Error = estado == EstadoEmailEnviado.Error ? "boom" : null
         };

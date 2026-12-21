@@ -138,7 +138,7 @@ namespace AgroForm.Tests.Services
                     ["Email:OmitirEnvios"] = "false",
                     ["Email:ResendKey"] = "re_test_key",
                     ["Email:FromAddress"] = "no-reply@agroform.test",
-                    ["Email:FromName"] = "AgroLab",
+                    ["Email:FromName"] = "RindeCampo",
                     ["Email:ReplyTo"] = "soporte@agroform.test",
                     ["Email:ListUnsubscribe"] = "baja@agroform.test",
                     ["Email:SmtpHost"] = "127.0.0.1",
@@ -338,7 +338,7 @@ namespace AgroForm.Tests.Services
         {
             var html = EmailService.LayoutEmail("<p>Hola</p>", null!);
 
-            Assert.Contains("<img src=\"\" alt=\"AgroLab\"", html);
+            Assert.Contains("<img src=\"\" alt=\"RindeCampo\"", html);
             Assert.Contains("<p>Hola</p>", html);
         }
 

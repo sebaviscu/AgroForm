@@ -1,4 +1,6 @@
-# Plan de Landing Page - AgroForm (AgroLab)
+# Plan de Landing Page - AgroForm (AgroLab) — SUPERSEDED
+
+> **Documento superseded (21/12/2026).** La marca comercial decidida es **RindeCampo** y el plan vigente es `docs/producto/analisis-competitivo-y-estrategia.md` + `docs/producto/hoja-de-ruta.md`. Este archivo se conserva como referencia histórica de la primera landing; no usar su marca, precios ni módulos (incluido "Ganadero") como fuente de verdad.
 
 ## 1. Resumen
 

@@ -1,155 +1,195 @@
 /* ============================================================
-   LANDING PAGE - AgroLab
-   Estilos específicos para la landing page pública
-   Basado en los estilos del sistema (site.css)
+   LANDING PAGE - RindeCampo
+   Estilos de la landing pública. Paleta tomada del sistema:
+   #198754 (verde primario) y #20c997 (verde secundario).
    ============================================================ */
 
-/* === HERO SECTION === */
-.hero-section {
-    background-size: cover;
-    background-position: center;
-    min-height: 60vh;
+:root {
+    --rc-primary: #198754;
+    --rc-primary-dark: #146c43;
+    --rc-primary-soft: #e8f5ec;
+    --rc-ink: #1f2933;
 }
 
-.hero-overlay {
-    background-color: rgba(0, 0, 0, 0.55);
-    border-radius: 1rem;
+html {
+    scroll-behavior: smooth;
 }
 
-/* === NAVBAR === */
+body {
+    color: var(--rc-ink);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    padding-top: 68px;
+}
+
+section[id] {
+    scroll-margin-top: 80px;
+}
+
+/* Navbar */
 .landing-navbar {
-    transition: box-shadow 0.3s ease;
+    min-height: 64px;
+    transition: box-shadow 0.25s ease;
 }
 
-/* === CARDS (Características y Módulos) === */
+.landing-navbar .navbar-brand {
+    color: var(--rc-primary-dark);
+    letter-spacing: -0.01em;
+}
+
+.landing-navbar .nav-link {
+    color: var(--rc-ink);
+    font-weight: 500;
+}
+
+.landing-navbar .nav-link:hover {
+    color: var(--rc-primary);
+}
+
+/* Hero */
+.hero-section {
+    min-height: 74vh;
+    padding: 4rem 0;
+    background:
+        radial-gradient(circle at 15% 20%, rgba(32, 201, 151, 0.35), transparent 45%),
+        radial-gradient(circle at 85% 80%, rgba(25, 135, 84, 0.55), transparent 50%),
+        linear-gradient(135deg, #0f5132 0%, #198754 55%, #20c997 100%);
+}
+
+.hero-badge {
+    display: inline-block;
+    padding: 0.35rem 0.85rem;
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.12);
+    font-size: 0.85rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+}
+
+.hero-section .lead {
+    max-width: 760px;
+    margin-left: auto;
+    margin-right: auto;
+    color: rgba(255, 255, 255, 0.92);
+}
+
+/* Encabezados de sección */
+.section-kicker {
+    display: inline-block;
+    margin-bottom: 0.5rem;
+    color: var(--rc-primary);
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+}
+
+.landing-lead {
+    max-width: 760px;
+    font-size: 1.08rem;
+}
+
+/* Cards de producto */
 .landing-card {
-    border-width: 2px;
-    transition: transform 0.3s ease, box-shadow 0.3s ease;
-    height: 100%;
-    position: relative;
+    border-radius: 1rem;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
 }
 
 .landing-card:hover {
-    transform: scale(1.05);
-    box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.1);
+    transform: translateY(-4px);
+    box-shadow: 0 0.75rem 1.75rem rgba(15, 81, 50, 0.12) !important;
 }
 
-.landing-card .card-body {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: flex-start;
-    padding: 1.5rem 1rem;
-}
-
-/* Feature iconos */
 .feature-icon {
-    font-size: 2.5rem;
-    color: var(--brand-primary, #198754);
-    margin-bottom: 1rem;
+    display: inline-flex;
+    margin-bottom: 0.85rem;
+    color: var(--rc-primary);
+    font-size: 2rem;
+    line-height: 1;
 }
 
-.feature-title {
-    font-size: 1rem;
-    font-weight: bold;
-    margin: 0;
+/* Pasos */
+.step-card {
+    padding: 1.75rem;
+    border: 1px solid #e5e9ec;
+    border-radius: 1rem;
+    background: #ffffff;
 }
 
-.feature-description {
-    font-size: 0.9rem;
+.step-number {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    background: var(--rc-primary);
+    color: #ffffff;
+    font-weight: 700;
+    font-size: 1.1rem;
+}
+
+/* Planes */
+.plan-card {
+    border-width: 2px;
+    border-radius: 1rem;
+}
+
+.plan-price {
+    color: var(--rc-primary-dark);
+    font-size: 2.1rem;
+    font-weight: 800;
+    line-height: 1.1;
+}
+
+.plan-price-muted {
     color: #6c757d;
-    margin-top: 0.5rem;
-    text-align: center;
-}
-
-/* === MÓDULOS === */
-.modulo-principal {
-    border-color: var(--brand-primary, #198754);
-}
-
-.modulo-agro {
-    border-color: #fd7e14;
-}
-
-.modulo-ganadero {
-    border-color: var(--brand-secondary, #20c997);
-}
-
-.grupo-modulo {
-    background-color: #f8f9fa;
-    padding: 1rem;
-    border-radius: 0.5rem;
-}
-
-/* Precios en módulos */
-.precio {
     font-size: 1.5rem;
-    font-weight: bold;
-    color: var(--brand-primary, #198754);
 }
 
-.precio-anual {
-    font-size: 0.9rem;
-    color: #6c757d;
+.plan-features li {
+    margin-bottom: 0.45rem;
+    color: #495057;
+    font-size: 0.95rem;
 }
 
-/* === SIMULADOR === */
-#resumenCard {
-    transition: all 0.3s ease;
+.plan-features .ph-check,
+.plan-features .ph-check-circle {
+    color: var(--rc-primary);
 }
 
-/* === CTA PRUEBA GRATIS === */
-.cta-prueba {
-    background: linear-gradient(135deg, var(--brand-primary, #198754) 0%, var(--brand-secondary, #20c997) 100%);
+/* FAQ */
+.accordion-button:not(.collapsed) {
+    background: var(--rc-primary-soft);
+    color: var(--rc-primary-dark);
 }
 
-/* === FOOTER === */
-.landing-footer a {
-    transition: opacity 0.3s ease;
+.accordion-button:focus {
+    border-color: rgba(25, 135, 84, 0.35);
+    box-shadow: 0 0 0 0.2rem rgba(25, 135, 84, 0.15);
 }
 
-.landing-footer a:hover {
-    opacity: 0.8;
+/* CTA final */
+.cta-final {
+    background: linear-gradient(135deg, var(--rc-primary-dark) 0%, var(--rc-primary) 60%, #20c997 100%);
 }
 
-/* === MODAL CARACTERÍSTICAS === */
-.feature-detail-icon {
-    font-size: 1.2rem;
+/* Footer */
+footer a:hover {
+    text-decoration: underline !important;
 }
 
-/* === ANIMACIONES === */
-@keyframes fadeInUp {
-    from {
-        opacity: 0;
-        transform: translateY(20px);
+@media (max-width: 991.98px) {
+    body {
+        padding-top: 62px;
     }
-    to {
-        opacity: 1;
-        transform: translateY(0);
-    }
-}
 
-.animate-fade-in-up {
-    animation: fadeInUp 0.6s ease-out;
-}
-
-/* === RESPONSIVE === */
-@media (max-width: 768px) {
     .hero-section {
-        min-height: 40vh;
+        min-height: auto;
+        padding: 3rem 0;
     }
 
-    .precio {
-        font-size: 1.2rem;
+    .hero-section h1 {
+        font-size: 2.1rem;
     }
-
-    .feature-icon {
-        font-size: 2rem;
-    }
-}
-
-/* === UTILITY === */
-.list-unstyled {
-    text-align: left;
-    margin: 0 auto;
 }

@@ -124,7 +124,7 @@ DELETE FROM dbo.TokensUsuario WHERE TokenHash = @Hash1 OR TokenHash = @Hash2 OR 
             {
                 insert.CommandText = """
 INSERT INTO dbo.EmailEnviado (Fecha, Tipo, Destinatarios, Asunto, CuerpoHtml, Estado, Emisor)
-VALUES (SYSUTCDATETIME(), N'Integracion', @Destinatario, N'Asunto integración', N'<p>Hola</p>', N'Enviado', N'AgroLab');
+VALUES (SYSUTCDATETIME(), N'Integracion', @Destinatario, N'Asunto integración', N'<p>Hola</p>', N'Enviado', N'RindeCampo');
 """;
                 insert.Parameters.AddWithValue("@Destinatario", destinatario);
                 await insert.ExecuteNonQueryAsync();

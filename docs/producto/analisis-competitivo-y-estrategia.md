@@ -294,6 +294,7 @@ Referencias: **Sí** = declarado públicamente; **Parcial** = limitado o solo en
 
 - **Nombre comercial:** **RindeCampo**.
 - **Uso:** único nombre en web, app, PDFs, mails, manifest, redes, schema.org, `llms.txt` y contratos. Reemplazar toda referencia a AgroLab/AgroForm en la interfaz y materiales públicos.
+  - **Estado 21/12/2026:** unificado en UI, login, registro, layout, PDF, emails, manifest, `appsettings`, landing y documentación viva. Pendiente: verificación/registro de dominio y marca (NIC.ar/INPI/redes) y configuración del dominio/email definitivos.
 - **Nombre del repositorio/proyecto:** puede seguir siendo `AgroForm` internamente; no debe aparecer de cara al cliente.
 
 ### 8.2 Por qué RindeCampo

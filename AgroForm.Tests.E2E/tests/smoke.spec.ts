@@ -166,7 +166,7 @@ function authHeaders(extra: Record<string, string> = {}): Record<string, string>
 
 test('muestra el login y rechaza credenciales inválidas', async ({ page, context }) => {
   await page.goto('/Access/Login');
-  await expect(page.getByRole('heading', { name: 'AgroLab' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'RindeCampo' })).toBeVisible();
   await expect(page.getByText('Ingresa a tu cuenta')).toBeVisible();
   await expect(page.locator('input[name="email"]')).toBeVisible();
   await expect(page.locator('input[name="password"]')).toBeVisible();

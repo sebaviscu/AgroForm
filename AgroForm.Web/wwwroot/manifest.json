@@ -1,7 +1,7 @@
 {
-  "name": "AgroLab",
-  "short_name": "AgroLab",
-  "description": "Sistema de gestion agricola",
+  "name": "RindeCampo",
+  "short_name": "RindeCampo",
+  "description": "RindeCampo - gestión agrícola y cierre de campaña",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#ffffff",
