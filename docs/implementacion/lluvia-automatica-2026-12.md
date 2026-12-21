@@ -160,23 +160,24 @@ curl.exe -X POST "https://<host>/api/automation/lluvia/consultar" `
 
 ### Unitarias (`AgroForm.Tests`)
 
-- `OpenMeteoServiceTests`: 59 tests — parseo, validaciones, respuestas incompletas, valores crudos, retry (408/429/5xx/excepciones/cancelación), configuración; 100% líneas/ramas de `OpenMeteoService`.
-- `NotificacionServiceTests` + `NotificacionControllerTests`: 71 tests — agrupación, idempotencia, concurrencia de índice único vs otros errores, roles/403, tipos, estados HTTP, confirmación/rollback, granizo, sync; 100% líneas/ramas de Service/Controller/VM.
-- `LluviaAutomaticaServiceTests`: 46 tests — creación/actualización/eliminación por corrección, confirmados, manuales, campañas/null, fechas ausentes, umbral/tope/redondeo, integración con `OpenMeteoService` real + handler falso, avisos agrupados, licencias, errores, cotas de fechas y colisiones concurrentes con guardado por registro; 100% líneas/ramas de `LluviaAutomaticaService`.
-- `RegistroClimaServiceTests` + `RegistroClimaControllerTests` + `AutomationControllerTests` + `ApiKeySecurityTests` + `ReportServiceTests`: validaciones nuevas, conversión automático→manual, granizo, campaña nullable, consultas sin campaña, endpoint, mass assignment y regresión de reportes; 100% líneas/ramas de `RegistroClimaService`, `ConsultarLluvia` y `RegistroClimaVM`.
-- Corrida final de cierre: **1177/1177 tests unitarios superados** (0 errores; la suite global incluye tests de otros agentes en paralelo y puede variar).
-- Cobertura final de la funcionalidad (coverlet/cobertura): **100% líneas y 100% ramas** en `OpenMeteoService` (177/177 líneas, 88/88 ramas), `NotificacionService` (377/377, 80/80), `LluviaAutomaticaService` (299/299, 72/72), `RegistroClimaService` (209/209, 44/44), `NotificacionController` (114/114, 28/28), `AutomationController.ConsultarLluvia` (109/109, 24/24) y 100% de VMs/DTOs. Los métodos preexistentes `ActualizarDolar`/`GenerarResumenSemanal` de `AutomationController` quedan fuera del alcance de esta funcionalidad.
+- `OpenMeteoServiceTests`: 76 tests — parseo, validaciones, respuestas incompletas, valores crudos, valores inválidos como `OPENMETEO_ERROR`, retry (408/429/5xx/excepciones), cancelación del caller propagada y timeout interno, configuración; 100% líneas/ramas de `OpenMeteoService`.
+- `NotificacionServiceTests` + `NotificacionControllerTests`: 71 tests — agrupación, idempotencia, concurrencia de índice único vs otros errores (`DbUpdateException` no único → `DATABASE_ERROR`), roles/403, tipos, estados HTTP, confirmación/rollback, granizo, sync; 100% líneas/ramas de Service/Controller/VM.
+- `LluviaAutomaticaServiceTests`: 46+ tests — creación/actualización/eliminación por corrección, confirmados, manuales, campañas/null, fechas ausentes, umbral/tope/redondeo, integración con `OpenMeteoService` real + handler falso, avisos agrupados, licencias, errores, cotas de fechas, guardado por registro, colisiones concurrentes de `ClaveExterna` y `DbUpdateConcurrencyException` (update/delete), cancelación del caller; 100% líneas/ramas de `LluviaAutomaticaService`.
+- `RegistroClimaServiceTests` + `RegistroClimaControllerTests` + `AutomationControllerTests` + `ApiKeySecurityTests` + `ReportServiceTests`: validaciones nuevas (incluido `TipoClima` inválido), conversión automático→manual, absorción/eliminación de automáticos al cambiar campo/fecha y rechazo si hay manual en destino, granizo, campaña nullable, consultas sin campaña, endpoint con `RequestAborted`, mass assignment y regresiones de reportes históricos; 100% líneas/ramas de `RegistroClimaService`, `ConsultarLluvia` y `RegistroClimaVM`.
+- Corrida final de cierre: **1271/1271 tests unitarios superados** (0 errores; la suite global incluye tests de otros agentes en paralelo y puede variar).
+- Cobertura final de la funcionalidad (coverlet/cobertura, XML final): **100% líneas y 100% ramas** en `OpenMeteoService` (192/192 líneas, 90/90 ramas), `NotificacionService` (377/377, 80/80), `LluviaAutomaticaService` (320/320, 76/76), `RegistroClimaService` (236/236, 50/50), `NotificacionController` (114/114, 28/28), `AutomationController.ConsultarLluvia` (110/110, 26/26) y 100% de VMs/DTOs. En `ReportService.cs` las líneas y ramas modificadas para históricos/Open-Meteo quedaron al 100% (el resto del archivo preexistente queda fuera de alcance); los métodos preexistentes `ActualizarDolar`/`GenerarResumenSemanal` de `AutomationController` también quedan fuera de alcance.
 
 ### Integración SQL/RLS (`AgroForm.Tests.Integration`)
 
 - `LluviaAutomaticaSqlTests`: 13 tests — esquema y columnas nuevas, FKs/compuestas, índices únicos filtrados, RLS de `Notificaciones` (filter + block insert/update/delete), `IdCampania` nullable, **migración desde esquema previo** con fila legacy y reejecución idempotente.
-- Verificación final con foco lluvia: **13/13 superadas** (`--filter "FullyQualifiedName~LluviaAutomaticaSqlTests"`). La suite global de integración comparte base/colección con tests de otros agentes en curso; al cierre hubo fallos ajenos transitorios (SMTP/Registro), no de lluvia.
+- `LluviaAutomaticaEfIntegrationTests`: 3 tests contra SQL Server real con `AppDbContext` y RLS — round-trip EF de `RegistroClima`/`Notificacion` (TINYINT `Origen`, BIT `Confirmado`), query filters, write guard/`TenantViolationException`, índice único `ClaveExterna` con `DbUpdateException` y manuales con `ClaveExterna` nula, y **concurrencia real** con dos contextos EF: `DbUpdateConcurrencyException` impide que el job pise o elimine un registro manual/confirmado.
+- Verificación final con foco lluvia: **16/16 superadas** (`--filter "FullyQualifiedName~LluviaAutomatica"`). La suite global de integración comparte base/colección con tests de otros agentes en curso.
 
 ### JS / E2E (`AgroForm.Tests.E2E`)
 
-- `npm run test:js`: **76/76** tests Node (28 core + 28 `notificaciones.js` + tests de otros agentes), cobertura 100% de `notificaciones-core.js`.
+- `npm run test:js`: **89/89** tests Node (6 suites; incluye 28 core + 28 `notificaciones.js` + 11 `modalClima.test.cjs` + tests de otros agentes), cobertura 100% de `notificaciones-core.js`.
 - `npm run typecheck` (`tsc --noEmit`): OK; `npm run test:list`: 13 tests en 3 archivos.
-- `npx playwright test tests/notificaciones-lluvia.spec.ts`: **4/4** tests autocontenidos (no requieren app ni credenciales), incluyendo render seguro y confirmación en Chromium.
+- `npx playwright test tests/notificaciones-lluvia.spec.ts`: **4/4** tests autocontenidos (no requieren app ni credenciales), incluyendo render seguro y confirmación en Chromium. La suite E2E smoke autenticada completa no se ejecutó (requiere app en `https://localhost:7001` y credenciales `AGROFORM_E2E_*`).
 
 ### Comandos de verificación
 
@@ -192,26 +193,38 @@ npm run test:list
 npx playwright test tests/notificaciones-lluvia.spec.ts --reporter=list
 ```
 
-### Revisión de código
+### Revisión de código y auditoría externa
 
-Un subagente revisor independiente controló los cambios en tres pasadas (revisión inicial, re-revisión de cierre y control final de residuales). Se corrigieron: fecha ausente de Open-Meteo tratada como 0, autorización por rol en `NotificacionController`/confirmación, filtros por tipo, estados HTTP, colisiones concurrentes (avisos y lote de `RegistrosClima` con guardado por registro), umbral/redondeo/tope, validaciones de `RegistroClimaService`, cotas de fechas, constructor fail-open del controller, retry Open-Meteo, y se ampliaron tests de migración/JS. El control final confirmó los tres residuales cerrados sin bugs ni regresiones.
+Un subagente revisor independiente controló los cambios en tres pasadas (revisión inicial, re-revisión de cierre y control final de residuales). Se corrigieron: fecha ausente de Open-Meteo tratada como 0, autorización por rol en `NotificacionController`/confirmación, filtros por tipo, estados HTTP, colisiones concurrentes (avisos y lote de `RegistrosClima` con guardado por registro), umbral/redondeo/tope, validaciones de `RegistroClimaService`, cotas de fechas, constructor fail-open del controller, retry Open-Meteo, y se ampliaron tests de migración/JS.
+
+Una **auditoría externa independiente** posterior (agente general sin contexto previo) encontró 9 hallazgos adicionales (4 medios, 5 bajos) que fueron corregidos y confirmados como cerrados en una revisión de cierre:
+
+1. **Duplicados al mover fecha/campo**: `UpdateAsync` ahora rechaza si el campo/fecha destino ya tiene un manual y elimina/absorbe los automáticos del destino (excluyendo el propio), sincronizando avisos; tests de ambos casos.
+2. **Carrera job vs manual/confirmado**: `AppDbContext` marca `Origen` y `Confirmado` como concurrency tokens (con `Origen` como `byte`/`tinyint`, corrigiendo además el `InvalidCastException` real detectado por los tests EF SQL); `LluviaAutomaticaService` captura `DbUpdateConcurrencyException` en update/delete, limpia el tracker y no cuenta/pisa el registro. Validado con `LluviaAutomaticaEfIntegrationTests` contra SQL Server real.
+3. **Reportes históricos**: `BuildAnalisisClimatico` y `BuildResumenEjecutivo` filtran lluvia por el rango de la campaña histórica (sin “Hoy” ni `DiasSinLluvia` negativos por lluvia posterior); tests de regresión y ramas modificadas al 100%.
+4. **Modal Bootstrap 4/5**: `actividadRapida.js` migrado a `bootstrap.Modal.getOrCreateInstance` para `#modalClima` (y los demás modales del archivo), cierre + recarga al guardar y renombre del cargador para no pisar `cargarCamposParaClima` de `registroClima.js`; atribución Open-Meteo con link/CC BY 4.0 en `reporteCampos.js`; 11 tests nuevos `modalClima.test.cjs`.
+5. **Operación/documentación**: runbook de despliegue (variables `OpenMeteo__*`, smoke y cron de lluvia), runbook de rotación de secretos (futura `OpenMeteo__ApiKey`), UAT I05 actualizado, estado del plan y changelog.
+6. **Enum inválido**: `ValidateAsync` rechaza `TipoClima` fuera de `Lluvia/Granizo` en alta/edición.
+7. **Valores inválidos de precipitación**: `OpenMeteoService` devuelve `OPENMETEO_ERROR` ante negativos/NaN/infinitos/overflow (ya no los convierte a 0, lo que podía borrar un automático); valores válidos `> 999,9` pasan crudos y el job los rechaza conservando el registro.
+8. **Cancelación**: `OpenMeteoService` y el job propagan `OperationCanceledException` del caller; `AutomationController` conecta `HttpContext.RequestAborted` (con fallback `CancellationToken.None`).
+9. **Código muerto**: eliminado el bloque `registroLluvia` sin uso en `RegistroClimaController.Create`.
 
 ### Veredicto de verificación final
 
 - Build solución: **0 errores**.
-- Unitarios: **1177/1177** superados; cobertura **100% líneas/ramas** en toda la funcionalidad de lluvia.
-- Integración lluvia: **13/13** (incluye migración desde esquema previo).
-- JS/E2E: **76/76** Node, `tsc --noEmit` OK, 13 tests listados, **4/4** Playwright de lluvia.
-- Estado: **implementación cerrada y verificada**; los únicos fallos globales observados durante el cierre pertenecen a tests de otros agentes en curso (SMTP/Registro) y no afectan la lluvia automática.
+- Unitarios: **1271/1271** superados en la corrida final; cobertura **100% líneas/ramas** en toda la funcionalidad de lluvia (y en las líneas modificadas de `ReportService`).
+- Integración lluvia: **16/16** (13 SQL/RLS + 3 EF reales: mapeo TINYINT, query filters/RLS/write guard, índice único y concurrencia real).
+- JS/E2E: **89/89** Node, `tsc --noEmit` OK, 13 tests listados, **4/4** Playwright de lluvia.
+- Estado: **implementación cerrada y verificada**. Durante el cierre hubo fallos transitorios de tests/archivos de otros agentes en paralelo (SMTP/Registro/Mapster) que pasaron en reintentos o en la corrida final; no pertenecen a lluvia. No se ejecutó DDL sobre bases existentes ni despliegue. Un agente paralelo commiteó el árbol completo en `5f6bfdb`; esta tarea no ejecutó commit.
 
 ## 10. Archivos principales
 
-- **Modelo/Datos:** `AgroForm.Model/RegistroClima.cs`, `AgroForm.Model/Notificacion.cs`, `AgroForm.Model/EnumClass.cs`, `AgroForm.Data/DBContext/AppDbContext.cs`, `AgroForm.Model/Tenancy` (sin cambios en contratos).
-- **Business:** `Contracts/OpenMeteoDto.cs`, `IOpenMeteoService.cs`, `LluviaAutomaticaDto.cs`, `ILluviaAutomaticaService.cs`, `NotificacionDto.cs`, `INotificacionService.cs`; `Services/OpenMeteoService.cs`, `LluviaAutomaticaService.cs`, `NotificacionService.cs`, `RegistroClimaService.cs`, `ReportService.cs` (refactor de pronóstico).
-- **Web/UI:** `Controllers/AutomationController.cs`, `NotificacionController.cs`; `Models/RegistroClimaVM.cs`, `NotificacionVM.cs`; `Views/Shared/_Layout.cshtml`, `Views/RegistroClima/Index.cshtml`; `wwwroot/js/notificaciones-core.js`, `notificaciones.js`, `wwwroot/js/views/registroClima.js`; `appsettings.json`.
+- **Modelo/Datos:** `AgroForm.Model/RegistroClima.cs`, `AgroForm.Model/Notificacion.cs`, `AgroForm.Model/EnumClass.cs`, `AgroForm.Data/DBContext/AppDbContext.cs` (conversion `byte`/`tinyint` y concurrency tokens en `Origen`/`Confirmado`), `AgroForm.Model/Tenancy` (sin cambios en contratos).
+- **Business:** `Contracts/OpenMeteoDto.cs`, `IOpenMeteoService.cs`, `LluviaAutomaticaDto.cs`, `ILluviaAutomaticaService.cs`, `NotificacionDto.cs`, `INotificacionService.cs`; `Services/OpenMeteoService.cs`, `LluviaAutomaticaService.cs`, `NotificacionService.cs`, `RegistroClimaService.cs`, `ReportService.cs` (refactor de pronóstico y filtros históricos).
+- **Web/UI:** `Controllers/AutomationController.cs`, `NotificacionController.cs`, `RegistroClimaController.cs`; `Models/RegistroClimaVM.cs`, `NotificacionVM.cs`; `Views/Shared/_Layout.cshtml`, `Views/RegistroClima/Index.cshtml`; `wwwroot/js/notificaciones-core.js`, `notificaciones.js`, `wwwroot/js/views/registroClima.js`, `wwwroot/js/views/actividadRapida.js` (Bootstrap 5 y handlers de clima), `wwwroot/js/views/reporteCampos.js` (atribución); `appsettings.json`.
 - **SQL:** `Script SQL/base_datos.sql`, `migracion_2026_12.sql`, `IX_indices.sql`, `rls_multitenancy.sql`.
-- **Tests:** `AgroForm.Tests/Services/OpenMeteoServiceTests.cs`, `NotificacionServiceTests.cs`, `NotificacionControllerTests.cs`, `LluviaAutomaticaServiceTests.cs`, `RegistroClimaServiceTests.cs`, `RegistroClimaControllerTests.cs`, `AutomationControllerTests.cs`, `ReportServiceTests.cs`, `ServiceTestBase.cs`; `AgroForm.Tests/Security/ControllerMassAssignmentTests.cs`, `ApiKeySecurityTests.cs`; `AgroForm.Tests.Integration/LluviaAutomaticaSqlTests.cs`; `AgroForm.Tests.E2E/js-tests/`, `tests/notificaciones-lluvia.spec.ts`.
-- **Docs:** `plans/plan-lluvia-automatica-2026-12.md`, este documento.
+- **Tests:** `AgroForm.Tests/Services/OpenMeteoServiceTests.cs`, `NotificacionServiceTests.cs`, `NotificacionControllerTests.cs`, `LluviaAutomaticaServiceTests.cs`, `RegistroClimaServiceTests.cs`, `RegistroClimaControllerTests.cs`, `AutomationControllerTests.cs`, `ReportServiceTests.cs`, `ServiceTestBase.cs`; `AgroForm.Tests/Security/ControllerMassAssignmentTests.cs`, `ApiKeySecurityTests.cs`; `AgroForm.Tests.Integration/LluviaAutomaticaSqlTests.cs`, `LluviaAutomaticaEfIntegrationTests.cs`; `AgroForm.Tests.E2E/js-tests/` (`notificaciones-core`, `notificaciones-js`, `modalClima`), `tests/notificaciones-lluvia.spec.ts`.
+- **Docs/operación:** `plans/plan-lluvia-automatica-2026-12.md`, este documento, `docs/produccion/runbook-despliegue.md`, `docs/produccion/runbook-rotacion-secretos.md`, `docs/produccion/uat-go-live.md`, `version.md`.
 
 ## 11. Fuera de alcance / próximos pasos
 

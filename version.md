@@ -73,35 +73,54 @@ conserva como entrada de release y se actualiza al cerrar cada versión.
   (Campo/Fecha/Lluvia mm/¿Hubo granizo?), autoapertura del aviso pendiente, polling, cierre de
   aviso obsoleto, render seguro sin `innerHTML` con datos y CSRF vía `site.js`; badges de
   origen/confirmado y atribución Open-Meteo en Clima; `?editar=` en `registroClima.js`.
+- Auditoría externa posterior y correcciones de cierre: `UpdateAsync` elimina/absorbe
+  automáticos del campo/fecha destino y rechaza si ya hay manual (sin doble conteo); tokens
+  de concurrencia `Origen`/`Confirmado` en `AppDbContext` con `Origen` como
+  `HasConversion<byte>().HasColumnType("tinyint")` (corrige `InvalidCastException` EF/TINYINT) y
+  `DbUpdateConcurrencyException` tratado como omisión en el job; reportes históricos filtran
+  lluvia por rango de campaña; modal compartido de Clima migrado a Bootstrap 5
+  (`actividadRapida.js`) y atribución con link/CC BY 4.0 en `reporteCampos.js`; validación de
+  `TipoClima` enumerado; valores inválidos de Open-Meteo devuelven `OPENMETEO_ERROR` (no se
+  sanean a 0); cancelación del caller propagada hasta `HttpContext.RequestAborted`; código
+  muerto eliminado del controller; runbooks/UAT actualizados.
 - Documentación: `plans/plan-lluvia-automatica-2026-12.md` y
   `docs/implementacion/lluvia-automatica-2026-12.md` (arquitectura, operación n8n, seguridad,
-  licencia/atribución, pruebas y limitaciones).
+  licencia/atribución, pruebas, auditoría externa y limitaciones).
 - Archivos tocados:
   - Modelo/Datos: `AgroForm.Model/{RegistroClima,Notificacion,EnumClass}.cs`,
     `AgroForm.Data/DBContext/AppDbContext.cs`.
   - SQL: `Script SQL/{base_datos,migracion_2026_12,IX_indices,rls_multitenancy}.sql`.
   - Business: `Contracts/{OpenMeteoDto,IOpenMeteoService,LluviaAutomaticaDto,ILluviaAutomaticaService,NotificacionDto,INotificacionService}.cs`,
     `Services/{OpenMeteoService,LluviaAutomaticaService,NotificacionService,RegistroClimaService,ReportService}.cs`.
-  - Web/UI: `Controllers/{AutomationController,NotificacionController}.cs`,
+  - Web/UI: `Controllers/{AutomationController,NotificacionController,RegistroClimaController}.cs`,
     `Models/{RegistroClimaVM,NotificacionVM}.cs`, `Views/Shared/_Layout.cshtml`,
     `Views/RegistroClima/Index.cshtml`, `wwwroot/js/{notificaciones-core,notificaciones}.js`,
-    `wwwroot/js/views/registroClima.js`, `appsettings.json` (sección `OpenMeteo`).
+    `wwwroot/js/views/{registroClima,actividadRapida,reporteCampos}.js`, `appsettings.json`
+    (sección `OpenMeteo`).
   - Tests: `AgroForm.Tests/Services/{OpenMeteoServiceTests,LluviaAutomaticaServiceTests,NotificacionServiceTests,NotificacionControllerTests,RegistroClimaServiceTests,RegistroClimaControllerTests,AutomationControllerTests,ReportServiceTests,ServiceTestBase}.cs`,
     `AgroForm.Tests/Security/{ApiKeySecurityTests,ControllerMassAssignmentTests}.cs`,
-    `AgroForm.Tests.Integration/LluviaAutomaticaSqlTests.cs`,
-    `AgroForm.Tests.E2E/js-tests/{notificaciones-core,notificaciones-js}.test.cjs`,
+    `AgroForm.Tests.Integration/{LluviaAutomaticaSqlTests,LluviaAutomaticaEfIntegrationTests}.cs`,
+    `AgroForm.Tests.E2E/js-tests/{notificaciones-core,notificaciones-js,modalClima}.test.cjs`,
     `AgroForm.Tests.E2E/tests/notificaciones-lluvia.spec.ts`, `AgroForm.Tests.E2E/{package.json,README.md}`.
+  - Operación/docs: `docs/produccion/{runbook-despliegue,runbook-rotacion-secretos,uat-go-live}.md`,
+    `docs/implementacion/lluvia-automatica-2026-12.md`, `plans/plan-lluvia-automatica-2026-12.md`,
+    `version.md`.
 - Verificación:
   - `dotnet build AgroForm.sln --nologo` → 0 errores.
-  - `dotnet test AgroForm.Tests/AgroForm.Tests.csproj --nologo` → 1177/1177 en la corrida de
-    cierre; cobertura **100% líneas y 100% ramas** en `OpenMeteoService`,
-    `LluviaAutomaticaService`, `NotificacionService`, `RegistroClimaService`,
-    `NotificacionController`, `AutomationController.ConsultarLluvia`, VMs y DTOs.
-  - `dotnet test AgroForm.Tests.Integration/AgroForm.Tests.Integration.csproj --nologo --filter "FullyQualifiedName~LluviaAutomaticaSqlTests"` → 13/13 (incluye migración desde esquema previo con fila legacy y reejecución idempotente).
-  - `cd AgroForm.Tests.E2E && npm run test:js` → 76/76 (core 100% líneas/ramas/funciones); `npm run typecheck`, `npm run test:list` OK; `npx playwright test tests/notificaciones-lluvia.spec.ts` → 4/4.
-  - Revisión independiente en tres pasadas (`agroform-reviewer`) y verificación final
-    (`agroform-verifier`): hallazgos Alto/Medio y residuales corregidos y re-revisados. No se
-    ejecutó DDL sobre bases existentes, no se desplegó y no se hizo commit.
+  - `dotnet test AgroForm.Tests/AgroForm.Tests.csproj --nologo` → **1271/1271** en la corrida
+    final de cierre; cobertura **100% líneas y 100% ramas** en toda la funcionalidad:
+    `OpenMeteoService` (192/192 líneas, 90/90 ramas), `LluviaAutomaticaService` (320/320,
+    76/76), `NotificacionService` (377/377, 80/80), `RegistroClimaService` (236/236, 50/50),
+    `NotificacionController` (114/114, 28/28), `AutomationController.ConsultarLluvia`
+    (110/110, 26/26), VMs/DTOs y líneas modificadas de `ReportService` (el resto preexistente
+    del archivo y `ActualizarDolar`/`GenerarResumenSemanal` quedan fuera de alcance).
+  - `dotnet test AgroForm.Tests.Integration/AgroForm.Tests.Integration.csproj --nologo --filter "FullyQualifiedName~LluviaAutomatica"` → **16/16** (13 SQL/RLS incluida migración desde esquema previo + 3 EF reales: mapeo TINYINT, única `ClaveExterna` y concurrencia real update/delete con `DbUpdateConcurrencyException`).
+  - `cd AgroForm.Tests.E2E && npm run test:js` → **89/89** (core 100% líneas/ramas/funciones); `npm run typecheck`, `npm run test:list` OK; `npx playwright test tests/notificaciones-lluvia.spec.ts` → **4/4**.
+  - Revisión independiente (`agroform-reviewer`), auditoría externa sin contexto previo y
+    verificación final (`agroform-verifier`) en varias pasadas: todos los hallazgos
+    Alto/Medio y residuales corregidos y confirmados. No se ejecutó DDL sobre bases
+    existentes, no se desplegó y esta tarea no hizo commit (un agente paralelo commiteó el
+    árbol completo en `5f6bfdb`).
 
 ### 2026-12-21 — Registro público, activación por mail, Resend y visor de mails enviados
 

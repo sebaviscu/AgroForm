@@ -458,7 +458,8 @@ Implementar en `RegistroClimaService` (no en controller):
 **Implementado y verificado.** Documentación de implementación, operación y pruebas: [`docs/implementacion/lluvia-automatica-2026-12.md`](../docs/implementacion/lluvia-automatica-2026-12.md).
 
 - Build solución: **0 errores**.
-- Tests unitarios: **1177/1177** en la corrida de cierre; cobertura **100% líneas y 100% ramas** en toda la funcionalidad nueva/alcanzada (`OpenMeteoService`, `NotificacionService`, `LluviaAutomaticaService`, `RegistroClimaService`, `NotificacionController`, `AutomationController.ConsultarLluvia`, VMs y DTOs).
-- Integración SQL/RLS: **13/13** (`LluviaAutomaticaSqlTests`, incluye migración desde esquema previo).
-- JS/E2E: **76/76** tests Node (con 100% de `notificaciones-core.js`), `tsc --noEmit` OK, **4/4** Playwright de lluvia.
-- Revisión independiente en tres pasadas: hallazgos Alto/Medio corregidos (fecha ausente Open-Meteo, rol fail-closed, filtros de tipo, estados HTTP, concurrencia de avisos y guardado por registro con detach, umbral/tope/redondeo, validaciones de `RegistroClima`, cotas de fechas, constructor fail-open, retry Open-Meteo, migración desde esquema previo).
+- Tests unitarios: **1271/1271** en la corrida final de cierre; cobertura **100% líneas y 100% ramas** en toda la funcionalidad nueva/alcanzada (`OpenMeteoService` 192/192 y 90/90, `LluviaAutomaticaService` 320/320 y 76/76, `NotificacionService` 377/377 y 80/80, `RegistroClimaService` 236/236 y 50/50, `NotificacionController` 114/114 y 28/28, `ConsultarLluvia` 110/110 y 26/26, VMs/DTOs y líneas modificadas de `ReportService`).
+- Integración SQL/RLS/EF: **16/16** (`LluviaAutomaticaSqlTests` 13 + `LluviaAutomaticaEfIntegrationTests` 3 con mapeo TINYINT, query filters/RLS/write guard, índice único EF y concurrencia real que impide pisar/borrar manuales o confirmados).
+- JS/E2E: **89/89** tests Node (incluye `modalClima.test.cjs`), `tsc --noEmit` OK, 13 tests listados, **4/4** Playwright de lluvia.
+- Revisión independiente en tres pasadas más una **auditoría externa independiente** posterior: 9 hallazgos (4 medios/5 bajos) corregidos y confirmados en revisión de cierre (duplicados al mover fecha/campo, tokens de concurrencia EF/TINYINT, reportes históricos, Bootstrap 5 del modal, docs/runbooks, enum inválido, valores inválidos Open-Meteo, cancelación end-to-end, código muerto).
+- El árbol quedó commiteado por un agente paralelo (`5f6bfdb`); esta tarea no ejecutó commit, DDL sobre bases existentes ni despliegue.
