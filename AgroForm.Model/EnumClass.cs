@@ -40,6 +40,17 @@ namespace AgroForm.Model
             Granizo
         }
 
+        public enum OrigenRegistroClima
+        {
+            Manual = 0,
+            Automatico = 1
+        }
+
+        public enum TipoNotificacion
+        {
+            LluviaAutomatica = 1
+        }
+
         public enum TipoActividadEnum
         {
             [Display(Name = "Analisis de suelo")]

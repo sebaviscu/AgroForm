@@ -101,85 +101,64 @@ namespace AgroForm.Business.Services
                 // escribe filas de otra licencia (usuario admin y visibilidades).
                 using var _ = _tenantAccessor.BeginSystemScope("alta de licencia");
 
-                await using var transaction = _unitOfWork.Context.Database.IsRelational()
-                    ? await _unitOfWork.Context.Database.BeginTransactionAsync()
-                    : null;
+                var adminEmailNormalizado = UsuarioService.NormalizarEmail(adminEmail);
+                var strategy = _unitOfWork.Context.Database.CreateExecutionStrategy();
 
-                // 1. Validar si ya existe un usuario con ese email
-                var userRepo = _unitOfWork.Repository<Usuario>();
-                var existingUser = await userRepo.Query().FirstOrDefaultAsync(u => u.Email == adminEmail);
-                if (existingUser != null)
+                return await strategy.ExecuteAsync(async () =>
                 {
-                    return OperationResult<Licencia>.Failure("El email del administrador ya está en uso.", "EMAIL_ALREADY_EXISTS");
-                }
+                    // Si el execution strategy reintenta tras un error transitorio, la
+                    // transacción anterior se revirtió: limpiar tracker y resetear el Id
+                    // de identidad para no reinsertar la licencia con un Id ya asignado.
+                    _unitOfWork.Context.ChangeTracker.Clear();
+                    licencia.Id = 0;
 
-                // 2. Crear la licencia
-                await _repository.AddAsync(licencia);
-                await _unitOfWork.SaveAsync(); // Guardamos para obtener el Id de la licencia
+                    await using var transaction = _unitOfWork.Context.Database.IsRelational()
+                        ? await _unitOfWork.Context.Database.BeginTransactionAsync()
+                        : null;
 
-                // 3. Crear el usuario administrador asociado
-                var passwordHash = UsuarioService.HashPassword(adminPassword);
+                    // 1. Validar si ya existe un usuario con ese email
+                    var userRepo = _unitOfWork.Repository<Usuario>();
+                    var existingUser = await userRepo.Query().FirstOrDefaultAsync(u => u.Email == adminEmailNormalizado);
+                    if (existingUser != null)
+                    {
+                        return OperationResult<Licencia>.Failure("El email del administrador ya está en uso.", "EMAIL_ALREADY_EXISTS");
+                    }
 
-                var user = new Usuario
-                {
-                    IdLicencia = licencia.Id,
-                    Nombre = adminName,
-                    Email = adminEmail,
-                    Rol = Roles.Administrador,
-                    Activo = true,
-                    PasswordHash = passwordHash,
-                    PasswordSalt = Array.Empty<byte>(),
-                    EmailConfirmed = false,
-                    IdMonedaReferencia = (int)Monedas.DolarOficial
-                };
+                    // 2. Crear la licencia
+                    await _repository.AddAsync(licencia);
+                    await _unitOfWork.SaveAsync(); // Guardamos para obtener el Id de la licencia
 
-                await userRepo.AddAsync(user);
-                await _unitOfWork.SaveAsync();
+                    // 3. Crear el usuario administrador asociado
+                    var passwordHash = UsuarioService.HashPassword(adminPassword);
 
-                // 4. Poblar LicenciasCultivos con todos los cultivos globales (IdLicencia == null)
-                var cultivosGlobales = await _unitOfWork.Repository<Cultivo>()
-                    .Query()
-                    .Where(c => c.IdLicencia == null)
-                    .ToListAsync();
-
-                if (cultivosGlobales.Count > 0)
-                {
-                    var licenciasCultivos = cultivosGlobales.Select(c => new LicenciasCultivos
+                    var user = new Usuario
                     {
                         IdLicencia = licencia.Id,
-                        IdCultivo = c.Id,
+                        Nombre = adminName,
+                        Email = adminEmailNormalizado,
+                        Rol = Roles.Administrador,
                         Activo = true,
-                        Orden = c.Orden
-                    }).ToList();
+                        PasswordHash = passwordHash,
+                        PasswordSalt = Array.Empty<byte>(),
+                        // El alta administrativa no pasa por el flujo de activación por mail.
+                        EmailConfirmed = true,
+                        IdMonedaReferencia = (int)Monedas.DolarOficial
+                    };
 
-                    await _unitOfWork.Repository<LicenciasCultivos>().AddRangeAsync(licenciasCultivos);
-                }
+                    await userRepo.AddAsync(user);
+                    await _unitOfWork.SaveAsync();
 
-                // 5. Poblar LicenciasCatalogos con todos los catálogos globales (IdLicencia == null)
-                var catalogosGlobales = await _unitOfWork.Repository<Catalogo>()
-                    .Query()
-                    .Where(c => c.IdLicencia == null)
-                    .ToListAsync();
+                    // 4. Poblar cultivos y catálogos globales para la licencia nueva.
+                    await LicenciaProvisioningHelper.SembrarCatalogosYCultivosAsync(_unitOfWork, licencia.Id);
 
-                if (catalogosGlobales.Count > 0)
-                {
-                    var licenciasCatalogos = catalogosGlobales.Select(c => new LicenciasCatalogos
-                    {
-                        IdLicencia = licencia.Id,
-                        IdCatalogo = c.Id,
-                        Activo = true
-                    }).ToList();
+                    // 5. Guardar todas las relaciones
+                    await _unitOfWork.SaveAsync();
 
-                    await _unitOfWork.Repository<LicenciasCatalogos>().AddRangeAsync(licenciasCatalogos);
-                }
+                    if (transaction != null)
+                        await transaction.CommitAsync();
 
-                // 6. Guardar todas las relaciones
-                await _unitOfWork.SaveAsync();
-
-                if (transaction != null)
-                    await transaction.CommitAsync();
-
-                return OperationResult<Licencia>.SuccessResult(licencia);
+                    return OperationResult<Licencia>.SuccessResult(licencia);
+                });
             }
             catch (Exception ex)
             {

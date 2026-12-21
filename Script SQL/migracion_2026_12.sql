@@ -71,9 +71,139 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Usuarios_Email')
     CREATE UNIQUE INDEX IX_Usuarios_Email ON dbo.Usuarios(Email);
 GO
 
+/* 4. Registro público: tokens de activación y auditoría de mails.
+   El backfill de EmailConfirmed corre solo en la primera aplicación (cuando
+   la tabla todavía no existe): los usuarios previos ya existían y no pasan
+   por el flujo de activación. No ejecutar el UPDATE en re-ejecuciones para no
+   confirmar cuentas pendientes creadas después por el registro público. */
+IF OBJECT_ID('dbo.TokensUsuario', 'U') IS NULL
+BEGIN
+    SET XACT_ABORT ON;
+    BEGIN TRY
+        BEGIN TRANSACTION;
+
+        CREATE TABLE dbo.TokensUsuario (
+            Id INT IDENTITY(1,1) PRIMARY KEY,
+            IdLicencia INT NOT NULL,
+            IdUsuario INT NOT NULL,
+            Tipo NVARCHAR(50) NOT NULL,
+            TokenHash NVARCHAR(64) NOT NULL,
+            FechaCreacion DATETIME2 NOT NULL,
+            FechaExpiracion DATETIME2 NOT NULL,
+            FechaUso DATETIME2 NULL,
+            RegistrationDate DATETIME NULL,
+            RegistrationUser NVARCHAR(150) NULL,
+            ModificationDate DATETIME NULL,
+            ModificationUser NVARCHAR(150) NULL,
+            CONSTRAINT FK_TokensUsuario_Licencias FOREIGN KEY (IdLicencia)
+                REFERENCES dbo.Licencias(Id) ON DELETE NO ACTION,
+            CONSTRAINT FK_TokensUsuario_Usuarios FOREIGN KEY (IdUsuario)
+                REFERENCES dbo.Usuarios(Id) ON DELETE CASCADE
+        );
+
+        CREATE UNIQUE INDEX IX_TokensUsuario_TokenHash ON dbo.TokensUsuario(TokenHash);
+        CREATE INDEX IX_TokensUsuario_IdUsuario ON dbo.TokensUsuario(IdUsuario);
+        CREATE INDEX IX_TokensUsuario_IdLicencia ON dbo.TokensUsuario(IdLicencia);
+
+        UPDATE dbo.Usuarios
+        SET EmailConfirmed = 1
+        WHERE EmailConfirmed = 0 OR EmailConfirmed IS NULL;
+
+        COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0
+            ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH
+END
+GO
+
+IF OBJECT_ID('dbo.EmailEnviado', 'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.EmailEnviado (
+        Id BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+        Fecha DATETIME2 NOT NULL,
+        Tipo NVARCHAR(50) NOT NULL,
+        Destinatarios NVARCHAR(500) NOT NULL,
+        Asunto NVARCHAR(300) NOT NULL,
+        CuerpoHtml NVARCHAR(MAX) NOT NULL,
+        Estado NVARCHAR(20) NOT NULL,
+        Error NVARCHAR(MAX) NULL,
+        Emisor NVARCHAR(150) NULL,
+        Referencia NVARCHAR(100) NULL
+    );
+END
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_EmailEnviado_Fecha' AND object_id = OBJECT_ID(N'dbo.EmailEnviado'))
+    CREATE INDEX IX_EmailEnviado_Fecha ON dbo.EmailEnviado(Fecha);
+GO
+
+/* 5. Lluvia automática: RegistrosClima (IdCampania NULL, Origen, Fuente,
+   ClaveExterna, Confirmado) y tabla Notificaciones (avisos agrupados). */
+IF EXISTS (
+    SELECT 1
+    FROM sys.columns
+    WHERE object_id = OBJECT_ID(N'dbo.RegistrosClima')
+      AND name = N'IdCampania'
+      AND is_nullable = 0)
+    ALTER TABLE dbo.RegistrosClima ALTER COLUMN IdCampania INT NULL;
+GO
+
+IF COL_LENGTH('dbo.RegistrosClima', 'Origen') IS NULL
+    ALTER TABLE dbo.RegistrosClima
+        ADD Origen TINYINT NOT NULL CONSTRAINT DF_RegistrosClima_Origen DEFAULT 0;
+GO
+
+IF COL_LENGTH('dbo.RegistrosClima', 'Fuente') IS NULL
+    ALTER TABLE dbo.RegistrosClima ADD Fuente NVARCHAR(50) NULL;
+GO
+
+IF COL_LENGTH('dbo.RegistrosClima', 'ClaveExterna') IS NULL
+    ALTER TABLE dbo.RegistrosClima ADD ClaveExterna NVARCHAR(100) NULL;
+GO
+
+IF COL_LENGTH('dbo.RegistrosClima', 'Confirmado') IS NULL
+    ALTER TABLE dbo.RegistrosClima
+        ADD Confirmado BIT NOT NULL CONSTRAINT DF_RegistrosClima_Confirmado DEFAULT 0;
+GO
+
+IF OBJECT_ID(N'dbo.Notificaciones', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.Notificaciones (
+        Id INT IDENTITY(1,1) PRIMARY KEY,
+        IdLicencia INT NOT NULL,
+        IdUsuario INT NOT NULL,
+        Tipo INT NOT NULL,
+        FechaReferencia DATETIME NOT NULL,
+        Mensaje NVARCHAR(500) NULL,
+        Leida BIT NOT NULL CONSTRAINT DF_Notificaciones_Leida DEFAULT 0,
+        FechaLeida DATETIME NULL,
+        RegistrationDate DATETIME NULL,
+        RegistrationUser NVARCHAR(150) NULL,
+        ModificationDate DATETIME NULL,
+        ModificationUser NVARCHAR(150) NULL,
+        CONSTRAINT FK_Notificaciones_Licencias FOREIGN KEY (IdLicencia)
+            REFERENCES dbo.Licencias(Id) ON DELETE CASCADE,
+        CONSTRAINT FK_Notificaciones_Usuarios FOREIGN KEY (IdUsuario)
+            REFERENCES dbo.Usuarios(Id) ON DELETE NO ACTION
+    );
+END
+GO
+
 /* 6. Reporte de cierre: snapshot de acopio */
 IF COL_LENGTH('dbo.ReporteCierreCampania', 'ResumenAcopioJson') IS NULL
     ALTER TABLE dbo.ReporteCierreCampania ADD ResumenAcopioJson NVARCHAR(MAX) NULL;
+GO
+
+/* 7. NombreContacto de Licencias alineado con Usuario.Nombre (150 caracteres).
+   El registro público valida hasta 150 y la columna original era NVARCHAR(100). */
+IF COL_LENGTH('dbo.Licencias', 'NombreContacto') IS NOT NULL
+   AND COL_LENGTH('dbo.Licencias', 'NombreContacto') < 300
+BEGIN
+    ALTER TABLE dbo.Licencias ALTER COLUMN NombreContacto NVARCHAR(150) NULL;
+END
 GO
 
 PRINT 'Migración incremental aplicada. Continuar con fks_compuestas.sql y rls_multitenancy.sql.';

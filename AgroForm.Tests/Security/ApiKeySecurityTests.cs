@@ -33,11 +33,20 @@ namespace AgroForm.Tests.Security
                 .AddInMemoryCollection(valores)
                 .Build();
 
+            var lluviaService = new Mock<ILluviaAutomaticaService>();
+            lluviaService
+                .Setup(s => s.ProcesarDiaAsync(It.IsAny<DateTime>(), It.IsAny<int?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(OperationResult<ResumenLluviaAutomaticaDto>.SuccessResult(new ResumenLluviaAutomaticaDto()));
+            lluviaService
+                .Setup(s => s.ProcesarRangoAsync(It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.IsAny<int?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(OperationResult<ResumenLluviaAutomaticaDto>.SuccessResult(new ResumenLluviaAutomaticaDto()));
+
             return new AutomationController(
                 Mock.Of<ILogger<AutomationController>>(),
                 configuration,
                 dolarService ?? new Mock<IDolarApiService>(MockBehavior.Strict).Object,
-                monedaService ?? new Mock<IMonedaService>(MockBehavior.Strict).Object);
+                monedaService ?? new Mock<IMonedaService>(MockBehavior.Strict).Object,
+                lluviaService.Object);
         }
 
         [Fact]

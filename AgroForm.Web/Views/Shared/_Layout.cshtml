@@ -132,6 +132,34 @@
 
                     <!-- Botones de acción -->
                     <div class="d-flex align-items-center ms-3 me-3">
+                        <div class="dropdown me-2">
+                            <button class="btn btn-outline-secondary btn-sm rounded-circle position-relative d-flex align-items-center justify-content-center"
+                                    type="button"
+                                    id="btnNotificaciones"
+                                    data-bs-toggle="dropdown"
+                                    aria-expanded="false"
+                                    title="Avisos de lluvia"
+                                    aria-label="Avisos de lluvia"
+                                    style="height: 42px; width: 42px;">
+                                <i class="ph ph-bell" style="font-size: 20px;"></i>
+                                <span id="notificacionesBadge"
+                                      class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger d-none"></span>
+                            </button>
+                            <div class="dropdown-menu dropdown-menu-end shadow border-0 p-0"
+                                 id="notificacionesDropdown"
+                                 aria-labelledby="btnNotificaciones">
+                                <div class="px-3 py-2 border-bottom fw-semibold">
+                                    <i class="ph ph-bell me-1"></i>Avisos pendientes
+                                </div>
+                                <div id="listaNotificaciones"
+                                     class="p-2"
+                                     style="min-width: 300px; max-width: 360px; max-height: 360px; overflow-y: auto;">
+                                    <div id="notificacionesVacio" class="text-center text-muted small py-3">
+                                        No tenés avisos pendientes.
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
                         <div class="dropdown">
                             <button class="btn btn-success btn-sm rounded-pill d-flex align-items-center justify-content-center"
                                     type="button"
@@ -201,6 +229,8 @@
 
     <script src="~/js/site.js" asp-append-version="true"></script>
     <script src="~/js/dark-theme.js" asp-append-version="true"></script>
+    <script src="~/js/notificaciones-core.js" asp-append-version="true"></script>
+    <script src="~/js/notificaciones.js" asp-append-version="true"></script>
 
     <script>
         if ('serviceWorker' in navigator) {
@@ -397,6 +427,43 @@
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Aviso de Lluvia Automática -->
+<div class="modal fade" id="modalAvisoLluvia" tabindex="-1" aria-labelledby="modalAvisoLluviaLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header modal-header-app modal-header-primary">
+                <h5 class="modal-title" id="modalAvisoLluviaLabel">Lluvia registrada automáticamente</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                <p id="avisoLluviaMensaje" class="text-muted mb-3"></p>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-3" id="tblAvisoLluvia">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Campo</th>
+                                <th>Fecha</th>
+                                <th style="width: 140px;">Lluvia (mm)</th>
+                                <th class="text-center" style="width: 140px;">¿Hubo granizo?</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tblAvisoLluviaBody"></tbody>
+                    </table>
+                </div>
+                <div class="alert alert-info small mb-0" role="note">
+                    <i class="ph ph-info me-1"></i>Datos estimados por Open-Meteo (CC BY 4.0). Podés aceptarlos o corregirlos.
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" id="btnCerrarAvisoLluvia" data-bs-dismiss="modal">Recordar más tarde</button>
+                <button type="button" class="btn btn-primary" id="btnConfirmarAvisoLluvia">
+                    <i class="ph ph-check-circle me-1"></i>Confirmar
+                </button>
             </div>
         </div>
     </div>

@@ -185,6 +185,12 @@ namespace AgroForm.Web.Controllers
 
                     return RedirectToAction("Index", "Home");
                 }
+
+                if (HttpContext?.Request?.Query["activada"].ToString() == "1")
+                    ViewBag.Success = "¡Cuenta activada! Ya podés iniciar sesión.";
+                else if (HttpContext?.Request?.Query["reenviado"].ToString() == "1")
+                    ViewBag.Success = "Si el correo está registrado y pendiente de activación, te enviamos un nuevo enlace.";
+
                 return View();
 
             }
@@ -221,7 +227,7 @@ namespace AgroForm.Web.Controllers
                 return View();
             }
 
-            var user = await _userService.GetUserByEmailAsync(email);
+            var user = await _userService.GetUserByEmailAsync(normalizedEmail);
             
             if (user == null)
             {
@@ -232,10 +238,21 @@ namespace AgroForm.Web.Controllers
 
             // La contraseña se valida antes de revelar el estado de la cuenta o
             // de la licencia. Un usuario inactivo tampoco puede iniciar sesión.
-            if (!user.Activo || !await _userService.ValidateUserAsync(email, password))
+            if (!user.Activo || !await _userService.ValidateUserAsync(normalizedEmail, password))
             {
                 RegistrarIntentoFallido(attemptKey, lockoutKey, normalizedEmail);
                 ViewBag.Error = "Email o contraseña incorrectos.";
+                return View();
+            }
+
+            // Cuenta creada por registro público sin confirmar el email: no se
+            // crea cookie hasta que consuma el enlace. SuperAdmin no pasa por
+            // el flujo de activación.
+            if (user.Rol != Roles.SuperAdmin && !user.EmailConfirmed)
+            {
+                ViewBag.Error = "Tu cuenta aún no está activada. Revisá tu correo o pedí un nuevo enlace de activación.";
+                ViewBag.MostrarReenviar = true;
+                ViewBag.EmailNoConfirmado = normalizedEmail;
                 return View();
             }
 

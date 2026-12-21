@@ -3,6 +3,7 @@ using AgroForm.Business.Services;
 using AgroForm.Model;
 using AgroForm.Web.Controllers;
 using AgroForm.Web.Models;
+using AgroForm.Web.Models.IndexVM;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Controllers;
@@ -86,6 +87,33 @@ namespace AgroForm.Tests.Services
         }
 
         [Fact]
+        public async Task Create_MapeaElPayloadYEnviaAlServicio()
+        {
+            RegistroClima? capturado = null;
+            _service.Setup(s => s.CreateAsync(It.IsAny<RegistroClima>()))
+                .Callback<RegistroClima>(e => capturado = e)
+                .ReturnsAsync((RegistroClima e) => OperationResult<RegistroClima>.SuccessResult(e));
+            var fecha = new DateTime(2026, 12, 10);
+
+            var result = await _controller.Create(new RegistroClimaVM
+            {
+                Fecha = fecha,
+                Milimetros = 12.5m,
+                TipoClima = TipoClima.Lluvia,
+                Observaciones = "Prueba",
+                IdCampo = 3
+            });
+
+            Assert.IsType<OkObjectResult>(result);
+            Assert.NotNull(capturado);
+            Assert.Equal(fecha, capturado!.Fecha);
+            Assert.Equal(12.5m, capturado.Milimetros);
+            Assert.Equal(TipoClima.Lluvia, capturado.TipoClima);
+            Assert.Equal("Prueba", capturado.Observaciones);
+            Assert.Equal(3, capturado.IdCampo);
+        }
+
+        [Fact]
         public async Task Create_CuandoServicioFalla_DebeRetornarBadRequest()
         {
             _service.Setup(s => s.CreateAsync(It.IsAny<RegistroClima>()))
@@ -98,6 +126,85 @@ namespace AgroForm.Tests.Services
             });
 
             Assert.IsType<BadRequestObjectResult>(result);
+        }
+
+        [Fact]
+        public async Task Index_DebeMapearOrigenFuenteYConfirmadoEnVM()
+        {
+            _campoService.Setup(s => s.GetAllWithDetailsAsync())
+                .ReturnsAsync(OperationResult<List<Campo>>.SuccessResult(new List<Campo>
+                {
+                    new() { Id = 1, Nombre = "Campo Test", IdLicencia = 1 }
+                }));
+            _service.Setup(s => s.GetByCampaniaAsync(1))
+                .ReturnsAsync(OperationResult<List<RegistroClima>>.SuccessResult(new List<RegistroClima>
+                {
+                    new()
+                    {
+                        Id = 1,
+                        IdCampo = 1,
+                        IdLicencia = 1,
+                        IdCampania = 1,
+                        Fecha = TimeHelper.GetArgentinaTime(),
+                        TipoClima = TipoClima.Lluvia,
+                        Milimetros = 12.4m,
+                        Origen = OrigenRegistroClima.Automatico,
+                        Fuente = "Open-Meteo",
+                        Confirmado = true
+                    },
+                    new()
+                    {
+                        Id = 2,
+                        IdCampo = 1,
+                        IdLicencia = 1,
+                        IdCampania = null,
+                        Fecha = TimeHelper.GetArgentinaTime(),
+                        TipoClima = TipoClima.Lluvia,
+                        Milimetros = 5m,
+                        Origen = OrigenRegistroClima.Manual,
+                        Fuente = null,
+                        Confirmado = true
+                    },
+                    new()
+                    {
+                        Id = 3,
+                        IdCampo = 1,
+                        IdLicencia = 1,
+                        IdCampania = null,
+                        Fecha = TimeHelper.GetArgentinaTime(),
+                        TipoClima = TipoClima.Granizo,
+                        Milimetros = 0m,
+                        Origen = OrigenRegistroClima.Manual,
+                        Fuente = null,
+                        Confirmado = true
+                    }
+                }));
+
+            var result = await _controller.Index();
+
+            var view = Assert.IsType<ViewResult>(result);
+            var vm = Assert.IsType<RegistroClimaIndexVM>(view.Model);
+            Assert.Equal(3, vm.Climas.Count);
+
+            var automatico = Assert.Single(vm.Climas, c => c.Id == 1);
+            Assert.True(automatico.EsAutomatico);
+            Assert.Equal("Automático", automatico.OrigenString);
+            Assert.Equal("Open-Meteo", automatico.Fuente);
+            Assert.True(automatico.Confirmado);
+            Assert.True(automatico.EsLluvia);
+            Assert.Equal("Lluvia", automatico.TipoClimaString);
+
+            var manual = Assert.Single(vm.Climas, c => c.Id == 2);
+            Assert.False(manual.EsAutomatico);
+            Assert.Equal("Manual", manual.OrigenString);
+            Assert.Null(manual.Fuente);
+            Assert.True(manual.Confirmado);
+            Assert.True(manual.EsLluvia);
+            Assert.Equal("Lluvia", manual.TipoClimaString);
+
+            var granizo = Assert.Single(vm.Climas, c => c.Id == 3);
+            Assert.False(granizo.EsLluvia);
+            Assert.Equal("Granizo", granizo.TipoClimaString);
         }
 
         [Fact]

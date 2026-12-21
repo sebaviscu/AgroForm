@@ -242,6 +242,451 @@ namespace AgroForm.Tests.Services
         }
 
         [Fact]
+        public async Task GetReporteCampoIntegralAsync_IncluyeLluviaAutomaticaSinCampaniaYGranizo()
+        {
+            // Arrange
+            var hoy = TimeHelper.GetArgentinaTime().Date;
+            await AddTestDataAsync(new Campo
+            {
+                Id = 1,
+                Nombre = "Campo Test",
+                IdLicencia = 1,
+                RegistrationDate = TimeHelper.GetArgentinaTime(),
+                RegistrationUser = TestUserAuth.UserName
+            });
+            await AddTestDataAsync(new RegistroClima
+            {
+                Id = 1,
+                IdLicencia = 1,
+                IdCampo = 1,
+                IdCampania = null,
+                Fecha = hoy,
+                Milimetros = 12.4m,
+                TipoClima = TipoClima.Lluvia,
+                Origen = OrigenRegistroClima.Automatico,
+                Fuente = "Open-Meteo",
+                ClaveExterna = $"openmeteo:1:{hoy:yyyy-MM-dd}",
+                Confirmado = false,
+                RegistrationDate = TimeHelper.GetArgentinaTime(),
+                RegistrationUser = TestUserAuth.UserName
+            });
+            await AddTestDataAsync(new RegistroClima
+            {
+                Id = 2,
+                IdLicencia = 1,
+                IdCampo = 1,
+                IdCampania = null,
+                Fecha = hoy,
+                Milimetros = 0m,
+                TipoClima = TipoClima.Granizo,
+                Origen = OrigenRegistroClima.Manual,
+                Confirmado = true,
+                Observaciones = "Granizo confirmado desde aviso de lluvia automática",
+                RegistrationDate = TimeHelper.GetArgentinaTime(),
+                RegistrationUser = TestUserAuth.UserName
+            });
+
+            // Act
+            var result = await _reportService.GetReporteCampoIntegralAsync(1);
+
+            // Assert
+            Assert.True(result.Success);
+            Assert.NotNull(result.Data);
+            Assert.Equal("Hoy", result.Data.ResumenEjecutivo.UltimaLluvia);
+            Assert.NotNull(result.Data.AnalisisClimatico);
+            Assert.Equal(12.4m, result.Data.AnalisisClimatico.LluviaAcumulada);
+            Assert.Equal(1, result.Data.AnalisisClimatico.CantidadHeladas);
+            Assert.Contains(
+                result.Data.AnalisisClimatico.Registros,
+                r => r.TipoClima == "Lluvia" && r.Precipitacion == 12.4m);
+            Assert.Contains(
+                result.Data.AnalisisClimatico.Registros,
+                r => r.TipoClima == "Granizo");
+        }
+
+        [Fact]
+        public async Task GetReporteCampoIntegralAsync_CampaniaHistorica_IncluyeAutomaticaSinCampaniaEnRangoEIgnoraLluviasPosteriores()
+        {
+            // Arrange
+            var hoy = TimeHelper.GetArgentinaTime().Date;
+            var fechaInicio = hoy.AddMonths(-6);
+            var fechaFin = hoy.AddDays(-30);
+
+            await AddTestDataAsync(new Campania
+            {
+                Id = 1,
+                Nombre = "Campaña Histórica",
+                IdLicencia = 1,
+                EstadosCampania = EstadosCamapaña.Finalizada,
+                FechaInicio = fechaInicio,
+                FechaFin = fechaFin,
+                RegistrationDate = TimeHelper.GetArgentinaTime(),
+                RegistrationUser = TestUserAuth.UserName
+            });
+            await AddTestDataAsync(new Campo
+            {
+                Id = 1,
+                Nombre = "Campo Test",
+                IdLicencia = 1,
+                RegistrationDate = TimeHelper.GetArgentinaTime(),
+                RegistrationUser = TestUserAuth.UserName
+            });
+
+            // Lluvia manual dentro de la campaña
+            await AddTestDataAsync(new RegistroClima
+            {
+                Id = 1,
+                IdLicencia = 1,
+                IdCampo = 1,
+                IdCampania = 1,
+                Fecha = fechaFin.AddDays(-20),
+                Milimetros = 10m,
+                TipoClima = TipoClima.Lluvia,
+                Origen = OrigenRegistroClima.Manual,
+                Confirmado = true,
+                RegistrationDate = TimeHelper.GetArgentinaTime(),
+                RegistrationUser = TestUserAuth.UserName
+            });
+
+            // Lluvia automática sin campaña dentro del rango (última lluvia de la campaña)
+            await AddTestDataAsync(new RegistroClima
+            {
+                Id = 2,
+                IdLicencia = 1,
+                IdCampo = 1,
+                IdCampania = null,
+                Fecha = fechaFin.AddDays(-10),
+                Milimetros = 15m,
+                TipoClima = TipoClima.Lluvia,
+                Origen = OrigenRegistroClima.Automatico,
+                Fuente = "Open-Meteo",
+                ClaveExterna = $"openmeteo:1:{fechaFin.AddDays(-10):yyyy-MM-dd}",
+                Confirmado = false,
+                RegistrationDate = TimeHelper.GetArgentinaTime(),
+                RegistrationUser = TestUserAuth.UserName
+            });
+
+            // Lluvia anterior al inicio de la campaña (debe ignorarse)
+            await AddTestDataAsync(new RegistroClima
+            {
+                Id = 3,
+                IdLicencia = 1,
+                IdCampo = 1,
+                IdCampania = null,
+                Fecha = fechaInicio.AddDays(-5),
+                Milimetros = 100m,
+                TipoClima = TipoClima.Lluvia,
+                Origen = OrigenRegistroClima.Automatico,
+                Confirmado = false,
+                RegistrationDate = TimeHelper.GetArgentinaTime(),
+                RegistrationUser = TestUserAuth.UserName
+            });
+
+            // Lluvia posterior al cierre (antes producía "Hoy" y días negativos)
+            await AddTestDataAsync(new RegistroClima
+            {
+                Id = 4,
+                IdLicencia = 1,
+                IdCampo = 1,
+                IdCampania = null,
+                Fecha = hoy,
+                Milimetros = 50m,
+                TipoClima = TipoClima.Lluvia,
+                Origen = OrigenRegistroClima.Automatico,
+                Fuente = "Open-Meteo",
+                ClaveExterna = $"openmeteo:1:{hoy:yyyy-MM-dd}",
+                Confirmado = false,
+                RegistrationDate = TimeHelper.GetArgentinaTime(),
+                RegistrationUser = TestUserAuth.UserName
+            });
+
+            // Act
+            var result = await _reportService.GetReporteCampoIntegralAsync(1, 1);
+
+            // Assert
+            Assert.True(result.Success);
+            Assert.NotNull(result.Data);
+            Assert.Equal("Hace 10 días (15mm)", result.Data.ResumenEjecutivo.UltimaLluvia);
+
+            var clima = result.Data.AnalisisClimatico;
+            Assert.NotNull(clima);
+            Assert.True(clima.EsHistorico);
+            Assert.Equal(25m, clima.LluviaAcumulada);
+            Assert.Equal(25m, clima.LluviaTotalCampania);
+            Assert.Equal(10, clima.DiasSinLluvia);
+        }
+
+        [Fact]
+        public async Task GetReporteCampoIntegralAsync_CampaniaHistoricaSinLluviaEnRango_MuestraSinRegistrosYDias999()
+        {
+            // Arrange
+            var hoy = TimeHelper.GetArgentinaTime().Date;
+            var fechaInicio = hoy.AddMonths(-6);
+            var fechaFin = hoy.AddDays(-30);
+
+            await AddTestDataAsync(new Campania
+            {
+                Id = 1,
+                Nombre = "Campaña Histórica",
+                IdLicencia = 1,
+                EstadosCampania = EstadosCamapaña.Finalizada,
+                FechaInicio = fechaInicio,
+                FechaFin = fechaFin,
+                RegistrationDate = TimeHelper.GetArgentinaTime(),
+                RegistrationUser = TestUserAuth.UserName
+            });
+            await AddTestDataAsync(new Campo
+            {
+                Id = 1,
+                Nombre = "Campo Test",
+                IdLicencia = 1,
+                RegistrationDate = TimeHelper.GetArgentinaTime(),
+                RegistrationUser = TestUserAuth.UserName
+            });
+
+            // Única lluvia: posterior al cierre y automática sin campaña (fuera del rango)
+            await AddTestDataAsync(new RegistroClima
+            {
+                Id = 1,
+                IdLicencia = 1,
+                IdCampo = 1,
+                IdCampania = null,
+                Fecha = hoy,
+                Milimetros = 50m,
+                TipoClima = TipoClima.Lluvia,
+                Origen = OrigenRegistroClima.Automatico,
+                Fuente = "Open-Meteo",
+                ClaveExterna = $"openmeteo:1:{hoy:yyyy-MM-dd}",
+                Confirmado = false,
+                RegistrationDate = TimeHelper.GetArgentinaTime(),
+                RegistrationUser = TestUserAuth.UserName
+            });
+
+            // Act
+            var result = await _reportService.GetReporteCampoIntegralAsync(1, 1);
+
+            // Assert
+            Assert.True(result.Success);
+            Assert.NotNull(result.Data);
+            Assert.Equal("Sin registros", result.Data.ResumenEjecutivo.UltimaLluvia);
+
+            var clima = result.Data.AnalisisClimatico;
+            Assert.NotNull(clima);
+            Assert.True(clima.EsHistorico);
+            Assert.Equal(0m, clima.LluviaAcumulada);
+            Assert.Equal(0m, clima.LluviaTotalCampania);
+            Assert.Equal(999, clima.DiasSinLluvia);
+        }
+
+        [Fact]
+        public async Task GetReporteCampoIntegralAsync_CampaniaActiva_UltimaLluviaHoy()
+        {
+            // Arrange
+            var hoy = TimeHelper.GetArgentinaTime().Date;
+
+            await AddTestDataAsync(new Campania
+            {
+                Id = 1,
+                Nombre = "Campaña Activa",
+                IdLicencia = 1,
+                EstadosCampania = EstadosCamapaña.EnCurso,
+                FechaInicio = hoy.AddMonths(-3),
+                FechaFin = null,
+                RegistrationDate = TimeHelper.GetArgentinaTime(),
+                RegistrationUser = TestUserAuth.UserName
+            });
+            await AddTestDataAsync(new Campo
+            {
+                Id = 1,
+                Nombre = "Campo Test",
+                IdLicencia = 1,
+                RegistrationDate = TimeHelper.GetArgentinaTime(),
+                RegistrationUser = TestUserAuth.UserName
+            });
+            await AddTestDataAsync(new RegistroClima
+            {
+                Id = 1,
+                IdLicencia = 1,
+                IdCampo = 1,
+                IdCampania = 1,
+                Fecha = hoy,
+                Milimetros = 8m,
+                TipoClima = TipoClima.Lluvia,
+                Origen = OrigenRegistroClima.Manual,
+                Confirmado = true,
+                RegistrationDate = TimeHelper.GetArgentinaTime(),
+                RegistrationUser = TestUserAuth.UserName
+            });
+
+            // Act
+            var result = await _reportService.GetReporteCampoIntegralAsync(1, 1);
+
+            // Assert
+            Assert.True(result.Success);
+            Assert.NotNull(result.Data);
+            Assert.Equal("Hoy", result.Data.ResumenEjecutivo.UltimaLluvia);
+            Assert.False(result.Data.AnalisisClimatico.EsHistorico);
+            Assert.Equal(8m, result.Data.AnalisisClimatico.LluviaAcumulada);
+            Assert.Equal(0, result.Data.AnalisisClimatico.DiasSinLluvia);
+        }
+
+        [Fact]
+        public async Task GetReporteCampoIntegralAsync_CampaniaHistorica_UltimaLluviaMismoDiaFechaFin_MuestraHoy()
+        {
+            // Arrange
+            var hoy = TimeHelper.GetArgentinaTime().Date;
+            var fechaInicio = hoy.AddMonths(-6);
+            var fechaFin = hoy.AddDays(-30);
+
+            await AddTestDataAsync(new Campania
+            {
+                Id = 1,
+                Nombre = "Campaña Histórica",
+                IdLicencia = 1,
+                EstadosCampania = EstadosCamapaña.Finalizada,
+                FechaInicio = fechaInicio,
+                FechaFin = fechaFin,
+                RegistrationDate = TimeHelper.GetArgentinaTime(),
+                RegistrationUser = TestUserAuth.UserName
+            });
+            await AddTestDataAsync(new Campo
+            {
+                Id = 1,
+                Nombre = "Campo Test",
+                IdLicencia = 1,
+                RegistrationDate = TimeHelper.GetArgentinaTime(),
+                RegistrationUser = TestUserAuth.UserName
+            });
+            await AddTestDataAsync(new RegistroClima
+            {
+                Id = 1,
+                IdLicencia = 1,
+                IdCampo = 1,
+                IdCampania = 1,
+                Fecha = fechaFin,
+                Milimetros = 10m,
+                TipoClima = TipoClima.Lluvia,
+                Origen = OrigenRegistroClima.Manual,
+                Confirmado = true,
+                RegistrationDate = TimeHelper.GetArgentinaTime(),
+                RegistrationUser = TestUserAuth.UserName
+            });
+
+            // Act
+            var result = await _reportService.GetReporteCampoIntegralAsync(1, 1);
+
+            // Assert
+            Assert.True(result.Success);
+            Assert.NotNull(result.Data);
+            Assert.Equal("Hoy", result.Data.ResumenEjecutivo.UltimaLluvia);
+            Assert.True(result.Data.AnalisisClimatico.EsHistorico);
+            Assert.Equal(10m, result.Data.AnalisisClimatico.LluviaAcumulada);
+            Assert.Equal(0, result.Data.AnalisisClimatico.DiasSinLluvia);
+        }
+
+        [Fact]
+        public async Task GetReporteCampoIntegralAsync_CampaniaHistorica_GranizoDentroYFueraDeRango()
+        {
+            // Arrange
+            var hoy = TimeHelper.GetArgentinaTime().Date;
+            var fechaInicio = hoy.AddMonths(-6);
+            var fechaFin = hoy.AddDays(-30);
+
+            await AddTestDataAsync(new Campania
+            {
+                Id = 1,
+                Nombre = "Campaña Histórica",
+                IdLicencia = 1,
+                EstadosCampania = EstadosCamapaña.Finalizada,
+                FechaInicio = fechaInicio,
+                FechaFin = fechaFin,
+                RegistrationDate = TimeHelper.GetArgentinaTime(),
+                RegistrationUser = TestUserAuth.UserName
+            });
+            await AddTestDataAsync(new Campo
+            {
+                Id = 1,
+                Nombre = "Campo Test",
+                IdLicencia = 1,
+                RegistrationDate = TimeHelper.GetArgentinaTime(),
+                RegistrationUser = TestUserAuth.UserName
+            });
+
+            // Lluvia dentro de campaña (no es granizo)
+            await AddTestDataAsync(new RegistroClima
+            {
+                Id = 1,
+                IdLicencia = 1,
+                IdCampo = 1,
+                IdCampania = 1,
+                Fecha = fechaFin.AddDays(-10),
+                Milimetros = 5m,
+                TipoClima = TipoClima.Lluvia,
+                Origen = OrigenRegistroClima.Manual,
+                Confirmado = true,
+                RegistrationDate = TimeHelper.GetArgentinaTime(),
+                RegistrationUser = TestUserAuth.UserName
+            });
+
+            // Granizo dentro de campaña (debe contarse)
+            await AddTestDataAsync(new RegistroClima
+            {
+                Id = 2,
+                IdLicencia = 1,
+                IdCampo = 1,
+                IdCampania = 1,
+                Fecha = fechaFin.AddDays(-5),
+                Milimetros = 0m,
+                TipoClima = TipoClima.Granizo,
+                Origen = OrigenRegistroClima.Manual,
+                Confirmado = true,
+                RegistrationDate = TimeHelper.GetArgentinaTime(),
+                RegistrationUser = TestUserAuth.UserName
+            });
+
+            // Granizo antes del inicio de campaña (no debe contarse)
+            await AddTestDataAsync(new RegistroClima
+            {
+                Id = 3,
+                IdLicencia = 1,
+                IdCampo = 1,
+                IdCampania = null,
+                Fecha = fechaInicio.AddDays(-1),
+                Milimetros = 0m,
+                TipoClima = TipoClima.Granizo,
+                Origen = OrigenRegistroClima.Manual,
+                Confirmado = true,
+                RegistrationDate = TimeHelper.GetArgentinaTime(),
+                RegistrationUser = TestUserAuth.UserName
+            });
+
+            // Granizo después del cierre de campaña (no debe contarse)
+            await AddTestDataAsync(new RegistroClima
+            {
+                Id = 4,
+                IdLicencia = 1,
+                IdCampo = 1,
+                IdCampania = null,
+                Fecha = fechaFin.AddDays(1),
+                Milimetros = 0m,
+                TipoClima = TipoClima.Granizo,
+                Origen = OrigenRegistroClima.Manual,
+                Confirmado = true,
+                RegistrationDate = TimeHelper.GetArgentinaTime(),
+                RegistrationUser = TestUserAuth.UserName
+            });
+
+            // Act
+            var result = await _reportService.GetReporteCampoIntegralAsync(1, 1);
+
+            // Assert
+            Assert.True(result.Success);
+            Assert.NotNull(result.Data);
+            Assert.Equal(5m, result.Data.AnalisisClimatico.LluviaAcumulada);
+            Assert.Equal(1, result.Data.AnalisisClimatico.CantidadHeladas);
+        }
+
+        [Fact]
         public async Task GetReporteCampoIntegralAsync_DebeRetornarNotFound_CuandoCampoNoExiste()
         {
             // Act

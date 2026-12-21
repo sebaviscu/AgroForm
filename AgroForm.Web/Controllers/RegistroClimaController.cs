@@ -79,15 +79,6 @@ namespace AgroForm.Web.Controllers
             {
                 var entity = MapEntradaSegura(dto, esAlta: true);
 
-                var registroLluvia = new RegistroClima()
-                {
-                    Observaciones = dto.Observaciones,
-                    Milimetros = dto.Milimetros,
-                    TipoClima = dto.TipoClima,
-                    Fecha = dto.Fecha,
-                    IdCampo = dto.IdCampo,
-                };
-
                 var result = await _service.CreateAsync(entity);
 
                 if (!result.Success)

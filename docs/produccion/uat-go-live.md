@@ -275,7 +275,7 @@ Convenciones:
 | I02 | Dólar sin key | Sin header | 401 | P0 | |
 | I03 | Dólar con key inválida | Header incorrecto | 401 | P0 | |
 | I04 | Resumen semanal | `POST /api/automation/resumen/semanal` con key | 200; no falla (endpoint stub) | P2 | |
-| I05 | Lluvia | `POST /api/automation/lluvia/consultar` con key | 200; no falla (endpoint stub) | P2 | |
+| I05 | Lluvia | `POST /api/automation/lluvia/consultar` con key (sin parámetros procesa ayer; opcional `fecha`/`desde`/`hasta`/`idLicencia`/`notificar`) | 200 con `{ ok, success, data: { camposProcesados, registrosCreados, ... } }`; 400 por fecha/rango inválido; 401 sin key o key inválida. Revisar en Clima los registros `Automático`/`Manual` y la confirmación desde el aviso agrupado. | P2 | |
 | I06 | Key no expuesta | Revisar logs, URLs y respuestas | La key no aparece en logs ni en la URL | P0 | |
 | I07 | Rate limit / reintentos | Repetir llamadas | Sin bloqueo inesperado; documentar el comportamiento | P2 | |
 

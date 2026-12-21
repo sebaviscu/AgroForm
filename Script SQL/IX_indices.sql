@@ -278,4 +278,36 @@ GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_LogsConsultasSatelitales_Licencia_Exitoso')
 CREATE NONCLUSTERED  INDEX [IX_LogsConsultasSatelitales_Licencia_Exitoso] ON [dbo].[LogsConsultasSatelitales] ([IdLicencia], [Exitoso])
         INCLUDE ([IdLote], [FechaConsulta]);
+GO
+
+-- Registro público y auditoría de mails
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_TokensUsuario_TokenHash')
+    CREATE UNIQUE INDEX IX_TokensUsuario_TokenHash ON dbo.TokensUsuario(TokenHash);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_TokensUsuario_IdUsuario')
+    CREATE INDEX IX_TokensUsuario_IdUsuario ON dbo.TokensUsuario(IdUsuario);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_TokensUsuario_IdLicencia')
+    CREATE INDEX IX_TokensUsuario_IdLicencia ON dbo.TokensUsuario(IdLicencia);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_EmailEnviado_Fecha' AND object_id = OBJECT_ID(N'dbo.EmailEnviado'))
+    CREATE INDEX IX_EmailEnviado_Fecha ON dbo.EmailEnviado(Fecha);
+GO
+
+-- Lluvia automática y avisos
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_RegistrosClima_ClaveExterna' AND object_id = OBJECT_ID(N'dbo.RegistrosClima'))
+    CREATE UNIQUE INDEX UX_RegistrosClima_ClaveExterna ON dbo.RegistrosClima(ClaveExterna) WHERE ClaveExterna IS NOT NULL;
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_RegistrosClima_IdCampo_Fecha' AND object_id = OBJECT_ID(N'dbo.RegistrosClima'))
+    CREATE INDEX IX_RegistrosClima_IdCampo_Fecha ON dbo.RegistrosClima(IdCampo, Fecha);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Notificaciones_IdLicencia' AND object_id = OBJECT_ID(N'dbo.Notificaciones'))
+    CREATE INDEX IX_Notificaciones_IdLicencia ON dbo.Notificaciones(IdLicencia);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Notificaciones_IdUsuario_Leida' AND object_id = OBJECT_ID(N'dbo.Notificaciones'))
+    CREATE INDEX IX_Notificaciones_IdUsuario_Leida ON dbo.Notificaciones(IdUsuario, Leida);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_Notificaciones_IdLicencia_IdUsuario_Tipo_FechaReferencia' AND object_id = OBJECT_ID(N'dbo.Notificaciones'))
+    CREATE UNIQUE INDEX UX_Notificaciones_IdLicencia_IdUsuario_Tipo_FechaReferencia ON dbo.Notificaciones(IdLicencia, IdUsuario, Tipo, FechaReferencia);
+GO
 

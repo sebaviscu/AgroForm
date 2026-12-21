@@ -44,3 +44,4 @@ Los agentes heredan el modelo de la sesión. `agroform-reviewer` y `agroform-ver
 - No commitear, desplegar ni ejecutar DDL sobre bases existentes sin pedido explícito.
 - Verificar con build y tests enfocados antes de declarar terminado.
 - Reportar archivos tocados y comandos ejecutados.
+- Al finalizar cada tarea, agregar la entrada correspondiente al log de cambios en `version.md`.

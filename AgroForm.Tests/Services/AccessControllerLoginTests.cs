@@ -163,7 +163,7 @@ namespace AgroForm.Tests.Services
             var password = "password123";
             var user = new Usuario
             {
-                Id = 1, Email = email, Nombre = "Test User", IdLicencia = 1, SuperAdmin = false
+                Id = 1, Email = email, Nombre = "Test User", IdLicencia = 1, SuperAdmin = false, EmailConfirmed = true
             };
             var licenciaInactiva = new Licencia { Id = 1, Activo = false };
 
@@ -207,7 +207,7 @@ namespace AgroForm.Tests.Services
             var password = "password123";
             var user = new Usuario
             {
-                Id = 1, Email = email, Nombre = "Test User", IdLicencia = 1, SuperAdmin = false
+                Id = 1, Email = email, Nombre = "Test User", IdLicencia = 1, SuperAdmin = false, EmailConfirmed = true
             };
             var licenciaActiva = new Licencia { Id = 1, Activo = true };
 
@@ -223,6 +223,28 @@ namespace AgroForm.Tests.Services
         }
 
         [Fact]
+        public async Task Login_UsuarioNoConfirmado_NoPermiteAccesoYMuestraReenvio()
+        {
+            SetupHttpContextForLogin();
+            var email = "pendiente@example.com";
+            var password = "password123";
+            var user = new Usuario
+            {
+                Id = 1, Email = email, Nombre = "Pendiente", IdLicencia = 1, SuperAdmin = false,
+                Activo = true, EmailConfirmed = false
+            };
+
+            _mockUserService.Setup(x => x.GetUserByEmailAsync(email)).ReturnsAsync(user);
+
+            var result = await _controller.Login(email, password, false);
+
+            var viewResult = Assert.IsType<ViewResult>(result);
+            Assert.Contains("no está activada", viewResult.ViewData["Error"]?.ToString());
+            Assert.Equal(true, viewResult.ViewData["MostrarReenviar"]);
+            Assert.Equal(email, viewResult.ViewData["EmailNoConfirmado"]);
+        }
+
+        [Fact]
         public async Task Login_UsuarioSinLicencia_RetornaError()
         {
             SetupHttpContextForLogin();
@@ -230,7 +252,7 @@ namespace AgroForm.Tests.Services
             var password = "password123";
             var user = new Usuario
             {
-                Id = 1, Email = email, Nombre = "Test User", IdLicencia = null, SuperAdmin = false
+                Id = 1, Email = email, Nombre = "Test User", IdLicencia = null, SuperAdmin = false, EmailConfirmed = true
             };
 
             _mockUserService.Setup(x => x.GetUserByEmailAsync(email)).ReturnsAsync(user);
@@ -275,7 +297,7 @@ namespace AgroForm.Tests.Services
             var email = "limpia@example.com";
             var user = new Usuario
             {
-                Id = 1, Email = email, Nombre = "Limpia", IdLicencia = 1, SuperAdmin = false, Activo = true
+                Id = 1, Email = email, Nombre = "Limpia", IdLicencia = 1, SuperAdmin = false, Activo = true, EmailConfirmed = true
             };
             var licencia = new Licencia { Id = 1, Activo = true };
 
@@ -340,7 +362,7 @@ namespace AgroForm.Tests.Services
             var email = "expirado@example.com";
             var user = new Usuario
             {
-                Id = 1, Email = email, Nombre = "Expirado", IdLicencia = 1, SuperAdmin = false, Activo = true
+                Id = 1, Email = email, Nombre = "Expirado", IdLicencia = 1, SuperAdmin = false, Activo = true, EmailConfirmed = true
             };
             var licencia = new Licencia { Id = 1, Activo = true };
 
@@ -373,7 +395,7 @@ namespace AgroForm.Tests.Services
             var email = "prueba@example.com";
             var user = new Usuario
             {
-                Id = 1, Email = email, Nombre = "Prueba", IdLicencia = 1, SuperAdmin = false, Activo = true
+                Id = 1, Email = email, Nombre = "Prueba", IdLicencia = 1, SuperAdmin = false, Activo = true, EmailConfirmed = true
             };
             var licencia = new Licencia
             {

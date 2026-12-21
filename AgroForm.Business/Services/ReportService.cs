@@ -1,6 +1,3 @@
-using System.Net.Http.Json;
-using System.Text.Json;
-using System.Text.Json.Serialization;
 using AgroForm.Business.Contracts;
 using AgroForm.Data.DBContext;
 using AgroForm.Model;
@@ -16,20 +13,20 @@ namespace AgroForm.Business.Services
         private readonly IUnitOfWork _unitOfWork;
         private readonly ILogger<ReportService> _logger;
         private readonly IUserContext _userContext;
-        private readonly IHttpClientFactory _httpClientFactory;
+        private readonly IOpenMeteoService _openMeteoService;
         private readonly ISateliteService _sateliteService;
 
         public ReportService(
             IUnitOfWork unitOfWork,
             ILogger<ReportService> logger,
             IUserContext userContext,
-            IHttpClientFactory httpClientFactory,
+            IOpenMeteoService openMeteoService,
             ISateliteService sateliteService)
         {
             _unitOfWork = unitOfWork;
             _logger = logger;
             _userContext = userContext;
-            _httpClientFactory = httpClientFactory;
+            _openMeteoService = openMeteoService;
             _sateliteService = sateliteService;
         }
 
@@ -530,7 +527,7 @@ namespace AgroForm.Business.Services
                 reporte.EvolucionCultivo = BuildEvolucionCultivo(activosCiclos, todosCiclos, campaniaSeleccionada);
 
                 // --- 2.4 Análisis Climático (DB + Open-Meteo) ---
-                var datosMeteorologicos = await ObtenerDatosOpenMeteoAsync(campo.Latitud, campo.Longitud);
+                var datosMeteorologicos = await _openMeteoService.ObtenerPronosticoAsync(campo.Latitud, campo.Longitud);
                 reporte.AnalisisClimatico = BuildAnalisisClimatico(registrosClima, datosMeteorologicos, campaniaSeleccionada);
 
                 // --- 2.5 Análisis de Suelo ---
@@ -720,8 +717,16 @@ namespace AgroForm.Business.Services
                 resumen.DiasDesdeSiembra = (int)(fechaReferencia - ultimaSiembra.Fecha.Date).TotalDays;
             }
 
-            // Última lluvia
-            var ultimaLluvia = registrosClima
+            // Última lluvia (en campaña histórica solo se consideran registros dentro del rango)
+            var registrosUltimaLluvia = registrosClima.AsEnumerable();
+            if (campaniaSeleccionada != null && campaniaSeleccionada.FechaFin.HasValue)
+            {
+                registrosUltimaLluvia = registrosUltimaLluvia.Where(r =>
+                    r.Fecha >= campaniaSeleccionada.FechaInicio &&
+                    r.Fecha <= campaniaSeleccionada.FechaFin.Value);
+            }
+
+            var ultimaLluvia = registrosUltimaLluvia
                 .Where(r => r.TipoClima == TipoClima.Lluvia)
                 .OrderByDescending(r => r.Fecha)
                 .FirstOrDefault();
@@ -729,7 +734,7 @@ namespace AgroForm.Business.Services
             if (ultimaLluvia != null)
             {
                 var fechaReferencia = campaniaSeleccionada?.FechaFin?.Date ?? TimeHelper.GetArgentinaTime().Date;
-                var diasSinLluvia = (int)(fechaReferencia - ultimaLluvia.Fecha.Date).TotalDays;
+                var diasSinLluvia = Math.Max(0, (int)(fechaReferencia - ultimaLluvia.Fecha.Date).TotalDays);
                 resumen.UltimaLluvia = diasSinLluvia <= 1
                     ? "Hoy"
                     : $"Hace {diasSinLluvia} días ({ultimaLluvia.Milimetros}mm)";
@@ -1239,14 +1244,16 @@ namespace AgroForm.Business.Services
                 var inicio = campaniaSeleccionada.FechaInicio;
                 var fin = campaniaSeleccionada.FechaFin.Value;
 
-                analisis.LluviaAcumulada = lluvias
+                var lluviasCampania = lluvias
                     .Where(r => r.Fecha >= inicio && r.Fecha <= fin)
-                    .Sum(r => r.Milimetros);
+                    .ToList();
+
+                analisis.LluviaAcumulada = lluviasCampania.Sum(r => r.Milimetros);
 
                 analisis.LluviaTotalCampania = analisis.LluviaAcumulada;
 
-                analisis.DiasSinLluvia = lluvias.Any()
-                    ? (int)(fin - lluvias.OrderByDescending(r => r.Fecha).First().Fecha).TotalDays
+                analisis.DiasSinLluvia = lluviasCampania.Any()
+                    ? Math.Max(0, (int)(fin - lluviasCampania.OrderByDescending(r => r.Fecha).First().Fecha).TotalDays)
                     : 999;
 
                 // Heladas (granizo) en el período
@@ -3043,48 +3050,8 @@ namespace AgroForm.Business.Services
         }
 
         // ============================================================
-        // Open-Meteo API Integration
+        // Clima: descripción e ícono WMO
         // ============================================================
-
-        private async Task<OpenMeteoResponse?> ObtenerDatosOpenMeteoAsync(double? latitud, double? longitud)
-        {
-            if (latitud == null || longitud == null)
-                return null;
-
-            try
-            {
-                var client = _httpClientFactory.CreateClient();
-                var url = $"https://api.open-meteo.com/v1/forecast" +
-                    $"?latitude={latitud.Value.ToString("0.0000", System.Globalization.CultureInfo.InvariantCulture)}" +
-                    $"&longitude={longitud.Value.ToString("0.0000", System.Globalization.CultureInfo.InvariantCulture)}" +
-                    $"&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code" +
-                    $"&daily=temperature_2m_max,temperature_2m_min,temperature_2m_mean,precipitation_sum,precipitation_probability_max" +
-                    $"&timezone=auto" +
-                    $"&forecast_days=3";
-
-                var response = await client.GetAsync(url);
-                if (!response.IsSuccessStatusCode)
-                {
-                    _logger.LogWarning("Open-Meteo API returned {StatusCode} for lat={Lat}, lon={Lon}",
-                        response.StatusCode, latitud, longitud);
-                    return null;
-                }
-
-                var content = await response.Content.ReadAsStringAsync();
-                var data = JsonSerializer.Deserialize<OpenMeteoResponse>(content, new JsonSerializerOptions
-                {
-                    PropertyNameCaseInsensitive = true
-                });
-
-                return data;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Error al obtener datos de Open-Meteo para lat={Lat}, lon={Lon}",
-                    latitud, longitud);
-                return null;
-            }
-        }
 
         /// <summary>
         /// Convierte WMO Weather Code (https://open-meteo.com/en/docs#weathervariables)
@@ -3147,60 +3114,6 @@ namespace AgroForm.Business.Services
                 _ => "ph-question"
             };
         }
-    }
-
-    // ============================================================
-    // Open-Meteo Response Models
-    // ============================================================
-
-    public class OpenMeteoResponse
-    {
-        public double? Latitude { get; set; }
-        public double? Longitude { get; set; }
-        [JsonPropertyName("generationtime_ms")]
-        public double? GenerationTimeMs { get; set; }
-        [JsonPropertyName("utc_offset_seconds")]
-        public int? UtcOffsetSeconds { get; set; }
-        public string? Timezone { get; set; }
-        [JsonPropertyName("timezone_abbreviation")]
-        public string? TimezoneAbbreviation { get; set; }
-        public double? Elevation { get; set; }
-        [JsonPropertyName("current_units")]
-        public object? CurrentUnits { get; set; }
-        public OpenMeteoCurrent? Current { get; set; }
-        [JsonPropertyName("daily_units")]
-        public object? DailyUnits { get; set; }
-        public OpenMeteoDaily? Daily { get; set; }
-    }
-
-    public class OpenMeteoCurrent
-    {
-        public string? Time { get; set; }
-        public int? Interval { get; set; }
-        [JsonPropertyName("temperature_2m")]
-        public double? Temperature2m { get; set; }
-        [JsonPropertyName("relative_humidity_2m")]
-        public double? RelativeHumidity2m { get; set; }
-        [JsonPropertyName("apparent_temperature")]
-        public double? ApparentTemperature { get; set; }
-        public double? Precipitation { get; set; }
-        [JsonPropertyName("weather_code")]
-        public int? WeatherCode { get; set; }
-    }
-
-    public class OpenMeteoDaily
-    {
-        public List<string>? Time { get; set; }
-        [JsonPropertyName("temperature_2m_max")]
-        public List<double>? Temperature2mMax { get; set; }
-        [JsonPropertyName("temperature_2m_min")]
-        public List<double>? Temperature2mMin { get; set; }
-        [JsonPropertyName("temperature_2m_mean")]
-        public List<double>? Temperature2mMean { get; set; }
-        [JsonPropertyName("precipitation_sum")]
-        public List<double>? PrecipitationSum { get; set; }
-        [JsonPropertyName("precipitation_probability_max")]
-        public List<double>? PrecipitationProbabilityMax { get; set; }
     }
 }
 

@@ -47,6 +47,12 @@ namespace AgroForm.Business.Services
                     "FORBIDDEN");
             }
 
+            entity.Email = NormalizarEmail(entity.Email);
+
+            // El alta administrativa no pasa por el flujo de activación por mail:
+            // la cuenta queda confirmada para poder iniciar sesión.
+            entity.EmailConfirmed = true;
+
             // El email es único a nivel global: el login resuelve por email.
             var validaEmail = await GetUserByEmailAsync(entity.Email);
 
@@ -67,6 +73,8 @@ namespace AgroForm.Business.Services
                     "FORBIDDEN");
             }
 
+            entity.Email = NormalizarEmail(entity.Email);
+
             var existenteConEmail = await GetUserByEmailAsync(entity.Email);
             if (existenteConEmail != null && existenteConEmail.Id != entity.Id)
             {
@@ -75,6 +83,9 @@ namespace AgroForm.Business.Services
 
             return await base.UpdateAsync(entity);
         }
+
+        public static string NormalizarEmail(string? email)
+            => (email ?? string.Empty).Trim().ToLowerInvariant();
 
         public override async Task<OperationResult<List<Usuario>>> GetAllAsync()
         {
@@ -118,9 +129,10 @@ namespace AgroForm.Business.Services
         {
             // Se ejecuta antes de conocer la licencia (login) y también para
             // validar unicidad global de email: requiere scope de sistema.
+            var emailNormalizado = NormalizarEmail(email);
             using var _ = _tenantAccessor.BeginSystemScope("login/consulta de usuario por email");
             return await _repository.Query()
-                .FirstOrDefaultAsync(x => x.Email == email);
+                .FirstOrDefaultAsync(x => x.Email == emailNormalizado);
         }
 
         public async Task<bool> ValidateUserAsync(string email, string password)
@@ -198,15 +210,16 @@ namespace AgroForm.Business.Services
                 }
 
                 var usuario = getResult.Data;
+                var emailNormalizado = NormalizarEmail(email);
                 
-                var existingUser = await GetUserByEmailAsync(email);
+                var existingUser = await GetUserByEmailAsync(emailNormalizado);
                 if (existingUser != null && existingUser.Id != id)
                 {
                     return OperationResult<Usuario>.Failure("El email ya está siendo utilizado por otro usuario", "EMAIL_EXISTS");
                 }
 
                 usuario.Nombre = nombre;
-                usuario.Email = email;
+                usuario.Email = emailNormalizado;
                 usuario.PhoneNumber = phoneNumber;
 
                 var updateResult = await UpdateAsync(usuario);

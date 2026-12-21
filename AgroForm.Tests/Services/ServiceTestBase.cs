@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Moq;
@@ -149,6 +150,10 @@ namespace AgroForm.Tests.Services
             services.AddScoped<ICicloCultivoService, CicloCultivoService>();
             services.AddScoped<IReportService, ReportService>();
             services.AddScoped<ISateliteService, SateliteService>();
+            services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
+            services.AddScoped<INotificacionService, NotificacionService>();
+            services.AddScoped<ILluviaAutomaticaService, LluviaAutomaticaService>();
+            services.AddScoped<IOpenMeteoService>(_ => new StubOpenMeteoService());
             
             services.AddHttpClient();
             services.AddMemoryCache();
@@ -259,6 +264,29 @@ namespace AgroForm.Tests.Services
             DbContext?.Database?.EnsureDeleted();
             DbContext?.Dispose();
             ServiceProvider?.Dispose();
+        }
+
+        private sealed class StubOpenMeteoService : IOpenMeteoService
+        {
+            public Task<OpenMeteoResponse?> ObtenerPronosticoAsync(
+                double? latitud,
+                double? longitud,
+                CancellationToken cancellationToken = default)
+            {
+                return Task.FromResult<OpenMeteoResponse?>(null);
+            }
+
+            public Task<OperationResult<List<PrecipitacionDiariaDto>>> ObtenerPrecipitacionDiariaAsync(
+                double latitud,
+                double longitud,
+                DateTime desde,
+                DateTime hasta,
+                CancellationToken cancellationToken = default)
+            {
+                return Task.FromResult(
+                    OperationResult<List<PrecipitacionDiariaDto>>.SuccessResult(
+                        new List<PrecipitacionDiariaDto>()));
+            }
         }
     }
 }

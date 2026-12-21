@@ -18,13 +18,17 @@
 | `Copernicus:ClientId` | Identificador OAuth | `SateliteService` | `Copernicus__ClientId` | Cuando cambie el cliente o proveedor | No es secreto por sí solo, pero se usa con el secret. |
 | `Copernicus:ClientSecret` | Secret OAuth | `SateliteService` | `Copernicus__ClientSecret` | 180 días o ante sospecha | Consumo no autorizado de Copernicus; costo/cuota y datos satelitales. |
 | `Automation:ApiKey` | API key compartida | Activepieces y endpoints `/api/automation/*`, `/satelite/pendientes`, `/satelite/api/actualizar/*` | `Automation__ApiKey` | 90 días o ante sospecha | Ejecución de jobs y actualización satelital; no da acceso a la UI. |
+| `Email:ResendKey` | API key de Resend (contraseña SMTP) | `EmailService` (registro/activación y futuros mails) | `Email__ResendKey` en bóveda/variables de entorno | 180 días o ante sospecha | Envío de correos desde el dominio verificado; no da acceso a datos de la aplicación. |
+| `OpenMeteo:ApiKey` (futuro) | API key de Open-Meteo pago | `OpenMeteoService` (lluvia automática/pronóstico) | `OpenMeteo__ApiKey` en bóveda/variables de entorno cuando se contrate plan comercial | 180 días o ante sospecha | Consumo no autorizado del plan pago/cuota; en el MVP free no hay API key configurada. |
 | Key ring de DataProtection | Claves criptográficas | Cookies de autenticación, antiforgery y sesión | `DataProtection__KeysPath` | Automática cada 90 días; emergencia ante compromiso | Suplantación de cookies/sesiones si se obtiene el key ring; no descifra la base. |
 | Certificado TLS | Clave privada + certificado | HTTPS del sitio | Binding del host / almacén | 90 días–1 año según CA | Interceptación de tráfico y robo de sesiones. |
 | Credenciales de despliegue (Web Deploy/FTP/panel) | Usuario/password o token | Operador de release | Perfil local / panel del hosting | 90 días o cambio de personal | Publicación de código malicioso o acceso al hosting. |
 | Credenciales de backup / storage | Clave de acceso | DBA/Scheduler | Bóveda del storage | 90 días | Acceso a backups con datos y hashes. |
 | Hash demo de `insert.sql` | Hash legacy de administrador | Ninguno en producción | `Script SQL/insert.sql` | No usar; eliminar del flujo | Si se usó, la contraseña demo debe considerarse comprometida. |
 
-No hay secretos de SMTP, SendGrid ni otros proveedores en `appsettings*.json` al momento de esta documentación. Si se agregan, actualizar este inventario.
+El envío de mails usa Resend por SMTP (`smtp.resend.com:587`, usuario `resend`). `Email:ResendKey` y `Email:FromAddress` se configuran por user-secrets en Development y por variables de entorno en producción; no van en `appsettings*.json`. En Development `Email:OmitirEnvios=true` evita abrir SMTP y audita los mails como `Omitido`. El dominio de envío y la API key de Resend quedan pendientes de alta; al configurarlos, verificar SPF/DKIM del dominio y cargar el secreto en la bóveda.
+
+> **Open-Meteo en el MVP:** la lluvia automática usa el tier gratuito (`api.open-meteo.com`, sin API key; requiere atribución CC BY 4.0 en la UI). No hay secreto que rotar hoy. Si se migra a plan comercial, configurar `OpenMeteo__ApiKey` como secreto de entorno/bóveda (nunca en `appsettings*.json`), cambiar el endpoint al cliente pago y rotar con la misma ventana que `Automation:ApiKey`.
 
 ### 1.1. Reglas de custodia
 

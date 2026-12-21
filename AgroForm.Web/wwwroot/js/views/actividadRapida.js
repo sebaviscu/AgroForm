@@ -2,6 +2,28 @@ let loteChoicesInstance = null;
 let idCultivoSembrado = null;
 let cicloSeleccionadoCultivoId = null;
 
+function obtenerModalBootstrap(idModal) {
+    var elemento = document.getElementById(idModal);
+    if (!elemento || typeof bootstrap === 'undefined' || !bootstrap.Modal) {
+        return null;
+    }
+    return bootstrap.Modal.getOrCreateInstance(elemento);
+}
+
+function mostrarModalBootstrap(idModal) {
+    var modal = obtenerModalBootstrap(idModal);
+    if (modal) {
+        modal.show();
+    }
+}
+
+function ocultarModalBootstrap(idModal) {
+    var modal = obtenerModalBootstrap(idModal);
+    if (modal) {
+        modal.hide();
+    }
+}
+
 $(document).ready(function () {
     var form = $('#formActividadRapida');
     var cantidadInput = $('#cantidad');
@@ -580,7 +602,7 @@ $(document).ready(function () {
 
     // Evento para abrir el modal
     $('#btnAddActividad').on('click', function () {
-        $('#modalActividadRapida').modal('show');
+        mostrarModalBootstrap('modalActividadRapida');
     });
 
     // Inicializar cuando el modal se muestra
@@ -879,7 +901,7 @@ $(document).ready(function () {
             },
             success: function (result) {
                 if (result.success) {
-                    $('#modalActividadRapida').modal('hide');
+                    ocultarModalBootstrap('modalActividadRapida');
                     mostrarExito(mensajeExito);
                     setTimeout(function () { window.location.reload(); }, 500);
                 } else {
@@ -1038,7 +1060,7 @@ $(document).ready(function () {
 
     // CÓDIGO EXISTENTE PARA GASTOS
     $('#btnGasto').on('click', function () {
-        $('#modalGasto').modal('show');
+        mostrarModalBootstrap('modalGasto');
         $('#modalGastoLabel').html('<i class="ph ph-receipt me-2"></i>Crear Gasto');
         $('#btnGuardarLabor').html('<i class="ph ph-check-circle me-1"></i>Guardar');
         cargarSwitchMoneda("switchMonedaCostoGasto", "labelMonedaCostoGasto");
@@ -1071,7 +1093,7 @@ $(document).ready(function () {
             success: function (result) {
                 if (result.success) {
                     mostrarMensaje(mensajeExito, 'success');
-                    $('#modalGasto').modal('hide');
+                    ocultarModalBootstrap('modalGasto');
                     setTimeout(function () { window.location.reload(); }, 500);
                 } else {
                     mostrarMensaje(result.message || 'Error al guardar gasto', 'error');
@@ -1344,7 +1366,8 @@ function cerrarCiclo(idCicloCultivo) {
 }
 
 // CÓDIGO EXISTENTE PARA CLIMA (sin cambios)
-function cargarCamposParaClima() {
+// Nombre propio para no pisar cargarCamposParaClima() de registroClima.js
+function cargarCamposParaClimaActividadRapida() {
     $.ajax({
         url: '/Campo/GetAll',
         type: 'GET',
@@ -1369,8 +1392,8 @@ function cargarCamposParaClima() {
 }
 
 $('#btnClima').on('click', function () {
-    cargarCamposParaClima();
-    $('#modalClima').modal('show');
+    cargarCamposParaClimaActividadRapida();
+    mostrarModalBootstrap('modalClima');
     $('#modalClimaLabel').html('<i class="ph ph-cloud-rain me-2"></i>Crear Registro de Clima');
     $('#btnGuardarClima').html('<i class="ph ph-check-circle me-1"></i>Guardar');
 });
@@ -1425,7 +1448,7 @@ $('#formClima').on('submit', function (e) {
         success: function (result) {
             if (result.success) {
                 mostrarMensaje(mensajeExito, 'success');
-                $('#modalClima').modal('hide');
+                ocultarModalBootstrap('modalClima');
                 setTimeout(function () { window.location.reload(); }, 500);
             } else {
                 mostrarMensaje(result.message || 'Error al guardar el registro de clima', 'error');

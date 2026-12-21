@@ -79,18 +79,26 @@ Estas son brechas reales del árbol actual; no las ignores:
 
 ## 3. Variables de configuración
 
-La aplicación falla al arrancar si falta `ConnectionStrings:SQL` o `ConnectionStrings:SQLSystem`. El resto tiene valores por defecto, pero varios deben cambiarse para producción.
+La aplicación falla al arrancar si falta `ConnectionStrings:SQL`, `ConnectionStrings:SQLSystem` o, fuera de Development, `App:PublicBaseUrl`. El resto tiene valores por defecto, pero varios deben cambiarse para producción.
 
 | Variable | Obligatoria | Uso | Valor / observación |
 |---|---|---|---|
 | `ASPNETCORE_ENVIRONMENT` | Sí | Ambiente de ASP.NET Core | `Production` |
 | `ConnectionStrings__SQL` | Sí | Conexión de la aplicación con `agroform_app` | `Server=<sql-host>;Database=AgroForm;User Id=agroform_app;Password=<secreto>;Encrypt=True;TrustServerCertificate=False;Application Name=AgroForm;` |
 | `ConnectionStrings__SQLSystem` | Sí | Conexión del scope de sistema con `agroform_system` | Mismo formato, `User Id=agroform_system`. Es una credencial de mayor privilegio: custodiala aparte. |
+| `App__PublicBaseUrl` | Sí en producción | URL pública canónica para links de activación, registro y logo de mails | Debe ser absoluta (`https://app.tudominio.com`); el arranque falla si falta o es inválida fuera de Development. |
+| `Email__ResendKey` | Si se envían mails reales | API key de Resend (contraseña SMTP `resend`) | Secreto en bóveda/variable de entorno; nunca en `appsettings*.json`. En Development puede omitirse con `Email__OmitirEnvios=true`. |
+| `Email__FromAddress` | Si se envían mails reales | Remitente verificado en Resend | Dominio con SPF/DKIM verificados; por ejemplo `no-reply@tudominio.com`. |
+| `Email__FromName` | Opcional | Nombre visible del remitente | Por defecto `AgroLab`; el `From` sale como `{FromName} Activación`. |
+| `Email__ReplyTo` / `Email__ListUnsubscribe` | Opcional | Buzón de respuesta / baja | Solo si se configuró un buzón monitoreado. |
+| `Email__OmitirEnvios` | Recomendada en QA/demo | Si es `true`, no abre SMTP y audita `Omitido` | En producción real debe quedar `false` o ausente. En Development `appsettings.Development.json` lo deja en `true`. |
 | `DataProtection__KeysPath` | Muy recomendada | Key ring persistente | Ruta absoluta, por ejemplo `D:\AgroForm\keys`; nunca dentro del repo ni del artefacto. |
 | `Copernicus__TileCacheRoot` | Recomendada | Caché de tiles | Ruta absoluta persistente y escribible, por ejemplo `D:\AgroForm\satelite-tiles`. Si es relativa, queda bajo el content root. |
 | `Copernicus__ClientId` | Para satélite | Cliente OAuth de Copernicus | Secreto de configuración; no es password de usuario. |
 | `Copernicus__ClientSecret` | Para satélite | Secreto OAuth de Copernicus | Bóveda/variable de entorno. |
-| `Automation__ApiKey` | Para automatización | API key de Activepieces y endpoints satelitales | Si está vacía, los endpoints que la requieren devuelven 401. |
+| `Automation__ApiKey` | Para automatización | API key de Activepieces y endpoints satelitales/lluvia | Si está vacía, los endpoints que la requieren devuelven 401. |
+| `OpenMeteo__BaseUrl` | Opcional | Cliente Open-Meteo (`OpenMeteoService`) | Default `https://api.open-meteo.com` (tier free no comercial, datos CC BY 4.0; la UI muestra atribución). |
+| `OpenMeteo__Timezone` | Opcional | Zona horaria de lluvia diaria | Default `America/Argentina/Buenos_Aires`. |
 | `Cors__AllowedOrigins__0` | Solo si hay frontend cruzado | Origen permitido | Si está vacío, el código permite solo orígenes `localhost`. Revisar antes de publicar. |
 | `AllowedHosts` | Recomendada | Hosts aceptados | Restringir al dominio real. |
 | `ASPNETCORE_DETAILEDERRORS` | Sí en producción | Página de error detallada | `false`. El `web.config` actual lo deja en `true` y **prevalece** sobre la variable de entorno; corregir el `web.config`. |
@@ -237,12 +245,15 @@ ALTER DATABASE [AgroForm] SET MULTI_USER;
 
 Para una base nueva, el orden recomendado es:
 
-1. `Script SQL/base_datos.sql` — crea la base y el esquema.
-2. `Script SQL/sp_labores.sql` — crea el procedimiento `GetLaboresByAsync`, usado por la pantalla de labores. Es idempotente (`CREATE OR ALTER`).
-3. `Script SQL/fks_compuestas.sql` — agrega claves alternas y FKs `(Id, IdLicencia)`. Es idempotente.
+1. `Script SQL/base_datos.sql` - crea la base y el esquema (incluye `TokensUsuario`, `EmailEnviado` y `Licencias.NombreContacto NVARCHAR(150)`).
+2. `Script SQL/sp_labores.sql` - crea el procedimiento `GetLaboresByAsync`, usado por la pantalla de labores. Es idempotente (`CREATE OR ALTER`).
+3. `Script SQL/fks_compuestas.sql` - agrega claves alternas y FKs `(Id, IdLicencia)`. Es idempotente.
 4. Semilla de catálogos (opcional pero necesaria para operar): `insert.sql` revisado, que ya no contiene usuarios. Ver 6.2.
-5. `Script SQL/rls_multitenancy.sql` — crea logins/roles, backfill y política RLS. Ejecutar con cuenta administradora.
-6. Bootstrap del primer SuperAdmin. Ver 6.3.
+5. `Script SQL/IX_indices.sql` - crea los índices de forma idempotente (incluye índices de tokens y auditoría de mails).
+6. `Script SQL/rls_multitenancy.sql` - crea logins/roles, backfill y política RLS (`TokensUsuario` en FILTER/BLOCK; `EmailEnviado` no lleva RLS). Ejecutar con cuenta administradora.
+7. Bootstrap del primer SuperAdmin. Ver 6.3.
+
+Para una base existente (actualización incremental): hacer backup, ejecutar `Script SQL/migracion_2026_12.sql` (crea `TokensUsuario`/`EmailEnviado` si faltan, hace el backfill único de `Usuarios.EmailConfirmed` al crear `TokensUsuario`, amplía `Licencias.NombreContacto` a `NVARCHAR(150)` y aplica los demás cambios incrementales; es idempotente), luego `Script SQL/IX_indices.sql`, `Script SQL/fks_compuestas.sql`, `Script SQL/sp_labores.sql` y por último `Script SQL/rls_multitenancy.sql` con cuenta administradora. No re-ejecutar `base_datos.sql` sobre una base existente.
 
 > `sp_labores.sql` no está incluido en `base_datos.sql` y no declara `USE AgroForm`; por eso el comando de abajo usa `-d AgroForm`. Si se omite, las pantallas que ejecutan `GetLaboresByAsync` fallan. Verificalo en el smoke.
 
@@ -509,6 +520,9 @@ Notas:
    [Environment]::SetEnvironmentVariable('ASPNETCORE_ENVIRONMENT', 'Production', 'Machine')
    [Environment]::SetEnvironmentVariable('ConnectionStrings__SQL', '<cadena-app>', 'Machine')
    [Environment]::SetEnvironmentVariable('ConnectionStrings__SQLSystem', '<cadena-system>', 'Machine')
+   [Environment]::SetEnvironmentVariable('App__PublicBaseUrl', 'https://app.tudominio.com', 'Machine')
+   [Environment]::SetEnvironmentVariable('Email__ResendKey', '<clave-resend>', 'Machine')
+   [Environment]::SetEnvironmentVariable('Email__FromAddress', 'no-reply@tudominio.com', 'Machine')
    [Environment]::SetEnvironmentVariable('DataProtection__KeysPath', 'D:\AgroForm\keys', 'Machine')
    [Environment]::SetEnvironmentVariable('Copernicus__TileCacheRoot', 'D:\AgroForm\satelite-tiles', 'Machine')
    ```
@@ -608,6 +622,7 @@ Ejecutar en orden. Si un paso falla, detenerse y evaluar rollback.
 | 12 | SQL sistema | Como `agroform_system`, `EsSistema=1` y contar | Todas las filas permitidas |
 | 13 | API key | `POST /api/automation/dolar/actualizar` con header `x-api-key` | 200 si la key es válida; 401 si es inválida |
 | 14 | API key ausente | Mismo endpoint sin header | 401 |
+| 14b | Lluvia automática (n8n) | `POST /api/automation/lluvia/consultar` con `x-api-key` (sin parámetros procesa ayer; opcional `fecha=YYYY-MM-DD` o `desde`/`hasta` máx. 92 días e `idLicencia`) | 200 con `{ ok, success, data: resumen }` (creados/actualizados/omitidos/errores/notificaciones); 401 con key inválida/ausente; 400 por fecha inválida o fuera de rango. Programar cron diario (p. ej. 07:00 ART) en n8n; backfill con `notificar=false` por defecto. |
 | 15 | Satélite health | `GET /satelite/health` | HTTP 200; revisar `status` del JSON |
 | 16 | Tile satelital | `GET /satelite/tiles/{z}/{x}/{y}.png?indice=NDVI&fecha=<fecha>` autenticado | Imagen o error controlado; sin stack trace |
 | 17 | 404 | Abrir una ruta inexistente | Página 404, sin stack trace |
@@ -632,6 +647,8 @@ Invoke-RestMethod -Method Post `
 ```
 
 > El endpoint de dólar llama a un servicio externo y actualiza monedas. Usalo en staging o en una ventana acordada; no lo dispares a ciegas en producción.
+
+> Lluvia automática: si se configura el cron de n8n, ejecutar primero `POST /api/automation/lluvia/consultar?idLicencia=<id>` en staging, revisar el resumen y los avisos en el modal de la campana, y confirmar que la página de Clima muestra el origen `Automático` y la atribución Open-Meteo (CC BY 4.0). El tier gratuito de Open-Meteo es para uso no comercial; antes de comercializar migrar a plan pago con `OpenMeteo__ApiKey` o cambiar de proveedor.
 
 ### 8.1. Evidencia del smoke
 

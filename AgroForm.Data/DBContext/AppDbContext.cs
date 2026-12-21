@@ -1,5 +1,6 @@
 using AgroForm.Model;
 using AgroForm.Model.Actividades;
+using AgroForm.Model.Auditoria;
 using AgroForm.Model.Satelital;
 using AgroForm.Model.Tenancy;
 using AgroForm.Model.Unidades;
@@ -43,11 +44,14 @@ namespace AgroForm.Data.DBContext
 
         public DbSet<Licencia> Licencias { get; set; }
         public DbSet<Usuario> Usuarios { get; set; }
+        public DbSet<TokenUsuario> TokensUsuario { get; set; }
+        public DbSet<EmailEnviado> EmailsEnviados { get; set; }
         public DbSet<PagoLicencia> PagoLicencias { get; set; }
         public DbSet<Campo> Campos { get; set; }
         public DbSet<Lote> Lotes { get; set; }
         public DbSet<Campania> Campanias { get; set; }
         public DbSet<RegistroClima> RegistrosClima { get; set; }
+        public DbSet<Notificacion> Notificaciones { get; set; }
         public DbSet<TipoActividad> TiposActividad { get; set; }
         public DbSet<Moneda> Monedas { get; set; }
 
@@ -152,7 +156,21 @@ namespace AgroForm.Data.DBContext
                 entity.ToTable("RegistrosClima");
                 entity.HasKey(e => e.Id);
                 entity.Property(e => e.Milimetros).HasColumnType("decimal(10,2)");
+                entity.Property(e => e.IdCampania).IsRequired(false);
+                entity.Property(e => e.Origen)
+                    .HasConversion<byte>()
+                    .HasColumnType("tinyint")
+                    .HasDefaultValue(EnumClass.OrigenRegistroClima.Manual)
+                    .IsConcurrencyToken();
+                entity.Property(e => e.Fuente).HasMaxLength(50);
+                entity.Property(e => e.ClaveExterna).HasMaxLength(100);
+                entity.Property(e => e.Confirmado).HasDefaultValue(false).IsConcurrencyToken();
                 entity.HasIndex(e => e.IdLicencia);
+                entity.HasIndex(e => e.ClaveExterna)
+                    .IsUnique()
+                    .HasFilter("[ClaveExterna] IS NOT NULL")
+                    .HasDatabaseName("UX_RegistrosClima_ClaveExterna");
+                entity.HasIndex(e => new { e.IdCampo, e.Fecha });
 
                 entity.HasOne<Licencia>()
                     .WithMany()
@@ -168,7 +186,34 @@ namespace AgroForm.Data.DBContext
                 entity.HasOne(l => l.Campania)
                     .WithMany(c => c.RegistrosClima)
                     .HasForeignKey(l => l.IdCampania)
+                    .IsRequired(false)
                     .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<Notificacion>(entity =>
+            {
+                entity.ToTable("Notificaciones");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.FechaReferencia).HasColumnType("datetime");
+                entity.Property(e => e.Mensaje).HasMaxLength(500);
+                entity.Property(e => e.Leida).HasDefaultValue(false);
+                entity.Property(e => e.FechaLeida).HasColumnType("datetime");
+
+                entity.HasIndex(e => e.IdLicencia);
+                entity.HasIndex(e => new { e.IdUsuario, e.Leida });
+                entity.HasIndex(e => new { e.IdLicencia, e.IdUsuario, e.Tipo, e.FechaReferencia })
+                    .IsUnique()
+                    .HasDatabaseName("UX_Notificaciones_IdLicencia_IdUsuario_Tipo_FechaReferencia");
+
+                entity.HasOne<Licencia>()
+                    .WithMany()
+                    .HasForeignKey(e => e.IdLicencia)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasOne(e => e.Usuario)
+                    .WithMany()
+                    .HasForeignKey(e => e.IdUsuario)
+                    .OnDelete(DeleteBehavior.NoAction);
             });
 
             modelBuilder.Entity<Cultivo>(entity =>
@@ -913,6 +958,50 @@ namespace AgroForm.Data.DBContext
                     .OnDelete(DeleteBehavior.Cascade);
             });
 
+            modelBuilder.Entity<TokenUsuario>(entity =>
+            {
+                entity.ToTable("TokensUsuario");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Tipo).IsRequired().HasMaxLength(50);
+                entity.Property(e => e.TokenHash).IsRequired().HasMaxLength(64);
+                entity.Property(e => e.FechaCreacion).HasColumnType("datetime2");
+                entity.Property(e => e.FechaExpiracion).HasColumnType("datetime2");
+                entity.Property(e => e.FechaUso).HasColumnType("datetime2");
+
+                entity.HasIndex(e => e.TokenHash).IsUnique();
+                entity.HasIndex(e => e.IdUsuario);
+                entity.HasIndex(e => e.IdLicencia);
+
+                entity.HasOne(e => e.Usuario)
+                    .WithMany()
+                    .HasForeignKey(e => e.IdUsuario)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                // No Action evita múltiples rutas de cascada desde Licencias
+                // (Licencia -> Usuarios -> TokensUsuario ya borra los tokens).
+                entity.HasOne<Licencia>()
+                    .WithMany()
+                    .HasForeignKey(e => e.IdLicencia)
+                    .OnDelete(DeleteBehavior.NoAction);
+            });
+
+            modelBuilder.Entity<EmailEnviado>(entity =>
+            {
+                entity.ToTable("EmailEnviado");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Id).ValueGeneratedOnAdd();
+                entity.Property(e => e.Fecha).HasColumnType("datetime2");
+                entity.Property(e => e.Tipo).IsRequired().HasMaxLength(50);
+                entity.Property(e => e.Destinatarios).IsRequired().HasMaxLength(500);
+                entity.Property(e => e.Asunto).IsRequired().HasMaxLength(300);
+                entity.Property(e => e.CuerpoHtml).IsRequired();
+                entity.Property(e => e.Estado).IsRequired().HasMaxLength(20);
+                entity.Property(e => e.Emisor).HasMaxLength(150);
+                entity.Property(e => e.Referencia).HasMaxLength(100);
+
+                entity.HasIndex(e => e.Fecha);
+            });
+
             modelBuilder.Entity<TipoActividad>(entity =>
             {
                 entity.ToTable("TiposActividad");
@@ -1360,6 +1449,14 @@ namespace AgroForm.Data.DBContext
 
             foreach (var entry in ChangeTracker.Entries())
             {
+                // Solo las entidades que realmente se van a escribir deben pasar
+                // por el write guard. Una entidad de tenant trackeada como Unchanged
+                // (por ejemplo, tras un alta ya confirmada) no debe bloquear el
+                // SaveChanges posterior de una entidad global como EmailEnviado
+                // cuando el system scope ya se cerró.
+                if (entry.State == EntityState.Unchanged)
+                    continue;
+
                 var esEstricta = entry.Entity is ITenantEntity;
                 var esOpcional = !esEstricta && entry.Entity is IOptionalTenantEntity;
                 var esVisibilidad = entry.Entity is ILicenciaVisibility;

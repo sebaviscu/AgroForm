@@ -21,7 +21,7 @@ npm test                            # requiere la app corriendo y credenciales A
 - E2E no levanta la app: Playwright apunta a `https://localhost:7001` (`AGROFORM_E2E_BASE_URL`), exige HTTPS y credenciales `AGROFORM_E2E_EMAIL/PASSWORD` (y `..._SUPERADMIN_...` para simulación); sin ellas omite escenarios. Detalle en `AgroForm.Tests.E2E/README.md`.
 - CI: `.github/workflows/ci.yml` corre build Release, unitarios, integración con SQL Server 2022, `dotnet list package --vulnerable`, gitleaks y E2E estático (`tsc --noEmit` + `playwright test --list`). No corre la suite E2E completa. No hay lint, formatter ni migraciones EF.
 - El build compila con 0 errores y warnings preexistentes de nullable/analyzers; no los corrijas si no son de tu cambio.
-- `version.md` es la ficha de la versión candidata (alcance, riesgos, despliegue, estado de la suite): actualizala al cerrar cada release. Los publish profiles de `AgroForm.Web/Properties/PublishProfiles/` ya declaran `net10.0`.
+- `version.md` es el changelog del proyecto y conserva la ficha de la versión candidata (alcance, riesgos, despliegue, estado de la suite): al finalizar cada tarea agregá una entrada al inicio del log con fecha, qué se hizo, archivos tocados y verificación; al cerrar cada release actualizá la ficha. Los publish profiles de `AgroForm.Web/Properties/PublishProfiles/` ya declaran `net10.0`.
 
 ## Configuración y datos
 
@@ -84,6 +84,7 @@ Cuatro capas; no agregues consultas que salteen el filtro:
 2. Cambio mínimo: no refactorices archivos no relacionados ni agregues dependencias/abstracciones.
 3. Verificá con build y tests enfocados antes de afirmar que algo funciona.
 4. No commitees salvo pedido explícito. Reportá archivos tocados y comandos ejecutados.
-5. Antes de desplegar, revisá `docs/seguridad/auditoria-2026-12.md`: los P0 de código están cerrados, pero sigue abierta la rotación/purga manual de secretos históricos y key ring (P0.1), más el backlog P1/P2.
+5. Al finalizar cada tarea, agregá una entrada nueva al inicio del log de `version.md` con fecha, qué se hizo, archivos tocados y verificación (comandos y resultado real; si no aplica, decilo).
+6. Antes de desplegar, revisá `docs/seguridad/auditoria-2026-12.md`: los P0 de código están cerrados, pero sigue abierta la rotación/purga manual de secretos históricos y key ring (P0.1), más el backlog P1/P2.
 
 Skills en `.opencode/skills/` (`agroform-*`) y agentes en `.opencode/agents/` (`agroform-backend`, `agroform-frontend`, `agroform-reviewer`, `agroform-verifier`). Índice y ejemplos: `.opencode/README.md`. Cargá la skill que corresponda antes de improvisar.

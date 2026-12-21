@@ -259,6 +259,11 @@ public class Program
                     "Falta ConnectionStrings:SQL. En Development usá user-secrets; en producción definí la variable ConnectionStrings__SQL.");
             }
 
+            // URL pública usada en los links de activación y en las imágenes de los mails.
+            // En producción no debe caer silenciosamente a localhost.
+            if (!builder.Environment.IsDevelopment())
+                StartupPolicy.ValidarPublicBaseUrl(builder.Configuration["App:PublicBaseUrl"]);
+
             builder.Services.AddDbContext<AppDbContext>((sp, options) =>
             {
                 options.UseSqlServer(connectionString, sqlOptions =>
@@ -287,8 +292,42 @@ public class Program
                             QueueLimit = 0
                         }));
 
-                // Endpoints costosos: reportes/satelite por usuario (fallback IP)
-                // y automatizacion por huella de API key valida o IP si es invalida.
+                // Registro público: límite por IP para frenar altas masivas.
+                options.AddPolicy("registro", context =>
+                    RateLimitPartition.GetFixedWindowLimiter(
+                        context.Connection.RemoteIpAddress?.ToString() ?? "anon",
+                        _ => new FixedWindowRateLimiterOptions
+                        {
+                            PermitLimit = 10,
+                            Window = TimeSpan.FromHours(1),
+                            QueueLimit = 0
+                        }));
+
+                // Activación (GET/POST) y reenvío de mail: límites por IP más amplios,
+                // complementados por el rate limit por cuenta del login y el cooldown
+                // de reenvío en IMemoryCache.
+                options.AddPolicy("activacion", context =>
+                    RateLimitPartition.GetFixedWindowLimiter(
+                        context.Connection.RemoteIpAddress?.ToString() ?? "anon",
+                        _ => new FixedWindowRateLimiterOptions
+                        {
+                            PermitLimit = 30,
+                            Window = TimeSpan.FromMinutes(15),
+                            QueueLimit = 0
+                        }));
+
+                options.AddPolicy("reenvio", context =>
+                    RateLimitPartition.GetFixedWindowLimiter(
+                        context.Connection.RemoteIpAddress?.ToString() ?? "anon",
+                        _ => new FixedWindowRateLimiterOptions
+                        {
+                            PermitLimit = 5,
+                            Window = TimeSpan.FromMinutes(15),
+                            QueueLimit = 0
+                        }));
+
+                // Endpoints costosos: reportes/satélite por usuario (fallback IP)
+                // y automatización por huella de API key válida o IP si es inválida.
                 options.AddPolicy(RateLimitPolicies.Reportes, RateLimitPolicies.PartitionReportes);
                 options.AddPolicy(RateLimitPolicies.Satelite, RateLimitPolicies.PartitionSatelite);
                 options.AddPolicy(RateLimitPolicies.Automatizacion, RateLimitPolicies.PartitionAutomatizacion);
@@ -532,10 +571,7 @@ public class Program
                 if (userContext.IsAuthenticated && !userContext.IdLicencia.HasValue)
                 {
                     var path = context.Request.Path;
-                    var esRutaAdmin = path.StartsWithSegments("/Administrador")
-                        || path.StartsWithSegments("/Licencia")
-                        || path.StartsWithSegments("/Access")
-                        || path.StartsWithSegments("/Simulacion");
+                    var esRutaAdmin = StartupPolicy.EsRutaAdminPermitida(path);
 
                     if (!userContext.IsSuperAdmin)
                     {

@@ -15,6 +15,10 @@ namespace AgroForm.Model
         public string? PhoneNumber { get; set; } = string.Empty;
         public Roles Rol { get; set; }
         public bool Activo { get; set; } = true;
+
+        // La confirmación de email solo la cambia el flujo de activación (o un alta
+        // administrativa); no debe sobrescribirse desde un DTO en Update.
+        [NonUpdatable]
         public bool EmailConfirmed { get; set; } = false;
 
         [NonUpdatable]

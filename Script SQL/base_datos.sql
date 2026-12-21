@@ -17,7 +17,7 @@ GO
 CREATE TABLE Licencias (
     Id INT IDENTITY(1,1) PRIMARY KEY,
     RazonSocial NVARCHAR(200) NOT NULL,
-    NombreContacto NVARCHAR(100) NULL,
+    NombreContacto NVARCHAR(150) NULL,
     NumeroContacto NVARCHAR(50) NULL,
 	TipoLicencia INT NOT NULL DEFAULT 0,
     EsPrueba BIT NOT NULL DEFAULT 0,
@@ -68,6 +68,29 @@ CREATE TABLE Usuarios (
 -- El login resuelve por email, por lo que debe ser único globalmente.
 CREATE UNIQUE INDEX IX_Usuarios_Email ON Usuarios(Email);
 CREATE INDEX IX_Usuarios_IdLicencia ON Usuarios(IdLicencia);
+
+CREATE TABLE TokensUsuario (
+    Id INT IDENTITY(1,1) PRIMARY KEY,
+    IdLicencia INT NOT NULL,
+    IdUsuario INT NOT NULL,
+    Tipo NVARCHAR(50) NOT NULL,
+    TokenHash NVARCHAR(64) NOT NULL,
+    FechaCreacion DATETIME2 NOT NULL,
+    FechaExpiracion DATETIME2 NOT NULL,
+    FechaUso DATETIME2 NULL,
+    RegistrationDate DATETIME NULL,
+    RegistrationUser NVARCHAR(150) NULL,
+    ModificationDate DATETIME NULL,
+    ModificationUser NVARCHAR(150) NULL,
+    CONSTRAINT FK_TokensUsuario_Licencias FOREIGN KEY (IdLicencia)
+        REFERENCES Licencias(Id) ON DELETE NO ACTION,
+    CONSTRAINT FK_TokensUsuario_Usuarios FOREIGN KEY (IdUsuario)
+        REFERENCES Usuarios(Id) ON DELETE CASCADE
+);
+
+CREATE UNIQUE INDEX IX_TokensUsuario_TokenHash ON TokensUsuario(TokenHash);
+CREATE INDEX IX_TokensUsuario_IdUsuario ON TokensUsuario(IdUsuario);
+CREATE INDEX IX_TokensUsuario_IdLicencia ON TokensUsuario(IdLicencia);
 
 CREATE TABLE Campos (
     Id INT IDENTITY(1,1) PRIMARY KEY,
@@ -597,12 +620,16 @@ CREATE TABLE Acopios (
 CREATE TABLE RegistrosClima (
     Id INT IDENTITY(1,1) PRIMARY KEY,
     IdLicencia INT NOT NULL,
-    IdCampania INT NOT NULL,
+    IdCampania INT NULL,
     Fecha DATETIME NOT NULL,
     Milimetros DECIMAL(10,2) NOT NULL,
     IdCampo INT NOT NULL,
     TipoClima INT NOT NULL,
     Observaciones NVARCHAR(MAX) NULL,
+    Origen TINYINT NOT NULL CONSTRAINT DF_RegistrosClima_Origen DEFAULT 0,
+    Fuente NVARCHAR(50) NULL,
+    ClaveExterna NVARCHAR(100) NULL,
+    Confirmado BIT NOT NULL CONSTRAINT DF_RegistrosClima_Confirmado DEFAULT 0,
     RegistrationDate DATETIME NULL,
     RegistrationUser NVARCHAR(150) NULL,
     ModificationDate DATETIME NULL,
@@ -611,6 +638,26 @@ CREATE TABLE RegistrosClima (
     FOREIGN KEY (IdCampania) REFERENCES Campanias(Id),
     FOREIGN KEY (IdCampo) REFERENCES Campos(Id) ON DELETE NO ACTION,
     FOREIGN KEY (IdLicencia) REFERENCES Licencias(Id) ON DELETE CASCADE
+);
+
+CREATE TABLE Notificaciones (
+    Id INT IDENTITY(1,1) PRIMARY KEY,
+    IdLicencia INT NOT NULL,
+    IdUsuario INT NOT NULL,
+    Tipo INT NOT NULL,
+    FechaReferencia DATETIME NOT NULL,
+    Mensaje NVARCHAR(500) NULL,
+    Leida BIT NOT NULL CONSTRAINT DF_Notificaciones_Leida DEFAULT 0,
+    FechaLeida DATETIME NULL,
+    RegistrationDate DATETIME NULL,
+    RegistrationUser NVARCHAR(150) NULL,
+    ModificationDate DATETIME NULL,
+    ModificationUser NVARCHAR(150) NULL,
+
+    CONSTRAINT FK_Notificaciones_Licencias FOREIGN KEY (IdLicencia)
+        REFERENCES Licencias(Id) ON DELETE CASCADE,
+    CONSTRAINT FK_Notificaciones_Usuarios FOREIGN KEY (IdUsuario)
+        REFERENCES Usuarios(Id) ON DELETE NO ACTION
 );
 
 
@@ -831,7 +878,23 @@ CREATE TABLE [dbo].[LogsConsultasSatelitales] (
 
         CONSTRAINT [PK_LogsConsultasSatelitales] PRIMARY KEY CLUSTERED ([Id] ASC)
     );
-	
-	
-	
-	
+GO
+
+-- ============================================
+-- TABLA: EmailEnviado (auditoría global de mails)
+-- ============================================
+CREATE TABLE EmailEnviado (
+    Id BIGINT IDENTITY(1,1) PRIMARY KEY,
+    Fecha DATETIME2 NOT NULL,
+    Tipo NVARCHAR(50) NOT NULL,
+    Destinatarios NVARCHAR(500) NOT NULL,
+    Asunto NVARCHAR(300) NOT NULL,
+    CuerpoHtml NVARCHAR(MAX) NOT NULL,
+    Estado NVARCHAR(20) NOT NULL,
+    Error NVARCHAR(MAX) NULL,
+    Emisor NVARCHAR(150) NULL,
+    Referencia NVARCHAR(100) NULL
+);
+
+CREATE INDEX IX_EmailEnviado_Fecha ON EmailEnviado(Fecha);
+

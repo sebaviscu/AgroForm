@@ -1,7 +1,40 @@
 $(document).ready(function () {
     inicializarDataTable();
     configurarEventosGrilla();
+    configurarLimpiezaModalClima();
+    abrirEdicionDesdeUrl();
 });
+
+function configurarLimpiezaModalClima() {
+    var modalClima = document.getElementById('modalClima');
+    if (!modalClima) {
+        return;
+    }
+
+    modalClima.addEventListener('hidden.bs.modal', function () {
+        $('#leyendaClimaAutomatico').remove();
+        $('#milimetros').removeAttr('title');
+    });
+}
+
+function abrirEdicionDesdeUrl() {
+    if (typeof URLSearchParams === 'undefined') {
+        return;
+    }
+
+    var parametros = new URLSearchParams(window.location.search);
+    var editar = parametros.get('editar');
+    if (editar === null || editar === '') {
+        return;
+    }
+
+    var id = Number(editar);
+    if (!Number.isInteger(id) || id <= 0) {
+        return;
+    }
+
+    cargarRegistroClimaParaEditar(id);
+}
 
 function inicializarDataTable() {
     $('#tblClima').DataTable({
@@ -99,35 +132,88 @@ function cargarRegistroClimaParaEditar(id) {
 }
 
 function abrirModalParaEdicion(registroClima) {
-    $('#modalClima').modal('show');
-    cargarCamposParaClima();
+    var modalElemento = document.getElementById('modalClima');
+    if (!modalElemento) {
+        return;
+    }
 
-    $('#modalClima').one('shown.bs.modal', function () {
-        $('#registroClimaId').val(registroClima.id)
-        configurarModoEdicion(registroClima);
+    cargarCamposParaClima(function () {
+        $('#campoClima').val(registroClima.idCampo);
     });
+
+    var modal = bootstrap.Modal.getOrCreateInstance(modalElemento);
+    if (modalElemento.classList.contains('show')) {
+        $('#registroClimaId').val(registroClima.id);
+        configurarModoEdicion(registroClima);
+        return;
+    }
+
+    modalElemento.addEventListener('shown.bs.modal', function () {
+        $('#registroClimaId').val(registroClima.id);
+        configurarModoEdicion(registroClima);
+    }, { once: true });
+
+    modal.show();
 }
 
 function configurarModoEdicion(registroClima) {
+    if (!registroClima) {
+        return;
+    }
 
-    $('#fechaClima').val(registroClima.fecha.split('T')[0]); // Formatear fecha
-    $('#observacionesClima').val(registroClima.observacion || '');
+    var fecha = registroClima.fecha !== undefined && registroClima.fecha !== null
+        ? String(registroClima.fecha).split('T')[0]
+        : '';
+    $('#fechaClima').val(fecha); // Formatear fecha
+    $('#observacionesClima').val(registroClima.observaciones || registroClima.observacion || '');
     $('#tipoClima').val(registroClima.tipoClima);
     $('#campoClima').val(registroClima.idCampo);
 
     if (registroClima.tipoClima == 0) {
-        $('#milimetros').val(registroClima.milimetros);
+        $('#milimetros').prop('disabled', false).val(registroClima.milimetros);
     }
     else {
         $('#milimetros').prop('disabled', true);
     }
 
-    $('#modalClimaLabel').html('<i class="ph ph-cloud-rain me-2"></i>Editar Registro de Clima');
+    var esAutomatico = Number(registroClima.origen) === 1
+        || registroClima.esAutomatico === true
+        || registroClima.EsAutomatico === true;
+
+    var $leyenda = $('#leyendaClimaAutomatico');
+    if (esAutomatico) {
+        if (!$leyenda.length) {
+            $leyenda = $('<div>', {
+                id: 'leyendaClimaAutomatico',
+                class: 'alert alert-info py-2 px-3 small mb-3',
+                role: 'note'
+            });
+            $leyenda.append($('<i>', { class: 'ph ph-info me-1' }));
+            $leyenda.append(document.createTextNode('Registro automático (Open-Meteo). Al guardar pasará a manual.'));
+            var $modalBody = $('#formClima .modal-body');
+            if ($modalBody.length) {
+                $modalBody.prepend($leyenda);
+            } else {
+                $leyenda.insertBefore($('#fechaClima').closest('.mb-3'));
+            }
+        } else {
+            $leyenda.removeClass('d-none');
+        }
+        $('#modalClimaLabel').html('<i class="ph ph-cloud-rain me-2"></i>Editar Registro de Clima (automático)');
+        $('#milimetros').attr('title', 'Registro automático (Open-Meteo). Al guardar pasará a manual.');
+    } else {
+        if ($leyenda.length) {
+            $leyenda.remove();
+        }
+        $('#modalClimaLabel').html('<i class="ph ph-cloud-rain me-2"></i>Editar Registro de Clima');
+        $('#milimetros').removeAttr('title');
+    }
+
     $('#btnGuardarClima').html('<i class="ph ph-check-circle me-1"></i>Actualizar');
 
 }
 
-function cargarCamposParaClima() {
+function cargarCamposParaClima(alTerminar) {
     $.ajax({
         url: '/Campo/GetAll',
         type: 'GET',
@@ -141,6 +227,9 @@ function cargarCamposParaClima() {
                         text: lote.nombre
                     }));
                 });
+                if (typeof alTerminar === 'function') {
+                    alTerminar();
+                }
             } else {
                 mostrarMensaje('Error al cargar los campos', 'error');
             }

@@ -840,7 +840,7 @@ function renderizarClima(clima) {
             </div>
         </div>
         <div class="text-end mb-3">
-            <small class="text-muted"><i class="ph ph-cloud me-1"></i>Datos meteorológicos: Open-Meteo</small>
+            <small class="text-muted"><i class="ph ph-cloud me-1"></i>Datos meteorológicos: <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> (CC BY 4.0)</small>
         </div>
     `;
 

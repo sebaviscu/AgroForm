@@ -130,3 +130,30 @@ muestra. Para versionarla hay que agregar una excepción en el `.gitignore` raí
 (por ejemplo `!AgroForm.Tests.E2E/`) o usar `git add -f AgroForm.Tests.E2E`.
 En esta entrega no se modificó el `.gitignore` raíz.
 
+## Tests de JavaScript (sin app)
+
+No requieren la aplicación levantada ni credenciales:
+
+```powershell
+npm run test:js       # node --test js-tests/*.test.cjs
+npm run typecheck     # tsc --noEmit
+npx playwright test tests/notificaciones-lluvia.spec.ts
+```
+
+- `js-tests/notificaciones-core.test.cjs`: prueba con `node:test` el 100% de las
+  funciones y ramas de `notificaciones-core.js` (export UMD,
+  `normalizarMilimetros`, `validarItemsConfirmacion`,
+  `construirPayloadConfirmacion`, `formatearFechaCorta` y `textoBadge`).
+- `js-tests/notificaciones-js.test.cjs`: carga `notificaciones.js` en un `vm` con
+  jQuery/DOM simulados, el core real y el prefilter real de `site.js`; valida la
+  exposición de `window.NotificacionesLluvia`, que no usa `fetch` ni `innerHTML`,
+  polling sin solapamiento, foco/visibilidad, cierre de avisos obsoletos,
+  autoapertura, `hidden.bs.modal`, “Recordar más tarde”, confirmación (éxito,
+  validación y error), descarte con `MarcarLeida` y CSRF, y recuperación ante
+  errores de `GetPendientes`/`GetAvisoLluvia`.
+- `tests/notificaciones-lluvia.spec.ts`: tests Playwright autocontenidos que
+  inyectan `notificaciones-core.js` (y `notificaciones.js` con stubs de
+  jQuery/Bootstrap sobre DOM real) en Chromium con `page.setContent`; validan
+  lógica pura, fechas sin corrimiento por UTC y el flujo de apertura/confirmación
+  de un aviso.
+

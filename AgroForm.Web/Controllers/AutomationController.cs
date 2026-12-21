@@ -1,10 +1,12 @@
 using AgroForm.Business.Contracts;
 using AgroForm.Business.Externos.DolarApi;
+using AgroForm.Business.Services;
 using AgroForm.Model;
 using AgroForm.Web.Utilities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using System.Globalization;
 
 namespace AgroForm.Web.Controllers
 {
@@ -17,6 +19,7 @@ namespace AgroForm.Web.Controllers
 
         private readonly IDolarApiService _dolarService;
         private readonly IMonedaService _monedaService;
+        private readonly ILluviaAutomaticaService _lluviaAutomaticaService;
 
         // API KEY para proteger endpoints
         private readonly IConfiguration _configuration;
@@ -25,13 +28,15 @@ namespace AgroForm.Web.Controllers
             ILogger<AutomationController> logger,
             IConfiguration configuration,
             IDolarApiService dolarApiService,
-            IMonedaService monedaService)
+            IMonedaService monedaService,
+            ILluviaAutomaticaService lluviaAutomaticaService)
         {
             _logger = logger;
             _configuration = configuration;
 
             _dolarService = dolarApiService;
             _monedaService = monedaService;
+            _lluviaAutomaticaService = lluviaAutomaticaService;
         }
 
         /// <summary>
@@ -126,26 +131,134 @@ namespace AgroForm.Web.Controllers
         }
 
         /// <summary>
-        /// Genera resumen semanal
+        /// Consulta y registra la lluvia automática (Open-Meteo) del día o rango indicado.
+        /// Sin parámetros procesa ayer en hora Argentina con notificaciones.
         /// </summary>
         [HttpPost("lluvia/consultar")]
         [IgnoreAntiforgeryToken]
         public async Task<IActionResult> ConsultarLluvia(
-            [FromHeader(Name = "x-api-key")] string? apiKey)
+            [FromHeader(Name = "x-api-key")] string? apiKey,
+            [FromQuery] string? fecha = null,
+            [FromQuery] string? desde = null,
+            [FromQuery] string? hasta = null,
+            [FromQuery] int? idLicencia = null,
+            [FromQuery] bool? notificar = null)
         {
             if (!IsAuthorized(apiKey))
                 return Unauthorized();
 
             try
             {
-                _logger.LogInformation("Consultar lluvia - {Date}", TimeHelper.GetArgentinaTime());
+                var cancellationToken = HttpContext?.RequestAborted ?? CancellationToken.None;
+                var hayFecha = !string.IsNullOrWhiteSpace(fecha);
+                var hayDesde = !string.IsNullOrWhiteSpace(desde);
+                var hayHasta = !string.IsNullOrWhiteSpace(hasta);
 
+                if (hayFecha && (hayDesde || hayHasta))
+                {
+                    return BadRequest(new
+                    {
+                        success = false,
+                        message = "No combine fecha con desde/hasta."
+                    });
+                }
 
+                OperationResult<ResumenLluviaAutomaticaDto> result;
+
+                if (hayFecha)
+                {
+                    if (!DateTime.TryParseExact(
+                            fecha!.Trim(),
+                            "yyyy-MM-dd",
+                            CultureInfo.InvariantCulture,
+                            DateTimeStyles.None,
+                            out var fechaParsed))
+                    {
+                        return BadRequest(new
+                        {
+                            success = false,
+                            message = "Formato de fecha inválido. Use yyyy-MM-dd."
+                        });
+                    }
+
+                    result = await _lluviaAutomaticaService.ProcesarDiaAsync(
+                        fechaParsed,
+                        idLicencia,
+                        notificar ?? true,
+                        cancellationToken);
+                }
+                else if (hayDesde || hayHasta)
+                {
+                    if (!hayDesde || !hayHasta)
+                    {
+                        return BadRequest(new
+                        {
+                            success = false,
+                            message = "Los parámetros 'desde' y 'hasta' son obligatorios en modo rango."
+                        });
+                    }
+
+                    if (!DateTime.TryParseExact(
+                            desde!.Trim(),
+                            "yyyy-MM-dd",
+                            CultureInfo.InvariantCulture,
+                            DateTimeStyles.None,
+                            out var desdeParsed)
+                        || !DateTime.TryParseExact(
+                            hasta!.Trim(),
+                            "yyyy-MM-dd",
+                            CultureInfo.InvariantCulture,
+                            DateTimeStyles.None,
+                            out var hastaParsed))
+                    {
+                        return BadRequest(new
+                        {
+                            success = false,
+                            message = "Formato de fecha inválido. Use yyyy-MM-dd."
+                        });
+                    }
+
+                    result = await _lluviaAutomaticaService.ProcesarRangoAsync(
+                        desdeParsed,
+                        hastaParsed,
+                        idLicencia,
+                        notificar ?? false,
+                        cancellationToken);
+                }
+                else
+                {
+                    var ayer = TimeHelper.GetArgentinaTime().Date.AddDays(-1);
+                    result = await _lluviaAutomaticaService.ProcesarDiaAsync(
+                        ayer,
+                        idLicencia,
+                        notificar ?? true,
+                        cancellationToken);
+                }
+
+                if (!result.Success)
+                {
+                    if (result.ErrorCode == "VALIDATION_ERROR")
+                    {
+                        return BadRequest(new
+                        {
+                            success = false,
+                            message = result.ErrorMessage
+                        });
+                    }
+
+                    return StatusCode(500, new
+                    {
+                        success = false,
+                        message = "No se pudo procesar la lluvia automática."
+                    });
+                }
 
                 return Ok(new
                 {
                     ok = true,
+                    success = true,
                     message = "Lluvia consultada",
+                    data = result.Data,
                     date = TimeHelper.GetArgentinaTime()
                 });
             }
@@ -156,11 +269,11 @@ namespace AgroForm.Web.Controllers
                 return StatusCode(500, new
                 {
                     ok = false,
-                    error = "Error interno al procesar la solicitud."
+                    success = false,
+                    error = "Error interno al procesar la solicitud.",
+                    message = "Error interno al procesar la solicitud."
                 });
             }
         }
-
-
     }
 }

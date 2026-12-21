@@ -43,6 +43,7 @@
                             <th>Tipo</th>
                             <th>Milimetros</th>
                             <th>Campo</th>
+                            <th>Origen</th>
                             <th>Observaciones</th>
                             <th class="text-center">Acciones</th>
                         </tr>
@@ -50,6 +51,9 @@
                     <tbody>
                         @foreach (var clima in Model.Climas)
                         {
+                            var tooltipOrigen = clima.EsAutomatico
+                                ? (string.IsNullOrWhiteSpace(clima.Fuente) ? "Origen automático" : "Origen automático (" + clima.Fuente + ")")
+                                : "Origen manual";
                             <tr>
                                 <td data-order="@clima.Fecha.ToString("yyyyMMdd")">
                                     @clima.Fecha.ToString("dd/MM/yyyy")
@@ -57,6 +61,28 @@
                                 <td>@clima.TipoClimaString </td>
                                 <td>@(clima.EsLluvia? clima.Milimetros: "-")</td>
                                 <td>@clima.Campo?.Nombre</td>
+                                <td>
+                                    <div class="d-flex flex-column align-items-start gap-1">
+                                        @if (clima.EsAutomatico)
+                                        {
+                                            <span class="badge bg-info text-dark" title="@tooltipOrigen">
+                                                <i class="ph ph-cloud-rain me-1"></i>Automático
+                                            </span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-secondary" title="@tooltipOrigen">
+                                                <i class="ph ph-pencil me-1"></i>Manual
+                                            </span>
+                                        }
+                                        @if (clima.Confirmado)
+                                        {
+                                            <span class="badge bg-success" title="Datos confirmados por el usuario">
+                                                <i class="ph ph-check-circle me-1"></i>Confirmado
+                                            </span>
+                                        }
+                                    </div>
+                                </td>
                                 <td>@clima.Observaciones</td>
                                 <td class="text-center">
                                     <div class="btn-group btn-group-sm">
@@ -72,6 +98,9 @@
                         }
                     </tbody>
                 </table>
+            </div>
+            <div class="mt-2 small text-muted">
+                Datos de lluvia automática: <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> (CC BY 4.0).
             </div>
         </div>
     </div>

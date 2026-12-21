@@ -1,0 +1,281 @@
+@using AgroForm.Model.Auditoria
+@model AgroForm.Web.Models.MailsEnviadosVM
+
+@{
+    ViewData["Title"] = "Mails enviados";
+    var tipos = Model.Tipos ?? Array.Empty<string>();
+    var estados = Model.Estados ?? Array.Empty<string>();
+    var mails = Model.Mails ?? Array.Empty<EmailEnviadoResumen>();
+    var grupos = mails
+        .GroupBy(m => m.Fecha.Date)
+        .OrderByDescending(g => g.Key)
+        .ToList();
+}
+
+@functions {
+    private static string ClaseBadgeEstado(string? estado)
+    {
+        if (estado == EstadoEmailEnviado.Enviado) return "bg-success";
+        if (estado == EstadoEmailEnviado.Error) return "bg-danger";
+        if (estado == EstadoEmailEnviado.Omitido) return "bg-secondary";
+        return "bg-light text-dark";
+    }
+
+    private static string EtiquetaEstado(string? estado)
+    {
+        return string.IsNullOrWhiteSpace(estado) ? "Desconocido" : estado!;
+    }
+}
+
+<div class="container-fluid">
+    <!-- Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="h3 fw-bold mb-1">
+                <i class="ph ph-envelope-simple text-primary me-2"></i>Mails enviados
+            </h1>
+            <p class="text-muted mb-0">Auditoría de los correos enviados por la plataforma</p>
+        </div>
+        <a href="/Administrador/Index" class="btn btn-outline-secondary">
+            <i class="ph ph-arrow-left me-1"></i>Volver a Administración
+        </a>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(Model.Error))
+    {
+        <div class="alert alert-danger" role="alert">
+            <i class="ph ph-warning-circle me-1"></i>@Model.Error
+        </div>
+    }
+
+    @{
+        var topeEfectivo = Model.Filtro?.Tope ?? 0;
+    }
+    @if (topeEfectivo > 0 && Model.Mails != null && Model.Mails.Count >= topeEfectivo)
+    {
+        <div class="alert alert-info small" role="status">
+            <i class="ph ph-info me-1"></i>Se muestran como máximo @topeEfectivo mails (los más recientes). Acotá el rango de fechas o los filtros para ver otros resultados.
+        </div>
+    }
+
+    <!-- Filtros -->
+    <div class="card shadow-sm mb-4">
+        <div class="card-body">
+            <form method="get" action="/MailsEnviados/Index" class="row g-3 align-items-end">
+                <div class="col-12 col-sm-6 col-lg-3">
+                    <label for="filtroDesde" class="form-label">Desde</label>
+                    <input type="date" class="form-control" id="filtroDesde" name="Desde"
+                           value="@(Model.Filtro.Desde?.ToString("yyyy-MM-dd"))" />
+                </div>
+                <div class="col-12 col-sm-6 col-lg-3">
+                    <label for="filtroHasta" class="form-label">Hasta</label>
+                    <input type="date" class="form-control" id="filtroHasta" name="Hasta"
+                           value="@(Model.Filtro.Hasta?.ToString("yyyy-MM-dd"))" />
+                </div>
+                <div class="col-12 col-sm-6 col-lg-3">
+                    <label for="filtroTipo" class="form-label">Tipo</label>
+                    <select class="form-select" id="filtroTipo" name="Tipo">
+                        <option value="" selected="@(string.IsNullOrWhiteSpace(Model.Filtro.Tipo))">Todos</option>
+                        @foreach (var tipo in tipos)
+                        {
+                            <option value="@tipo" selected="@(string.Equals(Model.Filtro.Tipo, tipo, StringComparison.OrdinalIgnoreCase))">@TipoEmail.Etiqueta(tipo)</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-12 col-sm-6 col-lg-3">
+                    <label for="filtroEstado" class="form-label">Estado</label>
+                    <select class="form-select" id="filtroEstado" name="Estado">
+                        <option value="" selected="@(string.IsNullOrWhiteSpace(Model.Filtro.Estado))">Todos</option>
+                        @foreach (var estado in estados)
+                        {
+                            <option value="@estado" selected="@(string.Equals(Model.Filtro.Estado, estado, StringComparison.OrdinalIgnoreCase))">@estado</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-12 col-lg-8">
+                    <label for="filtroTexto" class="form-label">Texto</label>
+                    <input type="text" class="form-control" id="filtroTexto" name="Texto"
+                           value="@Model.Filtro.Texto" placeholder="Destinatario, asunto o referencia" maxlength="200" />
+                </div>
+                <div class="col-12 col-lg-4 d-flex gap-2">
+                    <button type="submit" class="btn btn-primary">
+                        <i class="ph ph-funnel me-1"></i>Filtrar
+                    </button>
+                    <a href="/MailsEnviados/Index" class="btn btn-outline-secondary">
+                        <i class="ph ph-arrow-counter-clockwise me-1"></i>Limpiar
+                    </a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- KPIs -->
+    <div class="row row-cols-2 row-cols-lg-4 g-3 mb-4">
+        <div class="col">
+            <div class="card shadow-sm h-100">
+                <div class="card-body py-3">
+                    <div class="small text-muted text-uppercase">Total</div>
+                    <div class="fs-4 fw-bold" id="kpiTotalMails">@Model.Total</div>
+                </div>
+            </div>
+        </div>
+        <div class="col">
+            <div class="card shadow-sm h-100 border-success">
+                <div class="card-body py-3">
+                    <div class="small text-muted text-uppercase">Enviados</div>
+                    <div class="fs-4 fw-bold text-success" id="kpiEnviados">@Model.Enviados</div>
+                </div>
+            </div>
+        </div>
+        <div class="col">
+            <div class="card shadow-sm h-100 border-danger">
+                <div class="card-body py-3">
+                    <div class="small text-muted text-uppercase">Con error</div>
+                    <div class="fs-4 fw-bold text-danger" id="kpiConError">@Model.ConError</div>
+                </div>
+            </div>
+        </div>
+        <div class="col">
+            <div class="card shadow-sm h-100 border-secondary">
+                <div class="card-body py-3">
+                    <div class="small text-muted text-uppercase">Omitidos</div>
+                    <div class="fs-4 fw-bold text-secondary" id="kpiOmitidos">@Model.Omitidos</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Listado agrupado por día -->
+    @if (grupos.Count == 0)
+    {
+        <div class="card shadow-sm">
+            <div class="card-body text-center py-5 text-muted">
+                <i class="ph ph-envelope-simple display-4 d-block mb-2"></i>
+                <p class="mb-1 fw-semibold">No hay mails enviados para los filtros seleccionados.</p>
+                <p class="mb-0 small">Probá ampliando el rango de fechas o limpiando los filtros.</p>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="accordion" id="acordeonMails">
+            @for (var i = 0; i < grupos.Count; i++)
+            {
+                var grupo = grupos[i];
+                var fechaGrupo = grupo.Key;
+                var mailsDia = grupo.OrderByDescending(m => m.Fecha).ThenByDescending(m => m.Id).ToList();
+                var abierto = i < 5;
+                var idColapso = $"colapsoMails{i}";
+                var idEncabezado = $"encabezadoMails{i}";
+                var enviadosDia = mailsDia.Count(m => m.Estado == EstadoEmailEnviado.Enviado);
+                var erroresDia = mailsDia.Count(m => m.Estado == EstadoEmailEnviado.Error);
+
+                <div class="accordion-item mb-2 border rounded shadow-sm">
+                    <h2 class="accordion-header" id="@idEncabezado">
+                        <button class="accordion-button @(abierto ? string.Empty : "collapsed")" type="button"
+                                data-bs-toggle="collapse" data-bs-target="#@idColapso"
+                                aria-expanded="@(abierto ? "true" : "false")" aria-controls="@idColapso">
+                            <span class="fw-semibold me-2">@fechaGrupo.ToString("dd/MM/yyyy")</span>
+                            <span class="small text-muted">@mailsDia.Count mails · @enviadosDia enviados · @erroresDia errores</span>
+                        </button>
+                    </h2>
+                    <div id="@idColapso" class="accordion-collapse collapse @(abierto ? "show" : string.Empty)"
+                         aria-labelledby="@idEncabezado">
+                        <div class="accordion-body p-0">
+                            <div class="table-responsive">
+                                <table class="table table-sm table-striped table-hover align-middle mb-0">
+                                    <thead class="table-light">
+                                        <tr>
+                                            <th>Fecha/hora</th>
+                                            <th>Tipo</th>
+                                            <th>Destinatarios</th>
+                                            <th>Asunto</th>
+                                            <th>Estado</th>
+                                            <th>Error</th>
+                                            <th class="text-center">Acciones</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var mail in mailsDia)
+                                        {
+                                            <tr>
+                                                <td class="text-nowrap">@mail.Fecha.ToString("dd/MM/yyyy HH:mm")</td>
+                                                <td>@TipoEmail.Etiqueta(mail.Tipo)</td>
+                                                <td class="text-break">@mail.Destinatarios</td>
+                                                <td class="text-break">@mail.Asunto</td>
+                                                <td>
+                                                    <span class="badge @ClaseBadgeEstado(mail.Estado)">@EtiquetaEstado(mail.Estado)</span>
+                                                </td>
+                                                <td class="small text-danger">
+                                                    @if (!string.IsNullOrWhiteSpace(mail.Error))
+                                                    {
+                                                        <span class="d-inline-block text-truncate" style="max-width: 220px; vertical-align: bottom;" title="@mail.Error">@mail.Error</span>
+                                                    }
+                                                    else
+                                                    {
+                                                        <span class="text-muted">-</span>
+                                                    }
+                                                </td>
+                                                <td class="text-center">
+                                                    <button type="button" class="btn btn-sm btn-outline-primary btn-ver-mail" data-id="@mail.Id">
+                                                        <i class="ph ph-eye me-1"></i>Ver
+                                                    </button>
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+<!-- Modal Detalle Mail -->
+<div class="modal fade" id="modalDetalleMail" tabindex="-1" aria-labelledby="modalDetalleMailLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="modalDetalleMailLabel">
+                    <i class="ph ph-envelope-open me-2"></i>Detalle del mail
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                <div id="detalleMailError" class="alert alert-danger d-none" role="alert"></div>
+                <dl class="row small mb-3">
+                    <dt class="col-sm-3">Fecha</dt>
+                    <dd class="col-sm-9" id="detalleMailFecha">-</dd>
+                    <dt class="col-sm-3">Tipo</dt>
+                    <dd class="col-sm-9" id="detalleMailTipo">-</dd>
+                    <dt class="col-sm-3">Destinatarios</dt>
+                    <dd class="col-sm-9 text-break" id="detalleMailDestinatarios">-</dd>
+                    <dt class="col-sm-3">Asunto</dt>
+                    <dd class="col-sm-9 text-break" id="detalleMailAsunto">-</dd>
+                    <dt class="col-sm-3">Estado</dt>
+                    <dd class="col-sm-9"><span id="detalleMailEstado" class="badge bg-secondary">-</span></dd>
+                    <dt class="col-sm-3">Emisor</dt>
+                    <dd class="col-sm-9 text-break" id="detalleMailEmisor">-</dd>
+                    <dt class="col-sm-3">Referencia</dt>
+                    <dd class="col-sm-9 text-break" id="detalleMailReferencia">-</dd>
+                    <dt class="col-sm-3 d-none" id="detalleMailErrorFilaEtiqueta">Error</dt>
+                    <dd class="col-sm-9 text-danger text-break d-none" id="detalleMailErrorFila">-</dd>
+                </dl>
+                <div class="border rounded overflow-hidden">
+                    <iframe id="frameDetalleMail" class="w-100 border-0" sandbox="" referrerpolicy="no-referrer"
+                            title="Contenido del mail" style="height: 480px;"></iframe>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/views/mailsEnviados.js" asp-append-version="true"></script>
+}

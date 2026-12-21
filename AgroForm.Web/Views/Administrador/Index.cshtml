@@ -51,11 +51,16 @@
                 </h1>
                 <p class="text-muted mb-0">Gestione las licencias y catálogos del sistema</p>
             </div>
-            <form asp-controller="Access" asp-action="Logout" method="post">
-                <button type="submit" class="btn btn-outline-danger">
-                    <i class="ph ph-sign-out me-2"></i>Cerrar Sesión
-                </button>
-            </form>
+            <div class="d-flex align-items-center gap-2">
+                <a href="/MailsEnviados/Index" class="btn btn-outline-primary">
+                    <i class="ph ph-envelope-simple me-2"></i>Mails enviados
+                </a>
+                <form asp-controller="Access" asp-action="Logout" method="post">
+                    <button type="submit" class="btn btn-outline-danger">
+                        <i class="ph ph-sign-out me-2"></i>Cerrar Sesión
+                    </button>
+                </form>
+            </div>
         </div>
 
         <!-- Tabs -->
