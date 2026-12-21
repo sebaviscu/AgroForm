@@ -47,6 +47,7 @@ namespace AgroForm.Business.Services
 
                 AgregarDistribucionGastos(document, reporte);
                 AgregarDatosPorCampoYLotes(document, reporte);
+                AgregarSeccionAcopio(document, reporte);
 
                 AgregarFooter(document);
 
@@ -888,6 +889,282 @@ namespace AgroForm.Business.Services
                 .SetBorderBottom(new SolidBorder(_colorBorde, 0.5f))
                 .Add(new Paragraph(texto)
                     .SetFont(PdfFontFactory.CreateFont(StandardFonts.HELVETICA)));
+        }
+
+        private void AgregarSeccionAcopio(Document document, ReporteCierreCampania reporte)
+        {
+            try
+            {
+                List<ResumenAcopio>? acopios = null;
+                if (!string.IsNullOrWhiteSpace(reporte.ResumenAcopioJson))
+                {
+                    try
+                    {
+                        acopios = JsonSerializer.Deserialize<List<ResumenAcopio>>(reporte.ResumenAcopioJson);
+                    }
+                    catch (Exception)
+                    {
+                        acopios = null;
+                    }
+                }
+
+                acopios = acopios?.OfType<ResumenAcopio>().ToList();
+
+                document.Add(CrearTituloSeccion("ANÁLISIS DE ACOPIO"));
+
+                if (acopios == null || !acopios.Any())
+                {
+                    var vacioTable = new Table(1)
+                        .SetWidth(UnitValue.CreatePercentValue(100))
+                        .SetMarginBottom(10);
+
+                    vacioTable.AddCell(new Cell()
+                        .Add(new Paragraph("No se registraron acopios en la campaña.")
+                            .SetFont(PdfFontFactory.CreateFont(StandardFonts.HELVETICA_OBLIQUE))
+                            .SetFontSize(9)
+                            .SetFontColor(_colorSecundario)
+                            .SetTextAlignment(TextAlignment.CENTER))
+                        .SetPadding(10)
+                        .SetBorder(Border.NO_BORDER));
+
+                    document.Add(vacioTable);
+                    return;
+                }
+
+                var totalAlmacenado = acopios.Sum(a => a.CantidadActualTn ?? 0);
+                var capacidadTotal = acopios.Sum(a => a.CapacidadTotalTn ?? 0);
+                var ocupacionTotal = capacidadTotal > 0
+                    ? $"{(totalAlmacenado / capacidadTotal) * 100:N1}%"
+                    : "-";
+
+                // Indicadores de acopio
+                var indicadoresTable = new Table(4)
+                    .SetWidth(UnitValue.CreatePercentValue(100))
+                    .SetMarginBottom(10)
+                    .SetBackgroundColor(_colorFondo)
+                    .SetPadding(10);
+
+                indicadoresTable.AddCell(CrearCeldaResumen($"{totalAlmacenado:N1} Tn", "Total Almacenado"));
+                indicadoresTable.AddCell(CrearCeldaResumen($"{capacidadTotal:N1} Tn", "Capacidad Total"));
+                indicadoresTable.AddCell(CrearCeldaResumen(ocupacionTotal, "Ocupación"));
+
+                var costoAcopioContent = new Div()
+                    .Add(new Paragraph($"${reporte.CostoAcopiosArs:N0}")
+                        .SetFont(PdfFontFactory.CreateFont(StandardFonts.HELVETICA_BOLD))
+                        .SetFontSize(11)
+                        .SetFontColor(_colorPrimario)
+                        .SetMarginBottom(2))
+                    .Add(new Paragraph($"US${reporte.CostoAcopiosUsd:N2}")
+                        .SetFont(PdfFontFactory.CreateFont(StandardFonts.HELVETICA))
+                        .SetFontSize(9)
+                        .SetFontColor(_colorSecundario));
+
+                var costoAcopioCell = new Cell()
+                    .Add(costoAcopioContent)
+                    .SetTextAlignment(TextAlignment.CENTER)
+                    .SetBorder(Border.NO_BORDER)
+                    .SetPadding(5)
+                    .Add(new Paragraph("Costo de Acopio")
+                        .SetFont(PdfFontFactory.CreateFont(StandardFonts.HELVETICA))
+                        .SetFontSize(8)
+                        .SetFontColor(_colorSecundario)
+                        .SetMarginTop(4));
+
+                indicadoresTable.AddCell(costoAcopioCell);
+                document.Add(indicadoresTable);
+
+                // Distribución por tipo y cultivo
+                document.Add(new Paragraph("DISTRIBUCIÓN POR TIPO Y CULTIVO")
+                    .SetFont(PdfFontFactory.CreateFont(StandardFonts.HELVETICA_BOLD))
+                    .SetFontSize(9)
+                    .SetFontColor(_colorSecundario)
+                    .SetMarginTop(8)
+                    .SetMarginBottom(4));
+
+                var distribucionTable = new Table(new float[] { 1.6f, 1.5f, 1.1f, 1.1f, 0.9f, 1.2f, 1.2f })
+                    .SetWidth(UnitValue.CreatePercentValue(100))
+                    .SetMarginBottom(10);
+
+                distribucionTable.AddCell(CrearCeldaHeader("TIPO"));
+                distribucionTable.AddCell(CrearCeldaHeader("CULTIVO"));
+                distribucionTable.AddCell(CrearCeldaHeader("CANTIDAD (Tn)"));
+                distribucionTable.AddCell(CrearCeldaHeader("CAPACIDAD (Tn)"));
+                distribucionTable.AddCell(CrearCeldaHeader("OCUPACIÓN (%)"));
+                distribucionTable.AddCell(CrearCeldaHeader("COSTO ARS"));
+                distribucionTable.AddCell(CrearCeldaHeader("COSTO USD"));
+
+                var grupos = acopios
+                    .GroupBy(a => new
+                    {
+                        Tipo = (a.TipoAcopio ?? string.Empty).Trim(),
+                        Cultivo = (a.Cultivo ?? string.Empty).Trim()
+                    })
+                    .Select(g => new
+                    {
+                        g.Key.Tipo,
+                        g.Key.Cultivo,
+                        Cantidad = g.Sum(a => a.CantidadActualTn ?? 0),
+                        Capacidad = g.Sum(a => a.CapacidadTotalTn ?? 0),
+                        CostoArs = g.Sum(a => a.CostoARS),
+                        CostoUsd = g.Sum(a => a.CostoUSD)
+                    })
+                    .OrderByDescending(g => g.Cantidad)
+                    .ThenBy(g => g.Tipo)
+                    .ThenBy(g => g.Cultivo)
+                    .ToList();
+
+                foreach (var grupo in grupos)
+                {
+                    var ocupacionGrupo = grupo.Capacidad > 0
+                        ? $"{(grupo.Cantidad / grupo.Capacidad) * 100:N1}%"
+                        : "-";
+
+                    distribucionTable.AddCell(CrearCeldaDatos(MostrarTextoAcopio(grupo.Tipo)));
+                    distribucionTable.AddCell(CrearCeldaDatos(MostrarTextoAcopio(grupo.Cultivo)));
+                    distribucionTable.AddCell(CrearCeldaDatos($"{grupo.Cantidad:N1}", TextAlignment.RIGHT));
+                    distribucionTable.AddCell(CrearCeldaDatos($"{grupo.Capacidad:N1}", TextAlignment.RIGHT));
+                    distribucionTable.AddCell(CrearCeldaDatos(ocupacionGrupo, TextAlignment.RIGHT));
+                    distribucionTable.AddCell(CrearCeldaDatos(grupo.CostoArs > 0 ? $"${grupo.CostoArs:N0}" : "-", TextAlignment.RIGHT));
+                    distribucionTable.AddCell(CrearCeldaDatos(grupo.CostoUsd > 0 ? $"US${grupo.CostoUsd:N2}" : "-", TextAlignment.RIGHT));
+                }
+
+                distribucionTable.AddCell(CrearCeldaTotal("TOTAL GENERAL"));
+                distribucionTable.AddCell(CrearCeldaTotal("-"));
+                distribucionTable.AddCell(CrearCeldaTotal($"{totalAlmacenado:N1}", TextAlignment.RIGHT));
+                distribucionTable.AddCell(CrearCeldaTotal($"{capacidadTotal:N1}", TextAlignment.RIGHT));
+                distribucionTable.AddCell(CrearCeldaTotal(ocupacionTotal, TextAlignment.RIGHT));
+                distribucionTable.AddCell(CrearCeldaTotal($"${reporte.CostoAcopiosArs:N0}", TextAlignment.RIGHT));
+                distribucionTable.AddCell(CrearCeldaTotal($"US${reporte.CostoAcopiosUsd:N2}", TextAlignment.RIGHT));
+
+                document.Add(distribucionTable);
+
+                // Detalle de acopios
+                document.Add(new Paragraph("DETALLE DE ACOPIOS")
+                    .SetFont(PdfFontFactory.CreateFont(StandardFonts.HELVETICA_BOLD))
+                    .SetFontSize(9)
+                    .SetFontColor(_colorSecundario)
+                    .SetMarginTop(8)
+                    .SetMarginBottom(4));
+
+                var detalleTable = new Table(new float[] { 1.2f, 1.25f, 1.3f, 1.0f, 1.05f, 1.05f, 1.05f, 0.95f, 1.0f, 2.5f })
+                    .SetWidth(UnitValue.CreatePercentValue(100))
+                    .SetMarginBottom(0);
+
+                detalleTable.AddCell(CrearCeldaHeaderAcopio("CÓDIGO"));
+                detalleTable.AddCell(CrearCeldaHeaderAcopio("TIPO"));
+                detalleTable.AddCell(CrearCeldaHeaderAcopio("CULTIVO"));
+                detalleTable.AddCell(CrearCeldaHeaderAcopio("LOTE"));
+                detalleTable.AddCell(CrearCeldaHeaderAcopio("F. INGRESO"));
+                detalleTable.AddCell(CrearCeldaHeaderAcopio("CANTIDAD (Tn)"));
+                detalleTable.AddCell(CrearCeldaHeaderAcopio("CAPACIDAD (Tn)"));
+                detalleTable.AddCell(CrearCeldaHeaderAcopio("HUMEDAD (%)"));
+                detalleTable.AddCell(CrearCeldaHeaderAcopio("ESTADO"));
+                detalleTable.AddCell(CrearCeldaHeaderAcopio("DETALLE"));
+
+                foreach (var acopio in acopios)
+                {
+                    var fechaIngreso = acopio.FechaIngreso ?? acopio.Fecha;
+                    var fechaTexto = fechaIngreso == default ? "-" : fechaIngreso.ToString("dd/MM/yyyy");
+
+                    detalleTable.AddCell(CrearCeldaDetalleAcopio(MostrarTextoAcopio(acopio.Codigo)));
+                    detalleTable.AddCell(CrearCeldaDetalleAcopio(MostrarTextoAcopio(acopio.TipoAcopio)));
+                    detalleTable.AddCell(CrearCeldaDetalleAcopio(MostrarTextoAcopio(acopio.Cultivo)));
+                    detalleTable.AddCell(CrearCeldaDetalleAcopio(MostrarTextoAcopio(acopio.Lote)));
+                    detalleTable.AddCell(CrearCeldaDetalleAcopio(fechaTexto, TextAlignment.CENTER));
+                    detalleTable.AddCell(CrearCeldaDetalleAcopio(MostrarDecimalAcopio(acopio.CantidadActualTn), TextAlignment.RIGHT));
+                    detalleTable.AddCell(CrearCeldaDetalleAcopio(MostrarDecimalAcopio(acopio.CapacidadTotalTn), TextAlignment.RIGHT));
+                    detalleTable.AddCell(CrearCeldaDetalleAcopio(MostrarDecimalAcopio(acopio.HumedadGrano), TextAlignment.RIGHT));
+                    detalleTable.AddCell(CrearCeldaDetalleAcopio(MostrarTextoAcopio(acopio.Estado)));
+                    detalleTable.AddCell(CrearCeldaDetalleAcopio(ArmarDetalleAcopio(acopio)));
+                }
+
+                document.Add(detalleTable);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error en AgregarSeccionAcopio: {ex.Message}");
+            }
+        }
+
+        private string ArmarDetalleAcopio(ResumenAcopio acopio)
+        {
+            var partes = new List<string>();
+
+            if (!string.IsNullOrWhiteSpace(acopio.Ubicacion))
+            {
+                partes.Add(acopio.Ubicacion.Trim());
+            }
+
+            var tipo = (acopio.TipoAcopio ?? string.Empty).Trim();
+
+            if (string.Equals(tipo, "Silo Bolsa", StringComparison.OrdinalIgnoreCase))
+            {
+                if (acopio.Longitud.HasValue)
+                    partes.Add($"Long. {acopio.Longitud.Value:N1} m");
+
+                if (acopio.Diametro.HasValue)
+                    partes.Add($"Diám. {acopio.Diametro.Value:N1} m");
+
+                if (acopio.FechaEmbolsado.HasValue)
+                    partes.Add($"Embolsado {acopio.FechaEmbolsado.Value:dd/MM/yyyy}");
+            }
+            else if (string.Equals(tipo, "Silo", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!string.IsNullOrWhiteSpace(acopio.TipoSilo))
+                    partes.Add($"Tipo: {acopio.TipoSilo.Trim()}");
+
+                if (acopio.Aireacion.HasValue)
+                    partes.Add($"Aireación: {(acopio.Aireacion.Value ? "Sí" : "No")}");
+
+                if (acopio.TemperaturaGrano.HasValue)
+                    partes.Add($"Temp. {acopio.TemperaturaGrano.Value:N1} °C");
+            }
+            else if (string.Equals(tipo, "Planta Externa", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!string.IsNullOrWhiteSpace(acopio.Empresa))
+                    partes.Add($"Empresa: {acopio.Empresa.Trim()}");
+
+                if (!string.IsNullOrWhiteSpace(acopio.NumeroContrato))
+                    partes.Add($"Contrato: {acopio.NumeroContrato.Trim()}");
+
+                if (acopio.TarifaAlmacenaje.HasValue)
+                    partes.Add($"Tarifa: {acopio.TarifaAlmacenaje.Value:N2}");
+            }
+
+            return partes.Any() ? string.Join(" · ", partes) : "-";
+        }
+
+        private Cell CrearCeldaHeaderAcopio(string texto)
+        {
+            return new Cell()
+                .Add(new Paragraph(texto)
+                    .SetFont(PdfFontFactory.CreateFont(StandardFonts.HELVETICA_BOLD))
+                    .SetFontSize(7)
+                    .SetFontColor(ColorConstants.WHITE))
+                .SetBackgroundColor(_colorPrimario)
+                .SetPadding(4)
+                .SetTextAlignment(TextAlignment.CENTER);
+        }
+
+        private Cell CrearCeldaDetalleAcopio(string texto, TextAlignment alignment = TextAlignment.LEFT)
+        {
+            return new Cell()
+                .Add(new Paragraph(texto)
+                    .SetFont(PdfFontFactory.CreateFont(StandardFonts.HELVETICA))
+                    .SetFontSize(7))
+                .SetPadding(4)
+                .SetBorderBottom(new SolidBorder(_colorBorde, 0.5f))
+                .SetTextAlignment(alignment);
+        }
+
+        private static string MostrarTextoAcopio(string? texto)
+        {
+            return string.IsNullOrWhiteSpace(texto) ? "-" : texto.Trim();
+        }
+
+        private static string MostrarDecimalAcopio(decimal? valor, string formato = "N1")
+        {
+            return valor.HasValue ? valor.Value.ToString(formato) : "-";
         }
 
         private void AgregarFooter(Document document)

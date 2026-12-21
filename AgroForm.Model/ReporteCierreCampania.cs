@@ -79,6 +79,7 @@ namespace AgroForm.Model
         public string ResumenPorCultivoJson { get; set; } = string.Empty;
         public string ResumenPorCampoJson { get; set; } = string.Empty;
         public string ResumenPorLoteJson { get; set; } = string.Empty;
+        public string ResumenAcopioJson { get; set; } = string.Empty;
 
     }
 
@@ -138,5 +139,40 @@ namespace AgroForm.Model
         public int IdCampo { get; set; }
         public DateTime Fecha { get; set; }
         public string Tipo { get; set; } = string.Empty;
+    }
+
+    public class ResumenAcopio
+    {
+        public string TipoAcopio { get; set; } = string.Empty;
+        public string Codigo { get; set; } = string.Empty;
+        public string Cultivo { get; set; } = string.Empty;
+        public string Lote { get; set; } = string.Empty;
+        public string Campo { get; set; } = string.Empty;
+        public string? Epoca { get; set; }
+        public DateTime Fecha { get; set; }
+        public DateTime? FechaIngreso { get; set; }
+        public decimal? CantidadActualTn { get; set; }
+        public decimal? CapacidadTotalTn { get; set; }
+        public decimal? HumedadGrano { get; set; }
+        public string Estado { get; set; } = string.Empty;
+        public string Ubicacion { get; set; } = string.Empty;
+        public string? Observacion { get; set; } = string.Empty;
+        public decimal CostoARS { get; set; }
+        public decimal CostoUSD { get; set; }
+
+        // Silo Bolsa
+        public decimal? Longitud { get; set; }
+        public decimal? Diametro { get; set; }
+        public DateTime? FechaEmbolsado { get; set; }
+
+        // Silo
+        public string? TipoSilo { get; set; }
+        public bool? Aireacion { get; set; }
+        public decimal? TemperaturaGrano { get; set; }
+
+        // Planta Externa
+        public string? Empresa { get; set; }
+        public string? NumeroContrato { get; set; }
+        public decimal? TarifaAlmacenaje { get; set; }
     }
 }

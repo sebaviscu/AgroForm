@@ -20,12 +20,14 @@ namespace AgroForm.Business.Services
     public class CierreCampaniaService : ServiceBase<ReporteCierreCampania>, ICierreCampaniaService
     {
         private readonly IGenericRepository<Campania> _campaniaRepo;
+        private readonly IGenericRepository<Acopio> _acopioRepo;
         private readonly IPdfService _pdfService;
 
         public CierreCampaniaService(IUnitOfWork unitOfWork, ILogger<ServiceBase<ReporteCierreCampania>> logger, IUserContext userContext, IPdfService pdfService)
             : base(unitOfWork, logger, userContext)
         {
             _campaniaRepo = unitOfWork.Repository<Campania>();
+            _acopioRepo = unitOfWork.Repository<Acopio>();
             _pdfService = pdfService;
         }
 
@@ -42,11 +44,19 @@ namespace AgroForm.Business.Services
 
         public async Task<OperationResult<ReporteCierreCampania>> GenerarReporteCierreAsync(int idCampania)
         {
-            var ids = await GetAllAsync();
-            var dd = ids.Data;
+            var reportesExistentes = await GetQuery()
+                .Where(r => r.IdCampania == idCampania)
+                .Select(r => r.Id)
+                .ToListAsync();
 
-            if (dd.Any())
-                await base.DeleteRangeAsync(dd.Select(_ => _.Id).ToList());
+            if (reportesExistentes.Any())
+            {
+                var deleteResult = await base.DeleteRangeAsync(reportesExistentes);
+                if (!deleteResult.Success)
+                {
+                    return OperationResult<ReporteCierreCampania>.Failure(deleteResult.ErrorMessage, deleteResult.ErrorCode);
+                }
+            }
 
             var campania = await _campaniaRepo.Query()
                 .Include(c => c.Lotes)
@@ -96,6 +106,7 @@ namespace AgroForm.Business.Services
             CalcularDatosPorCampoAsync(campania, reporte);
             CalcularDatosClimaticosAsync(campania, reporte);
             CalcularDatosGastosAsync(campania, reporte);
+            await CalcularDatosAcopioAsync(idCampania, reporte);
 
             // cambiar estado campania
             campania.EstadosCampania = EstadosCamapaña.Finalizada;
@@ -405,6 +416,57 @@ namespace AgroForm.Business.Services
                 .ToList();
 
             reporte.GastosPorCategoriaJson = JsonSerializer.Serialize(gastosAgrupados);
+        }
+
+        private async Task CalcularDatosAcopioAsync(int idCampania, ReporteCierreCampania reporte)
+        {
+            var acopios = await _acopioRepo.Query()
+                .Where(a => a.IdCampania == idCampania)
+                .Include(a => a.Cultivo)
+                .Include(a => a.Lote)
+                    .ThenInclude(l => l.Campo)
+                .Include(a => a.CicloCultivo)
+                .OrderBy(a => a.TipoAcopio)
+                .ThenBy(a => a.Codigo)
+                .ToListAsync();
+
+            var resumenAcopios = new List<ResumenAcopio>();
+
+            foreach (var a in acopios)
+            {
+                var epoca = a.CicloCultivo?.Epoca;
+
+                resumenAcopios.Add(new ResumenAcopio
+                {
+                    TipoAcopio = a.TipoAcopio.GetDisplayName(),
+                    Codigo = a.Codigo,
+                    Cultivo = a.Cultivo?.Nombre ?? "Sin cultivo",
+                    Lote = a.Lote?.Nombre ?? string.Empty,
+                    Campo = a.Lote?.Campo?.Nombre ?? string.Empty,
+                    Epoca = epoca != null ? epoca.GetDisplayName() : null,
+                    Fecha = a.Fecha,
+                    FechaIngreso = a.FechaIngreso,
+                    CantidadActualTn = a.CantidadActualTn,
+                    CapacidadTotalTn = a.CapacidadTotalTn,
+                    HumedadGrano = a.HumedadGrano,
+                    Estado = a.Estado,
+                    Ubicacion = a.Ubicacion,
+                    Observacion = a.Observacion,
+                    CostoARS = a.CostoARS.GetValueOrDefault(),
+                    CostoUSD = a.CostoUSD.GetValueOrDefault(),
+                    Longitud = a.Longitud,
+                    Diametro = a.Diametro,
+                    FechaEmbolsado = a.FechaEmbolsado,
+                    TipoSilo = a.TipoSilo,
+                    Aireacion = a.Aireacion,
+                    TemperaturaGrano = a.TemperaturaGrano,
+                    Empresa = a.Empresa,
+                    NumeroContrato = a.NumeroContrato,
+                    TarifaAlmacenaje = a.TarifaAlmacenaje
+                });
+            }
+
+            reporte.ResumenAcopioJson = JsonSerializer.Serialize(resumenAcopios);
         }
 
         public async Task<OperationResult<byte[]>> GenerarPdfReporteAsync(ReporteCierreCampania reporteCierreCampania)

@@ -71,4 +71,9 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Usuarios_Email')
     CREATE UNIQUE INDEX IX_Usuarios_Email ON dbo.Usuarios(Email);
 GO
 
+/* 6. Reporte de cierre: snapshot de acopio */
+IF COL_LENGTH('dbo.ReporteCierreCampania', 'ResumenAcopioJson') IS NULL
+    ALTER TABLE dbo.ReporteCierreCampania ADD ResumenAcopioJson NVARCHAR(MAX) NULL;
+GO
+
 PRINT 'Migración incremental aplicada. Continuar con fks_compuestas.sql y rls_multitenancy.sql.';

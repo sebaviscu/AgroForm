@@ -678,6 +678,7 @@ CREATE TABLE [dbo].[ReporteCierreCampania](
     [ResumenPorCultivoJson] [nvarchar](max) NULL,
     [ResumenPorCampoJson] [nvarchar](max) NULL,
     [ResumenPorLoteJson] [nvarchar](max) NULL,
+    [ResumenAcopioJson] [nvarchar](max) NULL,
     
     RegistrationDate DATETIME NULL,
     RegistrationUser NVARCHAR(150) NULL,

@@ -4,6 +4,8 @@ using Microsoft.EntityFrameworkCore;
 using AgroForm.Business.Services;
 using AgroForm.Business.Contracts;
 using AgroForm.Model;
+using System.Text;
+using System.Text.Json;
 using Xunit;
 
 namespace AgroForm.Tests.Services
@@ -17,6 +19,18 @@ namespace AgroForm.Tests.Services
             using var reader = new PdfReader(new MemoryStream(pdfBytes));
             using var pdf = new PdfDocument(reader);
             return PdfTextExtractor.GetTextFromPage(pdf.GetPage(1));
+        }
+
+        private static string ExtraerTextoCompleto(byte[] pdfBytes)
+        {
+            using var reader = new PdfReader(new MemoryStream(pdfBytes));
+            using var pdf = new PdfDocument(reader);
+            var texto = new StringBuilder();
+            for (int pagina = 1; pagina <= pdf.GetNumberOfPages(); pagina++)
+            {
+                texto.AppendLine(PdfTextExtractor.GetTextFromPage(pdf.GetPage(pagina)));
+            }
+            return texto.ToString();
         }
 
         [Fact]
@@ -208,6 +222,227 @@ namespace AgroForm.Tests.Services
             Assert.NotNull(result.Data);
             Assert.True(result.Data.Length > 0);
             Assert.NotEmpty(ExtraerTexto(result.Data));
+        }
+
+        [Fact]
+        public async Task GenerarPdfCierreCampaniaAsync_DebeIncluirSeccionAcopio()
+        {
+            // Arrange
+            var acopios = new List<ResumenAcopio>
+            {
+                new ResumenAcopio
+                {
+                    TipoAcopio = "Silo Bolsa",
+                    Codigo = "SB-001",
+                    Cultivo = "Soja",
+                    Lote = "Lote A",
+                    Campo = "Campo Norte",
+                    Fecha = new DateTime(2026, 5, 10),
+                    FechaIngreso = new DateTime(2026, 5, 12),
+                    CantidadActualTn = 120.5m,
+                    CapacidadTotalTn = 200m,
+                    HumedadGrano = 13.5m,
+                    Estado = "En uso",
+                    Ubicacion = "Galpon 1",
+                    CostoARS = 50000m,
+                    CostoUSD = 40m,
+                    Longitud = 50m,
+                    Diametro = 2.5m,
+                    FechaEmbolsado = new DateTime(2026, 5, 11)
+                },
+                new ResumenAcopio
+                {
+                    TipoAcopio = "Silo",
+                    Codigo = "SI-001",
+                    Cultivo = "Trigo",
+                    Lote = "Lote B",
+                    Campo = "Campo Norte",
+                    Fecha = new DateTime(2026, 5, 15),
+                    FechaIngreso = new DateTime(2026, 5, 15),
+                    CantidadActualTn = 50m,
+                    CapacidadTotalTn = 100m,
+                    HumedadGrano = 12.5m,
+                    Estado = "En uso",
+                    Ubicacion = "Galpon 2",
+                    CostoARS = 20000m,
+                    CostoUSD = 15m,
+                    TipoSilo = "Chapa",
+                    Aireacion = true,
+                    TemperaturaGrano = 22.5m
+                },
+                new ResumenAcopio
+                {
+                    TipoAcopio = "Planta Externa",
+                    Codigo = "PE-002",
+                    Cultivo = "Maiz",
+                    Lote = "Lote C",
+                    Campo = "Campo Sur",
+                    Fecha = new DateTime(2026, 6, 2),
+                    FechaIngreso = null,
+                    CantidadActualTn = 80.5m,
+                    CapacidadTotalTn = 200m,
+                    HumedadGrano = 14m,
+                    Estado = "Almacenado",
+                    Ubicacion = "Planta Centro",
+                    CostoARS = 30000m,
+                    CostoUSD = 25m,
+                    Empresa = "AgroPlanta",
+                    NumeroContrato = "CTR-99",
+                    TarifaAlmacenaje = 12.5m
+                }
+            };
+
+            var reporte = new ReporteCierreCampania
+            {
+                IdLicencia = 1,
+                IdCampania = 1,
+                NombreCampania = "Campaña 2026",
+                FechaInicio = new DateTime(2026, 1, 1),
+                FechaFin = new DateTime(2026, 6, 30),
+                FechaCreacion = new DateTime(2026, 6, 30),
+                CostoAcopiosArs = 100000m,
+                CostoAcopiosUsd = 80m,
+                GastosPorCategoriaJson = "[]",
+                ResumenPorCultivoJson = "[]",
+                ResumenPorCampoJson = "[]",
+                ResumenPorLoteJson = "[]",
+                ResumenAcopioJson = JsonSerializer.Serialize(acopios)
+            };
+
+            // Act
+            var result = await _pdfService.GenerarPdfCierreCampaniaAsync(reporte);
+
+            // Assert
+            Assert.True(result.Success);
+            Assert.NotNull(result.Data);
+            Assert.True(result.Data.Length > 0);
+            var pdfHeader = new byte[] { 0x25, 0x50, 0x44, 0x46 }; // %PDF
+            Assert.Equal(pdfHeader, result.Data.Take(4));
+
+            var texto = ExtraerTextoCompleto(result.Data);
+            Assert.Contains("ACOPIO", texto);
+            Assert.Contains("SB-001", texto);
+            Assert.Contains("SI-001", texto);
+            Assert.Contains("PE-002", texto);
+            Assert.Contains("Silo Bolsa", texto);
+            Assert.Contains("Silo", texto);
+            Assert.Contains("Planta Externa", texto);
+            Assert.Contains("Soja", texto);
+            Assert.Contains("Trigo", texto);
+            Assert.Contains("Maiz", texto);
+            Assert.Contains("Long.", texto);
+            Assert.Contains("11/05/2026", texto);
+            Assert.Contains("Chapa", texto);
+            Assert.Contains("Aireación:", texto);
+            Assert.Contains("Temp.", texto);
+            Assert.Contains("AgroPlanta", texto);
+            Assert.Contains("CTR-99", texto);
+            Assert.Contains("02/06/2026", texto);
+
+            // Totales formateados (cantidad, capacidad, ocupación y costos)
+            var totalAlmacenado = 251.0m.ToString("N1");
+            var capacidadTotal = 500.0m.ToString("N1");
+            var ocupacion = $"{(251.0m / 500.0m) * 100:N1}%";
+            var costoArs = $"${100000m:N0}";
+            var costoUsd = $"US${80m:N2}";
+
+            Assert.Contains(totalAlmacenado, texto);
+            Assert.Contains(capacidadTotal, texto);
+            Assert.Contains(ocupacion, texto);
+            Assert.Contains(costoArs, texto);
+            Assert.Contains(costoUsd, texto);
+
+            // La sección de acopio debe quedar antes del footer
+            var indiceSeccionAcopio = texto.IndexOf("ANÁLISIS DE ACOPIO");
+            var indiceFooter = texto.IndexOf("Generado por");
+            Assert.True(indiceSeccionAcopio >= 0, "No se encontró el título de la sección de acopio.");
+            Assert.True(indiceFooter >= 0, "No se encontró el footer del PDF.");
+            Assert.True(indiceSeccionAcopio < indiceFooter, "La sección de acopio debe quedar antes del footer.");
+        }
+
+        [Fact]
+        public async Task GenerarPdfCierreCampaniaAsync_SinAcopios_DebeMostrarMensajeVacio()
+        {
+            // Arrange
+            var reporte = new ReporteCierreCampania
+            {
+                IdLicencia = 1,
+                IdCampania = 1,
+                NombreCampania = "Campaña 2026",
+                FechaInicio = new DateTime(2026, 1, 1),
+                FechaFin = new DateTime(2026, 6, 30),
+                FechaCreacion = new DateTime(2026, 6, 30),
+                ResumenAcopioJson = "[]"
+            };
+
+            // Act
+            var result = await _pdfService.GenerarPdfCierreCampaniaAsync(reporte);
+
+            // Assert
+            Assert.True(result.Success);
+            Assert.NotNull(result.Data);
+            Assert.True(result.Data.Length > 0);
+
+            var texto = ExtraerTextoCompleto(result.Data);
+            Assert.Contains("ACOPIO", texto);
+            Assert.Contains("No se registraron acopios en la campaña.", texto);
+        }
+
+        [Fact]
+        public async Task GenerarPdfCierreCampaniaAsync_ConAcopiosNulos_DebeMostrarMensajeVacio()
+        {
+            // Arrange
+            var reporte = new ReporteCierreCampania
+            {
+                IdLicencia = 1,
+                IdCampania = 1,
+                NombreCampania = "Campaña 2026",
+                FechaInicio = new DateTime(2026, 1, 1),
+                FechaFin = new DateTime(2026, 6, 30),
+                FechaCreacion = new DateTime(2026, 6, 30),
+                ResumenAcopioJson = "[null]"
+            };
+
+            // Act
+            var result = await _pdfService.GenerarPdfCierreCampaniaAsync(reporte);
+
+            // Assert
+            Assert.True(result.Success);
+            Assert.NotNull(result.Data);
+            Assert.True(result.Data.Length > 0);
+
+            var texto = ExtraerTextoCompleto(result.Data);
+            Assert.Contains("ACOPIO", texto);
+            Assert.Contains("No se registraron acopios en la campaña.", texto);
+        }
+
+        [Fact]
+        public async Task GenerarPdfCierreCampaniaAsync_ConJsonDeAcopioInvalido_DebeGenerarPdfIgualmente()
+        {
+            // Arrange
+            var reporte = new ReporteCierreCampania
+            {
+                IdLicencia = 1,
+                IdCampania = 1,
+                NombreCampania = "Campaña 2026",
+                FechaInicio = new DateTime(2026, 1, 1),
+                FechaFin = new DateTime(2026, 6, 30),
+                FechaCreacion = new DateTime(2026, 6, 30),
+                ResumenAcopioJson = "{invalido"
+            };
+
+            // Act
+            var result = await _pdfService.GenerarPdfCierreCampaniaAsync(reporte);
+
+            // Assert
+            Assert.True(result.Success);
+            Assert.NotNull(result.Data);
+            Assert.True(result.Data.Length > 0);
+            var pdfHeader = new byte[] { 0x25, 0x50, 0x44, 0x46 }; // %PDF
+            Assert.Equal(pdfHeader, result.Data.Take(4));
+
+            var texto = ExtraerTextoCompleto(result.Data);
+            Assert.Contains("ACOPIO", texto);
         }
     }
 }

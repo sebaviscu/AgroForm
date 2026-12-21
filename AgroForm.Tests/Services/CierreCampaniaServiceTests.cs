@@ -2,6 +2,8 @@ using Microsoft.EntityFrameworkCore;
 using AgroForm.Business.Services;
 using AgroForm.Business.Contracts;
 using AgroForm.Model;
+using AgroForm.Model.Actividades;
+using System.Text.Json;
 using Xunit;
 
 namespace AgroForm.Tests.Services
@@ -475,6 +477,371 @@ namespace AgroForm.Tests.Services
             var campaniaFinalizada = await DbContext.Campanias.IgnoreQueryFilters().SingleAsync(c => c.Id == 1);
             Assert.Equal(EnumClass.EstadosCamapaña.Finalizada, campaniaFinalizada.EstadosCampania);
             Assert.NotNull(campaniaFinalizada.FechaFin);
+        }
+
+        [Fact]
+        public async Task GenerarReporteCierreAsync_SoloReemplazaReporteDeLaCampaniaActual()
+        {
+            // Arrange
+            var ahora = TimeHelper.GetArgentinaTime();
+            var campania = new Campania
+            {
+                Id = 1,
+                Nombre = "Campaña 2025/26",
+                IdLicencia = 1,
+                EstadosCampania = EnumClass.EstadosCamapaña.EnCurso,
+                FechaInicio = ahora.AddMonths(-6)
+            };
+            await AddTestDataAsync(campania);
+
+            await AddTestDataAsync(new ReporteCierreCampania
+            {
+                Id = 1,
+                NombreCampania = "Campaña 2025/26",
+                IdLicencia = 1,
+                IdCampania = 1,
+                FechaInicio = ahora.AddMonths(-6),
+                FechaFin = ahora,
+                FechaCreacion = ahora
+            });
+            await AddTestDataAsync(new ReporteCierreCampania
+            {
+                Id = 2,
+                NombreCampania = "Campaña 2024/25",
+                IdLicencia = 1,
+                IdCampania = 2,
+                FechaInicio = ahora.AddMonths(-18),
+                FechaFin = ahora.AddMonths(-6),
+                FechaCreacion = ahora.AddMonths(-6)
+            });
+            await AddTestDataAsync(new ReporteCierreCampania
+            {
+                Id = 3,
+                NombreCampania = "Campaña 2024/25",
+                IdLicencia = 2,
+                IdCampania = 2,
+                FechaInicio = ahora.AddMonths(-18),
+                FechaFin = ahora.AddMonths(-6),
+                FechaCreacion = ahora.AddMonths(-6)
+            });
+
+            // Act
+            var result = await _cierreCampaniaService.GenerarReporteCierreAsync(1);
+
+            // Assert
+            Assert.True(result.Success);
+            var reportes = await DbContext.ReportesCierreCampania
+                .IgnoreQueryFilters()
+                .OrderBy(r => r.Id)
+                .ToListAsync();
+
+            // El reporte anterior de la campaña 1 fue reemplazado por uno nuevo
+            Assert.DoesNotContain(reportes, r => r.Id == 1);
+            Assert.Single(reportes, r => r.IdLicencia == 1 && r.IdCampania == 1);
+
+            // Los reportes de otras campañas (misma licencia y otra licencia) se conservan
+            Assert.Contains(reportes, r => r.Id == 2 && r.IdLicencia == 1 && r.IdCampania == 2);
+            Assert.Contains(reportes, r => r.Id == 3 && r.IdLicencia == 2 && r.IdCampania == 2);
+        }
+
+        [Fact]
+        public async Task GenerarReporteCierreAsync_IncluyeResumenDeAcopios()
+        {
+            // Arrange
+            var ahora = TimeHelper.GetArgentinaTime();
+            var fechaIngreso = ahora.AddDays(-5);
+            var fechaEmbolsado = ahora.AddDays(-10);
+
+            await AddTestDataAsync(new Campania
+            {
+                Id = 1,
+                Nombre = "Campaña 2025/26",
+                IdLicencia = 1,
+                EstadosCampania = EnumClass.EstadosCamapaña.EnCurso,
+                FechaInicio = ahora.AddMonths(-6)
+            });
+            await AddTestDataAsync(new Campo { Id = 1, Nombre = "Campo Norte", IdLicencia = 1 });
+            await AddTestDataAsync(new Lote
+            {
+                Id = 1,
+                Nombre = "Lote 1",
+                IdLicencia = 1,
+                IdCampania = 1,
+                IdCampo = 1,
+                SuperficieHectareas = 10
+            });
+            await AddTestDataAsync(new Cultivo { Id = 1, Nombre = "Soja", IdLicencia = 1 });
+            await AddTestDataAsync(new Cultivo { Id = 2, Nombre = "Maíz", IdLicencia = 1 });
+            await AddTestDataAsync(new Moneda { Id = 1, Nombre = "Peso", Codigo = "ARS" });
+            await AddTestDataAsync(new TipoActividad { Id = 1, Nombre = "Acopio" });
+            await AddTestDataAsync(new CicloCultivo
+            {
+                Id = 1,
+                IdLicencia = 1,
+                IdCampania = 1,
+                IdLote = 1,
+                IdCultivo = 1,
+                Epoca = EnumClass.EpocaSiembra.primera,
+                FechaInicio = ahora.AddMonths(-3)
+            });
+            await AddTestDataAsync(new CicloCultivo
+            {
+                Id = 2,
+                IdLicencia = 1,
+                IdCampania = 1,
+                IdLote = 1,
+                IdCultivo = 2,
+                Epoca = EnumClass.EpocaSiembra.segunda,
+                FechaInicio = ahora.AddMonths(-3)
+            });
+
+            await AddTestDataAsync(new Acopio
+            {
+                Id = 1,
+                IdLicencia = 1,
+                IdCampania = 1,
+                TipoAcopio = EnumClass.TipoAcopio.SiloBolsa,
+                Codigo = "SB-01",
+                Fecha = ahora.AddDays(-1),
+                FechaIngreso = fechaIngreso,
+                IdCultivo = 1,
+                IdLote = 1,
+                IdCicloCultivo = 1,
+                IdTipoActividad = 1,
+                IdMoneda = 1,
+                CantidadActualTn = 100m,
+                CapacidadTotalTn = 120m,
+                HumedadGrano = 13.5m,
+                Estado = "Lleno",
+                Ubicacion = "Galpón 1",
+                Observacion = "Bolsa principal",
+                CostoARS = 1500m,
+                CostoUSD = 2m,
+                Longitud = 60m,
+                Diametro = 2.7m,
+                FechaEmbolsado = fechaEmbolsado,
+                RegistrationUser = TestUserAuth.UserName
+            });
+            await AddTestDataAsync(new Acopio
+            {
+                Id = 2,
+                IdLicencia = 1,
+                IdCampania = 1,
+                TipoAcopio = EnumClass.TipoAcopio.Silo,
+                Codigo = "SI-01",
+                Fecha = ahora.AddDays(-2),
+                FechaIngreso = ahora.AddDays(-6),
+                IdCultivo = 2,
+                IdLote = 1,
+                IdCicloCultivo = 2,
+                IdTipoActividad = 1,
+                IdMoneda = 1,
+                CantidadActualTn = 200m,
+                CapacidadTotalTn = 300m,
+                HumedadGrano = 14.2m,
+                Estado = "Activo",
+                Ubicacion = "Planta",
+                Observacion = "Silo chato",
+                CostoARS = 2500m,
+                CostoUSD = 3m,
+                TipoSilo = "Chato",
+                Aireacion = true,
+                TemperaturaGrano = 18.5m,
+                RegistrationUser = TestUserAuth.UserName
+            });
+
+            // Act
+            var result = await _cierreCampaniaService.GenerarReporteCierreAsync(1);
+
+            // Assert
+            Assert.True(result.Success);
+            Assert.NotNull(result.Data);
+
+            var resumen = JsonSerializer.Deserialize<List<ResumenAcopio>>(result.Data.ResumenAcopioJson);
+            Assert.NotNull(resumen);
+            Assert.Equal(2, resumen.Count);
+
+            var siloBolsa = resumen[0];
+            Assert.Equal("Silo Bolsa", siloBolsa.TipoAcopio);
+            Assert.Equal("SB-01", siloBolsa.Codigo);
+            Assert.Equal("Soja", siloBolsa.Cultivo);
+            Assert.Equal("Lote 1", siloBolsa.Lote);
+            Assert.Equal("Campo Norte", siloBolsa.Campo);
+            Assert.Equal("1ra", siloBolsa.Epoca);
+            Assert.Equal(ahora.AddDays(-1), siloBolsa.Fecha);
+            Assert.Equal(fechaIngreso, siloBolsa.FechaIngreso);
+            Assert.Equal(100m, siloBolsa.CantidadActualTn);
+            Assert.Equal(120m, siloBolsa.CapacidadTotalTn);
+            Assert.Equal(13.5m, siloBolsa.HumedadGrano);
+            Assert.Equal("Lleno", siloBolsa.Estado);
+            Assert.Equal("Galpón 1", siloBolsa.Ubicacion);
+            Assert.Equal("Bolsa principal", siloBolsa.Observacion);
+            Assert.Equal(1500m, siloBolsa.CostoARS);
+            Assert.Equal(2m, siloBolsa.CostoUSD);
+            Assert.Equal(60m, siloBolsa.Longitud);
+            Assert.Equal(2.7m, siloBolsa.Diametro);
+            Assert.Equal(fechaEmbolsado, siloBolsa.FechaEmbolsado);
+
+            var silo = resumen[1];
+            Assert.Equal("Silo", silo.TipoAcopio);
+            Assert.Equal("SI-01", silo.Codigo);
+            Assert.Equal("Maíz", silo.Cultivo);
+            Assert.Equal("Lote 1", silo.Lote);
+            Assert.Equal("Campo Norte", silo.Campo);
+            Assert.Equal("2da", silo.Epoca);
+            Assert.Equal(200m, silo.CantidadActualTn);
+            Assert.Equal(300m, silo.CapacidadTotalTn);
+            Assert.Equal(14.2m, silo.HumedadGrano);
+            Assert.Equal("Activo", silo.Estado);
+            Assert.Equal("Planta", silo.Ubicacion);
+            Assert.Equal("Silo chato", silo.Observacion);
+            Assert.Equal(2500m, silo.CostoARS);
+            Assert.Equal(3m, silo.CostoUSD);
+            Assert.Equal("Chato", silo.TipoSilo);
+            Assert.True(silo.Aireacion);
+            Assert.Equal(18.5m, silo.TemperaturaGrano);
+
+            // Los costos de acopio no se duplican en los totales de campaña
+            Assert.Equal(4000m, result.Data.CostoAcopiosArs);
+            Assert.Equal(5m, result.Data.CostoAcopiosUsd);
+            Assert.Equal(4000m, result.Data.CostoTotalArs);
+            Assert.Equal(5m, result.Data.CostoTotalUsd);
+        }
+
+        [Fact]
+        public async Task GenerarReporteCierreAsync_SinAcopios_DebeGuardarListaVacia()
+        {
+            // Arrange
+            var ahora = TimeHelper.GetArgentinaTime();
+            await AddTestDataAsync(new Campania
+            {
+                Id = 1,
+                Nombre = "Campaña 2025/26",
+                IdLicencia = 1,
+                EstadosCampania = EnumClass.EstadosCamapaña.EnCurso,
+                FechaInicio = ahora.AddMonths(-6)
+            });
+
+            // Act
+            var result = await _cierreCampaniaService.GenerarReporteCierreAsync(1);
+
+            // Assert
+            Assert.True(result.Success);
+            Assert.NotNull(result.Data);
+            Assert.Equal("[]", result.Data.ResumenAcopioJson);
+        }
+
+        [Fact]
+        public async Task GenerarReporteCierreAsync_NoIncluyeAcopiosDeOtraLicenciaOOtraCampania()
+        {
+            // Arrange
+            var ahora = TimeHelper.GetArgentinaTime();
+            await AddTestDataAsync(new Campania
+            {
+                Id = 1,
+                Nombre = "Campaña 2025/26",
+                IdLicencia = 1,
+                EstadosCampania = EnumClass.EstadosCamapaña.EnCurso,
+                FechaInicio = ahora.AddMonths(-6)
+            });
+            await AddTestDataAsync(new Campania
+            {
+                Id = 2,
+                Nombre = "Campaña 2024/25",
+                IdLicencia = 1,
+                EstadosCampania = EnumClass.EstadosCamapaña.EnCurso,
+                FechaInicio = ahora.AddMonths(-18)
+            });
+            await AddTestDataAsync(new Campo { Id = 1, Nombre = "Campo Norte", IdLicencia = 1 });
+            await AddTestDataAsync(new Lote
+            {
+                Id = 1,
+                Nombre = "Lote 1",
+                IdLicencia = 1,
+                IdCampania = 1,
+                IdCampo = 1,
+                SuperficieHectareas = 10
+            });
+            await AddTestDataAsync(new Cultivo { Id = 1, Nombre = "Soja", IdLicencia = 1 });
+            await AddTestDataAsync(new Moneda { Id = 1, Nombre = "Peso", Codigo = "ARS" });
+            await AddTestDataAsync(new TipoActividad { Id = 1, Nombre = "Acopio" });
+            await AddTestDataAsync(new CicloCultivo
+            {
+                Id = 1,
+                IdLicencia = 1,
+                IdCampania = 1,
+                IdLote = 1,
+                IdCultivo = 1,
+                Epoca = EnumClass.EpocaSiembra.primera,
+                FechaInicio = ahora.AddMonths(-3)
+            });
+
+            // Acopio de la campaña y licencia actuales (debe incluirse)
+            await AddTestDataAsync(new Acopio
+            {
+                Id = 1,
+                IdLicencia = 1,
+                IdCampania = 1,
+                TipoAcopio = EnumClass.TipoAcopio.SiloBolsa,
+                Codigo = "PROPIO",
+                Fecha = ahora,
+                IdCultivo = 1,
+                IdLote = 1,
+                IdCicloCultivo = 1,
+                IdTipoActividad = 1,
+                IdMoneda = 1,
+                CantidadActualTn = 50m,
+                CostoARS = 100m,
+                RegistrationUser = TestUserAuth.UserName
+            });
+            // Acopio de otra licencia
+            await AddTestDataAsync(new Acopio
+            {
+                Id = 2,
+                IdLicencia = 2,
+                IdCampania = 1,
+                TipoAcopio = EnumClass.TipoAcopio.Silo,
+                Codigo = "OTRA-LICENCIA",
+                Fecha = ahora,
+                IdCultivo = 1,
+                IdLote = 1,
+                IdCicloCultivo = 1,
+                IdTipoActividad = 1,
+                IdMoneda = 1,
+                CantidadActualTn = 75m,
+                CostoARS = 200m,
+                RegistrationUser = "otro_usuario"
+            });
+            // Acopio de otra campaña
+            await AddTestDataAsync(new Acopio
+            {
+                Id = 3,
+                IdLicencia = 1,
+                IdCampania = 2,
+                TipoAcopio = EnumClass.TipoAcopio.PlantaExterna,
+                Codigo = "OTRA-CAMPANIA",
+                Fecha = ahora,
+                IdCultivo = 1,
+                IdLote = 1,
+                IdCicloCultivo = 1,
+                IdTipoActividad = 1,
+                IdMoneda = 1,
+                CantidadActualTn = 90m,
+                CostoARS = 300m,
+                RegistrationUser = TestUserAuth.UserName
+            });
+
+            // Act
+            var result = await _cierreCampaniaService.GenerarReporteCierreAsync(1);
+
+            // Assert
+            Assert.True(result.Success);
+            Assert.NotNull(result.Data);
+
+            var resumen = JsonSerializer.Deserialize<List<ResumenAcopio>>(result.Data.ResumenAcopioJson);
+            Assert.NotNull(resumen);
+            Assert.Single(resumen);
+            Assert.Equal("PROPIO", resumen[0].Codigo);
         }
 
         [Fact]
