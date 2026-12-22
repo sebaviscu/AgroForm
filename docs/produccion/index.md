@@ -81,7 +81,7 @@ Límites que la documentación no oculta:
 
 | Tema | Estado actual | Implicancia operativa |
 |---|---|---|
-| RLS y `DELETE` | **[VERIFICADO EN CÓDIGO]** RLS aplica `FILTER` y `BLOCK` en `INSERT`/`UPDATE`; no hay block predicate para `DELETE`. | El write guard de la aplicación es el control compensatorio. No dar acceso SQL crudo a usuarios ni a jobs no confiables. Está documentado en `Script SQL/rls_multitenancy.sql`. |
+| RLS y `DELETE` | **[VERIFICADO EN CÓDIGO]** RLS aplica `FILTER` y `BLOCK` en `INSERT`/`UPDATE`, y `BLOCK ... BEFORE DELETE` en todas las tablas de tenant. | Un DELETE fuera de la licencia o de un scope de sistema se rechaza o afecta 0 filas; el write guard de la aplicación sigue siendo la primera barrera. |
 | Health check | **[VERIFICADO EN CÓDIGO]** `GET /health` usa `SqlConnectivityHealthCheck` (conexión SQL directa con timeout acotado, sin EF ni reintentos) y verifica conectividad SQL. | Útil como readiness básico; no valida DataProtection, RLS ni que el login tenga permisos. |
 | Health satelital | **[VERIFICADO EN CÓDIGO]** `GET /satelite/health` llama a Copernicus y devuelve HTTP 200 incluso con `status: unhealthy`. | Monitorear el campo JSON `status`, no solo el código HTTP. |
 | Migraciones | No hay migraciones EF Core ni baseline versionado. | `base_datos.sql` hace `DROP DATABASE`; solo sirve para una base nueva. Los cambios en bases existentes requieren script revisado y backup. |

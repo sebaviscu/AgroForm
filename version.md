@@ -7,6 +7,19 @@ conserva como entrada de release y se actualiza al cerrar cada versión.
 
 ## Log de cambios
 
+### 2026-12-22 - Correcciones tras validación externa de health/API keys/grants
+
+- **Revisión externa independiente (`agroform-reviewer`)** del commit `b5a4b6e`: sin hallazgos críticos ni altos; 4 medios y 5 bajos corregidos en este commit.
+- **Licencias y API keys:** `ApiKeyService.ValidarAsync` rechaza claves de licencias inactivas o con prueba vencida (`LICENCIA_INACTIVA`) y `CrearAsync` no emite claves para esas licencias; `RotarAsync` rechaza claves expiradas (`API_KEY_EXPIRED`); `ListarAsync` marca `Activo=false` para claves expiradas; `NormalizarFechaArgentina` convierte también `DateTimeKind.Local`.
+- **Auditoría:** `ApiKeyService` usa `ILogger<ApiKeyService>` (el override de Serilog ahora coincide con la categoría) y registra creación, validación, revocación y rotación sólo con prefijo/IdLicencia; tests capturan los logs y verifican que la clave en claro no aparece.
+- **Rate limit:** `ApiKeyPrefixRegistry` registra la huella SHA-256 de la clave completa sólo tras validación/creación exitosa (sin guardar la clave); una request con prefijo público conocido y secreto inválido cae al límite por IP; se quita el prefijo al revocar/rotar/expirada.
+- **Satélite:** errores `DATABASE_ERROR`/`API_KEY_UNAVAILABLE` al validar key devuelven `503` (no `401`); `ApiKeyController` mapea `API_KEY_EXPIRED`/`LICENCIA_INACTIVA` a `409`.
+- **T2.4:** `Monedas` y `TiposActividad` quedan SELECT-only para `agroform_app_role`; `MonedaService` y `TipoActividadService` abren system scope en escrituras SuperAdmin, con tests unitarios, de cobertura y de integración SQL bajo grants restringidos.
+- **Conteo de usos:** en SQL relacional `ValidarAsync` actualiza `UltimoUso`/`CantidadUsos` con `ExecuteUpdateAsync` atómico (fallback InMemory para tests).
+- **Docs:** consistencia de T1.2/T2.4/T2.2, query de pendientes, RLS DELETE, API-only y respuestas 503; se documenta que `/ApiKey/*` es API-only (sin vista dedicada).
+- **Archivos tocados:** `AgroForm.Business/Services/{ApiKeyService,ApiKeyPrefixRegistry,MonedaService,TipoActividadService}.cs`, `AgroForm.Web/Controllers/{ApiKeyController,SateliteController}.cs`, `AgroForm.Web/Utilities/RateLimitPolicies.cs`, `Script SQL/rls_multitenancy.sql` (cambio ya incluido en `13f5922` por el árbol compartido), tests unitarios/integración nuevos y ampliados (`ApiKeyServiceTests`, `ApiKeyControllerTests`, `SateliteControllerSecurityTests`, `HealthAndApiKeySecurityTests`, `GlobalCatalogSystemScopeTests`, `ApiKeyIntegrationTests`, `LicenciaServiceIntegrationTests`, `GlobalCatalogServiceIntegrationTests`), docs de producción/seguridad y `version.md`.
+- **Verificación:** build 0 errores; unitarios **1877/1877**; integración SQL/LocalDB **90/90**; `npm run test:js` **375/375**; `tsc --noEmit` OK; `security-static.spec.ts` **6/6**; `playwright test --list` 19 tests; `npm run test:runtime` **4/4** contra app local en Development. Verificado en worktree limpio del HEAD final (incluye la ola 0.3 ya commiteada); no se ejecutó DDL sobre bases existentes ni se hizo push.
+
 ### 2026-12-22 — Fase 0 / Ola 3 (0.3): PWA móvil/offline con sincronización idempotente
 
 - **Captura offline:** nueva página standalone `/Offline/Index` (`Layout=null`, sin datos de usuario/token cacheado) con formularios mobile-first para siembra, pulverización, fertilización, cosecha y gasto; cola persistente IndexedDB con fallback localStorage, mutaciones atómicas multi-pestaña, unidades con nombre/sigla y dosis separadas (`dosisPulverizacion`/`dosisFertilizacion`), GPS opcional (`geolocation=(self)`), fecha Argentina y vínculo de campaña en cada ítem.

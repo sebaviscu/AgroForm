@@ -150,8 +150,9 @@ Contrato resumido (detalle y flujo recomendado en
 [`activepieces-copernicus.md`](activepieces-copernicus.md)):
 
 ```http
-GET /satelite/pendientes?idLicencia={idLicencia}&diasSinActualizar=5
+GET /satelite/pendientes?diasSinActualizar=5
 x-api-key: <API key de la licencia>
+# opcional: &idLicencia={idLicencia}, debe coincidir con la licencia de la clave
 ```
 
 ```http
@@ -171,9 +172,9 @@ Content-Type: application/json
 - Un lote sin escenas o sin estadísticas queda auditado como no exitoso para que siga
   apareciendo en `pendientes` en el próximo ciclo.
 - Errores: `400` body/fechas inválidas o `idLicencia` no coincidente, `401` API key
-  inválida/revocada/expirada, `404` lote inexistente o de otra licencia,
+  inválida/revocada/expirada o licencia inactiva/prueba vencida, `404` lote inexistente o de otra licencia,
   `409` geometría faltante, `429` rate limit, `502` error de Copernicus/estadísticas
-  incompletas, `500` error inesperado.
+  incompletas, `503` autenticación/DB no disponible (reintentar), `500` error inesperado.
 
 ### 3.4. Lectura de índices y health
 

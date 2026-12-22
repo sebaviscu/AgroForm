@@ -24,7 +24,7 @@ automatización.
 
 Variables de entorno / secretos:
 
-- **API keys por licencia:** se crean desde la consola SuperAdmin (`POST /ApiKey/Crear`) y se muestran una única vez. Se guarda sólo el hash SHA-256 en `dbo.ApiKeysLicencia`; la licencia se resuelve desde la clave y no desde el query string. Emitir una clave por cada licencia que vaya a automatizar.
+- **API keys por licencia:** se crean desde los endpoints SuperAdmin `/ApiKey/*` (`POST /ApiKey/Crear`; requieren sesión por cookie y token CSRF, no hay pantalla dedicada todavía) y la clave se muestra una única vez. Se guarda sólo el hash SHA-256 en `dbo.ApiKeysLicencia`; la licencia se resuelve desde la clave y no desde el query string. Emitir una clave por cada licencia que vaya a automatizar.
 - `Automation__ApiKey`: clave global **sólo** para los endpoints de sistema `/api/automation/*` (cotizaciones, lluvia global, resumen). No sirve para `/satelite/*`.
 - `Copernicus__ClientId` / `Copernicus__ClientSecret`: credenciales OAuth de CDSE.
 - `Copernicus__TileCacheRoot`: opcional, caché de tiles.
@@ -81,8 +81,8 @@ Respuesta `200`:
 }
 ```
 
-Errores y comportamiento: `401` API key inválida, revocada o expirada; `400` si
-`idLicencia` no coincide con la licencia de la clave.
+Errores y comportamiento: `401` API key inválida, revocada, expirada o licencia inactiva/prueba vencida; `400` si
+`idLicencia` no coincide con la licencia de la clave; `503` si el servicio de autenticación/DB no está disponible (reintentar).
 Si el servicio no puede leer pendientes, devuelve `200` con `object: []` y
 registra el error en logs; no interpretar una lista vacía como garantía de que
 no hubo fallo. Un `500` solo corresponde a un error no controlado del controller.
@@ -107,11 +107,12 @@ Respuestas:
 | --- | --- |
 | `200` | Actualización ejecutada; `registrosInsertados` puede ser `0` si las fechas ya estaban persistidas o si no hubo escenas disponibles en el rango |
 | `400` | JSON/fechas inválidas o `fechaDesde` posterior a `fechaHasta` |
-| `401` | API key inválida, revocada o expirada |
+| `401` | API key inválida, revocada, expirada o licencia inactiva/prueba vencida |
 | `404` | Lote inexistente o de otra licencia (con API key o cookie) |
 | `409` | El lote no tiene geometría simplificada cargada |
 | `429` | Ya se pidió actualización de ese lote hace menos de 60 segundos |
 | `502` | Error de Copernicus (OIDC, STAC o Statistical API) o estadísticas incompletas; revisar logs de AgroForm |
+| `503` | Servicio de autenticación/base de datos no disponible; reintentar más tarde |
 | `500` | Error inesperado del controller |
 
 La licencia se resuelve desde la API key y el lote debe pertenecer a esa misma

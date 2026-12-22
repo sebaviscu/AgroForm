@@ -7,6 +7,7 @@ using AgroForm.Data.DBContext;
 using AgroForm.Data.Repository;
 using AgroForm.Model;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Xunit;
@@ -15,7 +16,10 @@ namespace AgroForm.Tests.Services
 {
     public class ApiKeyServiceTests : ServiceTestBase
     {
-        private ApiKeyService CrearServicio(bool superAdmin = true, IUnitOfWork? unitOfWork = null)
+        private ApiKeyService CrearServicio(
+            bool superAdmin = true,
+            IUnitOfWork? unitOfWork = null,
+            ILogger<ApiKeyService>? logger = null)
         {
             var userContext = new Mock<IUserContext>();
             userContext.SetupGet(u => u.IsSuperAdmin).Returns(superAdmin);
@@ -23,7 +27,7 @@ namespace AgroForm.Tests.Services
 
             return new ApiKeyService(
                 unitOfWork ?? GetService<IUnitOfWork>(),
-                NullLogger<ServiceBase<ApiKeyLicencia>>.Instance,
+                logger ?? NullLogger<ApiKeyService>.Instance,
                 userContext.Object,
                 TenantAccessor);
         }
@@ -275,7 +279,8 @@ namespace AgroForm.Tests.Services
             var entidad = await ConsultarApiKeyAsync(creada.Data.Id);
             Assert.Equal(1, entidad.CantidadUsos);
             Assert.NotNull(entidad.UltimoUso);
-            Assert.True(ApiKeyPrefixRegistry.Conocer(creada.Data.Prefijo));
+            Assert.True(ApiKeyPrefixRegistry.TryObtenerPrefijo(creada.Data.ApiKey, out var prefijoRegistrado));
+            Assert.Equal(creada.Data.Prefijo, prefijoRegistrado);
 
             var segunda = await service.ValidarAsync(creada.Data.ApiKey);
             Assert.True(segunda.Success);
@@ -586,6 +591,172 @@ namespace AgroForm.Tests.Services
             Assert.Equal(esperada, result.Data!.FechaExpiracion);
             var entidad = await ConsultarApiKeyAsync(result.Data.Id);
             Assert.Equal(esperada, entidad.FechaExpiracion);
+        }
+
+        [Fact]
+        public async Task CrearAsync_FechaLocal_SeNormalizaAArgentina()
+        {
+            await SembrarLicenciasAsync();
+            var service = CrearServicio();
+            var expiracionLocal = DateTime.SpecifyKind(DateTime.Now.AddDays(5), DateTimeKind.Local);
+            var esperada = TimeZoneInfo.ConvertTimeFromUtc(
+                expiracionLocal.ToUniversalTime(),
+                TimeZoneInfo.FindSystemTimeZoneById("Argentina Standard Time"));
+
+            var result = await service.CrearAsync(1, "Scheduler", expiracionLocal);
+
+            Assert.True(result.Success, result.ErrorMessage);
+            Assert.Equal(esperada, result.Data!.FechaExpiracion);
+        }
+
+        [Fact]
+        public async Task CrearAsync_LicenciaInactivaOPruebaVencida_DevuelveLicenciaInactiva()
+        {
+            await SembrarLicenciasAsync();
+            await AddTestDataAsync(new Licencia { Id = 3, RazonSocial = "Inactiva", Activo = false });
+            await AddTestDataAsync(new Licencia
+            {
+                Id = 4,
+                RazonSocial = "Prueba vencida",
+                Activo = true,
+                EsPrueba = true,
+                FechaFinPrueba = TimeHelper.GetArgentinaTime().Date.AddDays(-1)
+            });
+            await AddTestDataAsync(new Licencia
+            {
+                Id = 5,
+                RazonSocial = "Prueba vigente",
+                Activo = true,
+                EsPrueba = true,
+                FechaFinPrueba = TimeHelper.GetArgentinaTime().Date.AddDays(1)
+            });
+            var service = CrearServicio();
+
+            var inactiva = await service.CrearAsync(3, "Scheduler", null);
+            var vencida = await service.CrearAsync(4, "Scheduler", null);
+            var vigente = await service.CrearAsync(5, "Scheduler", null);
+
+            Assert.Equal("LICENCIA_INACTIVA", inactiva.ErrorCode);
+            Assert.Equal("LICENCIA_INACTIVA", vencida.ErrorCode);
+            Assert.True(vigente.Success, vigente.ErrorMessage);
+        }
+
+        [Fact]
+        public async Task ValidarAsync_LicenciaInactivaOPruebaVencida_RechazaLaClave()
+        {
+            await SembrarLicenciasAsync();
+            var service = CrearServicio();
+            var creadaInactiva = await service.CrearAsync(1, "Inactiva", null);
+            var creadaPrueba = await service.CrearAsync(2, "Prueba", null);
+            Assert.True(creadaInactiva.Success && creadaPrueba.Success);
+
+            using (TenantAccessor.BeginSystemScope("test licencia inactiva"))
+            {
+                var l1 = await DbContext.Licencias.SingleAsync(l => l.Id == 1);
+                l1.Activo = false;
+                var l2 = await DbContext.Licencias.SingleAsync(l => l.Id == 2);
+                l2.EsPrueba = true;
+                l2.FechaFinPrueba = TimeHelper.GetArgentinaTime().Date.AddDays(-1);
+                await DbContext.SaveChangesAsync();
+            }
+            DbContext.ChangeTracker.Clear();
+
+            var r1 = await service.ValidarAsync(creadaInactiva.Data!.ApiKey);
+            var r2 = await service.ValidarAsync(creadaPrueba.Data!.ApiKey);
+
+            Assert.False(r1.Success);
+            Assert.Equal("LICENCIA_INACTIVA", r1.ErrorCode);
+            Assert.False(r2.Success);
+            Assert.Equal("LICENCIA_INACTIVA", r2.ErrorCode);
+        }
+
+        [Fact]
+        public async Task ListarAsync_ClaveExpirada_LaMuestraInactiva()
+        {
+            await SembrarLicenciasAsync();
+            var service = CrearServicio();
+            var creada = await service.CrearAsync(1, "Scheduler", TimeHelper.GetArgentinaTime().AddDays(1));
+
+            using (TenantAccessor.BeginSystemScope("test expiración listado"))
+            {
+                var entidad = await DbContext.ApiKeysLicencia.SingleAsync(k => k.Id == creada.Data!.Id);
+                entidad.FechaExpiracion = TimeHelper.GetArgentinaTime().AddMinutes(-1);
+                await DbContext.SaveChangesAsync();
+            }
+
+            var listado = await service.ListarAsync(1);
+
+            Assert.True(listado.Success);
+            var dto = Assert.Single(listado.Data!);
+            Assert.False(dto.Activo);
+            Assert.NotNull(dto.FechaExpiracion);
+        }
+
+        [Fact]
+        public async Task RotarAsync_ClaveExpirada_DevuelveApiKeyExpiredYNoLaModifica()
+        {
+            await SembrarLicenciasAsync();
+            var service = CrearServicio();
+            var creada = await service.CrearAsync(1, "Scheduler", TimeHelper.GetArgentinaTime().AddDays(1));
+
+            using (TenantAccessor.BeginSystemScope("test expiración rotación"))
+            {
+                var entidad = await DbContext.ApiKeysLicencia.SingleAsync(k => k.Id == creada.Data!.Id);
+                entidad.FechaExpiracion = TimeHelper.GetArgentinaTime().AddMinutes(-1);
+                await DbContext.SaveChangesAsync();
+            }
+
+            var result = await service.RotarAsync(creada.Data!.Id);
+
+            Assert.False(result.Success);
+            Assert.Equal("API_KEY_EXPIRED", result.ErrorCode);
+            var entidadDb = await ConsultarApiKeyAsync(creada.Data.Id);
+            Assert.True(entidadDb.Activo);
+            Assert.Null(entidadDb.FechaRevocacion);
+        }
+
+        [Fact]
+        public async Task OperacionesDeAdmin_RegistranAuditoriaSinExponerLaClave()
+        {
+            await SembrarLicenciasAsync();
+            var logger = new CapturingLogger<ApiKeyService>();
+            var service = CrearServicio(logger: logger);
+
+            var creada = await service.CrearAsync(1, "Scheduler", null);
+            Assert.True(creada.Success, creada.ErrorMessage);
+            var validada = await service.ValidarAsync(creada.Data!.ApiKey);
+            Assert.True(validada.Success, validada.ErrorMessage);
+            var rotada = await service.RotarAsync(creada.Data.Id);
+            Assert.True(rotada.Success, rotada.ErrorMessage);
+            var revocada = await service.RevocarAsync(rotada.Data!.Id, "Prueba");
+            Assert.True(revocada.Success, revocada.ErrorMessage);
+
+            var mensajes = logger.Entradas.Select(e => e.Message).ToList();
+            Assert.Contains(mensajes, m => m.Contains("creada para la licencia", StringComparison.Ordinal));
+            Assert.Contains(mensajes, m => m.Contains("validada para la licencia", StringComparison.Ordinal));
+            Assert.Contains(mensajes, m => m.Contains("rotada por", StringComparison.Ordinal));
+            Assert.Contains(mensajes, m => m.Contains("revocada para la licencia", StringComparison.Ordinal));
+            Assert.DoesNotContain(mensajes, m => m.Contains(creada.Data.ApiKey, StringComparison.Ordinal));
+            Assert.DoesNotContain(mensajes, m => m.Contains(rotada.Data.ApiKey, StringComparison.Ordinal));
+        }
+
+        private sealed class CapturingLogger<T> : ILogger<T>
+        {
+            public List<(LogLevel Level, string Message)> Entradas { get; } = new();
+
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+            public bool IsEnabled(LogLevel logLevel) => true;
+
+            public void Log<TState>(
+                LogLevel logLevel,
+                EventId eventId,
+                TState state,
+                Exception? exception,
+                Func<TState, Exception?, string> formatter)
+            {
+                Entradas.Add((logLevel, formatter(state, exception)));
+            }
         }
 
         [Fact]

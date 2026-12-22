@@ -185,6 +185,8 @@ namespace AgroForm.Web.Controllers
                 "FORBIDDEN" => StatusCode(StatusCodes.Status403Forbidden, body),
                 "VALIDATION_ERROR" => BadRequest(body),
                 "API_KEY_REVOKED" => Conflict(body),
+                "API_KEY_EXPIRED" => Conflict(body),
+                "LICENCIA_INACTIVA" => Conflict(body),
                 _ => StatusCode(StatusCodes.Status500InternalServerError, body)
             };
         }

@@ -29,12 +29,12 @@ namespace AgroForm.Web.Utilities
 
         public static RateLimitPartition<string> PartitionSatelite(HttpContext context)
         {
-            // Las API keys válidas (prefijo registrado en esta instancia) se
-            // limitan por key/licencia; un prefijo inventado cae al límite por
-            // usuario/IP para no crear particiones ilimitadas.
+            // Sólo una clave completa ya validada en esta instancia obtiene
+            // bucket por key/licencia. Un prefijo público con secreto inválido
+            // no coincide con la huella registrada y cae al límite por
+            // usuario/IP, evitando agotar la cuota de una key legítima.
             var provided = context.Request.Headers[ApiKeyHeader].ToString().Trim();
-            if (TryObtenerPrefijoApiKey(provided, out var prefijo)
-                && ApiKeyPrefixRegistry.Conocer(prefijo))
+            if (ApiKeyPrefixRegistry.TryObtenerPrefijo(provided, out var prefijo))
             {
                 return CrearVentanaFija(
                     "satelite:key:" + prefijo,
@@ -62,24 +62,6 @@ namespace AgroForm.Web.Utilities
                 : "automation:ip:" + (context.Connection.RemoteIpAddress?.ToString() ?? "anon");
 
             return CrearVentanaFija(partitionKey, AutomatizacionPermitLimit, TimeSpan.FromMinutes(1));
-        }
-
-        private static bool TryObtenerPrefijoApiKey(string apiKey, out string prefijo)
-        {
-            prefijo = string.Empty;
-            if (apiKey.Length < ApiKeyService.PrefijoFormato.Length + ApiKeyService.LongitudPrefijo + 1
-                || !apiKey.StartsWith(ApiKeyService.PrefijoFormato, StringComparison.Ordinal))
-            {
-                return false;
-            }
-
-            var inicio = ApiKeyService.PrefijoFormato.Length;
-            var candidato = apiKey.Substring(inicio, ApiKeyService.LongitudPrefijo);
-            if (!candidato.All(c => c is >= '0' and <= '9' or >= 'A' and <= 'F'))
-                return false;
-
-            prefijo = candidato;
-            return true;
         }
 
         private static RateLimitPartition<string> CrearPorUsuario(

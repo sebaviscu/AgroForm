@@ -86,6 +86,23 @@ namespace AgroForm.Web.Controllers
             return await _apiKeyService.ValidarAsync(recibida);
         }
 
+        private IActionResult RespuestaApiKeyFallida(OperationResult<ApiKeyValidadaDto> validacion)
+        {
+            if (validacion.ErrorCode is "DATABASE_ERROR" or "API_KEY_UNAVAILABLE")
+            {
+                _logger.LogError(
+                    "No se pudo validar la API key por un error interno: {ErrorCode}",
+                    validacion.ErrorCode);
+                return StatusCode(StatusCodes.Status503ServiceUnavailable, new
+                {
+                    success = false,
+                    message = "Servicio de autenticación no disponible. Reintente más tarde."
+                });
+            }
+
+            return Unauthorized(new { success = false, message = "API key inválida." });
+        }
+
         /// <summary>
         /// Valida el rol del usuario autenticado por cookie antes de una escritura
         /// administrativa. SuperAdmin siempre pasa (incluso simulando una licencia).
@@ -323,7 +340,7 @@ namespace AgroForm.Web.Controllers
                 {
                     var validacionKey = await ValidarApiKeyAsync();
                     if (!validacionKey.Success)
-                        return Unauthorized(new { success = false, message = "API key inválida." });
+                        return RespuestaApiKeyFallida(validacionKey);
 
                     var licenciaKey = validacionKey.Data!.IdLicencia;
                     if (idLicencia.HasValue && idLicencia.Value != licenciaKey)
@@ -477,7 +494,7 @@ namespace AgroForm.Web.Controllers
         {
             var validacionKey = await ValidarApiKeyAsync();
             if (!validacionKey.Success)
-                return Unauthorized(new { success = false, message = "API key inválida." });
+                return RespuestaApiKeyFallida(validacionKey);
 
             var licenciaKey = validacionKey.Data!.IdLicencia;
 

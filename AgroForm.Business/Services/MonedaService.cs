@@ -24,6 +24,56 @@ namespace AgroForm.Business.Services
             _tenantAccessor = tenantAccessor;
         }
 
+        // Moneda es global: las escrituras SuperAdmin usan el login de sistema
+        // para que el rol de aplicación sólo tenga SELECT sobre la tabla.
+        public override async Task<OperationResult<Moneda>> CreateAsync(Moneda entity)
+        {
+            using var scope = _userContext.IsSuperAdmin
+                ? _tenantAccessor.BeginSystemScope("alta de moneda")
+                : null;
+            return await base.CreateAsync(entity);
+        }
+
+        public override async Task<OperationResult<List<Moneda>>> CreateRangeAsync(List<Moneda> entityList)
+        {
+            using var scope = _userContext.IsSuperAdmin
+                ? _tenantAccessor.BeginSystemScope("alta de monedas")
+                : null;
+            return await base.CreateRangeAsync(entityList);
+        }
+
+        public override async Task<OperationResult<Moneda>> UpdateAsync(Moneda entity)
+        {
+            using var scope = _userContext.IsSuperAdmin
+                ? _tenantAccessor.BeginSystemScope("actualización de moneda")
+                : null;
+            return await base.UpdateAsync(entity);
+        }
+
+        public override async Task<OperationResult<List<Moneda>>> UpdateRangeAsync(List<Moneda> entityList)
+        {
+            using var scope = _userContext.IsSuperAdmin
+                ? _tenantAccessor.BeginSystemScope("actualización de monedas")
+                : null;
+            return await base.UpdateRangeAsync(entityList);
+        }
+
+        public override async Task<OperationResult> DeleteAsync(int id)
+        {
+            using var scope = _userContext.IsSuperAdmin
+                ? _tenantAccessor.BeginSystemScope("baja de moneda")
+                : null;
+            return await base.DeleteAsync(id);
+        }
+
+        public override async Task<OperationResult> DeleteRangeAsync(List<int> ids)
+        {
+            using var scope = _userContext.IsSuperAdmin
+                ? _tenantAccessor.BeginSystemScope("baja de monedas")
+                : null;
+            return await base.DeleteRangeAsync(ids);
+        }
+
         public async Task<Moneda> ObtenerTipoCambioActualAsync()
         {
             // Si usuario tiene Peso → retornar moneda peso (cotización 1.0)

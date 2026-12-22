@@ -389,7 +389,7 @@ namespace AgroForm.Tests.Services
         }
 
         [Fact]
-        public async Task ActualizarApi_SinServicioDeApiKeys_DevuelveUnauthorizedFailClosed()
+        public async Task ActualizarApi_SinServicioDeApiKeys_Devuelve503FailClosed()
         {
             var controller = new SateliteController(
                 _sateliteService.Object,
@@ -406,8 +406,44 @@ namespace AgroForm.Tests.Services
 
             var result = await controller.ActualizarIndicesLoteApi(5);
 
-            Assert.IsType<UnauthorizedObjectResult>(result);
+            var error = Assert.IsType<ObjectResult>(result);
+            Assert.Equal(StatusCodes.Status503ServiceUnavailable, error.StatusCode);
             _loteService.Verify(s => s.GetByIdAsync(It.IsAny<int>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task ActualizarApi_ErrorDeBaseAlValidarKey_Devuelve503No401()
+        {
+            ConApiKey("clave-de-test");
+            _apiKeyService
+                .Setup(s => s.ValidarAsync("clave-de-test"))
+                .ReturnsAsync(OperationResult<ApiKeyValidadaDto>.Failure(
+                    "No se pudo validar la API key.", "DATABASE_ERROR"));
+
+            var result = await _controller.ActualizarIndicesLoteApi(5);
+
+            var error = Assert.IsType<ObjectResult>(result);
+            Assert.Equal(StatusCodes.Status503ServiceUnavailable, error.StatusCode);
+            _loteService.Verify(s => s.GetByIdAsync(It.IsAny<int>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task GetLotesPendientes_ErrorDeBaseAlValidarKey_Devuelve503No401()
+        {
+            _controller.HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity());
+            ConApiKey("clave-de-test");
+            _apiKeyService
+                .Setup(s => s.ValidarAsync("clave-de-test"))
+                .ReturnsAsync(OperationResult<ApiKeyValidadaDto>.Failure(
+                    "No se pudo validar la API key.", "DATABASE_ERROR"));
+
+            var result = await _controller.GetLotesPendientes(5);
+
+            var error = Assert.IsType<ObjectResult>(result);
+            Assert.Equal(StatusCodes.Status503ServiceUnavailable, error.StatusCode);
+            _sateliteService.Verify(
+                s => s.GetLotesPendientesAsync(It.IsAny<int>(), It.IsAny<int?>()),
+                Times.Never);
         }
 
         [Fact]

@@ -314,6 +314,20 @@ namespace AgroForm.Tests.Services
             Assert.Equal(StatusCodes.Status409Conflict, conflict.StatusCode);
         }
 
+        [Theory]
+        [InlineData("API_KEY_EXPIRED")]
+        [InlineData("LICENCIA_INACTIVA")]
+        public async Task Rotar_ErroresDeEstado_DevuelvenConflict(string errorCode)
+        {
+            _service.Setup(s => s.RotarAsync(5)).ReturnsAsync(
+                OperationResult<ApiKeyLicenciaCreadaDto>.Failure("error", errorCode));
+
+            var result = await CrearController().Rotar(new RotarApiKeyLicenciaRequest { Id = 5 });
+
+            var conflict = Assert.IsType<ConflictObjectResult>(result);
+            Assert.Equal(StatusCodes.Status409Conflict, conflict.StatusCode);
+        }
+
         [Fact]
         public async Task Acciones_SiElServicioLanzaExcepcion_Devuelven500SinExponerDetalle()
         {

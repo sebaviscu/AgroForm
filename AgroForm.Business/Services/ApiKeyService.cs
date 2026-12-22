@@ -27,7 +27,7 @@ namespace AgroForm.Business.Services
 
         public ApiKeyService(
             IUnitOfWork unitOfWork,
-            ILogger<ServiceBase<ApiKeyLicencia>> logger,
+            ILogger<ApiKeyService> logger,
             IUserContext userContext,
             ITenantScopeAccessor tenantAccessor)
             : base(unitOfWork, logger, userContext)
@@ -66,9 +66,16 @@ namespace AgroForm.Business.Services
             {
                 using (_tenantAccessor.BeginSystemScope("administración de api key"))
                 {
-                    if (!await _unitOfWork.Repository<Licencia>().Query().AnyAsync(l => l.Id == idLicencia))
+                    var licencia = await _unitOfWork.Repository<Licencia>().Query()
+                        .AsNoTracking()
+                        .FirstOrDefaultAsync(l => l.Id == idLicencia);
+                    if (licencia == null)
                         return OperationResult<ApiKeyLicenciaCreadaDto>.Failure(
                             "La licencia indicada no existe.", "NOT_FOUND");
+
+                    if (!LicenciaHabilitada(licencia, ahora))
+                        return OperationResult<ApiKeyLicenciaCreadaDto>.Failure(
+                            "La licencia indicada no está activa o su prueba venció.", "LICENCIA_INACTIVA");
 
                     return await CrearInternoAsync(idLicencia, nombreNormalizado, expiracionNormalizada, ahora);
                 }
@@ -104,8 +111,9 @@ namespace AgroForm.Business.Services
                         .OrderByDescending(k => k.Id)
                         .ToListAsync();
 
+                    var ahora = TimeHelper.GetArgentinaTime();
                     return OperationResult<List<ApiKeyLicenciaDto>>.SuccessResult(
-                        claves.Select(MapearDto).ToList());
+                        claves.Select(k => MapearDto(k, ahora)).ToList());
                 }
             }
             catch (Exception ex)
@@ -146,6 +154,12 @@ namespace AgroForm.Business.Services
                     clave.MotivoRevocacion = motivoNormalizado;
 
                     await _unitOfWork.SaveAsync();
+                    ApiKeyPrefixRegistry.QuitarPrefijo(clave.Prefijo);
+                    _logger.LogInformation(
+                        "API key {Prefijo} (Id {Id}) revocada para la licencia {IdLicencia}.",
+                        clave.Prefijo,
+                        clave.Id,
+                        clave.IdLicencia);
                     return OperationResult.SuccessResult();
                 }
             }
@@ -179,6 +193,11 @@ namespace AgroForm.Business.Services
                             "La API key ya está revocada; creá una nueva en lugar de rotarla.", "API_KEY_REVOKED");
 
                     var ahora = TimeHelper.GetArgentinaTime();
+                    if (clave.FechaExpiracion.HasValue && clave.FechaExpiracion.Value <= ahora)
+                        return OperationResult<ApiKeyLicenciaCreadaDto>.Failure(
+                            "La API key está expirada; creá una nueva en lugar de rotarla.", "API_KEY_EXPIRED");
+
+                    var prefijoAnterior = clave.Prefijo;
                     var (prefijo, apiKey, hash) = await GenerarCredencialUnicaAsync();
 
                     clave.Activo = false;
@@ -198,7 +217,15 @@ namespace AgroForm.Business.Services
                     await _repository.AddAsync(nueva);
                     await _unitOfWork.SaveAsync();
 
-                    ApiKeyPrefixRegistry.Registrar(prefijo);
+                    ApiKeyPrefixRegistry.QuitarPrefijo(prefijoAnterior);
+                    ApiKeyPrefixRegistry.RegistrarClaveValidada(apiKey, prefijo);
+                    _logger.LogInformation(
+                        "API key {PrefijoAnterior} (Id {IdAnterior}) rotada por {PrefijoNuevo} (Id {IdNuevo}) para la licencia {IdLicencia}.",
+                        prefijoAnterior,
+                        id,
+                        nueva.Prefijo,
+                        nueva.Id,
+                        nueva.IdLicencia);
 
                     return OperationResult<ApiKeyLicenciaCreadaDto>.SuccessResult(new ApiKeyLicenciaCreadaDto
                     {
@@ -242,22 +269,55 @@ namespace AgroForm.Business.Services
                     }
 
                     if (!registro.Activo || registro.FechaRevocacion.HasValue)
+                    {
+                        ApiKeyPrefixRegistry.QuitarPrefijo(prefijo);
                         return OperationResult<ApiKeyValidadaDto>.Failure(
                             "API key revocada.", "API_KEY_REVOKED");
+                    }
 
                     var ahora = TimeHelper.GetArgentinaTime();
                     if (registro.FechaExpiracion.HasValue && registro.FechaExpiracion.Value <= ahora)
+                    {
+                        ApiKeyPrefixRegistry.QuitarPrefijo(prefijo);
                         return OperationResult<ApiKeyValidadaDto>.Failure(
                             "API key expirada.", "API_KEY_EXPIRED");
+                    }
 
-                    ApiKeyPrefixRegistry.Registrar(prefijo);
+                    var licencia = registro.IdLicencia.HasValue
+                        ? await _unitOfWork.Repository<Licencia>().Query()
+                            .AsNoTracking()
+                            .FirstOrDefaultAsync(l => l.Id == registro.IdLicencia.Value)
+                        : null;
+                    if (!LicenciaHabilitada(licencia, ahora))
+                    {
+                        ApiKeyPrefixRegistry.QuitarPrefijo(prefijo);
+                        _logger.LogWarning(
+                            "API key {Prefijo} rechazada: la licencia {IdLicencia} está inactiva o su prueba venció.",
+                            prefijo,
+                            registro.IdLicencia);
+                        return OperationResult<ApiKeyValidadaDto>.Failure(
+                            "La licencia de la API key no está activa o su prueba venció.", "LICENCIA_INACTIVA");
+                    }
 
-                    registro.UltimoUso = ahora;
-                    registro.CantidadUsos += 1;
+                    ApiKeyPrefixRegistry.RegistrarClaveValidada(claveNormalizada, prefijo);
 
                     try
                     {
-                        await _unitOfWork.SaveAsync();
+                        if (_unitOfWork.Context.Database.IsRelational())
+                        {
+                            // Incremento atómico para no perder usos concurrentes.
+                            await _repository.Query()
+                                .Where(k => k.Id == registro.Id)
+                                .ExecuteUpdateAsync(setters => setters
+                                    .SetProperty(k => k.UltimoUso, ahora)
+                                    .SetProperty(k => k.CantidadUsos, k => k.CantidadUsos + 1));
+                        }
+                        else
+                        {
+                            registro.UltimoUso = ahora;
+                            registro.CantidadUsos += 1;
+                            await _unitOfWork.SaveAsync();
+                        }
                     }
                     catch (Exception ex)
                     {
@@ -312,7 +372,7 @@ namespace AgroForm.Business.Services
             await _repository.AddAsync(entidad);
             await _unitOfWork.SaveAsync();
 
-            ApiKeyPrefixRegistry.Registrar(prefijo);
+            ApiKeyPrefixRegistry.RegistrarClaveValidada(apiKey, prefijo);
 
             _logger.LogInformation(
                 "API key {Prefijo} creada para la licencia {IdLicencia}.",
@@ -425,23 +485,42 @@ namespace AgroForm.Business.Services
             if (!fecha.HasValue)
                 return null;
 
-            if (fecha.Value.Kind == DateTimeKind.Utc)
+            if (fecha.Value.Kind is DateTimeKind.Utc or DateTimeKind.Local)
             {
+                var utc = fecha.Value.Kind == DateTimeKind.Utc
+                    ? fecha.Value
+                    : fecha.Value.ToUniversalTime();
                 return TimeZoneInfo.ConvertTimeFromUtc(
-                    fecha.Value,
+                    utc,
                     TimeZoneInfo.FindSystemTimeZoneById("Argentina Standard Time"));
             }
 
             return fecha.Value;
         }
 
-        private static ApiKeyLicenciaDto MapearDto(ApiKeyLicencia entidad) => new()
+        private static bool LicenciaHabilitada(Licencia? licencia, DateTime ahora)
+        {
+            if (licencia == null || !licencia.Activo)
+                return false;
+
+            if (licencia.EsPrueba && licencia.FechaFinPrueba.HasValue
+                && licencia.FechaFinPrueba.Value.Date <= ahora.Date)
+            {
+                return false;
+            }
+
+            return true;
+        }
+
+        private static ApiKeyLicenciaDto MapearDto(ApiKeyLicencia entidad, DateTime ahora) => new()
         {
             Id = entidad.Id,
             IdLicencia = entidad.IdLicencia ?? 0,
             Nombre = entidad.Nombre,
             Prefijo = entidad.Prefijo,
-            Activo = entidad.Activo && !entidad.FechaRevocacion.HasValue,
+            Activo = entidad.Activo
+                && !entidad.FechaRevocacion.HasValue
+                && !(entidad.FechaExpiracion.HasValue && entidad.FechaExpiracion.Value <= ahora),
             FechaCreacion = entidad.RegistrationDate,
             FechaExpiracion = entidad.FechaExpiracion,
             FechaRevocacion = entidad.FechaRevocacion,

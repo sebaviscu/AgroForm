@@ -7,8 +7,13 @@ using AgroForm.Data.DBContext;
 using AgroForm.Data.Security;
 using AgroForm.Model;
 using AgroForm.Model.Tenancy;
+using AgroForm.Web.Controllers;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Xunit;
@@ -135,7 +140,7 @@ EXEC sys.sp_set_session_context @key = N'EsSistema', @value = @EsSistema, @read_
     {
         return new ApiKeyService(
             new UnitOfWork(context),
-            NullLogger<ServiceBase<ApiKeyLicencia>>.Instance,
+            NullLogger<ApiKeyService>.Instance,
             CrearUserContextSuperAdmin(),
             accessor);
     }
@@ -336,6 +341,14 @@ VALUES (1, N'Intruso', N'CCCCCCCCCCCCCCCC', @Hash, 1);
         Assert.Equal(0, await Permiso("dbo.Licencias", "DELETE"));
         Assert.Equal(1, await Permiso("dbo.UnidadesMedida", "SELECT"));
         Assert.Equal(0, await Permiso("dbo.UnidadesMedida", "INSERT"));
+        Assert.Equal(1, await Permiso("dbo.Monedas", "SELECT"));
+        Assert.Equal(0, await Permiso("dbo.Monedas", "INSERT"));
+        Assert.Equal(0, await Permiso("dbo.Monedas", "UPDATE"));
+        Assert.Equal(0, await Permiso("dbo.Monedas", "DELETE"));
+        Assert.Equal(1, await Permiso("dbo.TiposActividad", "SELECT"));
+        Assert.Equal(0, await Permiso("dbo.TiposActividad", "INSERT"));
+        Assert.Equal(0, await Permiso("dbo.TiposActividad", "UPDATE"));
+        Assert.Equal(0, await Permiso("dbo.TiposActividad", "DELETE"));
         Assert.Equal(1, await Permiso("dbo.ApiKeysLicencia", "SELECT"));
         Assert.Equal(0, await Permiso("dbo.ApiKeysLicencia", "INSERT"));
         Assert.Equal(0, await Permiso("dbo.ApiKeysLicencia", "UPDATE"));
@@ -433,6 +446,51 @@ VALUES (1, N'Intruso', N'CCCCCCCCCCCCCCCC', @Hash, 1);
             var validacionRotada = await service.ValidarAsync(rotada.Data.ApiKey);
             Assert.True(validacionRotada.Success, validacionRotada.ErrorMessage);
             Assert.Equal(2, validacionRotada.Data!.IdLicencia);
+        }
+        finally
+        {
+            await LimpiarAsync(admin);
+        }
+    }
+
+    [Fact]
+    public async Task ServicioApiKeys_ConControladorSatelitalYUsuarioAnonimo_UsaLaKeyYSuLicencia()
+    {
+        await using var admin = await OpenAdminAsync();
+        await LimpiarAsync(admin);
+        try
+        {
+            var accessor = new TenantScopeAccessor();
+            await using var context = CrearContexto(accessor);
+            var apiKeyService = CrearServicio(context, accessor);
+            var creada = await apiKeyService.CrearAsync(1, "Controller integración", null);
+            Assert.True(creada.Success, creada.ErrorMessage);
+
+            var sateliteService = new Mock<ISateliteService>();
+            sateliteService
+                .Setup(s => s.GetLotesPendientesAsync(5, 1))
+                .ReturnsAsync(new List<LotePendienteActualizacionDto>
+                {
+                    new() { IdLote = 10, IdCampo = 1, NombreLote = "Lote", NombreCampo = "Campo" }
+                });
+
+            var controller = new SateliteController(
+                sateliteService.Object,
+                new Mock<ILoteService>().Object,
+                new Mock<ICampoService>().Object,
+                accessor,
+                new ConfigurationBuilder().Build(),
+                new MemoryCache(new MemoryCacheOptions()),
+                NullLogger<SateliteController>.Instance,
+                apiKeyService);
+            var httpContext = new DefaultHttpContext();
+            httpContext.Request.Headers["x-api-key"] = creada.Data!.ApiKey;
+            controller.ControllerContext = new ControllerContext { HttpContext = httpContext };
+
+            var result = await controller.GetLotesPendientes(5);
+
+            Assert.IsType<OkObjectResult>(result);
+            sateliteService.Verify(s => s.GetLotesPendientesAsync(5, 1), Times.Once);
         }
         finally
         {

@@ -282,8 +282,8 @@ Revertir `Automation__ApiKey` y reiniciar; la key anterior vuelve a funcionar. S
 
 Las claves de `/satelite/*` viven en `dbo.ApiKeysLicencia` (hash SHA-256, prefijo público, estado, expiración, último uso y contador). No están en configuración y no se pueden recuperar en claro.
 
-1. Crear la clave con sesión SuperAdmin: `POST /ApiKey/Crear` (`idLicencia`, `nombre`, `fechaExpiracion` opcional). Copiar `object.apiKey` de la respuesta y guardarla en el gestor de secretos de Activepieces; no se vuelve a mostrar.
-2. Para rotar: `POST /ApiKey/Rotar` con `{ "id": <id> }`. La respuesta trae la nueva clave y la anterior queda revocada en la misma transacción (no hay doble vigencia). Actualizar la credencial del consumidor de inmediato.
+1. Crear la clave con sesión SuperAdmin (endpoint API-only, requiere cookie y token CSRF): `POST /ApiKey/Crear` (`idLicencia`, `nombre`, `fechaExpiracion` opcional). Copiar `object.apiKey` de la respuesta y guardarla en el gestor de secretos de Activepieces; no se vuelve a mostrar. No se puede crear una clave para una licencia inactiva o con prueba vencida.
+2. Para rotar: `POST /ApiKey/Rotar` con `{ "id": <id> }`. La respuesta trae la nueva clave y la anterior queda revocada en la misma transacción (no hay doble vigencia). No se rotan claves revocadas ni expiradas: en esos casos hay que crear una nueva. Actualizar la credencial del consumidor de inmediato.
 3. Para revocar sin reemplazo: `POST /ApiKey/Revocar` con `{ "id": <id>, "motivo": "<texto>" }`. Es idempotente.
 4. Auditar con `GET /ApiKey/Listar?idLicencia=<id>`: devuelve prefijo, estado, fechas y usos, nunca la clave ni el hash. Los logs de `ApiKeyService` sólo registran prefijo e `IdLicencia`.
 5. Si el prefijo público se filtró pero el secreto no, la clave sigue siendo válida; rotarla igualmente si hay sospecha. La clave no debe ir por query string, sólo en el header `x-api-key`.

@@ -8,6 +8,7 @@ using AgroForm.Web.Utilities;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Logging;
 using Xunit;
 
 namespace AgroForm.Tests.Security
@@ -91,20 +92,30 @@ namespace AgroForm.Tests.Security
         }
 
         [Fact]
-        public void ApiKeyPrefixRegistry_IgnoraValoresVaciosYConoceRegistrados()
+        public void ApiKeyPrefixRegistry_SoloReconoceLaClaveCompletaRegistrada()
         {
-            ApiKeyPrefixRegistry.Registrar(null);
-            ApiKeyPrefixRegistry.Registrar("");
-            ApiKeyPrefixRegistry.Registrar("   ");
+            ApiKeyPrefixRegistry.RegistrarClaveValidada(null, "1234567890ABCDEF");
+            ApiKeyPrefixRegistry.RegistrarClaveValidada("clave", null);
+            ApiKeyPrefixRegistry.RegistrarClaveValidada("   ", "1234567890ABCDEF");
 
-            Assert.False(ApiKeyPrefixRegistry.Conocer(null));
-            Assert.False(ApiKeyPrefixRegistry.Conocer(""));
-            Assert.False(ApiKeyPrefixRegistry.Conocer("   "));
-            Assert.False(ApiKeyPrefixRegistry.Conocer("NOEXISTE12345678"));
+            Assert.False(ApiKeyPrefixRegistry.TryObtenerPrefijo(null, out _));
+            Assert.False(ApiKeyPrefixRegistry.TryObtenerPrefijo("", out _));
+            Assert.False(ApiKeyPrefixRegistry.TryObtenerPrefijo("   ", out _));
 
             const string prefijo = "1234567890ABCDEF";
-            ApiKeyPrefixRegistry.Registrar(prefijo);
-            Assert.True(ApiKeyPrefixRegistry.Conocer(prefijo));
+            var clave = $"agf_{prefijo}_" + new string('a', 43);
+            var claveConSecretoInvalido = $"agf_{prefijo}_" + new string('b', 43);
+
+            ApiKeyPrefixRegistry.RegistrarClaveValidada(clave, prefijo);
+
+            Assert.True(ApiKeyPrefixRegistry.TryObtenerPrefijo(clave, out var encontrado));
+            Assert.Equal(prefijo, encontrado);
+            Assert.False(ApiKeyPrefixRegistry.TryObtenerPrefijo(claveConSecretoInvalido, out _));
+
+            ApiKeyPrefixRegistry.QuitarPrefijo(prefijo);
+            Assert.False(ApiKeyPrefixRegistry.TryObtenerPrefijo(clave, out _));
+            ApiKeyPrefixRegistry.QuitarPrefijo(null);
+            ApiKeyPrefixRegistry.QuitarPrefijo("   ");
         }
 
         [Fact]
@@ -132,6 +143,14 @@ namespace AgroForm.Tests.Security
         // ============================================================
 
         [Fact]
+        public void ApiKeyService_UsaLoggerDeSuCategoriaParaQueElOverrideDeSerilogLoPersista()
+        {
+            var parametros = typeof(ApiKeyService).GetConstructors().Single().GetParameters();
+
+            Assert.Contains(parametros, p => p.ParameterType == typeof(ILogger<ApiKeyService>));
+        }
+
+        [Fact]
         public void Program_RegistraPoliticaDeSaludSatelitalYPermiteLogsDeAuditoriaDeApiKeys()
         {
             Assert.Contains("AddPolicy(RateLimitPolicies.SateliteHealth", ProgramCs, StringComparison.Ordinal);
@@ -140,18 +159,32 @@ namespace AgroForm.Tests.Security
         }
 
         [Fact]
-        public void RateLimitPolicies_SateliteConApiKeyConocida_ParticionaPorPrefijo()
+        public void RateLimitPolicies_SateliteConApiKeyValidaConocida_ParticionaPorPrefijo()
         {
             const string prefijo = "ABCDEF0123456789";
-            ApiKeyPrefixRegistry.Registrar(prefijo);
+            var clave = $"agf_{prefijo}_" + new string('x', 43);
+            ApiKeyPrefixRegistry.RegistrarClaveValidada(clave, prefijo);
             var contexto = new DefaultHttpContext();
-            contexto.Request.Headers[RateLimitPolicies.ApiKeyHeader] =
-                $"agf_{prefijo}_" + new string('x', 43);
+            contexto.Request.Headers[RateLimitPolicies.ApiKeyHeader] = clave;
 
             var particion = RateLimitPolicies.PartitionSatelite(contexto);
 
             Assert.Equal("satelite:key:" + prefijo, particion.PartitionKey);
             Assert.DoesNotContain(new string('x', 43), particion.PartitionKey, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void RateLimitPolicies_SateliteConPrefijoConocidoPeroSecretoInvalido_CaeAlLimitePorIp()
+        {
+            const string prefijo = "ABCDF0123456789A";
+            var clave = $"agf_{prefijo}_" + new string('x', 43);
+            var claveFalsa = $"agf_{prefijo}_" + new string('y', 43);
+            ApiKeyPrefixRegistry.RegistrarClaveValidada(clave, prefijo);
+            var contexto = new DefaultHttpContext();
+            contexto.Connection.RemoteIpAddress = IPAddress.Parse("10.9.8.7");
+            contexto.Request.Headers[RateLimitPolicies.ApiKeyHeader] = claveFalsa;
+
+            Assert.Equal("satelite:10.9.8.7", RateLimitPolicies.PartitionSatelite(contexto).PartitionKey);
         }
 
         [Fact]
