@@ -42,9 +42,9 @@ namespace AgroForm.Web.Controllers
         private readonly ILoteService _loteService;
         private readonly ICampoService _campoService;
         private readonly ITenantScopeAccessor _tenantAccessor;
-        private readonly IConfiguration _configuration;
         private readonly IMemoryCache _memoryCache;
         private readonly ILogger<SateliteController> _logger;
+        private readonly IApiKeyService? _apiKeyService;
 
         private static readonly TimeSpan IntervaloMinimoActualizacion = TimeSpan.FromSeconds(60);
 
@@ -55,27 +55,35 @@ namespace AgroForm.Web.Controllers
             ITenantScopeAccessor tenantAccessor,
             IConfiguration configuration,
             IMemoryCache memoryCache,
-            ILogger<SateliteController> logger)
+            ILogger<SateliteController> logger,
+            IApiKeyService? apiKeyService = null)
         {
             _sateliteService = sateliteService;
             _loteService = loteService;
             _campoService = campoService;
             _tenantAccessor = tenantAccessor;
-            _configuration = configuration;
             _memoryCache = memoryCache;
             _logger = logger;
+            _apiKeyService = apiKeyService;
         }
 
         /// <summary>
-        /// Valida la API key usada por Activepieces y otros procesos externos.
-        /// La comparación se hace en tiempo constante mediante ApiKeyComparer.
+        /// Valida la API key por licencia usada por Activepieces y otros
+        /// procesos externos. La clave se resuelve contra la tabla de claves
+        /// (hash SHA-256 en tiempo constante); nunca se acepta una clave
+        /// global de automatización para datos de una licencia.
         /// </summary>
-        private bool ApiKeyValida()
+        private async Task<OperationResult<ApiKeyValidadaDto>> ValidarApiKeyAsync()
         {
-            var esperada = _configuration["Automation:ApiKey"];
-            var recibida = Request.Headers["x-api-key"].ToString();
+            if (_apiKeyService == null)
+            {
+                _logger.LogError("No hay servicio de API keys configurado para el endpoint satelital.");
+                return OperationResult<ApiKeyValidadaDto>.Failure(
+                    "API key inválida.", "API_KEY_UNAVAILABLE");
+            }
 
-            return ApiKeyComparer.IsMatch(recibida, esperada);
+            var recibida = Request.Headers["x-api-key"].ToString();
+            return await _apiKeyService.ValidarAsync(recibida);
         }
 
         /// <summary>
@@ -296,7 +304,7 @@ namespace AgroForm.Web.Controllers
         /// Usado por Activepieces para orquestar actualizaciones batch.
         /// </summary>
         /// <param name="diasSinActualizar">Días sin actualizar para considerar pendiente. Default: 5</param>
-        /// <param name="idLicencia">Obligatorio cuando se invoca con API key (Activepieces).</param>
+        /// <param name="idLicencia">Opcional con API key: si llega, debe coincidir con la licencia de la clave.</param>
         [HttpGet("pendientes")]
         [AllowAnonymous]
         public async Task<IActionResult> GetLotesPendientes(
@@ -313,17 +321,23 @@ namespace AgroForm.Web.Controllers
                 }
                 else
                 {
-                    if (!ApiKeyValida())
+                    var validacionKey = await ValidarApiKeyAsync();
+                    if (!validacionKey.Success)
                         return Unauthorized(new { success = false, message = "API key inválida." });
 
-                    if (!idLicencia.HasValue)
-                        return BadRequest(new { success = false, message = "El parámetro 'idLicencia' es obligatorio para llamadas con API key." });
+                    var licenciaKey = validacionKey.Data!.IdLicencia;
+                    if (idLicencia.HasValue && idLicencia.Value != licenciaKey)
+                        return BadRequest(new
+                        {
+                            success = false,
+                            message = "El parámetro 'idLicencia' no coincide con la licencia de la API key."
+                        });
 
                     // El scheduler no tiene tenant propio: opera en scope de sistema
-                    // para una licencia explícita.
+                    // acotado a la licencia resuelta desde la API key.
                     using (_tenantAccessor.BeginSystemScope("scheduler satelital (api key)"))
                     {
-                        pendientes = await _sateliteService.GetLotesPendientesAsync(diasSinActualizar, idLicencia.Value);
+                        pendientes = await _sateliteService.GetLotesPendientesAsync(diasSinActualizar, licenciaKey);
                     }
                 }
 
@@ -450,10 +464,9 @@ namespace AgroForm.Web.Controllers
         }
 
         /// <summary>
-        /// Variante para Activepieces: autenticación por API key en lugar de
-        /// cookie + antiforgery. La licencia se deriva del propio lote.
-        /// No aplica la validación de rol por cookie: el flujo se autentica con
-        /// Automation:ApiKey y opera en un system scope explícito.
+        /// Variante para Activepieces: autenticación por API key por licencia en
+        /// lugar de cookie + antiforgery. La licencia se deriva de la propia API
+        /// key y el lote debe pertenecer a esa licencia.
         /// </summary>
         [HttpPost("api/actualizar/{idLote}")]
         [AllowAnonymous]
@@ -462,8 +475,11 @@ namespace AgroForm.Web.Controllers
             int idLote,
             [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] IndicesSatelitalesRequest? request = null)
         {
-            if (!ApiKeyValida())
+            var validacionKey = await ValidarApiKeyAsync();
+            if (!validacionKey.Success)
                 return Unauthorized(new { success = false, message = "API key inválida." });
+
+            var licenciaKey = validacionKey.Data!.IdLicencia;
 
             var validacion = ValidarRequestActualizacion(request);
             if (validacion != null)
@@ -471,12 +487,13 @@ namespace AgroForm.Web.Controllers
 
             try
             {
-                // Validar la existencia del lote antes del rate limit para no
-                // penalizar un id inexistente y devolver 404 en lugar de 500.
+                // Validar la existencia y pertenencia del lote antes del rate
+                // limit para no penalizar un id inexistente o ajeno y
+                // devolver 404 en lugar de 500.
                 using (_tenantAccessor.BeginSystemScope("scheduler satelital (api key)"))
                 {
                     var lote = await _loteService.GetByIdAsync(idLote);
-                    if (!lote.Success)
+                    if (!lote.Success || lote.Data == null || lote.Data.IdLicencia != licenciaKey)
                         return NotFound(new { success = false, message = "Lote no encontrado." });
                 }
 
@@ -486,7 +503,7 @@ namespace AgroForm.Web.Controllers
                 OperationResult<int> resultado;
 
                 // El job no tiene tenant propio: scope de sistema explícito. El
-                // servicio deriva la licencia del lote antes de persistir.
+                // servicio deriva la licencia del lote (ya validada contra la key).
                 using (_tenantAccessor.BeginSystemScope("scheduler satelital (api key)"))
                 {
                     resultado = await _sateliteService.ActualizarIndicesLoteAsync(
@@ -525,6 +542,7 @@ namespace AgroForm.Web.Controllers
         /// </summary>
         [HttpGet("health")]
         [AllowAnonymous]
+        [EnableRateLimiting(RateLimitPolicies.SateliteHealth)]
         public async Task<IActionResult> Health()
         {
             var ok = await _sateliteService.HealthCheckAsync();

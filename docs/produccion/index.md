@@ -82,7 +82,7 @@ Límites que la documentación no oculta:
 | Tema | Estado actual | Implicancia operativa |
 |---|---|---|
 | RLS y `DELETE` | **[VERIFICADO EN CÓDIGO]** RLS aplica `FILTER` y `BLOCK` en `INSERT`/`UPDATE`; no hay block predicate para `DELETE`. | El write guard de la aplicación es el control compensatorio. No dar acceso SQL crudo a usuarios ni a jobs no confiables. Está documentado en `Script SQL/rls_multitenancy.sql`. |
-| Health check | **[VERIFICADO EN CÓDIGO]** `GET /health` usa `AddDbContextCheck<AppDbContext>` y verifica conectividad SQL. | Útil como readiness básico; no valida DataProtection, RLS ni que el login tenga permisos. |
+| Health check | **[VERIFICADO EN CÓDIGO]** `GET /health` usa `SqlConnectivityHealthCheck` (conexión SQL directa con timeout acotado, sin EF ni reintentos) y verifica conectividad SQL. | Útil como readiness básico; no valida DataProtection, RLS ni que el login tenga permisos. |
 | Health satelital | **[VERIFICADO EN CÓDIGO]** `GET /satelite/health` llama a Copernicus y devuelve HTTP 200 incluso con `status: unhealthy`. | Monitorear el campo JSON `status`, no solo el código HTTP. |
 | Migraciones | No hay migraciones EF Core ni baseline versionado. | `base_datos.sql` hace `DROP DATABASE`; solo sirve para una base nueva. Los cambios en bases existentes requieren script revisado y backup. |
 | Catálogos | `Catalogo`/`Cultivo` siguen con `IdLicencia` nullable en la misma tabla. | El modelo global + override es follow-up; no prometerlo como parte de este go-live. |
@@ -93,7 +93,7 @@ Límites que la documentación no oculta:
 | `insert.sql` | **[VERIFICADO EN CÓDIGO]** Solo inserta catálogos; ya no crea usuarios ni credenciales. | El primer SuperAdmin se crea con el bootstrap del runbook de despliegue. |
 | CI | `.github/workflows/ci.yml` está versionado; en esta sesión se ejecutó la verificación local, no el pipeline completo en el remoto. | La evidencia de release debe incluir build/tests locales y el CI verde una vez integrado. |
 | Multi-instancia | Sesión en memoria (`AddDistributedMemoryCache`) y claves de DataProtection en disco. | Requiere sticky sessions y clave compartida, o cambio de código. No asumir HA sin probarlo. |
-| Rotación de `Automation:ApiKey` | El código acepta **una sola** API key. | La rotación tiene una ventana de indisponibilidad para jobs; ver procedimiento y limitación. |
+| Rotación de API keys | Las API keys satelitales son por licencia (`dbo.ApiKeysLicencia`); se rotan desde `/ApiKey/Rotar` (SuperAdmin) y la anterior queda revocada al instante. | `Automation:ApiKey` global sigue siendo una sola clave para `/api/automation/*`, con ventana de indisponibilidad al rotarla. |
 
 ---
 

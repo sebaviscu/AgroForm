@@ -18,6 +18,7 @@ namespace AgroForm.Web.Utilities
                || path.StartsWithSegments("/Cultivo")
                || path.StartsWithSegments("/Access")
                || path.StartsWithSegments("/MailsEnviados")
+               || path.StartsWithSegments("/ApiKey")
                || path.StartsWithSegments("/Simulacion");
 
         /// <summary>

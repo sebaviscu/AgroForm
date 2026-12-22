@@ -138,7 +138,10 @@ VALUES (SYSUTCDATETIME(), N'Integracion', @Destinatario, N'Asunto integración',
         }
         finally
         {
-            await using var cleanup = appLicencia1.CreateCommand();
+            // El login de aplicación ya no tiene DELETE sobre EmailEnviado:
+            // la limpieza del test usa la conexión administradora.
+            await using var admin = await OpenAsync(_fixture.AdminConnectionString, null, sistema: true);
+            await using var cleanup = admin.CreateCommand();
             cleanup.CommandText = "DELETE FROM dbo.EmailEnviado WHERE Destinatarios = @Destinatario;";
             cleanup.Parameters.AddWithValue("@Destinatario", destinatario);
             await cleanup.ExecuteNonQueryAsync();

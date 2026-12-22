@@ -3,6 +3,7 @@
 - **Fecha:** 21 de diciembre de 2026
 - **Base:** commit `816c49a` + estado del árbol de trabajo al momento de la auditoría
 - **Estado:** propuesto; parcialmente ejecutado. Ver evidencia y pendientes en `docs/seguridad/implementacion-2026-12-21.md`.
+- **Actualización 22/12/2026:** implementados `/health` con `SqlConnectivityHealthCheck`, T1.2 (API keys por licencia, hash SHA-256, endpoints `/ApiKey/*` SuperAdmin, scoping de satélite/lote, rate limit por key y `/satelite/health` limitado), T2.4 (grants RLS por tabla) y ejecutado T2.2 en base local (0 inconsistencias). Resto de tareas pendientes de decisiones operativas/producto.
 - **Objetivo:** cerrar los hallazgos de la auditoría de seguridad y dejar AgroForm en condiciones de exponerse a producción.
 - **Alcance:** `AgroForm.Web`, `AgroForm.Business`, `AgroForm.Data`, `AgroForm.Model`, tests, scripts SQL, configuración, CI y operación.
 - **Regla de salida:** no habilitar producción hasta completar la Fase 0 completa. Las fases 1 y 2 son bloqueantes para producción salvo que el Product Owner acepte por escrito el riesgo residual. La Fase 3 puede solaparse, pero no debe quedar abierta en el go-live.

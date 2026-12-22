@@ -76,9 +76,19 @@ Producción (appsettings locales ignorados o variables de entorno / bóveda):
 - `Copernicus__TileCacheRoot`
 - `Automation__ApiKey`
 
-`Automation:ApiKey` es una única key compartida por Activepieces y los endpoints de
-automatización; si está vacía o es incorrecta, devuelven `401`. No hay soporte de dos
-keys simultáneas para rotación sin ventana.
+`Automation:ApiKey` es la clave global **sólo** para los endpoints de sistema
+`/api/automation/*` (cotizaciones, lluvia global, resumen); si está vacía o es
+incorrecta, devuelven `401`. Los endpoints satelitales con API key ya no aceptan
+esa clave global: usan API keys por licencia guardadas hasheadas (SHA-256) en
+`dbo.ApiKeysLicencia` y administradas por SuperAdmin (`/ApiKey/Crear`, `Listar`,
+`Revocar`, `Rotar`). La clave en claro se muestra una única vez al crearla o rotarla.
+
+Para crear una clave de licencia en desarrollo (con sesión SuperAdmin y token CSRF):
+
+```powershell
+# POST /ApiKey/Crear { "idLicencia": 1, "nombre": "Activepieces", "fechaExpiracion": null }
+# La respuesta incluye object.apiKey; guardarla en el gestor de secretos.
+```
 
 ### 2.3. Esquema SQL y datos necesarios
 
@@ -141,23 +151,27 @@ Contrato resumido (detalle y flujo recomendado en
 
 ```http
 GET /satelite/pendientes?idLicencia={idLicencia}&diasSinActualizar=5
-x-api-key: <Automation__ApiKey>
+x-api-key: <API key de la licencia>
 ```
 
 ```http
 POST /satelite/api/actualizar/{idLote}
-x-api-key: <Automation__ApiKey>
+x-api-key: <API key de la licencia>
 Content-Type: application/json
 
 { "fechaDesde": "2026-11-21", "fechaHasta": "2026-12-21" }
 ```
 
 - El body del POST es opcional.
-- La licencia se deriva del lote; la API key opera en system scope explícito y habilita
-  cualquier lote existente. Custodiarla como credencial crítica.
+- La licencia se deriva de la propia API key; el `idLicencia` opcional del GET debe
+  coincidir con esa licencia (si no, `400`). El lote del POST debe pertenecer a la
+  licencia de la clave; un lote de otra licencia devuelve `404`. La operación corre
+  en un system scope explícito acotado a la licencia de la clave.
+- La clave global `Automation__ApiKey` no es aceptada en estos endpoints.
 - Un lote sin escenas o sin estadísticas queda auditado como no exitoso para que siga
   apareciendo en `pendientes` en el próximo ciclo.
-- Errores: `400` body/fechas inválidas, `401` API key, `404` lote inexistente,
+- Errores: `400` body/fechas inválidas o `idLicencia` no coincidente, `401` API key
+  inválida/revocada/expirada, `404` lote inexistente o de otra licencia,
   `409` geometría faltante, `429` rate limit, `502` error de Copernicus/estadísticas
   incompletas, `500` error inesperado.
 
@@ -165,9 +179,9 @@ Content-Type: application/json
 
 - `GET /satelite/indices/lote/{idLote}?idCampania=...` (cookie).
 - `GET /satelite/indices/campo/{idCampo}?idCampania=...` (cookie).
-- `GET /satelite/health` (anónimo): devuelve HTTP 200 con
-  `status: healthy|unhealthy` y `copernicusConnected`; **solo valida el token OIDC**,
-  no Processing/Statistical/STAC.
+- `GET /satelite/health` (anónimo, rate limit propio de 10/min por IP): devuelve
+  HTTP 200 con `status: healthy|unhealthy` y `copernicusConnected`; **solo valida el
+  token OIDC**, no Processing/Statistical/STAC.
 
 ## 4. Detalle técnico del contrato CDSE
 

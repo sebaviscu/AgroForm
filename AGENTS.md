@@ -19,7 +19,7 @@ npm run test:runtime                # requiere la app corriendo; smoke público/
 ```
 
 - No corras `dotnet test AgroForm.sln`: incluye integración y necesita SQL Server. Esa suite usa LocalDB `(localdb)\MSSQLLocalDB` por defecto o `AGROFORM_SQL_ADMIN_CONNECTION`; crea/borra una base descartable y aplica los scripts reales de `Script SQL/`.
-- E2E no levanta la app: Playwright apunta a `https://localhost:7001` (`AGROFORM_E2E_BASE_URL`), exige HTTPS y credenciales `AGROFORM_E2E_EMAIL/PASSWORD` (y `..._SUPERADMIN_...` para simulación); sin ellas omite escenarios. Detalle en `AgroForm.Tests.E2E/README.md`. `npm run test:runtime` no requiere credenciales y valida páginas públicas, CSP y librerías self-host.
+- E2E no levanta la app: Playwright apunta a `https://localhost:7001` (`AGROFORM_E2E_BASE_URL`), exige HTTPS y credenciales `AGROFORM_E2E_EMAIL/PASSWORD` (y `..._SUPERADMIN_...` para simulación); sin ellas omite escenarios. Detalle en `AgroForm.Tests.E2E/README.md`. `npm run test:runtime` no requiere credenciales y valida `/health` (Healthy <5 s), páginas públicas, CSP, librerías y exportaciones.
 - CI: `.github/workflows/ci.yml` corre build Release, unitarios, integración con SQL Server 2022, `dotnet list package --vulnerable`, gitleaks y E2E estático (`tsc --noEmit` + `playwright test --list`). No corre la suite E2E completa. No hay lint, formatter ni migraciones EF.
 - El build compila con 0 errores y warnings preexistentes de nullable/analyzers; no los corrijas si no son de tu cambio.
 - `version.md` es el changelog del proyecto y conserva la ficha de la versión candidata (alcance, riesgos, despliegue, estado de la suite): al finalizar cada tarea agregá una entrada al inicio del log con fecha, qué se hizo, archivos tocados y verificación; al cerrar cada release actualizá la ficha. Los publish profiles de `AgroForm.Web/Properties/PublishProfiles/` ya declaran `net10.0`.
@@ -62,6 +62,8 @@ Cuatro capas; no agregues consultas que salteen el filtro:
 - `IEntityBaseWithCampania`: filtrá por `IdCampania`. Para listados usá `GetAllByCamapniaAsync()` (el typo es parte del código).
 - No aceptes `IdLicencia`, `IdCampania`, `IdUsuario` ni `IdRol` desde el cliente; salen de `IUserContext`/claims.
 - Tests de contrato en `AgroForm.Tests/Security/`: si agregan una entidad sin categoría de tenancy, fallan.
+- API keys por licencia: entidad `ApiKeyLicencia` (`dbo.ApiKeysLicencia`, hash SHA-256, prefijo público). Endpoints `/ApiKey/*` sólo SuperAdmin; `/satelite/*` autentica con `IApiKeyService` y acota al lote/licencia de la clave. `Automation:ApiKey` global queda sólo para `/api/automation/*`; nunca usarla en satélite.
+- La tabla `ApiKeysLicencia` se agrega en `base_datos.sql`, `migracion_2026_12.sql` y `rls_multitenancy.sql`; el rol de app sólo tiene SELECT sobre ella y los grants DML son por tabla (T2.4).
 
 ## Seguridad y web
 
@@ -72,6 +74,7 @@ Cuatro capas; no agregues consultas que salteen el filtro:
 - Vistas en `AgroForm.Web/Views/`; JS de vista en `wwwroot/js/views/`. Usá jQuery `$.ajax`, DataTables, Bootstrap 5 y SweetAlert; no `fetch` en código nuevo (hay `fetch` legacy en `_Layout`).
 - Helpers globales en `site.js`: `mostrarConfirmacion`, `mostrarExito`, `mostrarError`, `mostrarInfo`, `mostrarLoading`.
 - No uses `@Html.Raw` con datos de usuario ni `innerHTML` sin escapar.
+- `/health` usa `SqlConnectivityHealthCheck` (`SqlConnection` directa, timeout 3–5 s, sin EF/reintentos). No volver a `AddDbContextCheck`: el primer sondeo construye el modelo EF y tarda ~11 s. El script `Script SQL/verificar_superadmin_consistencia.sql` es de sólo lectura.
 
 ## Tests
 

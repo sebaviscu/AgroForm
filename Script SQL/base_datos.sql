@@ -850,6 +850,33 @@ CREATE UNIQUE INDEX UX_ReportesCompartidos_TokenHash ON ReportesCompartidos (Tok
 CREATE INDEX IX_ReportesCompartidos_IdLicencia ON ReportesCompartidos (IdLicencia);
 CREATE INDEX IX_ReportesCompartidos_IdLicencia_IdCampania ON ReportesCompartidos (IdLicencia, IdCampania);
 
+-- ============================================
+-- TABLA: ApiKeysLicencia (API keys por licencia, hash SHA-256)
+-- ============================================
+CREATE TABLE ApiKeysLicencia (
+    Id INT IDENTITY(1,1) PRIMARY KEY,
+    IdLicencia INT NOT NULL,
+    Nombre NVARCHAR(150) NOT NULL,
+    Prefijo NVARCHAR(16) NOT NULL,
+    Hash NVARCHAR(64) NOT NULL,
+    Activo BIT NOT NULL DEFAULT 1,
+    FechaExpiracion DATETIME2 NULL,
+    FechaRevocacion DATETIME2 NULL,
+    MotivoRevocacion NVARCHAR(300) NULL,
+    UltimoUso DATETIME2 NULL,
+    CantidadUsos BIGINT NOT NULL DEFAULT 0,
+    RegistrationDate DATETIME NULL,
+    RegistrationUser NVARCHAR(150) NULL,
+    ModificationDate DATETIME NULL,
+    ModificationUser NVARCHAR(150) NULL,
+
+    CONSTRAINT FK_ApiKeysLicencia_Licencias FOREIGN KEY (IdLicencia)
+        REFERENCES Licencias(Id) ON DELETE CASCADE
+);
+
+CREATE UNIQUE INDEX UX_ApiKeysLicencia_Prefijo ON ApiKeysLicencia (Prefijo);
+CREATE INDEX IX_ApiKeysLicencia_IdLicencia ON ApiKeysLicencia (IdLicencia);
+
 GO
 
 

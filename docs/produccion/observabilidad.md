@@ -13,15 +13,15 @@
 | Capacidad | Estado | Detalle |
 |---|---|---|
 | Logging de aplicación | Implementado | Serilog con sink de archivo y consola. |
-| Nivel mínimo | `Warning` | La configuración se hace en `Program.cs`, no en `appsettings`. Los `LogInformation` no se persisten. |
+| Nivel mínimo | `Warning` (con overrides `Information` acotados) | La configuración se hace en `Program.cs`, no en `appsettings`. Los `LogInformation` de `TenantSessionContextInterceptor` y `ApiKeyService` (sólo prefijo/IdLicencia, sin clave) se persisten. |
 | Archivo de log | `logs/logfile.txt` | Rolling mensual (`RollingInterval.Month`), retención de 3 archivos, mínimo `Warning`. |
 | Filtro | Excluye `UnauthorizedAccessException` | No se registran esas excepciones en el archivo. |
 | Enriquecimiento | `FromLogContext` | No hay enrichment global de usuario, licencia, endpoint, request ID ni duración. |
 | Request logging | **No implementado** | No hay `UseSerilogRequestLogging`; no hay log automático de método, ruta, status y duración. |
 | Correlación | **Parcial** | `ErrorViewModel.RequestId` existe para la página de error; no se propaga a todos los logs. |
-| Health de aplicación | **Implementado (básico)** | `GET /health` usa `AddDbContextCheck<AppDbContext>`; no valida DataProtection ni RLS. |
+| Health de aplicación | **Implementado (básico)** | `GET /health` usa `SqlConnectivityHealthCheck` (conexión SQL directa con timeout acotado de 3 s y sin reintentos de EF); no valida DataProtection ni RLS. |
 | Health satelital | Implementado | `GET /satelite/health` llama a Copernicus y devuelve HTTP 200 con `status: healthy/unhealthy`. |
-| Readiness de SQL | **Implementado (básico)** | `AddDbContextCheck` está registrado; verifica conectividad, no permisos ni RLS. |
+| Readiness de SQL | **Implementado (básico)** | `SqlConnectivityHealthCheck` abre una conexión SQL directa y ejecuta `SELECT 1`; verifica conectividad, no permisos ni RLS. |
 | Métricas de aplicación | **No implementado** | No hay Prometheus, OpenTelemetry ni contadores propios. |
 | Alertas | **No incluidas en el repo** | Deben configurarse en la plataforma de monitoreo. |
 | Auditoría central | **No implementada** | Solo columnas de auditoría en entidades; no hay tabla de eventos ni historial de bajas. |
@@ -123,7 +123,9 @@ Respuesta actual:
 Características:
 
 - Anónimo.
-- `AddDbContextCheck<AppDbContext>` verifica que la conexión SQL responda.
+- `SqlConnectivityHealthCheck` abre una conexión SQL directa (`SELECT 1`) con timeout
+  de conexión de 3 s, timeout total de 5 s y sin estrategia de reintentos de EF Core.
+  Responde `Healthy` (`200`) o `Unhealthy` (`503`) sin exponer detalles de conexión.
 - No valida DataProtection, RLS, permisos del login ni la versión del esquema.
 
 Uso correcto:
@@ -152,7 +154,7 @@ Respuesta:
 
 Características:
 
-- Anónimo.
+- Anónimo, con rate limit propio (`satelite-health`: 10/min por IP).
 - Llama a Copernicus y obtiene un token OAuth.
 - Devuelve HTTP 200 incluso cuando `status` es `unhealthy`.
 - Puede tardar por timeout/retry/circuit breaker del `HttpClient` (60 s, 3 reintentos y circuit breaker).
@@ -332,7 +334,7 @@ Antes del go-live:
 | `The target principal name is incorrect` / TLS | Certificado, binding | Certificado vencido o nombre incorrecto. |
 | `Cannot open database` | Estado de la base, permisos | Restore incompleto, usuario huérfano, DB offline. |
 | Satélite lento/falla | `/satelite/health`, Copernicus | Token/secret inválido, cuota, circuit breaker. |
-| Jobs con 401 | `Automation:ApiKey` | Rotación sin actualizar consumidores. |
+| Jobs con 401 | API key usada, prefijo, `ApiKeysLicencia` | API key de licencia revocada/rotada/expirada, o se intentó usar `Automation:ApiKey` global en `/satelite/*`. |
 | `TenantViolationException` | Logs, usuario, endpoint | Intento cross-tenant, bug, datos inconsistentes. |
 
 ### 6.3. Evidencia mínima de un incidente

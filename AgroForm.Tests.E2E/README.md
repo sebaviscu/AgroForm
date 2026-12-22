@@ -84,7 +84,7 @@ npx playwright test -g "CSRF"
 | Home autenticado | `/Home/Index`, sidebar y Dashboard | Faltan credenciales o el usuario es SuperAdmin |
 | CSRF | `POST /Simulacion/DetenerSimulacion` sin `X-CSRF-TOKEN` da 400; con token da 200 | Faltan credenciales |
 | Simulación | `SimularLicencia`, `GetEstadoSimulacion`, banner en Home y `DetenerSimulacion` | Faltan credenciales de SuperAdmin o no hay licencias |
-| Smoke runtime público/CSP | Páginas públicas, headers CSP, librerías self-host y exportaciones PDF/XLSX | La app no responde (no requiere credenciales) |
+| Smoke runtime público/CSP | `/health`, páginas públicas, headers CSP, librerías self-host y exportaciones PDF/XLSX | La app no responde (no requiere credenciales) |
 
 La app no responde = el chequeo de `beforeEach` no puede hacer `GET /Access/Login`.
 Se imprime un skip con la URL usada.
@@ -105,6 +105,7 @@ npm run test:runtime
 ```
 
 Valida:
+- `GET /health`: HTTP 200, cuerpo `Healthy` y respuesta en menos de 5 s (timeout SQL acotado).
 - `/`, `/privacidad.html`, `/Access/Login`, `/Access/Registro` y `/Access/ReenviarActivacion`:
   HTTP 200, `Content-Security-Policy` enforced sin `Report-Only`, 0 violaciones CSP,
   sin errores de consola ni requests fallidos/4xx y assets de fuentes/íconos locales.

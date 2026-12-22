@@ -90,6 +90,29 @@ namespace AgroForm.Data.DBContext
         {
             base.OnModelCreating(modelBuilder);
 
+            // API keys por licencia (T1.2). Se configura explícitamente para
+            // fijar tabla, longitudes, índices y FK compuesta de tenant.
+            modelBuilder.Entity<ApiKeyLicencia>(entity =>
+            {
+                entity.ToTable("ApiKeysLicencia");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Nombre).IsRequired().HasMaxLength(150);
+                entity.Property(e => e.Prefijo).IsRequired().HasMaxLength(16);
+                entity.Property(e => e.Hash).IsRequired().HasMaxLength(64);
+                entity.Property(e => e.MotivoRevocacion).HasMaxLength(300);
+
+                entity.HasIndex(e => e.Prefijo)
+                    .IsUnique()
+                    .HasDatabaseName("UX_ApiKeysLicencia_Prefijo");
+                entity.HasIndex(e => e.IdLicencia)
+                    .HasDatabaseName("IX_ApiKeysLicencia_IdLicencia");
+
+                entity.HasOne<Licencia>()
+                    .WithMany()
+                    .HasForeignKey(e => e.IdLicencia)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
             // ===============================
             // Configuraciones generales
             // ===============================

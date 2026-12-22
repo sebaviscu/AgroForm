@@ -261,11 +261,12 @@ Convenciones:
 | H05 | Índices por lote | `GET /satelite/indices/lote/{id}` de A | Solo datos de A; 404 para B | P0 | |
 | H06 | Índices por campo | `GET /satelite/indices/campo/{id}` | Solo datos de A | P0 | |
 | H07 | Actualización on-demand | `POST /satelite/actualizar/{idLote}` dos veces seguidas | Primera OK; segunda 429 por rate limit de 60 s | P1 | |
-| H08 | API key pendientes | `GET /satelite/pendientes?idLicencia=<A>` con `x-api-key` | 200 con lotes de A; sin key 401; sin idLicencia 400 | P0 | |
-| H09 | API key actualizar | `POST /satelite/api/actualizar/{idLote}` con key | 200/404/429 según corresponda; sin 500 | P0 | |
-| H10 | API key inválida | Key incorrecta | 401; no procesa | P0 | |
+| H08 | API key pendientes | `GET /satelite/pendientes?diasSinActualizar=5` con `x-api-key` de licencia A | 200 con lotes de A; sin key 401; `idLicencia=B` 400; `Automation:ApiKey` global 401 | P0 | |
+| H09 | API key actualizar | `POST /satelite/api/actualizar/{idLote}` con key de la licencia del lote | 200/404/429 según corresponda; sin 500 | P0 | |
+| H10 | API key inválida | Key incorrecta, revocada o expirada | 401; no procesa | P0 | |
 | H11 | Copernicus caído | Simular timeout/credencial inválida | Error controlado; `/satelite/health` unhealthy; no stack trace | P1 | |
-| H12 | Cross-tenant satélite | Intentar lote de B con sesión A | 404; no consulta ni escribe | P0 | |
+| H12 | Cross-tenant satélite | Intentar lote de B con API key de A o con sesión A | 404; no consulta ni escribe | P0 | |
+| H13 | Administración API keys | `/ApiKey/*` con Administrador/Operador vs SuperAdmin | No SuperAdmin 403; SuperAdmin crea/lista/revoca/rota; clave en claro sólo una vez y sin cache | P0 | |
 
 ### 6.9. Automatización
 
@@ -285,7 +286,7 @@ Convenciones:
 |---|---|---|---|---|---|
 | J01 | HTTPS | Abrir `http://<host>` | Redirección 308 a HTTPS; HSTS en producción | P0 | |
 | J02 | Cookies | Inspeccionar cookies de auth/antiforgery/sesión | `Secure`, `HttpOnly` donde corresponde; `SameSite` adecuado | P0 | |
-| J03 | Health | `GET /health` | 200 `Healthy`; entender que no prueba SQL | P0 | |
+| J03 | Health | `GET /health` | 200 `Healthy` en pocos segundos (timeout SQL acotado); entender que no prueba DataProtection/RLS | P0 | |
 | J04 | Satélite health | `GET /satelite/health` | 200; revisar `status` del JSON | P1 | |
 | J05 | 404 | Ruta inexistente | Página 404 sin stack trace | P1 | |
 | J06 | 500 controlado | Provocar un error de negocio | Página/mensaje genérico; sin SQL/stack trace al cliente | P0 | |

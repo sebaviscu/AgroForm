@@ -27,6 +27,7 @@ namespace AgroForm.Tests.Services
         private readonly Mock<ISateliteService> _sateliteService = new();
         private readonly Mock<ILoteService> _loteService = new();
         private readonly Mock<ICampoService> _campoService = new();
+        private readonly Mock<IApiKeyService> _apiKeyService = new();
         private readonly TenantScopeAccessor _accessor = new();
         private readonly IMemoryCache _cache = new MemoryCache(new MemoryCacheOptions());
         private readonly SateliteController _controller;
@@ -39,6 +40,11 @@ namespace AgroForm.Tests.Services
                     ["Automation:ApiKey"] = "clave-de-test"
                 })
                 .Build();
+
+            _apiKeyService
+                .Setup(s => s.ValidarAsync(It.IsAny<string?>()))
+                .ReturnsAsync(OperationResult<ApiKeyValidadaDto>.Failure(
+                    "API key inválida.", "API_KEY_INVALID"));
 
             // El endpoint con cookie exige rol administrativo. [Authorize] ya
             // rechaza anónimos en el pipeline; los tests invocan la acción
@@ -59,7 +65,8 @@ namespace AgroForm.Tests.Services
                 _accessor,
                 config,
                 _cache,
-                Mock.Of<ILogger<SateliteController>>())
+                Mock.Of<ILogger<SateliteController>>(),
+                _apiKeyService.Object)
             {
                 ControllerContext = new ControllerContext
                 {
@@ -72,6 +79,20 @@ namespace AgroForm.Tests.Services
         {
             if (valor != null)
                 _controller.Request.Headers["x-api-key"] = valor;
+        }
+
+        private void ConApiKeyValida(string valor = "clave-de-test", int idLicencia = 1)
+        {
+            ConApiKey(valor);
+            _apiKeyService
+                .Setup(s => s.ValidarAsync(valor))
+                .ReturnsAsync(OperationResult<ApiKeyValidadaDto>.SuccessResult(new ApiKeyValidadaDto
+                {
+                    Id = 1,
+                    IdLicencia = idLicencia,
+                    Prefijo = "0123456789ABCDEF",
+                    Nombre = "scheduler"
+                }));
         }
 
         [Fact]
@@ -102,7 +123,7 @@ namespace AgroForm.Tests.Services
         [Fact]
         public async Task ActualizarApi_ModelStateInvalido_DevuelveBadRequest()
         {
-            ConApiKey("clave-de-test");
+            ConApiKeyValida();
             _controller.ModelState.AddModelError("FechaDesde", "Formato inválido");
 
             var result = await _controller.ActualizarIndicesLoteApi(5);
@@ -117,7 +138,7 @@ namespace AgroForm.Tests.Services
         [Fact]
         public async Task ActualizarApi_FechasInvertidas_DevuelveBadRequest()
         {
-            ConApiKey("clave-de-test");
+            ConApiKeyValida();
             var request = new IndicesSatelitalesRequest
             {
                 FechaDesde = new DateTime(2026, 2, 1),
@@ -133,7 +154,7 @@ namespace AgroForm.Tests.Services
         [Fact]
         public async Task ActualizarApi_ErrorEnPrecheckLote_Devuelve500SinExponerDetalle()
         {
-            ConApiKey("clave-de-test");
+            ConApiKeyValida();
             _loteService
                 .Setup(s => s.GetByIdAsync(5))
                 .ThrowsAsync(new InvalidOperationException("detalle interno SQL"));
@@ -178,7 +199,7 @@ namespace AgroForm.Tests.Services
         [Fact]
         public async Task ActualizarApi_LoteInexistente_DevuelveNotFoundAntesDelRateLimit()
         {
-            ConApiKey("clave-de-test");
+            ConApiKeyValida();
             _loteService
                 .Setup(s => s.GetByIdAsync(5))
                 .ReturnsAsync(OperationResult<Lote>.Failure("No se encontró el registro", "NOT_FOUND"));
@@ -194,7 +215,7 @@ namespace AgroForm.Tests.Services
         [Fact]
         public async Task ActualizarApi_LoteValido_ActualizaYRespetaRateLimit()
         {
-            ConApiKey("clave-de-test");
+            ConApiKeyValida();
             _loteService
                 .Setup(s => s.GetByIdAsync(5))
                 .ReturnsAsync(OperationResult<Lote>.SuccessResult(new Lote { Id = 5, IdLicencia = 1 }));
@@ -216,7 +237,7 @@ namespace AgroForm.Tests.Services
         [Fact]
         public async Task ActualizarApi_ErrorDeCopernicus_DevuelveBadGatewaySinExponerDetalle()
         {
-            ConApiKey("clave-de-test");
+            ConApiKeyValida();
             _loteService
                 .Setup(s => s.GetByIdAsync(5))
                 .ReturnsAsync(OperationResult<Lote>.SuccessResult(new Lote { Id = 5, IdLicencia = 1 }));
@@ -237,7 +258,7 @@ namespace AgroForm.Tests.Services
         [Fact]
         public async Task ActualizarApi_LoteSinGeometria_DevuelveConflict()
         {
-            ConApiKey("clave-de-test");
+            ConApiKeyValida();
             _loteService
                 .Setup(s => s.GetByIdAsync(5))
                 .ReturnsAsync(OperationResult<Lote>.SuccessResult(new Lote { Id = 5, IdLicencia = 1 }));
@@ -268,6 +289,137 @@ namespace AgroForm.Tests.Services
             Assert.Equal(StatusCodes.Status500InternalServerError, error.StatusCode);
             var json = System.Text.Json.JsonSerializer.Serialize(error.Value);
             Assert.DoesNotContain("detalle interno de SQL Server", json);
+        }
+
+        [Fact]
+        public async Task ActualizarApi_ClaveDeLicencia1SobreLoteDeLicencia2_DevuelveNotFoundYNoActualiza()
+        {
+            ConApiKeyValida(idLicencia: 1);
+            _loteService
+                .Setup(s => s.GetByIdAsync(5))
+                .ReturnsAsync(OperationResult<Lote>.SuccessResult(new Lote { Id = 5, IdLicencia = 2 }));
+
+            var result = await _controller.ActualizarIndicesLoteApi(5);
+
+            Assert.IsType<NotFoundObjectResult>(result);
+            _sateliteService.Verify(
+                s => s.ActualizarIndicesLoteAsync(It.IsAny<int>(), It.IsAny<DateTime?>(), It.IsAny<DateTime?>()),
+                Times.Never);
+        }
+
+        [Fact]
+        public async Task ActualizarApi_AutomationApiKeyLegacy_NoSeAceptaParaSatelite()
+        {
+            ConApiKey("clave-de-test");
+
+            var result = await _controller.ActualizarIndicesLoteApi(5);
+
+            Assert.IsType<UnauthorizedObjectResult>(result);
+            _apiKeyService.Verify(s => s.ValidarAsync("clave-de-test"), Times.Once);
+            _loteService.Verify(s => s.GetByIdAsync(It.IsAny<int>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task GetLotesPendientes_ConApiKeyEIdLicenciaDistinto_DevuelveBadRequest()
+        {
+            _controller.HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity());
+            ConApiKeyValida(idLicencia: 1);
+
+            var result = await _controller.GetLotesPendientes(5, idLicencia: 2);
+
+            Assert.IsType<BadRequestObjectResult>(result);
+            _sateliteService.Verify(
+                s => s.GetLotesPendientesAsync(It.IsAny<int>(), It.IsAny<int?>()),
+                Times.Never);
+        }
+
+        [Fact]
+        public async Task GetLotesPendientes_ConApiKeySinIdLicencia_UsaLicenciaDeLaClave()
+        {
+            _controller.HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity());
+            ConApiKeyValida(idLicencia: 2);
+            var pendientes = new List<LotePendienteActualizacionDto>
+            {
+                new() { IdLote = 7, IdCampo = 3, NombreLote = "Lote", NombreCampo = "Campo", DiasSinActualizar = 9 }
+            };
+            _sateliteService
+                .Setup(s => s.GetLotesPendientesAsync(5, 2))
+                .ReturnsAsync(pendientes);
+
+            var result = await _controller.GetLotesPendientes(5);
+
+            Assert.IsType<OkObjectResult>(result);
+            _sateliteService.Verify(s => s.GetLotesPendientesAsync(5, 2), Times.Once);
+        }
+
+        [Fact]
+        public async Task GetLotesPendientes_SinApiKeyValida_DevuelveUnauthorized()
+        {
+            _controller.HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity());
+
+            var result = await _controller.GetLotesPendientes(5, idLicencia: 1);
+
+            Assert.IsType<UnauthorizedObjectResult>(result);
+            _sateliteService.Verify(
+                s => s.GetLotesPendientesAsync(It.IsAny<int>(), It.IsAny<int?>()),
+                Times.Never);
+        }
+
+        [Fact]
+        public void Health_TieneRateLimitEspecificoYNoUsaElDeSatelite()
+        {
+            var method = typeof(SateliteController).GetMethod(nameof(SateliteController.Health));
+            Assert.NotNull(method);
+            var attr = method!.GetCustomAttribute<Microsoft.AspNetCore.RateLimiting.EnableRateLimitingAttribute>();
+            Assert.NotNull(attr);
+            Assert.Equal(AgroForm.Web.Utilities.RateLimitPolicies.SateliteHealth, attr!.PolicyName);
+        }
+
+        [Fact]
+        public async Task Health_DevuelveEstadoYConectividadCopernicus()
+        {
+            _sateliteService.Setup(s => s.HealthCheckAsync()).ReturnsAsync(true);
+
+            var result = await _controller.Health();
+
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var json = System.Text.Json.JsonSerializer.Serialize(ok.Value);
+            Assert.Contains("\"status\":\"healthy\"", json);
+            Assert.Contains("\"copernicusConnected\":true", json);
+        }
+
+        [Fact]
+        public async Task ActualizarApi_SinServicioDeApiKeys_DevuelveUnauthorizedFailClosed()
+        {
+            var controller = new SateliteController(
+                _sateliteService.Object,
+                _loteService.Object,
+                _campoService.Object,
+                _accessor,
+                new ConfigurationBuilder().Build(),
+                _cache,
+                Mock.Of<ILogger<SateliteController>>())
+            {
+                ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
+            };
+            controller.Request.Headers["x-api-key"] = "clave-de-test";
+
+            var result = await controller.ActualizarIndicesLoteApi(5);
+
+            Assert.IsType<UnauthorizedObjectResult>(result);
+            _loteService.Verify(s => s.GetByIdAsync(It.IsAny<int>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task GetLotesPendientes_ConCookie_UsaLicenciaDelContexto()
+        {
+            var pendientes = new List<LotePendienteActualizacionDto> { new() { IdLote = 3 } };
+            _sateliteService.Setup(s => s.GetLotesPendientesAsync(5, null)).ReturnsAsync(pendientes);
+
+            var result = await _controller.GetLotesPendientes(5);
+
+            Assert.IsType<OkObjectResult>(result);
+            _sateliteService.Verify(s => s.GetLotesPendientesAsync(5, null), Times.Once);
         }
     }
 }

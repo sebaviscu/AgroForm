@@ -46,10 +46,10 @@ No iniciar el despliegue si alguno de estos puntos falla.
 
 ### 2.2. Configuración sensible
 
-- [ ] `ConnectionStrings:SQL`/`SQLSystem`, Copernicus y `Automation:ApiKey` están en los `appsettings*.json` locales del entorno (ignorados por Git) o en bóveda/variables de entorno; nunca versionados.
+- [ ] `ConnectionStrings:SQL`/`SQLSystem`, Copernicus y `Automation:ApiKey` (global, si se usan `/api/automation/*`) están en los `appsettings*.json` locales del entorno (ignorados por Git) o en bóveda/variables de entorno; nunca versionados.
 - [ ] `DataProtection__KeysPath` apunta a un directorio persistente fuera del artefacto de publicación.
 - [ ] `Copernicus__TileCacheRoot` apunta a un directorio persistente y escribible.
-- [ ] `Automation__ApiKey` está definida si se usan los endpoints de automatización o satélite por API key.
+- [ ] `Automation__ApiKey` está definida si se usan los endpoints globales `/api/automation/*` (no se usa para `/satelite/*`; cada licencia tiene su API key en `dbo.ApiKeysLicencia`, creada por SuperAdmin desde `/ApiKey/Crear`).
 - [ ] `Copernicus__ClientId` y `Copernicus__ClientSecret` están definidos si se usa la funcionalidad satelital.
 - [ ] `ASPNETCORE_DETAILEDERRORS` está en `false` en producción.
 
@@ -64,7 +64,7 @@ Estas son brechas reales del árbol actual; no las ignores:
 | `Script SQL/insert.sql` | Ya no inserta usuarios ni credenciales; solo catálogos | Revisar la copia y ejecutarla para la semilla de catálogos. El primer SuperAdmin se crea aparte (6.3). |
 | `Script SQL/IX_indices.sql` | Idempotente: usa `IF NOT EXISTS` y no repite índices existentes | Ejecutarlo con backup y revisar que no falte ningún índice nuevo. |
 | `DataProtection` | El código no configura cifrado explícito del key ring | Restringir ACL del directorio y tratar los archivos como secretos. Ver `runbook-rotacion-secretos.md`. |
-| Health check | `/health` verifica SQL con `AddDbContextCheck` | No valida DataProtection ni RLS; el smoke incluye login y consulta SQL real. |
+| Health check | `/health` verifica SQL con `SqlConnectivityHealthCheck` (timeout 3–5 s) | No valida DataProtection ni RLS; el smoke incluye login y consulta SQL real. |
 
 ### 2.4. Artefacto y evidencia
 
@@ -98,7 +98,7 @@ La aplicación falla al arrancar si falta `ConnectionStrings:SQL`, `ConnectionSt
 | `Copernicus__TileCacheMaxFiles` | Opcional | Tope de archivos del caché de tiles | Default `50000`. Se aplica junto con `TileCacheDias` y el tope de bytes. |
 | `Copernicus__ClientId` | Para satélite | Cliente OAuth de Copernicus | Secreto de configuración; no es password de usuario. |
 | `Copernicus__ClientSecret` | Para satélite | Secreto OAuth de Copernicus | Bóveda/variable de entorno. |
-| `Automation__ApiKey` | Para automatización | API key de Activepieces y endpoints satelitales/lluvia | Si está vacía, los endpoints que la requieren devuelven 401. |
+| `Automation__ApiKey` | Para automatización global | API key de endpoints `/api/automation/*` (dólar, lluvia global, resumen) | No sirve para `/satelite/*`. Si está vacía, esos endpoints globales devuelven 401. Las API keys satelitales son por licencia (tabla `ApiKeysLicencia`, `/ApiKey/*`). |
 | `OpenMeteo__BaseUrl` | Opcional | Cliente Open-Meteo (`OpenMeteoService`) | Default `https://api.open-meteo.com` (tier free no comercial, datos CC BY 4.0; la UI muestra atribución). |
 | `OpenMeteo__Timezone` | Opcional | Zona horaria de lluvia diaria | Default `America/Argentina/Buenos_Aires`. |
 | `Cors__AllowedOrigins__0` | Solo si hay frontend cruzado | Origen permitido | Si está vacío, el código permite solo orígenes `localhost`. Revisar antes de publicar. |

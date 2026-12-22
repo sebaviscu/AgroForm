@@ -141,7 +141,66 @@ BEGIN
 END
 GO
 
-GRANT SELECT, INSERT, UPDATE, DELETE ON SCHEMA::dbo TO agroform_app_role;
+-- T2.4: permisos por tabla para el login de aplicación. Se revoca el grant
+-- amplio sobre todo el esquema y se otorga sólo lo necesario: DML sobre
+-- tablas de tenant/propias, lectura de catálogos globales y escritura mínima
+-- de auditoría. Las tablas nuevas de sistema (Licencias/ApiKeys) se escriben
+-- únicamente dentro de un scope de sistema (login agroform_system).
+REVOKE SELECT, INSERT, UPDATE, DELETE ON SCHEMA::dbo FROM agroform_app_role;
+GO
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.PagoLicencias TO agroform_app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.Campos TO agroform_app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.Campanias TO agroform_app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.Lotes TO agroform_app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.CicloCultivos TO agroform_app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.Siembras TO agroform_app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.Riegos TO agroform_app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.Fertilizaciones TO agroform_app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.Pulverizaciones TO agroform_app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.Monitoreos TO agroform_app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.AnalisisSuelos TO agroform_app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.Cosechas TO agroform_app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.OtrasLabores TO agroform_app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.Acopios TO agroform_app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.RegistrosClima TO agroform_app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.Notificaciones TO agroform_app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.Gastos TO agroform_app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.ReporteCierreCampania TO agroform_app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.LicenciasCultivos TO agroform_app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.LicenciasCatalogos TO agroform_app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.IndicesSatelitales TO agroform_app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.LotesGeometria TO agroform_app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.LogsConsultasSatelitales TO agroform_app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.Usuarios TO agroform_app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.TokensUsuario TO agroform_app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.PreciosGrano TO agroform_app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.MarcasAsesor TO agroform_app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.ReportesCompartidos TO agroform_app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.Cultivos TO agroform_app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.Catalogos TO agroform_app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.EstadosFenologicos TO agroform_app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.Monedas TO agroform_app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.TiposActividad TO agroform_app_role;
+
+-- Catálogos/configuración de sólo lectura para la aplicación.
+GRANT SELECT ON dbo.Licencias TO agroform_app_role;
+GRANT SELECT ON dbo.UnidadesMedida TO agroform_app_role;
+GRANT SELECT ON dbo.CamposLaborUnidad TO agroform_app_role;
+GRANT SELECT ON dbo.CamposLaborUnidadPermitida TO agroform_app_role;
+
+-- Auditoría de mails: se insertan registros y se consultan desde SuperAdmin.
+GRANT SELECT, INSERT ON dbo.EmailEnviado TO agroform_app_role;
+
+-- Las API keys se consultan sólo dentro de scope de sistema; el rol de app
+-- conserva SELECT para que RLS siga siendo la barrera si se consulta desde
+-- una sesión de licencia, pero no puede crear, modificar ni borrar claves.
+GRANT SELECT ON dbo.ApiKeysLicencia TO agroform_app_role;
+
+-- Tabla opcional de idempotencia offline (si la migración ya la creó).
+IF OBJECT_ID(N'dbo.OperacionesIdempotentes', N'U') IS NOT NULL
+    GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.OperacionesIdempotentes TO agroform_app_role;
+
 GRANT EXECUTE ON SCHEMA::dbo TO agroform_app_role;
 GO
 
@@ -367,6 +426,7 @@ GO
    ------------------------------------------------------------------ */
 CREATE SECURITY POLICY dbo.TenantPolicy
     ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.PagoLicencias,
+    ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.ApiKeysLicencia,
     ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.Campos,
     ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.Campanias,
     ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.Lotes,
@@ -404,6 +464,9 @@ CREATE SECURITY POLICY dbo.TenantPolicy
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.PagoLicencias AFTER INSERT,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.PagoLicencias AFTER UPDATE,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.PagoLicencias BEFORE DELETE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.ApiKeysLicencia AFTER INSERT,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.ApiKeysLicencia AFTER UPDATE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.ApiKeysLicencia BEFORE DELETE,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.Campos AFTER INSERT,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.Campos AFTER UPDATE,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.Campos BEFORE DELETE,

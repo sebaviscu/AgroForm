@@ -255,6 +255,44 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_PreciosGrano_IdLicenc
     CREATE INDEX IX_PreciosGrano_IdLicencia_IdCampania ON dbo.PreciosGrano(IdLicencia, IdCampania);
 GO
 
+/* API keys por licencia (T1.2). Tabla nueva: no requiere backfill y tolera
+   reaplicaciones. */
+IF OBJECT_ID(N'dbo.ApiKeysLicencia', N'U') IS NULL
+   AND OBJECT_ID(N'dbo.Licencias', N'U') IS NOT NULL
+BEGIN
+    CREATE TABLE dbo.ApiKeysLicencia (
+        Id INT IDENTITY(1,1) PRIMARY KEY,
+        IdLicencia INT NOT NULL,
+        Nombre NVARCHAR(150) NOT NULL,
+        Prefijo NVARCHAR(16) NOT NULL,
+        Hash NVARCHAR(64) NOT NULL,
+        Activo BIT NOT NULL CONSTRAINT DF_ApiKeysLicencia_Activo DEFAULT 1,
+        FechaExpiracion DATETIME2 NULL,
+        FechaRevocacion DATETIME2 NULL,
+        MotivoRevocacion NVARCHAR(300) NULL,
+        UltimoUso DATETIME2 NULL,
+        CantidadUsos BIGINT NOT NULL CONSTRAINT DF_ApiKeysLicencia_CantidadUsos DEFAULT 0,
+        RegistrationDate DATETIME NULL,
+        RegistrationUser NVARCHAR(150) NULL,
+        ModificationDate DATETIME NULL,
+        ModificationUser NVARCHAR(150) NULL,
+
+        CONSTRAINT FK_ApiKeysLicencia_Licencias FOREIGN KEY (IdLicencia)
+            REFERENCES dbo.Licencias(Id) ON DELETE CASCADE
+    );
+END
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_ApiKeysLicencia_Prefijo' AND object_id = OBJECT_ID(N'dbo.ApiKeysLicencia'))
+   AND OBJECT_ID(N'dbo.ApiKeysLicencia', N'U') IS NOT NULL
+    CREATE UNIQUE INDEX UX_ApiKeysLicencia_Prefijo ON dbo.ApiKeysLicencia(Prefijo);
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_ApiKeysLicencia_IdLicencia' AND object_id = OBJECT_ID(N'dbo.ApiKeysLicencia'))
+   AND OBJECT_ID(N'dbo.ApiKeysLicencia', N'U') IS NOT NULL
+    CREATE INDEX IX_ApiKeysLicencia_IdLicencia ON dbo.ApiKeysLicencia(IdLicencia);
+GO
+
 /* 9. Marca del asesor por licencia y enlaces públicos del cierre de campaña.
    Tablas nuevas: no requieren backfill y toleran reaplicaciones. */
 IF OBJECT_ID(N'dbo.MarcasAsesor', N'U') IS NULL

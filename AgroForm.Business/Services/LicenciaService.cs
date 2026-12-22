@@ -93,6 +93,57 @@ namespace AgroForm.Business.Services
             }
         }
 
+        // La consola de licencias escribe tablas globales (Licencias). Se abre
+        // un scope de sistema explícito para que la escritura use el login de
+        // sistema y el rol de aplicación quede sólo con SELECT sobre Licencias.
+        public override async Task<OperationResult<Licencia>> CreateAsync(Licencia entity)
+        {
+            using var scope = _userContext.IsSuperAdmin
+                ? _tenantAccessor.BeginSystemScope("alta de licencia")
+                : null;
+            return await base.CreateAsync(entity);
+        }
+
+        public override async Task<OperationResult<List<Licencia>>> CreateRangeAsync(List<Licencia> entityList)
+        {
+            using var scope = _userContext.IsSuperAdmin
+                ? _tenantAccessor.BeginSystemScope("alta de licencias")
+                : null;
+            return await base.CreateRangeAsync(entityList);
+        }
+
+        public override async Task<OperationResult<Licencia>> UpdateAsync(Licencia entity)
+        {
+            using var scope = _userContext.IsSuperAdmin
+                ? _tenantAccessor.BeginSystemScope("actualización de licencia")
+                : null;
+            return await base.UpdateAsync(entity);
+        }
+
+        public override async Task<OperationResult<List<Licencia>>> UpdateRangeAsync(List<Licencia> entityList)
+        {
+            using var scope = _userContext.IsSuperAdmin
+                ? _tenantAccessor.BeginSystemScope("actualización de licencias")
+                : null;
+            return await base.UpdateRangeAsync(entityList);
+        }
+
+        public override async Task<OperationResult> DeleteAsync(int id)
+        {
+            using var scope = _userContext.IsSuperAdmin
+                ? _tenantAccessor.BeginSystemScope("baja de licencia")
+                : null;
+            return await base.DeleteAsync(id);
+        }
+
+        public override async Task<OperationResult> DeleteRangeAsync(List<int> ids)
+        {
+            using var scope = _userContext.IsSuperAdmin
+                ? _tenantAccessor.BeginSystemScope("baja de licencias")
+                : null;
+            return await base.DeleteRangeAsync(ids);
+        }
+
         public async Task<OperationResult<Licencia>> CreateLicenseWithAdminAsync(Licencia licencia, string adminName, string adminEmail, string adminPassword)
         {
             try

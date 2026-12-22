@@ -160,6 +160,19 @@ async function triggerDownload(
   };
 }
 
+test('health responde Healthy rápido y sin autenticación', async ({ request }) => {
+  const inicio = Date.now();
+  const response = await request.get('/health', { timeout: 6_000 });
+  const duracionMs = Date.now() - inicio;
+
+  expect(response.status()).toBe(200);
+  expect((await response.text()).trim()).toBe('Healthy');
+  expect(
+    duracionMs,
+    `/health tardó ${duracionMs} ms; debe responder con timeout acotado`
+  ).toBeLessThan(5_000);
+});
+
 test('páginas públicas: CSP enforced, sin errores y fuentes/íconos locales', async ({ page }) => {
   const { errors } = await preparePage(page);
   const paths = ['/', '/privacidad.html', '/Access/Login', '/Access/Registro', '/Access/ReenviarActivacion'];

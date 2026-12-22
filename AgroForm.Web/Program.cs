@@ -73,6 +73,11 @@ public class Program
                 .MinimumLevel.Override(
                     "AgroForm.Data.Security.TenantSessionContextInterceptor",
                     Serilog.Events.LogEventLevel.Information)
+                // Auditoría de creación/validación/rotación de API keys: sólo
+                // prefijo e IdLicencia, nunca el valor de la clave.
+                .MinimumLevel.Override(
+                    "AgroForm.Business.Services.ApiKeyService",
+                    Serilog.Events.LogEventLevel.Information)
                 .Enrich.FromLogContext()
                 .Filter.ByExcluding(logEvent =>
                     logEvent.Exception is UnauthorizedAccessException)
@@ -278,7 +283,7 @@ public class Program
             });
 
             builder.Services.AddHealthChecks()
-                .AddDbContextCheck<AppDbContext>("sql");
+                .AddCheck<SqlConnectivityHealthCheck>("sql");
 
             builder.Services.AddRateLimiter(options =>
             {
@@ -331,6 +336,7 @@ public class Program
                 // y automatización por huella de API key válida o IP si es inválida.
                 options.AddPolicy(RateLimitPolicies.Reportes, RateLimitPolicies.PartitionReportes);
                 options.AddPolicy(RateLimitPolicies.Satelite, RateLimitPolicies.PartitionSatelite);
+                options.AddPolicy(RateLimitPolicies.SateliteHealth, RateLimitPolicies.PartitionSateliteHealth);
                 options.AddPolicy(RateLimitPolicies.Automatizacion, RateLimitPolicies.PartitionAutomatizacion);
             });
 

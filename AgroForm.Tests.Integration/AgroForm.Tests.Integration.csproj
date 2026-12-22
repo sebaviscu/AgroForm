@@ -29,6 +29,7 @@
     <ProjectReference Include="..\AgroForm.Business\AgroForm.Business.csproj" />
     <ProjectReference Include="..\AgroForm.Data\AgroForm.Data.csproj" />
     <ProjectReference Include="..\AgroForm.Model\AgroForm.Model.csproj" />
+    <ProjectReference Include="..\AgroForm.Web\AgroForm.Web.csproj" />
   </ItemGroup>
 
 </Project>

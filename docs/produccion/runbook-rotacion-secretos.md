@@ -19,7 +19,8 @@
 | `ConnectionStrings:SQLSystem` (usuario `agroform_system`) | Password de login SQL de sistema | `TenantSessionContextInterceptor` en scopes de sistema | `ConnectionStrings__SQLSystem` | 90 días, cambio de personal o sospecha | Acceso cross-license; es la credencial más crítica. |
 | `Copernicus:ClientId` | Identificador OAuth | `SateliteService` | `Copernicus__ClientId` | Cuando cambie el cliente o proveedor | No es secreto por sí solo, pero se usa con el secret. |
 | `Copernicus:ClientSecret` | Secret OAuth | `SateliteService` | `Copernicus__ClientSecret` | 180 días o ante sospecha | Consumo no autorizado de Copernicus; costo/cuota y datos satelitales. |
-| `Automation:ApiKey` | API key compartida | Activepieces y endpoints `/api/automation/*`, `/satelite/pendientes`, `/satelite/api/actualizar/*` | `Automation__ApiKey` | 90 días o ante sospecha | Ejecución de jobs y actualización satelital; no da acceso a la UI. |
+| `Automation:ApiKey` | API key global para endpoints de sistema | `/api/automation/*` (dólar, lluvia global, resumen). Ya no se usa en `/satelite/*` | `Automation__ApiKey` | 90 días o ante sospecha | Jobs globales; no da acceso a la UI ni a datos satelitales por licencia. |
+| API keys por licencia (`dbo.ApiKeysLicencia`) | Hash SHA-256; prefijo público + secreto CSPRNG | `/satelite/pendientes`, `/satelite/api/actualizar/{idLote}` | Se administran por `/ApiKey/*` (SuperAdmin), no por `appsettings` | Según política o sospecha; rotación inmediata desde `/ApiKey/Rotar` | Acceso satelital a una única licencia; la clave en claro se muestra una vez y no se loguea. |
 | `Email:ResendKey` | API key de Resend (contraseña SMTP) | `EmailService` (registro/activación y futuros mails) | `Email__ResendKey` en bóveda/variables de entorno | 180 días o ante sospecha | Envío de correos desde el dominio verificado; no da acceso a datos de la aplicación. |
 | `OpenMeteo:ApiKey` (futuro) | API key de Open-Meteo pago | `OpenMeteoService` (lluvia automática/pronóstico) | `OpenMeteo__ApiKey` en bóveda/variables de entorno cuando se contrate plan comercial | 180 días o ante sospecha | Consumo no autorizado del plan pago/cuota; en el MVP free no hay API key configurada. |
 | Key ring de DataProtection | Claves criptográficas | Cookies de autenticación, antiforgery y sesión | `DataProtection__KeysPath` | Automática cada 90 días; emergencia ante compromiso | Suplantación de cookies/sesiones si se obtiene el key ring; no descifra la base. |
@@ -276,6 +277,16 @@ Esto requiere configuración de infraestructura, no un cambio de código. Si no 
 #### Rollback
 
 Revertir `Automation__ApiKey` y reiniciar; la key anterior vuelve a funcionar. Si la key se filtró, no la reutilices: generá otra y actualizá los consumidores.
+
+### 4.2.1. API keys por licencia (satélite)
+
+Las claves de `/satelite/*` viven en `dbo.ApiKeysLicencia` (hash SHA-256, prefijo público, estado, expiración, último uso y contador). No están en configuración y no se pueden recuperar en claro.
+
+1. Crear la clave con sesión SuperAdmin: `POST /ApiKey/Crear` (`idLicencia`, `nombre`, `fechaExpiracion` opcional). Copiar `object.apiKey` de la respuesta y guardarla en el gestor de secretos de Activepieces; no se vuelve a mostrar.
+2. Para rotar: `POST /ApiKey/Rotar` con `{ "id": <id> }`. La respuesta trae la nueva clave y la anterior queda revocada en la misma transacción (no hay doble vigencia). Actualizar la credencial del consumidor de inmediato.
+3. Para revocar sin reemplazo: `POST /ApiKey/Revocar` con `{ "id": <id>, "motivo": "<texto>" }`. Es idempotente.
+4. Auditar con `GET /ApiKey/Listar?idLicencia=<id>`: devuelve prefijo, estado, fechas y usos, nunca la clave ni el hash. Los logs de `ApiKeyService` sólo registran prefijo e `IdLicencia`.
+5. Si el prefijo público se filtró pero el secreto no, la clave sigue siendo válida; rotarla igualmente si hay sospecha. La clave no debe ir por query string, sólo en el header `x-api-key`.
 
 ### 4.3. Key ring de DataProtection
 
