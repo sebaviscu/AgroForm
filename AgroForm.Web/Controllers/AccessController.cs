@@ -228,7 +228,12 @@ namespace AgroForm.Web.Controllers
             }
 
             var user = await _userService.GetUserByEmailAsync(normalizedEmail);
-            
+
+            // Verificar siempre la contraseña (incluso inactivo o usuario inexistente):
+            // el servicio ejecuta PBKDF2 dummy si la cuenta no existe para no
+            // filtrar existencia o estado por tiempos de respuesta.
+            var passwordValida = await _userService.ValidateUserAsync(normalizedEmail, password);
+
             if (user == null)
             {
                 RegistrarIntentoFallido(attemptKey, lockoutKey, normalizedEmail);
@@ -238,7 +243,7 @@ namespace AgroForm.Web.Controllers
 
             // La contraseña se valida antes de revelar el estado de la cuenta o
             // de la licencia. Un usuario inactivo tampoco puede iniciar sesión.
-            if (!user.Activo || !await _userService.ValidateUserAsync(normalizedEmail, password))
+            if (!user.Activo || !passwordValida)
             {
                 RegistrarIntentoFallido(attemptKey, lockoutKey, normalizedEmail);
                 ViewBag.Error = "Email o contraseña incorrectos.";

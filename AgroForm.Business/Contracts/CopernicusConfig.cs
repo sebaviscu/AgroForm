@@ -51,6 +51,21 @@ namespace AgroForm.Business.Contracts
         /// </summary>
         public int TileCacheDias { get; set; } = 7;
 
+        public const long TileCacheMaxBytesDefault = 256L * 1024 * 1024;
+        public const int TileCacheMaxFilesDefault = 50000;
+
+        /// <summary>
+        /// Tope de bytes del caché de tiles en disco. Si se supera, se eliminan
+        /// primero los vencidos y luego los más antiguos; si el tile nuevo no
+        /// entra, no se cachea (se sirve igual).
+        /// </summary>
+        public long TileCacheMaxBytes { get; set; } = TileCacheMaxBytesDefault;
+
+        /// <summary>
+        /// Tope de cantidad de archivos del caché de tiles en disco.
+        /// </summary>
+        public int TileCacheMaxFiles { get; set; } = TileCacheMaxFilesDefault;
+
         /// <summary>
         /// Ruta raíz para el caché de tiles en disco
         /// </summary>

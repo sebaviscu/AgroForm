@@ -41,6 +41,16 @@ namespace AgroForm.Tests.Security
         }
 
         [Fact]
+        public void Program_UsaKeyRingFailClosedYHeadersDeSeguridad()
+        {
+            Assert.Contains("DataProtectionKeyRingPolicy.ResolveKeysPath", ProgramCs, StringComparison.Ordinal);
+            Assert.Contains("IncludeSubDomains = true", ProgramCs, StringComparison.Ordinal);
+            Assert.Contains("SecurityHeadersPolicy.Apply", ProgramCs, StringComparison.Ordinal);
+            Assert.Contains("SecurityHeadersPolicy.CacheControlFor", ProgramCs, StringComparison.Ordinal);
+            Assert.DoesNotContain("ERROR EN LA KEY", ProgramCs, StringComparison.Ordinal);
+        }
+
+        [Fact]
         public void Program_RechazaAllowedHostsWildcardEnProduccion()
         {
             Assert.Contains("AllowedHosts debe configurarse con dominios", ProgramCs, StringComparison.Ordinal);

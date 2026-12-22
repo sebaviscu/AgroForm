@@ -1,5 +1,7 @@
 # Implementación del plan de seguridad — AgroForm (21 de diciembre de 2026)
 
+> Seguimiento de tareas pendientes (DataProtection fail-closed, headers/CSP Report-Only, cuota de tiles, login timing/HMAC constante, script SuperAdmin y CI): ver `docs/seguridad/implementacion-2026-12-22.md`.
+
 Este documento registra lo implementado sobre `plans/plan-seguridad-2026-12-21.md`, los tests agregados y lo que queda pendiente por coordinación manual o por depender de archivos en edición concurrente. No reproduce valores de secretos.
 
 - **Estado:** cambios aplicados en el árbol de trabajo, **sin commitear**, tras revisión de seguridad (`agroform-reviewer`) y corrección de hallazgos Alta/Media/Baja.

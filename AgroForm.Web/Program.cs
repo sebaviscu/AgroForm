@@ -409,25 +409,25 @@ public class Program
                 });
             }
 
-            // Configuración adicional de DataProtection
-            var keysPath = builder.Configuration["DataProtection:KeysPath"]
-                ?? Path.Combine(Directory.GetCurrentDirectory(), "keys");
-            try
-            {
-                if (!Directory.Exists(keysPath))
-                {
-                    Directory.CreateDirectory(keysPath);
-                }
+            // DataProtection: en producción el key ring debe estar fuera del
+            // artefacto, en ruta absoluta y escribible; si no, el arranque falla
+            // cerrado (no se generan claves efímeras silenciosamente).
+            var keysPath = DataProtectionKeyRingPolicy.ResolveKeysPath(
+                builder.Configuration,
+                builder.Environment.IsDevelopment(),
+                builder.Environment.ContentRootPath);
 
-                builder.Services.AddDataProtection()
-                    .PersistKeysToFileSystem(new DirectoryInfo(keysPath))
-                    .SetApplicationName("AgroForm")
-                    .SetDefaultKeyLifetime(TimeSpan.FromDays(90));
-            }
-            catch (Exception e)
+            builder.Services.AddDataProtection()
+                .PersistKeysToFileSystem(new DirectoryInfo(keysPath))
+                .SetApplicationName("AgroForm")
+                .SetDefaultKeyLifetime(TimeSpan.FromDays(90));
+
+            builder.Services.AddHsts(options =>
             {
-                Log.Error(e, $"ERROR EN LA KEY, path: {keysPath}. Error: {e.Message}");
-            }
+                options.MaxAge = TimeSpan.FromDays(180);
+                options.IncludeSubDomains = true;
+                options.Preload = false;
+            });
 
             var app = builder.Build();
 
@@ -531,9 +531,7 @@ public class Program
             // 3. Middlewares de rutas estáticas
             app.Use(async (context, next) =>
             {
-                context.Response.Headers["X-Content-Type-Options"] = "nosniff";
-                context.Response.Headers["X-Frame-Options"] = "DENY";
-                context.Response.Headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
+                SecurityHeadersPolicy.Apply(context.Response.Headers);
                 await next();
             });
 
@@ -547,8 +545,9 @@ public class Program
             {
                 OnPrepareResponse = ctx =>
                 {
-                    ctx.Context.Response.Headers.Append("Cache-Control", "public,max-age=31536000");
-                    ctx.Context.Response.Headers.Append("X-Content-Type-Options", "nosniff");
+                    ctx.Context.Response.Headers["Cache-Control"] =
+                        SecurityHeadersPolicy.CacheControlFor(ctx.File.Name);
+                    ctx.Context.Response.Headers["X-Content-Type-Options"] = "nosniff";
                 }
             });
 

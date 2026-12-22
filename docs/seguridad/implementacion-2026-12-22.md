@@ -1,0 +1,55 @@
+# Implementación de seguimiento del plan de seguridad — AgroForm (22 de diciembre de 2026)
+
+Continuación de `docs/seguridad/implementacion-2026-12-21.md`. Se priorizaron tareas pendientes que no requieren rotación real de credenciales, purga destructiva del historial Git ni decisiones de producto/operación externas.
+
+## 1. Tareas avanzadas
+
+| Tarea | Estado | Detalle |
+|---|---|---|
+| T0.4 DataProtection / key ring | Implementado en código | `DataProtectionKeyRingPolicy` + arranque fail-closed en `Program.cs`; en producción exige ruta absoluta, fuera del content root y escribible. El arranque ya no captura el error y continúa con claves efímeras. |
+| T1.1 CSP / headers | Parcial | Headers completos vía `SecurityHeadersPolicy` (`Permissions-Policy`, `Cross-Origin-Opener-Policy`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`) y **CSP en `Content-Security-Policy-Report-Only`** con allowlist inicial. HSTS configurado a 180 días con `IncludeSubDomains` y `Preload=false`. Falta pasar CSP a enforcement, nonces/hashes e integrar SRI/versiones fijas de todos los CDN. |
+| T1.3 Rate limits / cuota de tiles | Parcial | `TileCacheQuota` aplica `TileCacheMaxBytes` (default 256 MB) y `TileCacheMaxFiles` (default 50 000), limpia vencidos por TTL y expulsa los más antiguos al superar cuota; si un tile no entra se sirve sin cachear. Corregida la comparación TTL usando hora UTC. Falta límite/caché distribuida para múltiples instancias y cuotas de más endpoints costosos. |
+| T1.4 Perímetro HTTP | Parcial | `AllowedHosts` fail-closed y CORS localhost solo Development (entrega anterior); ahora se agregan HSTS/headers/CSP Report-Only y política de caché de estáticos: HTML/landing/manifest/service worker/SEO con `no-cache, must-revalidate`, assets versionados con cache largo. Falta configurar dominios/CORS reales y validar HSTS/headers en staging. |
+| T2.2 Fuente única SuperAdmin | Parcial | Script SQL de **solo lectura** `Script SQL/verificar_superadmin_consistencia.sql` para detectar filas con flag/rol inconsistentes (Rol 2 = SuperAdmin) y remediación manual comentada. Falta ejecutarlo sobre datos reales y decidir cada fila con el owner. |
+| T2.5 Endurecimiento de login | Parcial | `UsuarioService.ValidateUserAsync` ejecuta PBKDF2 dummy para emails inexistentes; `AccessController.Login` valida siempre la contraseña (incluidos inexistentes e inactivos) antes de responder. Comparación del fallback legacy HMAC con `CryptographicOperations.FixedTimeEquals`. Política de contraseña: mínimo 8 y máximo 128 en `HashPassword`/`UsuarioController`. Falta lockout distribuido, MFA/reset con tokens, retiro gradual del HMAC legacy y política de complejidad. |
+| T3.1 CI | Parcial | gitleaks fijado en `zricethezav/gitleaks:v8.30.1` (se verificó que el tag existe en Docker Hub); gate de vulnerabilidades con salida JSON + `jq` que falla ante hallazgos; `dependabot.yml` para GitHub Actions, NuGet y npm. Falta gitleaks full-history (post-purga) y pin por SHA de actions si la política lo exige. |
+
+## 2. Archivos modificados/creados
+
+- DataProtection y perímetro web: `AgroForm.Web/Utilities/DataProtectionKeyRingPolicy.cs` (nuevo), `AgroForm.Web/Utilities/SecurityHeadersPolicy.cs` (nuevo), `AgroForm.Web/Program.cs` (hook mínimo sobre cambios concurrente de landing; se preservaron sus cambios).
+- Login/contraseñas: `AgroForm.Business/Services/UsuarioService.cs`, `AgroForm.Web/Controllers/AccessController.cs`, `AgroForm.Web/Controllers/UsuarioController.cs`.
+- Tiles: `AgroForm.Business/Utilities/TileCacheQuota.cs` (nuevo), `AgroForm.Business/Contracts/CopernicusConfig.cs`, `AgroForm.Business/Services/SateliteService.cs`.
+- SuperAdmin: `Script SQL/verificar_superadmin_consistencia.sql` (nuevo).
+- CI: `.github/workflows/ci.yml`, `.github/dependabot.yml` (nuevo).
+- Tests nuevos: `AgroForm.Tests/Security/{LoginHardeningTests,DataProtectionKeyRingPolicyTests,SecurityHeadersPolicyTests,TileCacheQuotaTests,SuperAdminConsistencyScriptTests,CiHardeningTests}.cs` y ampliación de `WebHardeningSourceTests.cs`.
+- Documentación: `docs/produccion/runbook-despliegue.md`, `docs/seguridad/implementacion-2026-12-22.md`, `version.md` (entrada de log).
+
+No se tocaron credenciales reales, bases existentes, historial Git ni archivos fuera del alcance. Los cambios concurrentes de otros agentes (landing/Fase 0, catálogo/cultivos y tests asociados) se preservaron sin sobrescribirlos.
+
+## 3. Verificación
+
+Comandos ejecutados (desde la raíz, fecha 2026-12-22):
+
+```powershell
+dotnet build AgroForm.sln --nologo
+dotnet test AgroForm.Tests/AgroForm.Tests.csproj --no-build --nologo --filter "FullyQualifiedName~LoginHardeningTests|FullyQualifiedName~DataProtectionKeyRingPolicyTests|FullyQualifiedName~SecurityHeadersPolicyTests|FullyQualifiedName~CiHardeningTests|FullyQualifiedName~SuperAdminConsistencyScriptTests|FullyQualifiedName~AccessControllerLoginTests|FullyQualifiedName~UsuarioServiceTests|FullyQualifiedName~UsuarioEmailConfirmationTests|FullyQualifiedName~WebHardeningSourceTests"
+dotnet test AgroForm.Tests/AgroForm.Tests.csproj --no-build --nologo --filter "FullyQualifiedName~AgroForm.Tests.Security|FullyQualifiedName~SateliteServiceTests|FullyQualifiedName~AccessControllerLoginTests|FullyQualifiedName~UsuarioServiceTests"
+```
+
+- Build: **0 errores** (advertencias preexistentes de nullable/analyzers y cambios concurrentes).
+- Tests enfocados de la entrega: **84/84**; suite de seguridad + servicios de login/satélite: **410/410**.
+- Suite unitaria completa: **1327/1327** (0 fallidos).
+- Integración SQL/LocalDB: **50/50** (0 fallidos).
+- JS: `npm run test:js` **89/89**; `tests/security-static.spec.ts` **4/4**; `tsc --noEmit` OK.
+- Gate de vulnerabilidades: `dotnet list AgroForm.sln package --include-transitive --vulnerable --format json` devolvió JSON válido (6 proyectos, sin entradas de vulnerabilidades).
+- No se ejecutaron DDL/DML sobre bases existentes, no se rotaron secretos reales y no se reescribió el historial Git (acciones manuales pendientes).
+
+## 4. Pendientes que requieren operación/decisión externa
+
+- **T0.1/T0.3/T0.4 operativo:** rotar credenciales y key ring reales, purgar historial Git, definir ruta externa con ACL/cifrado y probar restore/rotación. El código ya falla cerrado si `DataProtection:KeysPath` no cumple en producción.
+- **T1.1:** pasar CSP a enforcement (hoy Report-Only), extraer scripts inline con nonce/hash y agregar SRI/versiones exactas a todos los CDN (Bootstrap, jQuery, Toastr, DataTables, SweetAlert, Select2, Choices, Phosphor).
+- **T1.2:** API keys por licencia (tabla/hash/RLS/rotación) y scoping de satélite/automatización; el hotfix de comparación constante y rate limit por huella ya está.
+- **T1.4/T1.5:** dominios/CORS reales, validación staging de headers/HSTS y matriz de lecturas de gastos/reportes/configuración con Product Owner.
+- **T2.2/T2.4:** ejecutar script de consistencia SuperAdmin y decidir remediaciones; grants RLS por tabla y validaciones de referencias opcionales restantes.
+- **T2.5:** lockout distribuido, MFA, cambio/reset de contraseña con tokens de un solo uso, retiro del fallback HMAC y política de complejidad.
+- **T3.2/T3.3/T3.4:** auditoría administrativa, observabilidad/health detallado, revisión de dependencias (incluidas preview/legacy) y despliegue/rotación documentados; E2E autenticado solo en staging.

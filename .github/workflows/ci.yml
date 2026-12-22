@@ -55,7 +55,14 @@ jobs:
         run: dotnet test AgroForm.Tests.Integration/AgroForm.Tests.Integration.csproj --no-build --configuration Release --logger "console;verbosity=normal"
 
       - name: Vulnerable packages
-        run: dotnet list AgroForm.sln package --include-transitive --vulnerable
+        run: |
+          dotnet list AgroForm.sln package --include-transitive --vulnerable --format json > vulnerabilities.json
+          cat vulnerabilities.json
+          jq -e '.projects | length >= 0' vulnerabilities.json > /dev/null
+          if jq -e '[.. | objects | select(has("vulnerabilities")) | .vulnerabilities[]?] | length > 0' vulnerabilities.json > /dev/null; then
+            echo "Se encontraron paquetes con vulnerabilidades conocidas."
+            exit 1
+          fi
 
   secret-scan:
     runs-on: ubuntu-latest
@@ -67,7 +74,7 @@ jobs:
       # completo del historial.
       - name: gitleaks (árbol actual)
         run: |
-          docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:latest \
+          docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.30.1 \
             detect --source /repo --no-git --redact --verbose
 
   e2e-static:

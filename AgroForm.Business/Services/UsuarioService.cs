@@ -11,6 +11,7 @@ using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
 using System.Threading.Tasks;
 using static AgroForm.Model.EnumClass;
@@ -19,6 +20,13 @@ namespace AgroForm.Business.Services
 {
     public class UsuarioService : ServiceBase<Usuario>, IUsuarioService
     {
+        public const int MinPasswordLength = 8;
+        public const int MaxPasswordLength = 128;
+
+        private static readonly Usuario DummyPasswordUser = new();
+        private static readonly string DummyPasswordHash =
+            new PasswordHasher<Usuario>().HashPassword(DummyPasswordUser, "dummy-password-not-used-for-login");
+
         private readonly PasswordHasher<Usuario> _passwordHasher;
         private readonly ITenantScopeAccessor _tenantAccessor;
 
@@ -138,14 +146,25 @@ namespace AgroForm.Business.Services
         public async Task<bool> ValidateUserAsync(string email, string password)
         {
             var user = await GetUserByEmailAsync(email);
-            if (user == null)
+            if (string.IsNullOrEmpty(password) || password.Length > MaxPasswordLength)
                 return false;
+
+            if (user == null)
+            {
+                // La cuenta no existe: verificar contra un hash dummy con el
+                // mismo costo PBKDF2 para no filtrar existencia por timing.
+                _passwordHasher.VerifyHashedPassword(DummyPasswordUser, DummyPasswordHash, password);
+                return false;
+            }
 
             return await VerifyPasswordHash(password, user);
         }
 
         public async Task<bool> VerifyPasswordHash(string password, Usuario user)
         {
+            if (string.IsNullOrEmpty(password) || password.Length > MaxPasswordLength)
+                return false;
+
             // Intentar con el nuevo PasswordHasher (PBKDF2)
             var result = _passwordHasher.VerifyHashedPassword(user, user.PasswordHash, password);
             if (result == PasswordVerificationResult.Success)
@@ -165,9 +184,13 @@ namespace AgroForm.Business.Services
             // Fallback: verificar con HMACSHA512 antiguo para compatibilidad
             if (user.PasswordSalt != null && user.PasswordSalt.Length > 0)
             {
-                using var hmac = new System.Security.Cryptography.HMACSHA512(user.PasswordSalt);
-                var computedHash = hmac.ComputeHash(System.Text.Encoding.UTF8.GetBytes(password));
-                var oldHashMatch = Convert.ToBase64String(computedHash) == user.PasswordHash;
+                using var hmac = new HMACSHA512(user.PasswordSalt);
+                var computedHash = hmac.ComputeHash(Encoding.UTF8.GetBytes(password));
+                var computedHashBase64 = Convert.ToBase64String(computedHash);
+                var expectedBytes = Encoding.UTF8.GetBytes(user.PasswordHash ?? string.Empty);
+                var computedBytes = Encoding.UTF8.GetBytes(computedHashBase64);
+                var oldHashMatch = expectedBytes.Length == computedBytes.Length
+                    && CryptographicOperations.FixedTimeEquals(computedBytes, expectedBytes);
 
                 if (oldHashMatch)
                 {
@@ -185,8 +208,11 @@ namespace AgroForm.Business.Services
 
         public static string HashPassword(string password)
         {
-            if (string.IsNullOrWhiteSpace(password) || password.Length < 8)
+            if (string.IsNullOrWhiteSpace(password) || password.Length < MinPasswordLength)
                 throw new ArgumentException("La contraseña debe tener al menos 8 caracteres.", nameof(password));
+
+            if (password.Length > MaxPasswordLength)
+                throw new ArgumentException($"La contraseña no puede superar los {MaxPasswordLength} caracteres.", nameof(password));
 
             var hasher = new PasswordHasher<Usuario>();
             return hasher.HashPassword(new Usuario(), password);

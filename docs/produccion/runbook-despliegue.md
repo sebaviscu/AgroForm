@@ -92,8 +92,10 @@ La aplicación falla al arrancar si falta `ConnectionStrings:SQL`, `ConnectionSt
 | `Email__FromName` | Opcional | Nombre visible del remitente | Por defecto `RindeCampo`; el `From` sale como `{FromName} Activación`. |
 | `Email__ReplyTo` / `Email__ListUnsubscribe` | Opcional | Buzón de respuesta / baja | Solo si se configuró un buzón monitoreado. |
 | `Email__OmitirEnvios` | Recomendada en QA/demo | Si es `true`, no abre SMTP y audita `Omitido` | En producción real debe quedar `false` o ausente. En Development `appsettings.Development.json` lo deja en `true`. |
-| `DataProtection__KeysPath` | Muy recomendada | Key ring persistente | Ruta absoluta, por ejemplo `D:\AgroForm\keys`; nunca dentro del repo ni del artefacto. |
+| `DataProtection__KeysPath` | **Sí en producción** | Key ring persistente | Ruta absoluta, por ejemplo `D:\AgroForm\keys`; nunca dentro del repo, del content root ni del artefacto. Debe existir o poder crearse y ser escribible: si falta, es relativa, queda dentro de la app o no es escribible, **el arranque falla cerrado**. En Development, si se omite, usa `contentRoot/keys`. |
 | `Copernicus__TileCacheRoot` | Recomendada | Caché de tiles | Ruta absoluta persistente y escribible, por ejemplo `D:\AgroForm\satelite-tiles`. Si es relativa, queda bajo el content root. |
+| `Copernicus__TileCacheMaxBytes` | Opcional | Tope de bytes del caché de tiles | Default `268435456` (256 MB). Si se supera, elimina vencidos y luego los más antiguos; si el tile nuevo no cabe, se sirve sin cachear. |
+| `Copernicus__TileCacheMaxFiles` | Opcional | Tope de archivos del caché de tiles | Default `50000`. Se aplica junto con `TileCacheDias` y el tope de bytes. |
 | `Copernicus__ClientId` | Para satélite | Cliente OAuth de Copernicus | Secreto de configuración; no es password de usuario. |
 | `Copernicus__ClientSecret` | Para satélite | Secreto OAuth de Copernicus | Bóveda/variable de entorno. |
 | `Automation__ApiKey` | Para automatización | API key de Activepieces y endpoints satelitales/lluvia | Si está vacía, los endpoints que la requieren devuelven 401. |
@@ -574,7 +576,8 @@ WantedBy=multi-user.target
 - No copiar el key ring al repositorio ni al artefacto.
 - En la primera ejecución se genera una clave. Hacé backup del directorio según `runbook-backup-restore.md`.
 - Si hay más de una instancia, todas deben usar el mismo key ring y el mismo `SetApplicationName("AgroForm")`. La sesión sigue siendo en memoria: usá sticky sessions o cambiá a un almacén distribuido.
-- Si el directorio no es escribible, el arranque puede registrar `ERROR EN LA KEY` y quedar con claves efímeras. Es un incidente de autenticación, no un warning cosmético.
+- La ruta debe ser absoluta, estar fuera del directorio de la aplicación y ser escribible por el proceso. Si falta, no es absoluta, queda dentro del content root o no se puede escribir, **el arranque en producción falla** (`DataProtectionKeyRingPolicy`); no se usan claves efímeras silenciosamente.
+- Se aplican headers de seguridad (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, COOP y CSP en `Report-Only`); HTML/manifest/service worker/SEO se sirven con `no-cache` para no quedar fijados un año en caché.
 
 ### 7.5. Arranque y primeras señales
 

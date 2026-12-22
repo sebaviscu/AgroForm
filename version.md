@@ -7,6 +7,28 @@ conserva como entrada de release y se actualiza al cerrar cada versión.
 
 ## Log de cambios
 
+### 2026-12-22 - Endurecimiento de seguridad: key ring, headers/CSP, login, cuota de tiles y CI
+
+- **DataProtection (T0.4 código):** `DataProtectionKeyRingPolicy` valida `DataProtection:KeysPath` en el arranque: en producción exige ruta absoluta, fuera del content root y escribible; si falla, el arranque falla cerrado (ya no captura el error y sigue con claves efímeras). En Development mantiene `contentRoot/keys`. Test de póliza y ampliación de guardas estáticas.
+- **Headers/CSP/caché (T1.1/T1.4 parcial):** `SecurityHeadersPolicy` aplica `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy` y `Content-Security-Policy-Report-Only`; `Program.cs` configura HSTS (180 días, `IncludeSubDomains`, sin `Preload`) y usa política de caché de estáticos: HTML/landing/manifest/service worker/SEO con `no-cache, must-revalidate`, assets versionados con cache largo. Queda CSP enforcement, nonces/hashes y SRI/versiones fijas de CDN.
+- **Login/contraseñas (T2.5 parcial):** `UsuarioService` ejecuta PBKDF2 dummy para emails inexistentes, compara el fallback HMAC legacy con `FixedTimeEquals`, y limita contraseñas entre 8 y 128 caracteres; `AccessController.Login` verifica siempre la contraseña (incluidos inexistentes e inactivos) antes de responder o revelar estado; `UsuarioController` valida también el máximo.
+- **Cuota de caché de tiles (T1.3 parcial):** `CopernicusConfig` agrega `TileCacheMaxBytes` (256 MB default) y `TileCacheMaxFiles` (50 000 default); `TileCacheQuota` elimina vencidos por TTL y los más antiguos al superar la cuota, y omite el cacheo si el tile no entra (se sirve igual). Se corrigió la comparación TTL en `SateliteService` usando UTC.
+- **SuperAdmin (T2.2 parcial):** nuevo script de solo lectura `Script SQL/verificar_superadmin_consistencia.sql` para detectar `SuperAdmin`/`Rol` inconsistentes (Rol 2 = SuperAdmin) con remediación manual comentada; no se ejecutó DDL/DML.
+- **CI (T3.1 parcial):** gitleaks fijado a `zricethezav/gitleaks:v8.30.1` (tag verificado en Docker Hub); gate de vulnerabilidades con salida JSON + `jq` que falla ante hallazgos; `.github/dependabot.yml` para GitHub Actions, NuGet y npm. Queda gitleaks full-history tras la purga y pin por SHA si se requiere.
+- **Archivos tocados:**
+  - Web/Program: `AgroForm.Web/Program.cs`, `AgroForm.Web/Utilities/DataProtectionKeyRingPolicy.cs` (nuevo), `AgroForm.Web/Utilities/SecurityHeadersPolicy.cs` (nuevo), `AgroForm.Web/Controllers/AccessController.cs`, `AgroForm.Web/Controllers/UsuarioController.cs`.
+  - Business/SQL: `AgroForm.Business/Services/UsuarioService.cs`, `AgroForm.Business/Contracts/CopernicusConfig.cs`, `AgroForm.Business/Services/SateliteService.cs`, `AgroForm.Business/Utilities/TileCacheQuota.cs` (nuevo), `Script SQL/verificar_superadmin_consistencia.sql` (nuevo).
+  - CI: `.github/workflows/ci.yml`, `.github/dependabot.yml` (nuevo).
+  - Tests: `AgroForm.Tests/Security/{LoginHardeningTests,DataProtectionKeyRingPolicyTests,SecurityHeadersPolicyTests,TileCacheQuotaTests,SuperAdminConsistencyScriptTests,CiHardeningTests}.cs` y ampliación de `WebHardeningSourceTests.cs`.
+  - Documentación: `docs/seguridad/implementacion-2026-12-22.md` (nuevo), `docs/seguridad/implementacion-2026-12-21.md`, `docs/produccion/runbook-despliegue.md`, `version.md`.
+- **Verificación:**
+  - `dotnet build AgroForm.sln --nologo` → **0 errores** (warnings preexistentes/concurrentes).
+  - `dotnet test AgroForm.Tests/AgroForm.Tests.csproj --no-build --nologo` → **1327/1327**.
+  - `dotnet test AgroForm.Tests.Integration/AgroForm.Tests.Integration.csproj --no-build --nologo` → **50/50**.
+  - `dotnet list AgroForm.sln package --include-transitive --vulnerable --format json` → JSON válido, 6 proyectos, sin entradas de vulnerabilidades.
+  - `cd AgroForm.Tests.E2E && npm run test:js` → **89/89**; `npx tsc --noEmit` OK; `npx playwright test tests/security-static.spec.ts` → **4/4**.
+- **Pendientes manuales:** rotación real de credenciales/key ring y purga del historial Git (T0.1/T0.3/T0.4 operativo), CSP enforcement/SRI, API keys por licencia, dominios/CORS reales, script SuperAdmin sobre datos reales, lockout distribuido/MFA/reset, grants RLS por tabla y E2E autenticado solo en staging. No se hizo commit.
+
 ### 2026-12-21 — Landing: botón "Ingresar" en la barra superior
 
 - Se reemplazó el botón "Iniciar sesión" de la barra superior de la landing por **Ingresar** (enlace a `/Access/Login`) y se ubicó como último botón a la derecha; también se actualizó el enlace del footer a "Ingresar".

@@ -65,10 +65,14 @@ namespace AgroForm.Web.Controllers
         {
             ValidarAutorizacion(new[] { Roles.Administrador });
 
-            if (string.IsNullOrWhiteSpace(dto.Password) || dto.Password.Length < 8)
+            if (string.IsNullOrWhiteSpace(dto.Password)
+                || dto.Password.Length < UsuarioService.MinPasswordLength
+                || dto.Password.Length > UsuarioService.MaxPasswordLength)
             {
                 gResponse.Success = false;
-                gResponse.Message = "La contraseña debe tener al menos 8 caracteres.";
+                gResponse.Message = dto.Password is { Length: > UsuarioService.MaxPasswordLength }
+                    ? $"La contraseña no puede superar los {UsuarioService.MaxPasswordLength} caracteres."
+                    : "La contraseña debe tener al menos 8 caracteres.";
                 return BadRequest(gResponse);
             }
 

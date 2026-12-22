@@ -149,7 +149,7 @@ namespace AgroForm.Business.Services
             if (File.Exists(tileFullPath))
             {
                 var fileInfo = new FileInfo(tileFullPath);
-                var age = TimeHelper.GetArgentinaTime() - fileInfo.LastWriteTimeUtc;
+                var age = DateTime.UtcNow - fileInfo.LastWriteTimeUtc;
 
                 // Si el tile tiene menos de TileCacheDías, servirlo desde caché
                 if (age.TotalDays < _config.TileCacheDias)
@@ -177,15 +177,21 @@ namespace AgroForm.Business.Services
                     return null;
                 }
 
-                // 5. Cachear en disco
-                var dir = Path.GetDirectoryName(tileFullPath);
-                if (!string.IsNullOrEmpty(dir))
-                {
-                    Directory.CreateDirectory(dir);
-                }
-                await File.WriteAllBytesAsync(tileFullPath, tileBytes);
+                // 5. Cachear en disco respetando TTL y cuota (archivos/bytes).
+                var cacheado = await AgroForm.Business.Utilities.TileCacheQuota.TryWriteFileAsync(
+                    _tilesRoot,
+                    tileFullPath,
+                    tileBytes,
+                    _config.TileCacheDias,
+                    _config.TileCacheMaxBytes,
+                    _config.TileCacheMaxFiles,
+                    _logger);
 
-                _logger.LogDebug("Tile cacheado en disco: {Path} ({Size} bytes)", tileRelPath, tileBytes.Length);
+                if (cacheado)
+                    _logger.LogDebug("Tile cacheado en disco: {Path} ({Size} bytes)", tileRelPath, tileBytes.Length);
+                else
+                    _logger.LogWarning("Tile no cacheado (cuota, vencimiento o error de escritura): {Path}", tileRelPath);
+
                 return tileBytes;
             }
             catch (Exception ex)
