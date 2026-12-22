@@ -7,6 +7,16 @@ conserva como entrada de release y se actualiza al cerrar cada versión.
 
 ## Log de cambios
 
+### 2026-12-22 - Validación runtime permanente con Playwright
+
+- Se agregó `AgroForm.Tests.E2E/tests/runtime-smoke.spec.ts` y el comando `npm run test:runtime` (o `npm --prefix AgroForm.Tests.E2E run test:runtime` desde la raíz) para repetir con la app local levantada, sin credenciales, el smoke de:
+  - páginas públicas (`/`, `/privacidad.html`, `/Access/Login`, `/Access/Registro`, `/Access/ReenviarActivacion`): HTTP 200, CSP enforced sin `Report-Only`, 0 violaciones CSP/errores de consola/requests fallidos/4xx y assets de fuentes/íconos locales;
+  - librerías self-host bajo CSP (Turf, Leaflet, JSZip, pdfmake, SweetAlert2, Select2, DataTables+i18n, Chart.js+datalabels, ApexCharts, Choices, SheetJS, html2canvas, jsPDF, jQuery Validation/Unobtrusive y Toastr);
+  - exportaciones reales Excel/PDF de DataTables, `XLSX.writeFile` y `jsPDF.save` verificando magic bytes `PK`/`%PDF-`.
+- Actualizado `AgroForm.Tests.E2E/README.md`, `AGENTS.md`, `docs/seguridad/implementacion-2026-12-22.md` y `version.md`.
+- **Archivos tocados:** `AgroForm.Tests.E2E/tests/runtime-smoke.spec.ts` (nuevo), `AgroForm.Tests.E2E/package.json`, `AgroForm.Tests.E2E/README.md`, `AGENTS.md`, `docs/seguridad/implementacion-2026-12-22.md`, `version.md`.
+- **Verificación:** `npm run typecheck` OK; `npx playwright test tests/runtime-smoke.spec.ts --list` → 3 tests; build .NET 10 aislado → 0 errores; contra app local en Development `npm run test:runtime` → **3/3** (40 s). Sin cambios ajenos incluidos.
+
 ### 2026-12-22 - Ola NuGet: actualización de paquetes .NET
 
 - Auditoría NuGet sin vulnerabilidades en los 6 proyectos; se actualizaron las versiones compatibles con `net10.0`: EF Core/Microsoft.Extensions 10.0.7→10.0.16, `System.Security.Cryptography.Pkcs` y `Logging.Abstractions` 10.0.15→10.0.16, `Microsoft.Extensions.Http.Polly` preview→10.0.16 estable, Mapster/DI 10.0.16, Serilog 4.4.2, Settings.Configuration 10.0.1, Sinks.File 8.0.0, iText7/adapter 8.0.3→9.8.0, coverlet 10.1.1, Microsoft.NET.Test.Sdk 18.13.0, xunit.runner.visualstudio 4.0.2, Moq 4.21.0; eliminado `Portable.BouncyCastle 1.9.0` sin usos. Se omitieron .NET 11/Serilog.AspNetCore 11 por target net10.0 y CI 10.0.x.

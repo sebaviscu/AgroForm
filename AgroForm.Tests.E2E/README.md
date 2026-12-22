@@ -56,6 +56,8 @@ export AGROFORM_E2E_PASSWORD='<password>'
 npm test                 # headless, según AGROFORM_E2E_* y el config
 npm run test:headed      # con navegador visible
 npm run test:list        # lista los escenarios sin ejecutar
+npm run test:js          # tests JS sin app (node --test js-tests/*.test.cjs)
+npm run test:runtime     # smoke runtime con la app corriendo; sin credenciales
 npm run typecheck        # tsc --noEmit
 npm run codegen          # abre Playwright codegen en la URL configurada
 ```
@@ -82,9 +84,37 @@ npx playwright test -g "CSRF"
 | Home autenticado | `/Home/Index`, sidebar y Dashboard | Faltan credenciales o el usuario es SuperAdmin |
 | CSRF | `POST /Simulacion/DetenerSimulacion` sin `X-CSRF-TOKEN` da 400; con token da 200 | Faltan credenciales |
 | Simulación | `SimularLicencia`, `GetEstadoSimulacion`, banner en Home y `DetenerSimulacion` | Faltan credenciales de SuperAdmin o no hay licencias |
+| Smoke runtime público/CSP | Páginas públicas, headers CSP, librerías self-host y exportaciones PDF/XLSX | La app no responde (no requiere credenciales) |
 
 La app no responde = el chequeo de `beforeEach` no puede hacer `GET /Access/Login`.
 Se imprime un skip con la URL usada.
+
+## Smoke runtime (páginas públicas + librerías bajo CSP)
+
+Requiere la app levantada en `https://localhost:7001` (o `AGROFORM_E2E_BASE_URL`) y no
+necesita credenciales. Desde la raíz del repo:
+
+```powershell
+npm --prefix AgroForm.Tests.E2E run test:runtime
+```
+
+O desde `AgroForm.Tests.E2E`:
+
+```powershell
+npm run test:runtime
+```
+
+Valida:
+- `/`, `/privacidad.html`, `/Access/Login`, `/Access/Registro` y `/Access/ReenviarActivacion`:
+  HTTP 200, `Content-Security-Policy` enforced sin `Report-Only`, 0 violaciones CSP,
+  sin errores de consola ni requests fallidos/4xx y assets de fuentes/íconos locales.
+- Bajo esa misma CSP inyecta las librerías self-host y ejercita Turf, Leaflet, JSZip,
+  pdfmake, SweetAlert2, Select2, DataTables+i18n, Chart.js+datalabels, ApexCharts,
+  Choices, SheetJS (XLSX), html2canvas, jsPDF, jQuery Validation/Unobtrusive y Toastr.
+- Descargas reales: Excel/PDF de DataTables, `XLSX.writeFile` y `jsPDF.save`, verificando
+  magic bytes de `.xlsx` (`PK`) y `.pdf` (`%PDF-`).
+- Si la app no responde, el test se saltea con un mensaje claro (el CI sigue corriendo
+  solo `security-static.spec.ts` y `npm run test:js`).
 
 ## CSRF y login
 
