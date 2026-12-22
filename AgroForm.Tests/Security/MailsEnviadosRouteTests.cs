@@ -35,10 +35,24 @@ namespace AgroForm.Tests.Security
         }
 
         [Theory]
+        [InlineData("/Catalogo")]
+        [InlineData("/Catalogo/GetAllDataTable")]
+        [InlineData("/Catalogo/GetById/1")]
+        [InlineData("/Cultivo")]
+        [InlineData("/Cultivo/GetAllDataTable")]
+        [InlineData("/Cultivo/GetById/1")]
+        public void StartupPolicy_RutasAdminPermitidas_IncluyenCatalogoYCultivo(string path)
+        {
+            Assert.True(StartupPolicy.EsRutaAdminPermitida(new PathString(path)));
+        }
+
+        [Theory]
         [InlineData("/")]
         [InlineData("/Home")]
         [InlineData("/Usuario")]
         [InlineData("/MailsEnviadosOtraCosa")]
+        [InlineData("/CatalogoOtraCosa")]
+        [InlineData("/CultivoOtraCosa")]
         public void StartupPolicy_RutasNoAdmin_NoSePermitenComoConsolaGlobal(string path)
         {
             Assert.False(StartupPolicy.EsRutaAdminPermitida(new PathString(path)));
@@ -51,6 +65,7 @@ namespace AgroForm.Tests.Security
             var program = File.ReadAllText(Path.Combine(raiz, "AgroForm.Web", "Program.cs"));
 
             Assert.Contains("StartupPolicy.EsRutaAdminPermitida(path)", program, StringComparison.Ordinal);
+            Assert.Contains("context.Response.Redirect(\"/Administrador/Index\")", program, StringComparison.Ordinal);
             Assert.Contains("StartupPolicy.ValidarPublicBaseUrl(builder.Configuration[\"App:PublicBaseUrl\"])", program, StringComparison.Ordinal);
             Assert.Contains("!builder.Environment.IsDevelopment()", program, StringComparison.Ordinal);
             Assert.Contains("AddPolicy(\"registro\"", program, StringComparison.Ordinal);

@@ -1,4 +1,4 @@
-﻿<style>
+<style>
     #sidebar {
         display: flex;
         flex-direction: column;
@@ -72,7 +72,7 @@
                         <div class="small">Licencia <span id="licenciaSimulada">-</span></div>
                     </div>
                 </div>
-                <button type="button" class="btn btn-sm btn-outline-light" onclick="detenerSimulacion()" title="Salir de simulación">
+                <button type="button" id="btnDetenerSimulacion" class="btn btn-sm btn-outline-light" title="Salir de simulación">
                     <i class="ph ph-sign-out"></i>
                 </button>
             </div>
@@ -110,6 +110,16 @@
                     <li>
                         <a href="/Gasto/Index" class="sidebar-subitem">
                             Gastos
+                        </a>
+                    </li>
+                    <li>
+                        <a href="/PrecioGrano/Index" class="sidebar-subitem">
+                            Precios de grano
+                        </a>
+                    </li>
+                    <li>
+                        <a href="/Importacion/Index" class="sidebar-subitem">
+                            Importar campos y lotes
                         </a>
                     </li>
                 </ul>
@@ -205,13 +215,13 @@
 
             <ul class="dropdown-menu shadow border-0 w-100" aria-labelledby="userDropdown">
                 <li>
-                    <a class="dropdown-item d-flex align-items-center py-2" href="#" onclick="abrirModalPerfil(event)">
+                    <a class="dropdown-item d-flex align-items-center py-2" href="#" id="linkAbrirPerfil">
                         <i class="ph ph-user me-2"></i>
                         <span>Mi Perfil</span>
                     </a>
                 </li>
                 <li>
-                    <a class="dropdown-item d-flex align-items-center py-2" href="#" onclick="abrirModalConfiguracion(event)">
+                    <a class="dropdown-item d-flex align-items-center py-2" href="#" id="linkAbrirConfiguracion">
                         <i class="ph ph-gear me-2"></i>
                         <span>Preferencias</span>
                     </a>

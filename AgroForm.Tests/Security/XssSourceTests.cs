@@ -126,7 +126,12 @@ namespace AgroForm.Tests.Security
             var carpeta = Path.Combine(Raiz, "AgroForm.Web", "Views", "Shared", "Components");
             var infractores = new List<string>();
 
-            foreach (var archivo in Directory.GetFiles(carpeta, "*.cshtml", SearchOption.AllDirectories))
+            var archivos = Directory.GetFiles(carpeta, "*.cshtml", SearchOption.AllDirectories)
+                .Concat(Directory.GetFiles(
+                    Path.Combine(Raiz, "AgroForm.Web", "wwwroot", "js", "components"),
+                    "*.js", SearchOption.TopDirectoryOnly));
+
+            foreach (var archivo in archivos)
             {
                 var texto = File.ReadAllText(archivo);
                 if (texto.Contains("data-bs-html=\"true\"", StringComparison.Ordinal))
@@ -147,7 +152,7 @@ namespace AgroForm.Tests.Security
         public void TablaGastos_UsaTextoParaLaDescripcion()
         {
             var component = File.ReadAllText(Path.Combine(
-                Raiz, "AgroForm.Web", "Views", "Shared", "Components", "TablaGastos", "Default.cshtml"));
+                Raiz, "AgroForm.Web", "wwwroot", "js", "components", "tablaGastos.js"));
 
             Assert.Contains("text: descripcion", component);
             Assert.DoesNotContain("${descripcion}", component);
@@ -158,7 +163,7 @@ namespace AgroForm.Tests.Security
         public void ActividadReciente_EscapaTipoResponsableLoteYPopover()
         {
             var component = File.ReadAllText(Path.Combine(
-                Raiz, "AgroForm.Web", "Views", "Shared", "Components", "ActividadReciente", "Default.cshtml"));
+                Raiz, "AgroForm.Web", "wwwroot", "js", "components", "actividadReciente.js"));
 
             Assert.Contains("text: actividad.tipoActividad || 'Actividad'", component);
             Assert.Contains("text: actividad.responsable || 'Sin responsable'", component);

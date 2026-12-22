@@ -14,6 +14,14 @@
   - **Hecho:** marca **RindeCampo** unificada en UI, login, registro, layout, menú, PDFs, emails, manifest, `appsettings`, tests, landing y documentación viva. Landing inicial reescrita con la propuesta "Que tu campo rinda cuentas", planes tentativos (beta gratuita / Pro y Asesor próximamente), FAQ, datos estructurados (`schema.org`), `robots.txt`, `sitemap.xml` y `llms.txt`. `plans/landing-page-plan.md` marcado como superseded.
   - **Pendiente externo:** verificar/registrar `rindecampo.com.ar` (NIC.ar), marca en INPI (clases 9, 42, 35) y handles de redes; definir WhatsApp comercial y dominio verificado para Resend.
   - **Pendiente técnico de Fase 0:** P0.1/UAT/secretos, PWA móvil/offline, PDF de cierre compartible con marca del asesor, precio de grano configurable, importación Excel/KML, onboarding y entrevistas/design partners.
+- **2026-12-22 — Plan detallado de Fase 0**
+  - Se creó `plans/plan-fase-0-2026-12.md`: desglose de Fase 0 en sub-etapas 0.1 a 0.9 con estado, responsable, esfuerzo indicativo, checklist, criterios de aceptación, orden de ejecución en rieles paralelos, próximos 5 pasos y dependencias externas. Es el documento operativo para seguir los pendientes día a día; esta hoja de ruta conserva la visión de fases y gates.
+- **2026-12-22 — Sub-etapas 0.5 y 0.6 implementadas, revisadas y verificadas**
+  - **0.5 Precio de grano configurable y margen real:** entidad `PrecioGrano` con SQL/RLS/migración, service/controller, pantalla nueva y enlace en menú; `ReportService` sin precios hardcodeados (margen con precios por campaña/cultivo; `MargenDisponible=false` y aviso si falta precio); tests unitarios/integración/JS y cobertura 100% del código nuevo/modificado.
+  - **0.6 Importación de campos y lotes:** CSV/TSV/XLSX y KML/GeoJSON con vista previa/confirmación, límites de seguridad, centroide, atomicidad/compensación, serialización de concurrencia y pantalla nueva con enlace en menú; tests unitarios/integración/JS y cobertura 100% del código nuevo/modificado.
+  - Implementado con dos subagentes backend (archivos disjuntos) y revisado por `agroform-reviewer`; se corrigieron 2 hallazgos altos, 3 medios y 3 bajos antes de la verificación final.
+  - **Verificación final:** build 0 errores/0 advertencias; unitarios 1488/1488; integración 61/61; JS 154/154; typecheck/list OK; `security-static.spec.ts` 6/6; cobertura 100% en el código nuevo/modificado (corrida final focalizada: 157 tests, 100% líneas/ramas).
+  - **Pendiente/deuda:** comparativa de campos con margen configurado; idempotencia multi-instancia de importación (índice único SQL); XLSX primera hoja sin fórmulas; KML/GeoJSON solo polígonos simples; no se ejecutó DDL, deploy ni commit. Detalle en `docs/producto/implementacion-fase-0-2026-12-22.md` y `plans/plan-fase-0-2026-12.md`.
 
 ---
 
@@ -62,6 +70,8 @@
 ---
 
 ## 3. Fase 0 — Fundaciones y beta cerrada (22 dic 2026 – 28 feb 2027)
+
+**Plan detallado por sub-etapas:** `plans/plan-fase-0-2026-12.md` (sub-etapas 0.1–0.9, checklists, responsables, dependencias y próximos pasos). Este documento conserva la visión de fases y gates; el plan es la fuente operativa para el día a día.
 
 ### Objetivo
 

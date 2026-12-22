@@ -2,6 +2,7 @@ using AgroForm.Business.Contracts;
 using AgroForm.Data.DBContext;
 using AgroForm.Model;
 using AgroForm.Model.Actividades;
+using AgroForm.Model.Tenancy;
 using AgroForm.Business.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
@@ -12,9 +13,50 @@ namespace AgroForm.Business.Services
 {
     public class CatalogoService : ServiceBase<Catalogo>, ICatalogoService
     {
-        public CatalogoService(IUnitOfWork unitOfWork, ILogger<CatalogoService> logger, IUserContext userContext)
+        private readonly ITenantScopeAccessor _tenantAccessor;
+
+        public CatalogoService(IUnitOfWork unitOfWork, ILogger<CatalogoService> logger, IUserContext userContext, ITenantScopeAccessor tenantAccessor)
             : base(unitOfWork, logger, userContext)
         {
+            _tenantAccessor = tenantAccessor;
+        }
+
+        // La consola de administración de SuperAdmin opera sin licencia simulada:
+        // necesita leer y escribir catálogos globales o de cualquier licencia con
+        // un system scope explícito y acotado a cada operación.
+        private IDisposable? AbrirScopeConsolaAdmin()
+            => _userContext.IsSuperAdmin && !_userContext.IdLicencia.HasValue
+                ? _tenantAccessor.BeginSystemScope("consola admin de catálogos")
+                : null;
+
+        public override async Task<OperationResult<List<Catalogo>>> GetAllAsync()
+        {
+            using var scope = AbrirScopeConsolaAdmin();
+            return await base.GetAllAsync();
+        }
+
+        public override async Task<OperationResult<Catalogo>> GetByIdAsync(int id)
+        {
+            using var scope = AbrirScopeConsolaAdmin();
+            return await base.GetByIdAsync(id);
+        }
+
+        public override async Task<OperationResult<Catalogo>> CreateAsync(Catalogo entity)
+        {
+            using var scope = AbrirScopeConsolaAdmin();
+            return await base.CreateAsync(entity);
+        }
+
+        public override async Task<OperationResult<Catalogo>> UpdateAsync(Catalogo entity)
+        {
+            using var scope = AbrirScopeConsolaAdmin();
+            return await base.UpdateAsync(entity);
+        }
+
+        public override async Task<OperationResult> DeleteAsync(int id)
+        {
+            using var scope = AbrirScopeConsolaAdmin();
+            return await base.DeleteAsync(id);
         }
 
         public async Task<OperationResult<List<Catalogo>>> GetByType(TipoCatalogoEnum tipo)

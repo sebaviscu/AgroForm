@@ -14,6 +14,8 @@ namespace AgroForm.Web.Utilities
         public static bool EsRutaAdminPermitida(PathString path)
             => path.StartsWithSegments("/Administrador")
                || path.StartsWithSegments("/Licencia")
+               || path.StartsWithSegments("/Catalogo")
+               || path.StartsWithSegments("/Cultivo")
                || path.StartsWithSegments("/Access")
                || path.StartsWithSegments("/MailsEnviados")
                || path.StartsWithSegments("/Simulacion");

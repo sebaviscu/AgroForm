@@ -534,7 +534,7 @@ namespace AgroForm.Business.Services
                 reporte.AnalisisSuelo = BuildAnalisisSuelo(activosCiclos);
 
                 // --- 2.6 Costos y Rentabilidad ---
-                reporte.CostosRentabilidad = BuildCostosRentabilidad(lotes, activosCiclos, gastos, idCampaniaEfectiva);
+                reporte.CostosRentabilidad = await BuildCostosRentabilidad(lotes, activosCiclos, gastos, idCampaniaEfectiva);
 
                 // --- 2.7 Rendimiento y Cosecha ---
                 reporte.RendimientoCosecha = BuildRendimientoCosecha(activosCiclos, todosCiclos);
@@ -1413,7 +1413,7 @@ namespace AgroForm.Business.Services
             };
         }
 
-        private CostosRentabilidadDto BuildCostosRentabilidad(
+        private async Task<CostosRentabilidadDto> BuildCostosRentabilidad(
             List<Lote> lotes,
             List<CicloCultivo> activosCiclos,
             List<Gasto> gastos,
@@ -1500,28 +1500,78 @@ namespace AgroForm.Business.Services
             costos.CostoPorHaARS = superficieTotal > 0 ? Math.Round(totalARS / superficieTotal, 2) : totalARS;
             costos.CostoPorHaUSD = superficieTotal > 0 ? Math.Round(totalUSD / superficieTotal, 2) : totalUSD;
 
-            // Margen estimado (usando rendimiento * precio estimado - costos)
-            var ultimaCosecha = activosCiclos
-                .SelectMany(cc => cc.Cosechas)
-                .OrderByDescending(c => c.Fecha)
-                .FirstOrDefault();
+            // Margen real: producción por campaña/cultivo valuada al precio de grano
+            // configurado. Si falta precio para algún cultivo no se estima un margen.
+            costos.MargenDisponible = false;
+            costos.PrecioConfigurado = false;
 
-            if (ultimaCosecha?.Rendimiento.HasValue == true && superficieTotal > 0)
+            var superficiePorLote = lotes.ToDictionary(l => l.Id, l => l.SuperficieHectareas ?? 0m);
+            var produccionPorClave = new Dictionary<(int IdCampania, int IdCultivo), decimal>();
+
+            foreach (var ciclo in activosCiclos)
             {
-                var produccionTotal = ultimaCosecha.Rendimiento.Value * superficieTotal;
-                // Precio estimado de referencia (esto deberÃ­a venir de una config)
-                const decimal precioReferenciaARS = 250000; // $ARS por tonelada
-                const decimal precioReferenciaUSD = 250;    // USD por tonelada
+                var superficieLote = superficiePorLote[ciclo.IdLote];
+                foreach (var cosecha in ciclo.Cosechas)
+                {
+                    if (!cosecha.Rendimiento.HasValue)
+                        continue;
 
-                var ingresoARS = produccionTotal * precioReferenciaARS;
-                var ingresoUSD = produccionTotal * precioReferenciaUSD;
+                    var superficie = cosecha.SuperficieCosechada ?? superficieLote;
+                    if (superficie <= 0)
+                        continue;
 
-                costos.MargenEstimadoARS = Math.Round(ingresoARS - totalARS, 2);
-                costos.MargenEstimadoUSD = Math.Round(ingresoUSD - totalUSD, 2);
-
-                if (totalARS > 0)
-                    costos.RentabilidadProyectada = Math.Round((ingresoARS - totalARS) / totalARS * 100, 1);
+                    var clave = (ciclo.IdCampania, ciclo.IdCultivo);
+                    produccionPorClave[clave] = produccionPorClave.GetValueOrDefault(clave)
+                        + cosecha.Rendimiento.Value * superficie;
+                }
             }
+
+            if (produccionPorClave.Count == 0)
+            {
+                costos.MensajeMargen = "Sin cosechas con rendimiento para calcular el margen.";
+                return costos;
+            }
+
+            var campanias = produccionPorClave.Keys.Select(k => k.IdCampania).Distinct().ToList();
+            var cultivos = produccionPorClave.Keys.Select(k => k.IdCultivo).Distinct().ToList();
+            var precios = await _unitOfWork.Repository<PrecioGrano>().Query()
+                .AsNoTracking()
+                .Where(p => campanias.Contains(p.IdCampania) && cultivos.Contains(p.IdCultivo))
+                .ToListAsync();
+
+            var preciosPorClave = new Dictionary<(int IdCampania, int IdCultivo), PrecioGrano>();
+            foreach (var precio in precios)
+                preciosPorClave[(precio.IdCampania, precio.IdCultivo)] = precio;
+
+            decimal ingresoARS = 0m;
+            decimal ingresoUSD = 0m;
+            var faltaPrecio = false;
+
+            foreach (var (clave, produccion) in produccionPorClave)
+            {
+                if (!preciosPorClave.TryGetValue(clave, out var precio))
+                {
+                    faltaPrecio = true;
+                    break;
+                }
+
+                ingresoARS += produccion * precio.PrecioToneladaARS;
+                ingresoUSD += produccion * precio.PrecioToneladaUSD;
+            }
+
+            if (faltaPrecio)
+            {
+                costos.MensajeMargen = "Falta configurar el precio de grano para la campaña y cultivo del reporte.";
+                return costos;
+            }
+
+            costos.PrecioConfigurado = true;
+            costos.MargenDisponible = true;
+            costos.MargenEstimadoARS = Math.Round(ingresoARS - totalARS, 2);
+            costos.MargenEstimadoUSD = Math.Round(ingresoUSD - totalUSD, 2);
+
+            if (totalARS > 0)
+                costos.RentabilidadProyectada = Math.Round((ingresoARS - totalARS) / totalARS * 100, 1);
 
             return costos;
         }

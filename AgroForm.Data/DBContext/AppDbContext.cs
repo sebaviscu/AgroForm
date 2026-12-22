@@ -73,6 +73,7 @@ namespace AgroForm.Data.DBContext
         public DbSet<CicloCultivo> CicloCultivos { get; set; }
         public DbSet<ReporteCierreCampania> ReportesCierreCampania { get; set; }
         public DbSet<Gasto> Gastos { get; set; }
+        public DbSet<PrecioGrano> PreciosGrano { get; set; }
 
         // Satelital
         public DbSet<IndiceSatelital> IndicesSatelitales { get; set; }
@@ -1174,6 +1175,42 @@ namespace AgroForm.Data.DBContext
                     .WithMany(_=>_.Gastos)
                     .HasForeignKey(e => e.IdCampania)
                     .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasOne<Licencia>()
+                    .WithMany()
+                    .HasForeignKey(e => e.IdLicencia)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<PrecioGrano>(entity =>
+            {
+                entity.ToTable("PreciosGrano");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.PrecioTonelada).HasColumnType("decimal(18,2)");
+                entity.Property(e => e.PrecioToneladaARS).HasColumnType("decimal(18,2)");
+                entity.Property(e => e.PrecioToneladaUSD).HasColumnType("decimal(18,2)");
+                entity.Property(e => e.FechaVigencia).HasColumnType("date");
+
+                entity.HasIndex(e => e.IdLicencia);
+                entity.HasIndex(e => new { e.IdLicencia, e.IdCampania });
+                entity.HasIndex(e => new { e.IdLicencia, e.IdCampania, e.IdCultivo })
+                    .IsUnique()
+                    .HasDatabaseName("UX_PreciosGrano_IdLicencia_IdCampania_IdCultivo");
+
+                entity.HasOne(e => e.Moneda)
+                    .WithMany()
+                    .HasForeignKey(e => e.IdMoneda)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(e => e.Campania)
+                    .WithMany()
+                    .HasForeignKey(e => e.IdCampania)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(e => e.Cultivo)
+                    .WithMany()
+                    .HasForeignKey(e => e.IdCultivo)
+                    .OnDelete(DeleteBehavior.Restrict);
 
                 entity.HasOne<Licencia>()
                     .WithMany()

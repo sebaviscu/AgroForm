@@ -1,15 +1,19 @@
 using AgroForm.Business.Services;
 using AgroForm.Business.Contracts;
 using AgroForm.Model;
+using AgroForm.Model.Tenancy;
 using AgroForm.Data.DBContext;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.EntityFrameworkCore;
 using Moq;
 using System;
 using System.Linq;
+using System.Security.Claims;
 using System.Threading.Tasks;
 using Xunit;
+using static AgroForm.Model.EnumClass;
 
 namespace AgroForm.Tests.Services
 {
@@ -980,6 +984,99 @@ namespace AgroForm.Tests.Services
             // Assert
             Assert.False(result.Success);
             Assert.Equal("NOT_FOUND", result.ErrorCode);
+        }
+
+        #endregion
+
+        #region Consola de administración (SuperAdmin sin licencia)
+
+        private void ConfigurarSuperAdminSinLicencia()
+        {
+            var httpContextAccessor = ServiceProvider.GetRequiredService<IHttpContextAccessor>();
+            var claims = new[]
+            {
+                new Claim(ClaimTypes.Name, "superadmin"),
+                new Claim(ClaimTypes.NameIdentifier, "99"),
+                new Claim(ClaimTypes.Role, ((int)Roles.SuperAdmin).ToString()),
+                new Claim("Moneda", ((int)Monedas.Peso).ToString())
+            };
+            httpContextAccessor.HttpContext!.User = new ClaimsPrincipal(
+                new ClaimsIdentity(claims, "TestAuthentication"));
+            TenantAccessor.Default = new TenantScope(null, null, 99, "superadmin", esSuperAdmin: true);
+        }
+
+        [Fact]
+        public async Task GetAllAsync_SuperAdminSinLicencia_DebeVerCultivosDeTodasLasLicencias()
+        {
+            await AddTestDataAsync(new Cultivo
+            {
+                Id = 1,
+                Nombre = "Trigo Global",
+                Orden = 1,
+                Activo = true
+            });
+            await AddTestDataAsync(new Cultivo
+            {
+                Id = 2,
+                Nombre = "Maiz Licencia 1",
+                Orden = 2,
+                Activo = true,
+                IdLicencia = 1
+            });
+            await AddTestDataAsync(new Cultivo
+            {
+                Id = 3,
+                Nombre = "Soja Licencia 2",
+                Orden = 3,
+                Activo = true,
+                IdLicencia = 2
+            });
+
+            ConfigurarSuperAdminSinLicencia();
+
+            var result = await _cultivoService.GetAllAsync();
+
+            Assert.True(result.Success);
+            Assert.Equal(3, result.Data.Count);
+            Assert.Contains(result.Data, c => c.Id == 1);
+            Assert.Contains(result.Data, c => c.Id == 2);
+            Assert.Contains(result.Data, c => c.Id == 3);
+        }
+
+        [Fact]
+        public async Task ConsolaAdmin_SuperAdminSinLicencia_DebeCrearObtenerActualizarYEliminarCultivo()
+        {
+            ConfigurarSuperAdminSinLicencia();
+
+            var creado = await _cultivoService.CreateAsync(new Cultivo
+            {
+                Nombre = "Cultivo Global",
+                Orden = 1,
+                Activo = true
+            });
+            Assert.True(creado.Success);
+            Assert.Null(creado.Data.IdLicencia);
+
+            var obtenido = await _cultivoService.GetByIdAsync(creado.Data.Id);
+            Assert.True(obtenido.Success);
+
+            var actualizado = await _cultivoService.UpdateAsync(new Cultivo
+            {
+                Id = creado.Data.Id,
+                Nombre = "Cultivo Global Editado",
+                Orden = 2,
+                Activo = false
+            });
+            Assert.True(actualizado.Success);
+            Assert.Equal("Cultivo Global Editado", actualizado.Data.Nombre);
+
+            var eliminado = await _cultivoService.DeleteAsync(creado.Data.Id);
+            Assert.True(eliminado.Success);
+
+            using (TenantAccessor.BeginSystemScope("assert consola admin cultivo"))
+            {
+                Assert.False(await DbContext.Cultivos.AsNoTracking().AnyAsync(c => c.Id == creado.Data.Id));
+            }
         }
 
         #endregion

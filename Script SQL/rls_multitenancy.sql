@@ -394,6 +394,7 @@ CREATE SECURITY POLICY dbo.TenantPolicy
     ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.Usuarios,
     ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.TokensUsuario,
     ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.Notificaciones,
+    ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.PreciosGrano,
 
     -- Escrituras: ninguna fila puede nacer, quedar asignada ni borrarse
     -- fuera de la licencia de la sesión o de un scope de sistema.
@@ -481,7 +482,10 @@ CREATE SECURITY POLICY dbo.TenantPolicy
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.TokensUsuario BEFORE DELETE,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.Usuarios AFTER INSERT,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.Usuarios AFTER UPDATE,
-    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.Usuarios BEFORE DELETE
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.Usuarios BEFORE DELETE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.PreciosGrano AFTER INSERT,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.PreciosGrano AFTER UPDATE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.PreciosGrano BEFORE DELETE
     WITH (STATE = ON);
 GO
 

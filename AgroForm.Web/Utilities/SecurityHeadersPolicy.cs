@@ -2,18 +2,22 @@ namespace AgroForm.Web.Utilities
 {
     /// <summary>
     /// Headers de seguridad HTTP y política de caché de estáticos.
-    /// La CSP se envía primero en Report-Only para inventariar violaciones sin
-    /// romper la UI existente (incluye scripts inline heredados).
+    /// La CSP se envía en modo enforcement: los scripts solo pueden cargarse
+    /// desde el propio origen y no se permiten handlers inline. Las librerías
+    /// front-end están self-hosteadas en wwwroot/lib y los datos del servidor
+    /// se pasan por atributos data-*.
+    /// Deuda residual: style-src mantiene 'unsafe-inline' por la gran cantidad
+    /// de estilos y atributos style inline existentes en las vistas/plugins.
     /// </summary>
     public static class SecurityHeadersPolicy
     {
-        public const string ContentSecurityPolicyReportOnly =
-            "default-src 'self'; base-uri 'self'; frame-ancestors 'none'; object-src 'none'; " +
-            "script-src 'self' 'unsafe-inline' https://code.jquery.com https://cdn.jsdelivr.net " +
-            "https://cdnjs.cloudflare.com https://cdn.datatables.net https://unpkg.com; " +
-            "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com " +
-            "https://cdn.datatables.net https://unpkg.com; " +
-            "img-src 'self' data: blob: https:; font-src 'self' data: https:; " +
+        public const string ContentSecurityPolicy =
+            "default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; " +
+            "script-src 'self'; script-src-attr 'none'; " +
+            "style-src 'self' 'unsafe-inline'; " +
+            "img-src 'self' data: blob: https://server.arcgisonline.com https://*.tile.openstreetmap.org " +
+            "https://mt0.google.com https://mt1.google.com https://mt2.google.com https://mt3.google.com; " +
+            "font-src 'self' data:; " +
             "connect-src 'self'; worker-src 'self'; manifest-src 'self'; media-src 'self'";
 
         public const string PermissionsPolicy =
@@ -26,7 +30,7 @@ namespace AgroForm.Web.Utilities
             headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
             headers["Permissions-Policy"] = PermissionsPolicy;
             headers["Cross-Origin-Opener-Policy"] = "same-origin-allow-popups";
-            headers["Content-Security-Policy-Report-Only"] = ContentSecurityPolicyReportOnly;
+            headers["Content-Security-Policy"] = ContentSecurityPolicy;
         }
 
         /// <summary>

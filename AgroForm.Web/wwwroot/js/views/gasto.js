@@ -346,7 +346,7 @@ function recargarCuadrosSuperiores() {
 function inicializarDataTable() {
     table = $('#tblGasto').DataTable({
         language: {
-            url: '//cdn.datatables.net/plug-ins/2.2.2/i18n/es-ES.json'
+            url: '/lib/datatables/2.2.2/i18n/es-ES.json'
         },
         dom: '<"row"<"col-md-6"B><"col-md-6"f>>rt<"row"<"col-md-6"l><"col-md-6"p>>',
         buttons: {

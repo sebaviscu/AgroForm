@@ -1,10 +1,8 @@
-﻿@{
+@{
     ViewData["Title"] = "Informe Integral del Campo";
 }
 
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
-      integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
-      crossorigin="" />
+<link rel="stylesheet" href="~/lib/leaflet/1.9.4/leaflet.css" asp-append-version="true" />
 
 <div class="container-fluid">
     <!-- Header -->
@@ -16,10 +14,10 @@
             <p class="text-muted mb-0">Análisis completo del campo y sus lotes</p>
         </div>
         <div class="d-flex gap-2">
-            <button class="btn btn-outline-secondary btn-sm" onclick="mostrarAyudaReporte()" title="¿Cómo se calcula este informe?">
+            <button class="btn btn-outline-secondary btn-sm" id="btnAyudaReporteCampo" title="¿Cómo se calcula este informe?">
                 <i class="ph ph-question me-1"></i> Ayuda
             </button>
-            <button class="btn btn-primary btn-sm" onclick="exportarPDF()" title="Exportar PDF con todos los tabs">
+            <button class="btn btn-primary btn-sm" id="btnExportarPdfCampo" title="Exportar PDF con todos los tabs">
                 <i class="ph ph-file-pdf me-1"></i> PDF
             </button>
         </div>
@@ -315,7 +313,7 @@
                                     <li>Cada labor registrada (siembra, fertilización, pulverización, etc.) tiene un costo asociado que se suma al total.</li>
                                     <li>Los costos se expresan tanto en <strong>pesos argentinos (ARS)</strong> como en <strong>dólares (USD)</strong>.</li>
                                     <li><strong>Costo por hectárea:</strong> Se divide el costo total entre la superficie total del campo.</li>
-                                    <li><strong>Margen estimado:</strong> Diferencia entre el ingreso estimado por venta de la producción y los costos totales.</li>
+                                    <li><strong>Margen estimado:</strong> Diferencia entre el ingreso estimado por venta de la producción (según los precios de grano configurados por campaña y cultivo) y los costos totales. Si falta el precio de algún cultivo, no se calcula el margen y se muestra el aviso correspondiente.</li>
                                     <li><strong>Rentabilidad proyectada:</strong> Porcentaje de retorno sobre la inversión, calculado como (margen / costo total) × 100.</li>
                                 </ul>
                             </div>
@@ -419,18 +417,9 @@
 </div>
 
 @section Scripts {
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
-            integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
-            crossorigin=""></script>
+    <script src="~/lib/chart.js/4.4.0/chart.umd.min.js" asp-append-version="true"></script>
+    <script src="~/lib/html2canvas/1.4.1/html2canvas.min.js" asp-append-version="true"></script>
+    <script src="~/lib/jspdf/2.5.1/jspdf.umd.min.js" asp-append-version="true"></script>
+    <script src="~/lib/leaflet/1.9.4/leaflet.js" asp-append-version="true"></script>
     <script src="~/js/views/reporteCampos.js" asp-append-version="true"></script>
-    <script>
-        // Initialize Bootstrap tooltips
-        document.addEventListener('DOMContentLoaded', function () {
-            var tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'));
-            tooltipTriggerList.map(function (el) { return new bootstrap.Tooltip(el); });
-        });
-    </script>
 }

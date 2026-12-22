@@ -67,6 +67,7 @@ Cuatro capas; no agregues consultas que salteen el filtro:
 - Auth por cookie, esquema `"AgroFormAuth"`. Controllers con `[Authorize(AuthenticationSchemes = "AgroFormAuth")]`; acciones sensibles con `ValidarAutorizacion(new[] { Roles.Administrador })` (`SuperAdmin` siempre pasa).
 - `AutoValidateAntiforgeryToken` es global. El header configurado es `X-CSRF-TOKEN`; `site.js` lee el token del input `__RequestVerificationToken` (la cookie es HttpOnly) y lo agrega a los `$.ajax`. No uses el header `RequestVerificationToken`.
 - Cookies `SecurePolicy.Always` y redirección HTTPS: usá `https://localhost:7001`.
+- Librerías front-end self-host en `AgroForm.Web/wwwroot/lib/<paquete>/<version>/` (inventario y licencias en `wwwroot/lib/README.md`). No agregues CDNs, scripts inline ejecutables ni atributos `on*`: la CSP de `SecurityHeadersPolicy` es enforce (`script-src 'self'`, `script-src-attr 'none'`). Los datos de servidor para JS van por atributos `data-*`, no en scripts inline.
 - Vistas en `AgroForm.Web/Views/`; JS de vista en `wwwroot/js/views/`. Usá jQuery `$.ajax`, DataTables, Bootstrap 5 y SweetAlert; no `fetch` en código nuevo (hay `fetch` legacy en `_Layout`).
 - Helpers globales en `site.js`: `mostrarConfirmacion`, `mostrarExito`, `mostrarError`, `mostrarInfo`, `mostrarLoading`.
 - No uses `@Html.Raw` con datos de usuario ni `innerHTML` sin escapar.

@@ -206,4 +206,53 @@ BEGIN
 END
 GO
 
+/* 8. Precio de grano configurable por campania y cultivo.
+   Tabla nueva: no requiere backfill y tolera reaplicaciones. */
+IF OBJECT_ID(N'dbo.PreciosGrano', N'U') IS NULL
+   AND OBJECT_ID(N'dbo.Campanias', N'U') IS NOT NULL
+   AND OBJECT_ID(N'dbo.Cultivos', N'U') IS NOT NULL
+   AND OBJECT_ID(N'dbo.Monedas', N'U') IS NOT NULL
+BEGIN
+    CREATE TABLE dbo.PreciosGrano (
+        Id INT IDENTITY(1,1) PRIMARY KEY,
+        IdLicencia INT NOT NULL,
+        IdCampania INT NOT NULL,
+        IdCultivo INT NOT NULL,
+        IdMoneda INT NOT NULL,
+        PrecioTonelada DECIMAL(18,2) NOT NULL,
+        PrecioToneladaARS DECIMAL(18,2) NOT NULL,
+        PrecioToneladaUSD DECIMAL(18,2) NOT NULL,
+        FechaVigencia DATE NOT NULL,
+        RegistrationDate DATETIME NULL,
+        RegistrationUser NVARCHAR(150) NULL,
+        ModificationDate DATETIME NULL,
+        ModificationUser NVARCHAR(150) NULL,
+
+        CONSTRAINT FK_PreciosGrano_Licencias FOREIGN KEY (IdLicencia)
+            REFERENCES dbo.Licencias(Id) ON DELETE CASCADE,
+        CONSTRAINT FK_PreciosGrano_Campanias FOREIGN KEY (IdCampania)
+            REFERENCES dbo.Campanias(Id) ON DELETE NO ACTION,
+        CONSTRAINT FK_PreciosGrano_Cultivos FOREIGN KEY (IdCultivo)
+            REFERENCES dbo.Cultivos(Id) ON DELETE NO ACTION,
+        CONSTRAINT FK_PreciosGrano_Monedas FOREIGN KEY (IdMoneda)
+            REFERENCES dbo.Monedas(Id) ON DELETE NO ACTION
+    );
+END
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_PreciosGrano_IdLicencia_IdCampania_IdCultivo' AND object_id = OBJECT_ID(N'dbo.PreciosGrano'))
+   AND OBJECT_ID(N'dbo.PreciosGrano', N'U') IS NOT NULL
+    CREATE UNIQUE INDEX UX_PreciosGrano_IdLicencia_IdCampania_IdCultivo ON dbo.PreciosGrano(IdLicencia, IdCampania, IdCultivo);
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_PreciosGrano_IdLicencia' AND object_id = OBJECT_ID(N'dbo.PreciosGrano'))
+   AND OBJECT_ID(N'dbo.PreciosGrano', N'U') IS NOT NULL
+    CREATE INDEX IX_PreciosGrano_IdLicencia ON dbo.PreciosGrano(IdLicencia);
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_PreciosGrano_IdLicencia_IdCampania' AND object_id = OBJECT_ID(N'dbo.PreciosGrano'))
+   AND OBJECT_ID(N'dbo.PreciosGrano', N'U') IS NOT NULL
+    CREATE INDEX IX_PreciosGrano_IdLicencia_IdCampania ON dbo.PreciosGrano(IdLicencia, IdCampania);
+GO
+
 PRINT 'Migración incremental aplicada. Continuar con fks_compuestas.sql y rls_multitenancy.sql.';

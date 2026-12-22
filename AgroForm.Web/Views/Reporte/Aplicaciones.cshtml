@@ -3,7 +3,7 @@
     ViewData["Title"] = "Reporte de Aplicaciones Agrícolas";
 }
 
-<div class="container-fluid py-3">
+<div class="container-fluid py-3" id="reporteAplicacionesData" data-model="@System.Text.Json.JsonSerializer.Serialize(new { campanias = Model.Campanias.Select(c => new { c.Id, c.Nombre }), campos = Model.Campos.Select(c => new { c.Id, c.Nombre }), cultivos = Model.Cultivos.Select(c => new { c.Id, c.Nombre }), productos = Model.Productos.Select(p => new { p.Id, p.Nombre }) })">
     <!-- ===== Header ===== -->
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-3">
         <div>
@@ -13,10 +13,10 @@
             <p class="text-muted mb-0 small">Pulverizaciones y Fertilizaciones - Análisis completo de insumos y costos</p>
         </div>
         <div class="d-flex gap-2 mt-2 mt-md-0">
-            <button class="btn btn-outline-success btn-sm" onclick="exportarExcel()" title="Exportar a Excel">
+            <button class="btn btn-outline-success btn-sm" id="btnExportarExcelAplicaciones" title="Exportar a Excel">
                 <i class="ph ph-file-xls"></i> Excel
             </button>
-            <button class="btn btn-outline-danger btn-sm" onclick="exportarPDF()" title="Exportar a PDF">
+            <button class="btn btn-outline-danger btn-sm" id="btnExportarPDFAplicaciones" title="Exportar a PDF">
                 <i class="ph ph-file-pdf"></i> PDF
             </button>
             <button class="btn btn-outline-secondary btn-sm" type="button" data-bs-toggle="modal" data-bs-target="#helpModal">
@@ -92,7 +92,7 @@
                     <input type="date" id="filtroFechaHasta" class="form-control form-control-sm" />
                 </div>
                 <div class="col-md-2 d-flex align-items-end">
-                    <button class="btn btn-primary btn-sm w-100" onclick="cargarDatos()">
+                    <button class="btn btn-primary btn-sm w-100" id="btnCargarReporteAplicaciones">
                         <i class="ph ph-magnifying-glass me-1"></i>Generar Reporte
                     </button>
                 </div>
@@ -456,20 +456,10 @@
 
 <!-- Scripts de librerías externas -->
 @section Scripts {
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
-
-    <!-- Pasar datos del servidor al cliente -->
-    <script>
-        window.aplicacionesModel = {
-            campanias: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Campanias.Select(c => new { c.Id, c.Nombre }))),
-            campos: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Campos.Select(c => new { c.Id, c.Nombre }))),
-            cultivos: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Cultivos.Select(c => new { c.Id, c.Nombre }))),
-            productos: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Productos.Select(p => new { p.Id, p.Nombre })))
-        };
-    </script>
-    <script src="~/js/views/reporteAplicaciones.js" asp-append-version="true"></script>
+    <script src="~/lib/chart.js/4.4.0/chart.umd.min.js" asp-append-version="true"></script>
+    <script src="~/lib/chartjs-plugin-datalabels/2.2.0/chartjs-plugin-datalabels.min.js" asp-append-version="true"></script>
+    <script src="~/lib/xlsx/0.18.5/xlsx.full.min.js" asp-append-version="true"></script>
+    <script src="~/lib/html2canvas/1.4.1/html2canvas.min.js" asp-append-version="true"></script>
+    <script src="~/lib/jspdf/2.5.1/jspdf.umd.min.js" asp-append-version="true"></script>
+<script src="~/js/views/reporteAplicaciones.js" asp-append-version="true"></script>
 }

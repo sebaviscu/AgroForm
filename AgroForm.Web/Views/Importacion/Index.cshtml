@@ -1,0 +1,149 @@
+@model AgroForm.Web.Models.ImportacionVM
+@{
+    ViewData["Title"] = "Importar campos y lotes";
+}
+
+<div class="container-fluid">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+        <div>
+            <h1 class="h3 fw-bold mb-1">
+                <i class="ph ph-upload-simple text-primary me-2"></i>Importar campos y lotes
+            </h1>
+            <p class="text-muted mb-0">
+                Cargá campos y lotes desde CSV, TSV o Excel, y lotes con polígono desde KML o GeoJSON.
+            </p>
+        </div>
+        <a href="/Importacion/DescargarPlantilla" class="btn btn-outline-secondary" id="btnDescargarPlantilla">
+            <i class="ph ph-download-simple me-1"></i>Descargar plantilla CSV
+        </a>
+    </div>
+
+    <div class="card shadow-sm mb-4">
+        <div class="card-body">
+            <form id="formImportacion" enctype="multipart/form-data"
+                  data-max-bytes="@Model.MaxBytes" data-max-filas="@Model.MaxFilas">
+                @Html.AntiForgeryToken()
+
+                <div class="row g-3 align-items-end">
+                    <div class="col-12 col-lg-6">
+                        <label for="archivoImportacion" class="form-label">Archivo a importar</label>
+                        <input type="file" class="form-control" id="archivoImportacion" name="archivo"
+                               accept="@Model.AcceptArchivo" required />
+                        <div class="form-text">
+                            Formatos permitidos: CSV, TSV, XLSX, KML y GeoJSON. Tamaño máximo: @Model.TamanoMaximoTexto.
+                            Máximo @Model.MaxFilas filas por archivo.
+                        </div>
+                        <div class="small text-muted mt-1" id="nombreArchivoSeleccionado"></div>
+                    </div>
+                    <div class="col-12 col-lg-4">
+                        <label for="campoPorDefecto" class="form-label">Campo destino (opcional)</label>
+                        <input type="text" class="form-control" id="campoPorDefecto" name="campoPorDefecto"
+                               maxlength="150" placeholder="Ej.: Campo Norte" />
+                        <div class="form-text">
+                            Se usa cuando el archivo no indica el campo (por ejemplo, KML o GeoJSON sin propiedad campo).
+                        </div>
+                    </div>
+                    <div class="col-12 col-lg-2 d-flex gap-2">
+                        <button type="button" class="btn btn-primary w-100" id="btnPrevisualizar">
+                            <i class="ph ph-magnifying-glass me-1"></i>Previsualizar
+                        </button>
+                    </div>
+                </div>
+
+                <div class="alert alert-secondary small mt-3 mb-0" role="note">
+                    <i class="ph ph-info me-1"></i>
+                    Columnas reconocidas en CSV/TSV/XLSX: <strong>Campo</strong>, <strong>Lote</strong>,
+                    <strong>Superficie (Ha)</strong>, <strong>Latitud</strong>, <strong>Longitud</strong> y
+                    <strong>Ubicación</strong>. Los números aceptan coma decimal (es-AR) o punto.
+                    Cada campo nuevo requiere latitud y longitud, o un polígono con coordenadas.
+                    En KML/GeoJSON cada lote debe tener un único polígono simple (sin huecos ni multipolígonos)
+                    y se usa su centroide si no hay coordenadas explícitas. En XLSX se importa la primera hoja del libro.
+                    Si cambiás el campo destino, volvé a previsualizar antes de confirmar.
+                </div>
+
+                <div class="d-flex justify-content-end mt-3">
+                    <button type="button" class="btn btn-success" id="btnConfirmar" disabled>
+                        <i class="ph ph-check-circle me-1"></i>Confirmar importación
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div id="importacionAlerta" class="alert d-none" role="alert"></div>
+
+    <div class="card shadow-sm mb-4 d-none" id="seccionPreview">
+        <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div>
+                <h5 class="mb-0"><i class="ph ph-list-checks me-1"></i>Vista previa</h5>
+                <small class="text-muted" id="previewResumen"></small>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                <span class="badge bg-secondary">Total: <span id="previewTotal">0</span></span>
+                <span class="badge bg-success">Válidas: <span id="previewValidas">0</span></span>
+                <span class="badge bg-warning text-dark">Omitidas: <span id="previewOmitidas">0</span></span>
+                <span class="badge bg-danger">Con error: <span id="previewErrores">0</span></span>
+            </div>
+        </div>
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-sm table-striped table-hover align-middle mb-0" id="tblPreview">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Fila</th>
+                            <th>Campo</th>
+                            <th>Lote</th>
+                            <th class="text-end">Superficie (Ha)</th>
+                            <th class="text-end">Latitud</th>
+                            <th class="text-end">Longitud</th>
+                            <th class="text-center">Polígono</th>
+                            <th>Estado</th>
+                            <th>Detalle</th>
+                        </tr>
+                    </thead>
+                    <tbody id="previewBody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="card shadow-sm mb-4 d-none" id="seccionResultado">
+        <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div>
+                <h5 class="mb-0"><i class="ph ph-check-square me-1"></i>Resultado de la importación</h5>
+                <small class="text-muted" id="resultadoResumen"></small>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                <span class="badge bg-success">Campos creados: <span id="resultadoCampos">0</span></span>
+                <span class="badge bg-primary">Lotes creados: <span id="resultadoLotes">0</span></span>
+                <span class="badge bg-secondary">Omitidas: <span id="resultadoOmitidos">0</span></span>
+                <span class="badge bg-danger">Con error: <span id="resultadoErrores">0</span></span>
+            </div>
+        </div>
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-sm table-striped table-hover align-middle mb-0" id="tblResultado">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Fila</th>
+                            <th>Campo</th>
+                            <th>Lote</th>
+                            <th class="text-end">Superficie (Ha)</th>
+                            <th class="text-end">Latitud</th>
+                            <th class="text-end">Longitud</th>
+                            <th class="text-center">Polígono</th>
+                            <th>Estado</th>
+                            <th>Detalle</th>
+                        </tr>
+                    </thead>
+                    <tbody id="resultadoBody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/views/importacion-core.js" asp-append-version="true"></script>
+    <script src="~/js/views/importacion.js" asp-append-version="true"></script>
+}

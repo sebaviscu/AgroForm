@@ -766,6 +766,39 @@ CREATE TABLE Gastos (
         REFERENCES Licencias(Id) ON DELETE CASCADE
 );
 
+-- ============================================
+-- TABLA: PreciosGrano (precio de grano por licencia/campania/cultivo)
+-- ============================================
+CREATE TABLE PreciosGrano (
+    Id INT IDENTITY(1,1) PRIMARY KEY,
+    IdLicencia INT NOT NULL,
+    IdCampania INT NOT NULL,
+    IdCultivo INT NOT NULL,
+    IdMoneda INT NOT NULL,
+    PrecioTonelada DECIMAL(18,2) NOT NULL,
+    PrecioToneladaARS DECIMAL(18,2) NOT NULL,
+    PrecioToneladaUSD DECIMAL(18,2) NOT NULL,
+    FechaVigencia DATE NOT NULL,
+    RegistrationDate DATETIME NULL,
+    RegistrationUser NVARCHAR(150) NULL,
+    ModificationDate DATETIME NULL,
+    ModificationUser NVARCHAR(150) NULL,
+
+    CONSTRAINT FK_PreciosGrano_Licencias FOREIGN KEY (IdLicencia)
+        REFERENCES Licencias(Id) ON DELETE CASCADE,
+    CONSTRAINT FK_PreciosGrano_Campanias FOREIGN KEY (IdCampania)
+        REFERENCES Campanias(Id) ON DELETE NO ACTION,
+    CONSTRAINT FK_PreciosGrano_Cultivos FOREIGN KEY (IdCultivo)
+        REFERENCES Cultivos(Id) ON DELETE NO ACTION,
+    CONSTRAINT FK_PreciosGrano_Monedas FOREIGN KEY (IdMoneda)
+        REFERENCES Monedas(Id) ON DELETE NO ACTION
+);
+
+CREATE UNIQUE INDEX UX_PreciosGrano_IdLicencia_IdCampania_IdCultivo
+    ON PreciosGrano (IdLicencia, IdCampania, IdCultivo);
+CREATE INDEX IX_PreciosGrano_IdLicencia ON PreciosGrano (IdLicencia);
+CREATE INDEX IX_PreciosGrano_IdLicencia_IdCampania ON PreciosGrano (IdLicencia, IdCampania);
+
 GO
 
 

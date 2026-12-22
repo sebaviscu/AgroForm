@@ -8,6 +8,17 @@ let currentCampoId = 0;
 
 $(document).ready(function () {
     cargarCampos();
+    $('#btnAyudaReporteCampo').on('click', mostrarAyudaReporte);
+    $('#btnExportarPdfCampo').on('click', exportarPDF);
+    $(document).on('click', '[data-action="reintentar-reporte"]', function (e) {
+        e.preventDefault();
+        generarReporte();
+    });
+    $(document).on('click', '[data-action="toggle-historial"]', function () {
+        toggleHistorial(this);
+    });
+    var tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'));
+    tooltipTriggerList.map(function (el) { return new bootstrap.Tooltip(el); });
 
     // Event: Select campo
     $('#selectCampos').on('change', function () {
@@ -59,9 +70,9 @@ function autoCargarCampo(idCampo) {
                 <i class="ph ph-warning-circle display-1 text-warning mb-3"></i>
                 <h5 class="text-muted">Campo no encontrado</h5>
                 <p class="text-muted">El campo con ID ${idCampo} no existe o no está disponible.</p>
-                <button class="btn btn-primary" onclick="location.href='/Reporte/Campo'">
+                <a class="btn btn-primary" href="/Reporte/Campo">
                     <i class="ph ph-house me-1"></i> Volver al Reporte
-                </button>
+                </a>
             `);
         }
     }, 300);
@@ -183,7 +194,7 @@ function mostrarError(msg) {
         <i class="ph ph-warning-circle display-1 text-danger mb-3"></i>
         <h5 class="text-muted">Error al generar el informe</h5>
         <p class="text-danger">${escapeHtml(msg)}</p>
-        <button class="btn btn-primary" onclick="generarReporte()">
+        <button class="btn btn-primary" data-action="reintentar-reporte">
             <i class="ph ph-arrow-clockwise me-1"></i> Reintentar
         </button>
     `);
@@ -946,6 +957,12 @@ function renderizarCostos(costos) {
         { label: 'Otras Labores', ars: d.otrasLaboresARS || 0, usd: d.otrasLaboresUSD || 0, color: '#6c757d' }
     ];
 
+    var margenARS = costos.margenEstimadoARS != null ? formatMoney(costos.margenEstimadoARS) : 'Sin precio';
+    var margenUSD = costos.margenEstimadoUSD != null ? formatMoneyUSD(costos.margenEstimadoUSD) + ' USD' : 'Sin precio';
+    var rentabilidad = costos.rentabilidadProyectada != null ? costos.rentabilidadProyectada + '%' : 'Sin precio';
+    var mensajeMargen = costos.margenDisponible === false && costos.mensajeMargen
+        ? `<div class="alert alert-info small mt-3 mb-0" role="alert"><i class="ph ph-info me-1"></i>${escapeHtml(costos.mensajeMargen)}</div>`
+        : '';
     var html = `
         <div class="row g-3 mb-4">
             <div class="col-md-3 col-6">
@@ -970,8 +987,8 @@ function renderizarCostos(costos) {
                 <div class="card bg-primary bg-opacity-10 border-primary border-opacity-25 text-center h-100">
                     <div class="card-body">
                         <small class="text-muted">Margen Estimado</small>
-                        <h4 class="fw-bold text-primary">${costos.margenEstimadoARS != null ? formatMoney(costos.margenEstimadoARS) : '-'}</h4>
-                        <small class="text-muted">${costos.margenEstimadoUSD != null ? formatMoneyUSD(costos.margenEstimadoUSD) : '-'} USD</small>
+                        <h4 class="fw-bold text-primary">${margenARS}</h4>
+                        <small class="text-muted">${margenUSD}</small>
                     </div>
                 </div>
             </div>
@@ -979,12 +996,13 @@ function renderizarCostos(costos) {
                 <div class="card bg-warning bg-opacity-10 border-warning border-opacity-25 text-center h-100">
                     <div class="card-body">
                         <small class="text-muted">Rentabilidad Proyectada</small>
-                        <h4 class="fw-bold text-warning">${costos.rentabilidadProyectada != null ? costos.rentabilidadProyectada + '%' : '-'}</h4>
+                        <h4 class="fw-bold text-warning">${rentabilidad}</h4>
                         <small class="text-muted">Retorno estimado</small>
                     </div>
                 </div>
             </div>
         </div>
+        ${mensajeMargen}
         <div class="row">
             <div class="col-md-6">
                 <h6 class="fw-semibold mb-3">Desglose de Costos (ARS)</h6>
@@ -1235,7 +1253,7 @@ function renderizarHistorial(historial) {
         var expanded = i === 0 ? 'show' : '';
         html += `
             <div class="history-campaign">
-                <div class="history-campaign-header" onclick="toggleHistorial(this)">
+                <div class="history-campaign-header" data-action="toggle-historial">
                     <div class="d-flex align-items-center gap-3">
                         <i class="ph ph-caret-right fs-5 transition-rotate"></i>
                         <div>
@@ -1630,7 +1648,7 @@ function exportarPDF() {
     }
 
     // Show a loading message
-    var btn = document.querySelector('button[onclick="exportarPDF()"]');
+    var btn = document.getElementById('btnExportarPdfCampo');
     var originalHtml = btn.innerHTML;
     btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Generando PDF...';
     btn.disabled = true;

@@ -28,7 +28,7 @@ $(document).ready(function () {
 function inicializarDataTable() {
     table = $('#tblLicencias').DataTable({
         language: {
-            url: '//cdn.datatables.net/plug-ins/2.2.2/i18n/es-ES.json'
+            url: '/lib/datatables/2.2.2/i18n/es-ES.json'
         },
         dom: '<"row"<"col-md-6"B><"col-md-6"f>>rt<"row"<"col-md-6"l><"col-md-6"p>>',
         buttons: {
@@ -480,7 +480,7 @@ function inicializarTablaPagos(pagos) {
 
     tablePagos = $('#tblPagosLicencia').DataTable({
         language: {
-            url: '//cdn.datatables.net/plug-ins/2.2.2/i18n/es-ES.json'
+            url: '/lib/datatables/2.2.2/i18n/es-ES.json'
         },
         data: pagos || [],
         columns: [
@@ -770,7 +770,7 @@ function actualizarDiasPrueba(fechaFin) {
 function inicializarDataTableCatalogos() {
     tableCatalogos = $('#tblCatalogos').DataTable({
         language: {
-            url: '//cdn.datatables.net/plug-ins/2.2.2/i18n/es-ES.json'
+            url: '/lib/datatables/2.2.2/i18n/es-ES.json'
         },
         dom: '<"row"<"col-md-6"B><"col-md-6"f>>rt<"row"<"col-md-6"l><"col-md-6"p>>',
         buttons: {
@@ -1212,7 +1212,7 @@ function mostrarBannerSimulacion(licenciaId) {
                     <strong>Modo Simulación</strong><br>
                     <small>Viendo licencia ${licenciaId}</small>
                 </div>
-                <button type="button" class="btn-close ms-auto" onclick="detenerSimulacion()"></button>
+                <button type="button" class="btn-close ms-auto" data-action="detener-simulacion"></button>
             </div>
         </div>
     `);
@@ -1234,5 +1234,10 @@ $(document).ready(function() {
         var id = $(this).data('id');
         var nombre = $(this).data('nombre');
         simularLicencia(id, nombre);
+    });
+
+    $(document).on('click', '[data-action="detener-simulacion"]', function (e) {
+        e.preventDefault();
+        detenerSimulacion();
     });
 });

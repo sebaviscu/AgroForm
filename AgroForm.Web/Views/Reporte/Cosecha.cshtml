@@ -3,7 +3,7 @@
     ViewData["Title"] = "Rendimiento de Cosecha";
 }
 
-<div class="container-fluid py-4">
+<div class="container-fluid py-4" id="reporteCosechaData" data-model="@System.Text.Json.JsonSerializer.Serialize(new { campanias = Model?.Campanias?.Select(c => new { id = c.Id, nombre = c.Nombre }), campos = Model?.Campos?.Select(c => new { id = c.Id, nombre = c.Nombre }), cultivos = Model?.Cultivos?.Select(c => new { id = c.Id, nombre = c.Nombre }) })">
     <!-- Page Header -->
     <div class="d-flex justify-content-between align-items-center mb-4">
         <div>
@@ -13,10 +13,10 @@
             <p class="text-muted mb-0 small">Análisis detallado de rendimientos por lote, campaña y cultivo</p>
         </div>
         <div>
-            <button class="btn btn-outline-secondary btn-sm me-2" onclick="exportarExcel()" title="Exportar a Excel">
+            <button class="btn btn-outline-secondary btn-sm me-2" id="btnExportarExcelCosecha" title="Exportar a Excel">
                 <i class="ph ph-file-xls me-1"></i>Excel
             </button>
-            <button class="btn btn-outline-secondary btn-sm me-2" onclick="exportarPDF()" title="Exportar a PDF">
+            <button class="btn btn-outline-secondary btn-sm me-2" id="btnExportarPDFCosecha" title="Exportar a PDF">
                 <i class="ph ph-file-pdf me-1"></i>PDF
             </button>
             <button class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#ayudaModal" title="Ayuda">
@@ -62,10 +62,10 @@
                     <input type="date" id="filtroFechaHasta" class="form-control form-control-sm" />
                 </div>
                 <div class="col-12 mt-2">
-                    <button class="btn btn-primary btn-sm" onclick="cargarDatos()">
+                    <button class="btn btn-primary btn-sm" id="btnCargarReporteCosecha">
                         <i class="ph ph-magnifying-glass me-1"></i>Generar Reporte
                     </button>
-                    <button class="btn btn-outline-secondary btn-sm ms-2" onclick="limpiarFiltros()">
+                    <button class="btn btn-outline-secondary btn-sm ms-2" id="btnLimpiarFiltrosCosecha">
                         <i class="ph ph-x-circle me-1"></i>Limpiar
                     </button>
                 </div>
@@ -258,21 +258,11 @@
         </div>
     </div>
 </div>
-
-<!-- Pass server-side ViewModel data to JavaScript -->
-<script>
-    window.rendimientoCosechaModel = {
-        campanias: @Html.Raw(Json.Serialize(Model?.Campanias?.Select(c => new { id = c.Id, nombre = c.Nombre }))),
-        campos: @Html.Raw(Json.Serialize(Model?.Campos?.Select(c => new { id = c.Id, nombre = c.Nombre }))),
-        cultivos: @Html.Raw(Json.Serialize(Model?.Cultivos?.Select(c => new { id = c.Id, nombre = c.Nombre })))
-    };
-</script>
-
 @section Scripts {
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+    <script src="~/lib/chart.js/4.4.0/chart.umd.min.js" asp-append-version="true"></script>
+    <script src="~/lib/chartjs-plugin-datalabels/2.2.0/chartjs-plugin-datalabels.min.js" asp-append-version="true"></script>
+    <script src="~/lib/xlsx/0.18.5/xlsx.full.min.js" asp-append-version="true"></script>
+    <script src="~/lib/html2canvas/1.4.1/html2canvas.min.js" asp-append-version="true"></script>
+    <script src="~/lib/jspdf/2.5.1/jspdf.umd.min.js" asp-append-version="true"></script>
     <script src="~/js/views/reporteCosecha.js" asp-append-version="true"></script>
 }

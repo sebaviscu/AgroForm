@@ -2,6 +2,17 @@
 // reporteCosecha.js - Reporte de Rendimiento de Cosecha
 // ============================================================
 
+(function () {
+    var dataEl = document.getElementById('reporteCosechaData');
+    if (dataEl && dataEl.dataset.model) {
+        try {
+            window.rendimientoCosechaModel = JSON.parse(dataEl.dataset.model);
+        } catch (e) {
+            console.error('No se pudo leer el modelo de cosecha', e);
+        }
+    }
+})();
+
 let reporteData = null;
 let charts = {};
 let sortConfig = { col: 'RendimientoTonHa', dir: 'desc' };
@@ -16,6 +27,19 @@ $(document).ready(function () {
     initFiltros();
     initTabs();
     cargarDatos();
+    $('#btnExportarExcelCosecha').on('click', exportarExcel);
+    $('#btnExportarPDFCosecha').on('click', exportarPDF);
+    $('#btnCargarReporteCosecha').on('click', cargarDatos);
+    $('#btnLimpiarFiltrosCosecha').on('click', limpiarFiltros);
+    $('#tablaContainer').on('click', 'th[data-sort-key]', function () {
+        ordenarPor($(this).attr('data-sort-key'));
+    });
+    $('#paginacionContainer').on('click', 'button[data-page]', function () {
+        var page = parseInt($(this).attr('data-page'), 10);
+        if (!isNaN(page) && !$(this).is(':disabled')) {
+            irPagina(page);
+        }
+    });
 });
 
 function initTabs() {
@@ -434,7 +458,7 @@ function renderTabla(datos) {
         if (sortConfig.col === col.key) {
             arrow = sortConfig.dir === 'asc' ? '&#9650;' : '&#9660;';
         }
-        html += '<th style="width:' + col.width + '" class="' + active + '" onclick="ordenarPor(\'' + col.key + '\')">' +
+        html += '<th style="width:' + col.width + '" class="' + active + '" data-sort-key="' + col.key + '">' +
             col.label + ' <span class="sort-icon">' + arrow + '</span></th>';
     });
     html += '</tr></thead><tbody>';
@@ -475,17 +499,17 @@ function renderPaginacion(pag) {
     }
 
     var html = '<div class="pagination-custom">' +
-        '<button class="btn-page" onclick="irPagina(1)" ' + (pag.tieneAnterior ? '' : 'disabled') + '><i class="ph ph-caret-double-left"></i></button>' +
-        '<button class="btn-page" onclick="irPagina(' + (pag.paginaActual - 1) + ')" ' + (pag.tieneAnterior ? '' : 'disabled') + '><i class="ph ph-caret-left"></i></button>';
+        '<button class="btn-page" data-page="1" ' + (pag.tieneAnterior ? '' : 'disabled') + '><i class="ph ph-caret-double-left"></i></button>' +
+        '<button class="btn-page" data-page="' + (pag.paginaActual - 1) + '" ' + (pag.tieneAnterior ? '' : 'disabled') + '><i class="ph ph-caret-left"></i></button>';
 
     var start = Math.max(1, pag.paginaActual - 2);
     var end = Math.min(pag.totalPaginas, pag.paginaActual + 2);
     for (var i = start; i <= end; i++) {
-        html += '<button class="btn-page ' + (i === pag.paginaActual ? 'active' : '') + '" onclick="irPagina(' + i + ')">' + i + '</button>';
+        html += '<button class="btn-page ' + (i === pag.paginaActual ? 'active' : '') + '" data-page="' + i + '">' + i + '</button>';
     }
 
-    html += '<button class="btn-page" onclick="irPagina(' + (pag.paginaActual + 1) + ')" ' + (pag.tieneSiguiente ? '' : 'disabled') + '><i class="ph ph-caret-right"></i></button>' +
-        '<button class="btn-page" onclick="irPagina(' + pag.totalPaginas + ')" ' + (pag.tieneSiguiente ? '' : 'disabled') + '><i class="ph ph-caret-double-right"></i></button>' +
+    html += '<button class="btn-page" data-page="' + (pag.paginaActual + 1) + '" ' + (pag.tieneSiguiente ? '' : 'disabled') + '><i class="ph ph-caret-right"></i></button>' +
+        '<button class="btn-page" data-page="' + pag.totalPaginas + '" ' + (pag.tieneSiguiente ? '' : 'disabled') + '><i class="ph ph-caret-double-right"></i></button>' +
         '</div>' +
         '<div class="text-center pagination-info mt-2">Mostrando ' +
         ((pag.paginaActual - 1) * pag.tamanoPagina + 1) + '-' +

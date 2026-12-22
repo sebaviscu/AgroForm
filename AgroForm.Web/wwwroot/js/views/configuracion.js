@@ -63,6 +63,19 @@ $(document).ready(function () {
         $('#formCatalogo')[0].reset();
         $('#catalogoEditId').val('');
     });
+
+    $(document).on('click', '[data-action="editar-cultivo"]', function (e) {
+        e.preventDefault();
+        abrirModalCultivo(parseInt($(this).attr('data-id'), 10));
+    });
+    $(document).on('click', '[data-action="editar-catalogo"]', function (e) {
+        e.preventDefault();
+        abrirModalCatalogo(parseInt($(this).attr('data-id'), 10));
+    });
+    $(document).on('click', '[data-action="abrir-estado-fenologico"]', function (e) {
+        e.preventDefault();
+        abrirModalEstadoFenologico(parseInt($(this).attr('data-id'), 10));
+    });
 });
 
 // ============================================================================
@@ -127,7 +140,7 @@ function renderCultivos() {
         // Edit button only for user-added items (isGlobal == false)
         var editBtn = '';
         if (!cultivo.isGlobal) {
-            editBtn = '<button class="edit-item-btn" onclick="abrirModalCultivo(' + parseInt(cultivo.id, 10) + ')" title="Editar cultivo">' +
+            editBtn = '<button class="edit-item-btn" data-action="editar-cultivo" data-id="' + parseInt(cultivo.id, 10) + '" title="Editar cultivo">' +
                 '<i class="ph ph-pencil"></i></button>';
         }
 
@@ -135,7 +148,7 @@ function renderCultivos() {
             '<div class="crop-group" data-id="' + escapeHtml(cultivo.id) + '">' +
             '    <div class="crop-header" data-id="' + escapeHtml(cultivo.id) + '" ' + colorStyle + '>' +
             '        <i class="ph ph-caret-right expand-icon"></i>' +
-            '        <div class="form-check form-check-inline mb-0" onclick="event.stopPropagation();">' +
+            '        <div class="form-check form-check-inline mb-0 js-stop-propagation">' +
             '            <input class="form-check-input cultivo-checkbox" type="checkbox" ' + checked +
             '                   data-id="' + escapeHtml(cultivo.id) + '" data-visible="' + escapeHtml(cultivo.isVisible) + '">' +
             '        </div>' +
@@ -151,6 +164,10 @@ function renderCultivos() {
 
     html += '</div>';
     $container.append(html);
+
+    $container.find('.js-stop-propagation').on('click', function (e) {
+        e.stopPropagation();
+    });
 
     // Evento toggle cultivo
     $container.find('.cultivo-checkbox').on('change', function () {
@@ -340,7 +357,7 @@ function renderEstadosFenologicos(idCultivo, estados) {
         $container.html('<p class="text-muted small mb-0">No hay estados fenológicos para este cultivo.</p>');
         // Botón añadir estado
         $container.append(
-            '<button class="btn btn-sm btn-outline-primary add-estado-btn" onclick="abrirModalEstadoFenologico(' + parseInt(idCultivo, 10) + ')">' +
+            '<button class="btn btn-sm btn-outline-primary add-estado-btn" data-action="abrir-estado-fenologico" data-id="' + parseInt(idCultivo, 10) + '">' +
             '<i class="ph ph-plus-circle me-1"></i>Nuevo Estado Fenológico</button>'
         );
         return;
@@ -364,7 +381,7 @@ function renderEstadosFenologicos(idCultivo, estados) {
 
     // Botón añadir estado
     $container.append(
-        '<button class="btn btn-sm btn-outline-primary add-estado-btn" onclick="abrirModalEstadoFenologico(' + parseInt(idCultivo, 10) + ')">' +
+        '<button class="btn btn-sm btn-outline-primary add-estado-btn" data-action="abrir-estado-fenologico" data-id="' + parseInt(idCultivo, 10) + '">' +
         '<i class="ph ph-plus-circle me-1"></i>Nuevo Estado Fenológico</button>'
     );
 
@@ -565,7 +582,7 @@ function renderCatalogosLista(catalogos) {
             // Edit button only for user-added items (isGlobal == false)
             var editBtn = '';
             if (!cat.isGlobal) {
-                editBtn = '<button class="edit-item-btn" onclick="abrirModalCatalogo(' + parseInt(cat.id, 10) + ')" title="Editar catálogo">' +
+                editBtn = '<button class="edit-item-btn" data-action="editar-catalogo" data-id="' + parseInt(cat.id, 10) + '" title="Editar catálogo">' +
                     '<i class="ph ph-pencil"></i></button>';
             }
 

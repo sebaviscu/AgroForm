@@ -7,6 +7,60 @@ conserva como entrada de release y se actualiza al cerrar cada versión.
 
 ## Log de cambios
 
+### 2026-12-22 — Fase 0 (sub-etapas 0.5 y 0.6): precio de grano configurable e importación de campos/lotes
+
+- **0.5 Precio de grano configurable y margen real:** nueva entidad `PrecioGrano` (tenant/campaña/cultivo, ARS/USD, unicidad, moneda Peso/DolarOficial, rechazo de campaña finalizada), tabla/índices/RLS/migración idempotente, service/controller, pantalla nueva `/PrecioGrano/Index` y enlace en el menú; `ReportService` eliminó los precios fijos `250000`/`250` y calcula margen/rentabilidad con precios por campaña/cultivo, devolviendo `MargenDisponible=false` y aviso cuando falta precio. UI de reporte muestra “Sin precio” y `mensajeMargen`.
+- **0.6 Importación de campos y lotes:** `ImportacionService` + parser para CSV/TSV/XLSX y KML/GeoJSON con vista previa/confirmación, límites de tamaño/filas/referencias XLSX, resolución de primera hoja por `workbook.xml`+rels, centroide para lat/lon, validación de área máxima SQL, atomicidad/compensación por fila, serialización de confirmaciones concurrentes por licencia+campaña, rechazo de multipolígonos/huecos y rechazo de campaña finalizada; pantalla nueva `/Importacion/Index`, enlace en el menú y invalidación de vista previa al cambiar campo destino.
+- **Subagentes y revisión:** implementación con dos subagentes backend en paralelo con archivos disjuntos; revisión independiente con `agroform-reviewer` (2 altos, 3 medios, 3 bajos) y correcciones aplicadas por los subagentes (moneda de `PrecioGrano`, límites XLSX/DoS, centroide, atomicidad/área, concurrencia, multipolígonos, primera hoja XLSX, invalidación de preview; tests adicionales de mass assignment, reporte, campaña histórica, RLS e integración EF/SQL).
+- **Archivos tocados:**
+  - 0.5: `AgroForm.Model/PrecioGrano.cs`, `AgroForm.Business/Contracts/{IPrecioGranoService,ReportesDto}.cs`, `AgroForm.Business/Services/{PrecioGranoService,ReportService}.cs`, `AgroForm.Data/DBContext/AppDbContext.cs`, `AgroForm.Web/{Controllers/PrecioGranoController.cs,Models/PrecioGranoVM.cs,Views/PrecioGrano/Index.cshtml}`, `AgroForm.Web/Utilities/MapsterConfig.cs`, `AgroForm.Web/wwwroot/js/{precioGrano-core.js,views/precioGrano.js}`, `Script SQL/{base_datos,migracion_2026_12,IX_indices,rls_multitenancy}.sql`, `AgroForm.Tests/Services/{PrecioGranoServiceTests,PrecioGranoControllerTests,ReportServicePrecioGranoTests,ServiceTestBase}.cs`, `AgroForm.Tests.Integration/PrecioGranoIntegrationTests.cs`, `AgroForm.Tests.E2E/js-tests/precioGrano.test.cjs`.
+  - 0.6: `AgroForm.Business/Contracts/{IImportacionService,ImportacionDto}.cs`, `AgroForm.Business/Services/{ImportacionService,ImportacionService.Parser}.cs`, `AgroForm.Web/{Controllers/ImportacionController.cs,Models/ImportacionVM.cs,Views/Importacion/Index.cshtml}`, `AgroForm.Web/wwwroot/js/views/{importacion.js,importacion-core.js}`, `AgroForm.Tests/Services/{ImportacionServiceTests,ImportacionControllerTests}.cs`, `AgroForm.Tests.Integration/ImportacionIntegrationTests.cs`, `AgroForm.Tests.E2E/js-tests/importacion.test.cjs`.
+  - Integración/documentación: `AgroForm.Web/Views/Shared/Components/MenuLateral/Default.cshtml`, `AgroForm.Web/wwwroot/js/views/reporteCampos.js`, `AgroForm.Web/Views/Reporte/Campo.cshtml`, `plans/plan-fase-0-2026-12.md`, `docs/producto/{hoja-de-ruta,implementacion-fase-0-2026-12-22}.md`, `version.md`.
+- **Verificación:**
+  - `dotnet build AgroForm.sln --nologo` → **0 errores, 0 advertencias**.
+  - `dotnet test AgroForm.Tests/AgroForm.Tests.csproj --nologo --no-build` → **1488/1488**.
+  - `dotnet test AgroForm.Tests.Integration/AgroForm.Tests.Integration.csproj --nologo --no-build` → **61/61**.
+  - `cd AgroForm.Tests.E2E && npm run test:js` → **154/154**; `npm run typecheck` OK; `npm run test:list` 15 tests/3 archivos; `npx playwright test tests/security-static.spec.ts` → **6/6**.
+  - Cobertura focalizada `--collect:"XPlat Code Coverage"` (157 tests filtrados de la ola): **100% líneas y ramas** en `PrecioGranoService`, `PrecioGranoController`, `ImportacionService`, `ImportacionService.Parser`, `ImportacionController`, `PrecioGranoVM`, `PrecioGrano`, `ImportacionDto`, `ImportacionVM`; bloque modificado de `ReportService` 100% líneas/ramas (resto del archivo preexistente fuera del alcance); core JS 100% en Node.
+- **Segunda pasada del revisor (residuales corregidos):** 0.5 bloquea también el borrado de precios en campaña `Finalizada`, elimina `IdCampania` del VM y toma la campaña activa de sesión/`IUserContext`; 0.6 cierra el bypass XLSX/CSV por filas vacías y celdas dispersas (límite de 64 columnas/celdas, corte temprano de filas), desprende entidades `Added` fallidas del `ChangeTracker`, rechaza campaña `Finalizada` (`CAMPAIGN_FINALIZED`) y libera el diccionario de semáforos. Tests nuevos para todos esos casos.
+- **Pendientes/deuda:** comparativa de campos con margen configurado; idempotencia multi-instancia de importación (índice único SQL); XLSX lee primera hoja sin fórmulas/estilos/fechas; KML/GeoJSON solo polígonos simples; no se ejecutó DDL/deploy/commit.
+
+### 2026-12-22 - Plan de actualización de dependencias front-end
+
+- Se creó `plans/plan-actualizacion-dependencias-2026-12-22.md` con el inventario de versiones actuales contra npm/OSV, priorización por riesgo, orden de actualización por fases, estrategia de validación automatizada y en navegador, criterios de aceptación, riesgos y rollback.
+- **Prioridad 1 (vulnerabilidades):** jsPDF 2.5.1 → 4.2.1 y XLSX 0.18.5 → SheetJS 0.20.3 oficial (npm sin versión corregida).
+- **Prioridad 2 (bajo riesgo):** JSZip 3.10.1 → 3.10.2, jquery-validation 1.21.0 → 1.22.1, Bootstrap Icons 1.11.1 → 1.13.2, Bootstrap 5.3.3 → 5.3.9, Chart.js 4.4.0 → 4.6.3.
+- **Evaluar:** Select2 4.0.13 → 4.2.0; confirmar si Terraformer/WKT están sin uso y eliminarlos (o migrar a `@terraformer/*`). **Diferir:** jQuery 4.1.0, DataTables 3.1.8/Buttons 4.1.4 y ApexCharts 8.10.1 por saltos mayores sin avisos urgentes. NuGet queda como ola separada.
+- **Archivos tocados:** `plans/plan-actualizacion-dependencias-2026-12-22.md` (nuevo), `version.md`.
+- **Verificación:** no aplica build/tests (cambio documental/planificación); se contrastaron versiones actuales con npm registry y OSV, y usos reales de jsPDF/XLSX/Terraformer en el código. No se actualizó ninguna librería ni se hizo commit.
+
+### 2026-12-22 - CSP enforcement y librerías front-end self-host
+
+- Se self-hostearon las librerías front-end en `AgroForm.Web/wwwroot/lib/<paquete>/<version>/` (Bootstrap 5.3.3, Bootstrap Icons 1.11.1, jQuery 3.7.1, Toastr 2.1.4, DataTables 2.2.2 + Buttons 3.2.1, JSZip 3.10.1, pdfmake 0.3.16, SweetAlert2 11.26.28, Select2 4.0.13, Choices.js 11.2.4, Phosphor Icons 2.1.2, Leaflet 1.9.4, Terraformer 1.0.9 + WKT 1.2.1, Turf 7.5.1, ApexCharts 3.35.0, Chart.js 4.4.0 + datalabels 2.2.0, XLSX 0.18.5, html2canvas 1.4.1, jsPDF 2.5.1, jquery-validation 1.21.0 + unobtrusive 4.0.0) con inventario/licencias en `wwwroot/lib/README.md`; se incluyeron `i18n/es-ES.json` y `es-AR.json` de DataTables. Se eliminaron CDNs de vistas, HTML estático, JS propio y traducciones.
+- Se quitaron todos los scripts inline ejecutables y atributos `on*` de vistas/componentes/JS de vista, migrando a archivos locales y delegación de eventos/data-*; los modelos de `Aplicaciones` y `Cosecha` pasan por `data-model` serializado por Razor. Se crearon `theme-init.js`, `sw-register.js`, `views/{login,home,administradorCore}.js` y `components/{actividadReciente,camposActividades,lluvia,tablaGastos}.js`; se actualizó `_ValidationScriptsPartial.cshtml`.
+- `SecurityHeadersPolicy` pasó la CSP de `Report-Only` a enforcement: `script-src 'self'`, `script-src-attr 'none'` (sin `unsafe-inline` ni `unsafe-eval`), `style-src 'self' 'unsafe-inline'` (deuda documentada), `img-src` acotado a tiles de mapas, `font-src 'self' data:`, `connect-src 'self'`, `form-action 'self'`, `base-uri 'self'`, `object-src 'none'`, `frame-ancestors 'none'`.
+- Para compatibilidad con CSP se actualizaron Turf 6.5.0→7.5.1 y pdfmake 0.1.53→0.3.16 (usaban `new Function` al inicializarse y quedaban bloqueadas); se verificó el export PDF/Excel de DataTables con descargas reales.
+- Tests: `SecurityHeadersPolicyTests` actualizado a CSP enforced; nuevo `CspSelfHostSourceTests` (prohíbe inline/`on*`/CDNs/referencias faltantes); `XssSourceTests` adaptado a componentes movidos a JS; `security-static.spec.ts` ampliado con guardas equivalentes.
+- **Archivos tocados:** `AgroForm.Web/Utilities/SecurityHeadersPolicy.cs`; `AgroForm.Web/wwwroot/lib/**` (nuevo); `AgroForm.Web/wwwroot/js/{theme-init.js,sw-register.js,layout.js,components/**,views/**}`; vistas y HTML estático modificados; `AgroForm.Tests/Security/{SecurityHeadersPolicyTests.cs,CspSelfHostSourceTests.cs,XssSourceTests.cs}`; `AgroForm.Tests.E2E/tests/security-static.spec.ts`; `plans/plan-csp-selfhost-2026-12-22.md`, `docs/seguridad/implementacion-2026-12-22.md`, `AGENTS.md`, `version.md`.
+- **Verificación:** build aislado `obj\agent-csp-selfhost` → **0 errores**; tests de seguridad enfocados **33/33**; `CspSelfHostSourceTests` **2/2**; suite unitaria completa **1441/1442** (único fallo ajeno `PrecioGranoServiceTests` del agente concurrente); `npm run test:js` **89/89**; `npx tsc --noEmit` OK; `npx playwright test tests/security-static.spec.ts` **6/6**; smoke Playwright local con CSP enforced: **0 violaciones CSP**, **0 errores de consola**, **0 requests fallidos**, librerías y export PDF/XLSX OK.
+- **Pendientes/deuda:** `style-src` mantiene `'unsafe-inline'` por estilos inline; `xlsx@0.18.5` y `jsPDF@2.5.1` tienen vulnerabilidades conocidas (se informó inventario de versiones y recomendación; no actualizados en esta tarea). No se hizo commit.
+
+### 2026-12-22 - Plan detallado de Fase 0 por sub-etapas
+
+- Se creó `plans/plan-fase-0-2026-12.md` con el desglose operativo de la Fase 0 en sub-etapas 0.1 a 0.9: estado actual, responsables, esfuerzo indicativo, checklists, criterios de aceptación, orden de ejecución en rieles paralelos (producto, seguridad/operación, comercial), próximos 5 pasos, dependencias externas y seguimiento.
+- Se actualizó `docs/producto/hoja-de-ruta.md` para enlazar el plan detallado desde la Fase 0 y registrar el avance del 22/12/2026, manteniendo la hoja de ruta como visión de fases y gates.
+- Se dejó explícito en el plan el uso de `appsettings.example.json` y la regla de no versionar `appsettings*.json` reales ni secretos.
+- Archivos tocados: `plans/plan-fase-0-2026-12.md` (nuevo), `docs/producto/hoja-de-ruta.md`, `version.md`.
+- Verificación: no aplica build/tests (cambio exclusivamente documental); se revisó la estructura, los enlaces entre documentos y la consistencia con `AGENTS.md` y la hoja de ruta.
+
+### 2026-12-22 - Key ring local regenerado y test de publish profiles apto para checkout limpio
+
+- `TenancyArchitectureTests.PublishProfiles_UsanNet10` ahora valida los `*.pubxml` presentes pero no exige que la carpeta `Properties/PublishProfiles` exista, porque esos archivos están ignorados por Git (`*.pubxml`); en un checkout limpio el test pasa sin perfiles locales.
+- Se regeneró el key ring local: se eliminó la clave anterior de `AgroForm.Web/keys` y se inició la app en Development para generar `key-920d76ac-3e72-4611-9b19-bb86272d3d67.xml` (carpeta sigue ignorada por Git). Las cookies/sesiones firmadas con la clave anterior quedan invalidadas.
+- Se mantuvo la configuración SQL local con autenticación de Windows (`Trusted_Connection=True`) y sin perfiles `.pubxml.user`.
+- **Archivos tocados:** `AgroForm.Tests/Security/TenancyArchitectureTests.cs`, `docs/seguridad/implementacion-2026-12-22.md`, `version.md`; `AgroForm.Web/keys/` regenerado localmente (ignorado, no versionado).
+- **Verificación:** `dotnet build AgroForm.sln --nologo` → **0 errores**; test focalizado en worktree limpio sin `Properties/PublishProfiles` → **1/1**; suite unitaria completa → **1329/1329**.
+
 ### 2026-12-22 - Configuración local en appsettings ignorados por Git
 
 - Se agregó regla a `.gitignore` para ignorar los `AgroForm.Web/appsettings*.json` reales (`appsettings.json`, `appsettings.Development.json`, `appsettings.Production.json` y futuros) y mantener versionada solo la plantilla sin secretos `AgroForm.Web/appsettings.example.json`.
@@ -42,6 +96,86 @@ conserva como entrada de release y se actualiza al cerrar cada versión.
   - `dotnet list AgroForm.sln package --include-transitive --vulnerable --format json` → JSON válido, 6 proyectos, sin entradas de vulnerabilidades.
   - `cd AgroForm.Tests.E2E && npm run test:js` → **89/89**; `npx tsc --noEmit` OK; `npx playwright test tests/security-static.spec.ts` → **4/4**.
 - **Pendientes manuales:** rotación real de credenciales/key ring y purga del historial Git (T0.1/T0.3/T0.4 operativo), CSP enforcement/SRI, API keys por licencia, dominios/CORS reales, script SuperAdmin sobre datos reales, lockout distribuido/MFA/reset, grants RLS por tabla y E2E autenticado solo en staging. No se hizo commit.
+
+### 2026-12-22 - Diagnóstico de acceso como cliente Prueba S.A.
+
+- Consulta de solo lectura a la base local `AgroForm` (con `sp_set_session_context 'EsSistema'=1` por RLS):
+  la licencia 1 (`Prueba S.A.`) tiene el usuario `seba@seba.com` (Rol Administrador, hash legacy HMAC) y el
+  SuperAdmin `admin@agroform.com` sigue activo. No se pudo derivar la contraseña de `seba@seba.com`; se indicó
+  usar la simulación de licencia desde `/Administrador` como SuperAdmin o, para login directo, resetear la
+  contraseña con confirmación.
+- Archivos tocados: `version.md` (sin cambios de código ni de base).
+- Verificación: consultas SQL de solo lectura; build/tests no aplica.
+
+### 2026-12-22 — Fix consola Admin: DataTables `tblCatalogos` (Ajax error)
+
+- **Causa raíz:** un SuperAdmin sin licencia simulada entra a `/Administrador/Index`; el middleware
+  de tenancy redirigía `/Catalogo/GetAllDataTable` y `/Cultivo/GetAllDataTable` a `/Administrador`
+  (que además no resolvía a ninguna acción y devolvía 404). DataTables recibía HTML en vez de JSON
+  y mostraba `Ajax error`. Aun permitiendo la ruta, los query filters fail-closed devolvían listas
+  vacías porque la consola no abría system scope.
+- Se agregaron `/Catalogo` y `/Cultivo` a `StartupPolicy.EsRutaAdminPermitida` y se corrigió el
+  redirect del middleware a `/Administrador/Index`.
+- `CatalogoService` y `CultivoService` abren un `BeginSystemScope` acotado (solo SuperAdmin sin
+  licencia activa) para `GetAllAsync`, `GetByIdAsync`, `CreateAsync`, `UpdateAsync` y `DeleteAsync`,
+  permitiendo listar y gestionar catálogos/cultivos globales o de cualquier licencia desde la
+  consola.
+- Tests: policy de rutas admin + redirect, y CRUD de catálogos/cultivos como SuperAdmin sin licencia.
+- Archivos tocados: `AgroForm.Web/Utilities/StartupPolicy.cs`, `AgroForm.Web/Program.cs`,
+  `AgroForm.Business/Services/CatalogoService.cs`, `AgroForm.Business/Services/CultivoService.cs`,
+  `AgroForm.Tests/Security/MailsEnviadosRouteTests.cs`,
+  `AgroForm.Tests/Services/CatalogoServiceTests.cs`, `AgroForm.Tests/Services/CultivoServiceTests.cs`,
+  `version.md`.
+- Verificación: `dotnet build AgroForm.sln --nologo -p:BaseOutputPath=...` → 0 errores (se usó
+  output temporal porque la app en ejecución bloqueaba `AgroForm.Web/bin`); `dotnet test
+  AgroForm.Tests/AgroForm.Tests.csproj --nologo --no-build -p:BaseOutputPath=... --filter
+  "FullyQualifiedName~CatalogoServiceTests|FullyQualifiedName~CultivoServiceTests|FullyQualifiedName~MailsEnviadosRouteTests"`
+  → 135/135 OK; suite unitaria completa → 1285/1285 OK. Reiniciar la app para aplicar el cambio.
+
+### 2026-12-22 — Landing page en la raíz también en Development
+
+- `app.UseDefaultFiles()` se ejecuta siempre (sin condicionar a Production) antes de
+  `UseStaticFiles()`, por lo que `/` sirve `wwwroot/index.html` (landing pública) también en
+  Development; el login queda en `/Access/Login`.
+- Archivos tocados: `AgroForm.Web/Program.cs`, `AgroForm.Tests/Security/LandingPageTests.cs`
+  (nuevo), `version.md`.
+- Verificación: `dotnet test AgroForm.Tests/AgroForm.Tests.csproj --nologo --artifacts-path .tmp-artifacts --filter "FullyQualifiedName~LandingPageTests"` → 2/2 OK (se usó `--artifacts-path` porque la app estaba corriendo y bloqueaba los DLL de `bin`; el build aislado compiló toda la solución). Reiniciar la app para ver el cambio en `/`.
+
+### 2026-12-21 — Migración SQL local aplicada con backup
+
+- Se ejecutaron los scripts manuales sobre la base local `AgroForm` en
+  `localhost\SQLEXPRESS` con cuenta administradora de Windows, previo backup
+  `C:\Program Files\Microsoft SQL Server\MSSQL16.SQLEXPRESS\MSSQL\Backup\AgroForm_PreMigracion_20261221_155703.bak`
+  (`COPY_ONLY`, `CHECKSUM`, verificado con `RESTORE VERIFYONLY`).
+- Orden ejecutado: `Script SQL/migracion_2026_12.sql`, `Script SQL/IX_indices.sql`,
+  `Script SQL/fks_compuestas.sql`, `Script SQL/sp_labores.sql` y
+  `Script SQL/rls_multitenancy.sql`. La primera corrida de `IX_indices.sql` falló en el
+  índice filtrado `UX_RegistrosClima_ClaveExterna` porque `sqlcmd` usaba
+  `QUOTED_IDENTIFIER OFF`; se reejecutó con `-I` (los scripts son idempotentes) y terminó
+  OK. `sp_labores.sql` también se reejecutó con `-I`. No se modificó ningún script.
+- Resultado en la base local: creadas `TokensUsuario`, `EmailEnviado` y `Notificaciones`;
+  `RegistrosClima.IdCampania` nullable y columnas `Origen`/`Fuente`/`ClaveExterna`/
+  `Confirmado`; `LotesGeometria.IdLicencia`, `EstadosFenologicos.IdLicencia`,
+  `ReporteCierreCampania.ResumenAcopioJson` y `Licencias.NombreContacto` a
+  `NVARCHAR(150)`; índices nuevos, 30 FKs compuestas `*_Tenant`, SP
+  `GetLaboresByAsync` y `TenantPolicy` activa (28 filtros y 84 blocks). Logins
+  `agroform_app` y `agroform_system` creados con rol correspondiente;
+  `agroform_app` no es `db_owner` ni miembro de `agroform_system_role`.
+- Secretos locales: se guardaron contraseñas generadas para ambos logins en
+  user-secrets de `AgroForm.Web` como `SqlLocal:AgroformAppPassword` y
+  `SqlLocal:AgroformSystemPassword` (sin imprimir valores). Las cadenas
+  `ConnectionStrings:SQL`/`SQLSystem` no se tocaron y siguen usando autenticación de
+  Windows.
+- Limitación detectada: `SQLEXPRESS` tiene `IsIntegratedSecurityOnly=1`; los logins SQL
+  creados no pueden autenticarse hasta habilitar autenticación mixta y reiniciar el
+  servicio. Con la conexión Windows actual, RLS filtra por `SESSION_CONTEXT` (sin contexto
+  `Campos` devuelve 0; con `IdLicencia=1` o `EsSistema=1` devuelve las filas esperadas).
+- Archivos tocados: `version.md`; fuera del repo: base local `AgroForm`, user-secrets
+  indicados y backup local.
+- Verificación: backup verificado; todos los scripts terminaron con exit code 0 en la
+  corrida final; consultas de estado confirmaron columnas, tablas, índices, FKs, SP, roles,
+  logins y política RLS. No aplica build ni tests de código (cambio solo de base local y
+  documentación).
 
 ### 2026-12-21 — Landing: botón "Ingresar" en la barra superior
 

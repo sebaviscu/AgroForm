@@ -148,3 +148,125 @@ function actualizarEstadoSimulacion() {
 $(document).ready(function() {
     actualizarEstadoSimulacion();
 });
+
+// ===== FUNCIONES DEL PERFIL =====
+
+// Función para abrir el modal de perfil
+function abrirModalPerfil(event) {
+    event.preventDefault();
+
+    const userId = document.body.dataset.userId || '';
+    if (userId) {
+        fetch(`/Access/GetUserProfile/${userId}`)
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    document.getElementById('usuarioId').value = data.data.id;
+                    document.getElementById('nombre').value = data.data.nombre;
+                    document.getElementById('email').value = data.data.email;
+                    document.getElementById('phoneNumber').value = data.data.phoneNumber || '';
+
+                    const modal = new bootstrap.Modal(document.getElementById('perfilModal'));
+                    modal.show();
+                } else {
+                    toastr.error('Error al cargar el perfil del usuario');
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                toastr.error('Error al cargar el perfil del usuario');
+            });
+    }
+}
+
+// Función para guardar el perfil
+function guardarPerfil() {
+    const form = document.getElementById('perfilForm');
+
+    if (!form.checkValidity()) {
+        form.reportValidity();
+        return;
+    }
+
+    const userId = document.getElementById('usuarioId').value;
+    const perfilData = {
+        id: parseInt(userId),
+        nombre: document.getElementById('nombre').value,
+        email: document.getElementById('email').value,
+        phoneNumber: document.getElementById('phoneNumber').value
+    };
+
+    fetch('/Access/UpdateUserProfile', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            // El header configurado en Program.cs es X-CSRF-TOKEN, no
+            // RequestVerificationToken.
+            'X-CSRF-TOKEN': getCsrfToken()
+        },
+        body: JSON.stringify(perfilData)
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            toastr.success('Perfil actualizado correctamente');
+
+            const modal = bootstrap.Modal.getInstance(document.getElementById('perfilModal'));
+            modal.hide();
+
+            setTimeout(() => {
+                location.reload();
+            }, 1000);
+        } else {
+            toastr.error(data.message || 'Error al actualizar el perfil');
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        toastr.error('Error al actualizar el perfil');
+    });
+}
+
+// ===== BINDINGS DE LAYOUT =====
+$(document).ready(function () {
+    $('#btnGuardarPerfil').on('click', guardarPerfil);
+    $('#btnGuardarConfiguracionMoneda').on('click', guardarConfiguracionMoneda);
+    $('#btnDetenerSimulacion').on('click', function (e) {
+        e.preventDefault();
+        detenerSimulacion();
+    });
+    $('#linkAbrirPerfil').on('click', abrirModalPerfil);
+    $('#linkAbrirConfiguracion').on('click', abrirModalConfiguracion);
+    $(document).on('change', '#selectorMoneda', function () {
+        if (typeof window.cambiarMoneda === 'function') {
+            window.cambiarMoneda();
+        }
+    });
+
+    // Trial License Banner
+    $.ajax({
+        url: '/Access/GetTrialLicenseInfo',
+        type: 'GET',
+        success: function (response) {
+            var $banner = $('#trialBanner');
+            if (response.success && response.esPrueba) {
+                var $bannerText = $('#trialBannerText');
+                var $bannerSubText = $('#trialBannerSubText');
+                if (response.expirada) {
+                    $bannerText.text('Licencia de prueba expirada');
+                    $banner.addClass('trial-banner-expired');
+                } else {
+                    var dias = response.diasRestantes;
+                    $bannerText.text('Licencia de prueba');
+                    var subTexto = dias + ' d\u00eda' + (dias !== 1 ? 's' : '') + ' restante' + (dias !== 1 ? 's' : '');
+                    $bannerSubText.text(subTexto);
+                    $banner.removeClass('trial-banner-expired');
+                }
+                $banner.show();
+            } else {
+                $banner.hide();
+            }
+        },
+        error: function () { }
+    });
+});

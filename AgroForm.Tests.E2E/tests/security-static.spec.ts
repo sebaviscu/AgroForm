@@ -64,3 +64,95 @@ test('los scripts locales ~/js/ del layout usan asp-append-version', () => {
   expect(layout).toMatch(/src="~\/js\/layout\.js"/);
   expect(infractores).toEqual([]);
 });
+
+function listarArchivos(dir: string, extensiones: string[]): string[] {
+  if (!fs.existsSync(dir)) return [];
+  const resultado: string[] = [];
+  for (const entrada of fs.readdirSync(dir, { withFileTypes: true })) {
+    const ruta = path.join(dir, entrada.name);
+    if (entrada.isDirectory()) {
+      if (['node_modules', 'bin', 'obj', 'lib'].includes(entrada.name)) continue;
+      resultado.push(...listarArchivos(ruta, extensiones));
+    } else if (extensiones.some((ext) => entrada.name.endsWith(ext))) {
+      resultado.push(ruta);
+    }
+  }
+  return resultado;
+}
+
+test('CSP self-host: vistas, HTML y JS propios no usan CDNs ni handlers inline', () => {
+  const archivosMarcado = [
+    ...listarArchivos(path.join(WEB_ROOT, 'Views'), ['.cshtml']),
+    ...listarArchivos(path.join(WEB_ROOT, 'wwwroot'), ['.html']),
+  ];
+  const archivosJs = listarArchivos(path.join(WEB_ROOT, 'wwwroot', 'js'), ['.js']);
+  const infracciones: string[] = [];
+
+  for (const archivo of archivosMarcado) {
+    const contenido = fs.readFileSync(archivo, 'utf8');
+    const relativo = path.relative(RAIZ_REPO, archivo);
+
+    if (/<script\b(?![^>]*\bsrc\s*=)(?![^>]*\btype\s*=\s*["']application\/ld\+json["'])[^>]*>/i.test(contenido)) {
+      infracciones.push(`${relativo}: script inline ejecutable`);
+    }
+    if (/<script\b[^>]*\bsrc\s*=\s*["']https?:\/\//i.test(contenido)) {
+      infracciones.push(`${relativo}: <script> externo`);
+    }
+    for (const etiqueta of contenido.match(/<link\b[^>]*>/gi) ?? []) {
+      if (/rel\s*=\s*["']stylesheet["']/i.test(etiqueta) && /href\s*=\s*["']https?:\/\//i.test(etiqueta)) {
+        infracciones.push(`${relativo}: <link rel="stylesheet"> externo`);
+      }
+    }
+    if (/\son[a-z]+\s*=\s*["']/i.test(contenido)) {
+      infracciones.push(`${relativo}: atributo on* inline`);
+    }
+    if (/(?:https?:)?\/\/(cdn\.jsdelivr\.net|unpkg\.com|code\.jquery\.com|cdnjs\.cloudflare\.com|cdn\.datatables\.net)/i.test(contenido)) {
+      infracciones.push(`${relativo}: referencia a CDN externa`);
+    }
+  }
+
+  for (const archivo of archivosJs) {
+    const contenido = fs.readFileSync(archivo, 'utf8');
+    const relativo = path.relative(RAIZ_REPO, archivo);
+    if (/\son[a-z]+\s*=\s*["']/i.test(contenido)) {
+      infracciones.push(`${relativo}: handler on* generado dinámicamente`);
+    }
+    if (/(?:https?:)?\/\/(cdn\.jsdelivr\.net|unpkg\.com|code\.jquery\.com|cdnjs\.cloudflare\.com|cdn\.datatables\.net)/i.test(contenido)) {
+      infracciones.push(`${relativo}: referencia a CDN externa`);
+    }
+  }
+
+  expect(infracciones).toEqual([]);
+});
+
+test('CSP self-host: assets locales referenciados existen y están versionados', () => {
+  const vistas = listarArchivos(path.join(WEB_ROOT, 'Views'), ['.cshtml']);
+  const estaticos = listarArchivos(path.join(WEB_ROOT, 'wwwroot'), ['.html']);
+  const faltantes: string[] = [];
+  const sinVersion: string[] = [];
+
+  for (const archivo of [...vistas, ...estaticos]) {
+    const contenido = fs.readFileSync(archivo, 'utf8');
+    const relativo = path.relative(RAIZ_REPO, archivo);
+
+    for (const referencia of contenido.match(/(?:~\/|\/)(?:lib|js)\/[^"']+/g) ?? []) {
+      const rutaWeb = referencia.replace(/^~/, '').replace(/^\//, '').split('?')[0];
+      const rutaFisica = path.join(WEB_ROOT, 'wwwroot', ...rutaWeb.split('/'));
+      if (!fs.existsSync(rutaFisica)) {
+        faltantes.push(`${relativo}: ${referencia}`);
+      }
+    }
+
+    if (archivo.endsWith('.cshtml')) {
+      for (const linea of contenido.split(/\r?\n/)) {
+        if (/(?:src|href)="~\/(?:lib|js)\/[^"]+"/.test(linea) && !linea.includes('asp-append-version="true"')) {
+          sinVersion.push(`${relativo}: ${linea.trim()}`);
+        }
+      }
+    }
+  }
+
+  expect(faltantes).toEqual([]);
+  expect(sinVersion).toEqual([]);
+  expect(fs.existsSync(path.join(WEB_ROOT, 'wwwroot', 'lib', 'README.md'))).toBe(true);
+});

@@ -535,12 +535,9 @@ public class Program
                 await next();
             });
 
-            // En producción: la raíz / sirve la landing page (wwwroot/index.html)
-            // En desarrollo: se mantiene el comportamiento actual (redirige al login)
-            if (!app.Environment.IsDevelopment())
-            {
-                app.UseDefaultFiles();
-            }
+            // La raíz / sirve siempre la landing page pública (wwwroot/index.html),
+            // también en Development. El login queda en /Access/Login.
+            app.UseDefaultFiles();
             app.UseStaticFiles(new StaticFileOptions
             {
                 OnPrepareResponse = ctx =>
@@ -581,7 +578,7 @@ public class Program
 
                     if (!esRutaAdmin)
                     {
-                        context.Response.Redirect("/Administrador");
+                        context.Response.Redirect("/Administrador/Index");
                         return;
                     }
                 }

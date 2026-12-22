@@ -1,6 +1,7 @@
 using AgroForm.Business.Contracts;
 using AgroForm.Data.DBContext;
 using AgroForm.Model;
+using AgroForm.Model.Tenancy;
 using AgroForm.Business.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
@@ -16,15 +17,52 @@ namespace AgroForm.Business.Services
 {
     public class CultivoService : ServiceBase<Cultivo>, ICultivoService
     {
-        public CultivoService(IUnitOfWork unitOfWork, ILogger<ServiceBase<Cultivo>> logger, IUserContext userContext)
+        private readonly ITenantScopeAccessor _tenantAccessor;
+
+        public CultivoService(IUnitOfWork unitOfWork, ILogger<ServiceBase<Cultivo>> logger, IUserContext userContext, ITenantScopeAccessor tenantAccessor)
             : base(unitOfWork, logger, userContext)
         {
+            _tenantAccessor = tenantAccessor;
+        }
+
+        // La consola de administración de SuperAdmin opera sin licencia simulada:
+        // necesita leer y escribir cultivos globales o de cualquier licencia con
+        // un system scope explícito y acotado a cada operación.
+        private IDisposable? AbrirScopeConsolaAdmin()
+            => _userContext.IsSuperAdmin && !_userContext.IdLicencia.HasValue
+                ? _tenantAccessor.BeginSystemScope("consola admin de cultivos")
+                : null;
+
+        public override async Task<OperationResult<List<Cultivo>>> GetAllAsync()
+        {
+            using var scope = AbrirScopeConsolaAdmin();
+            return await base.GetAllAsync();
+        }
+
+        public override async Task<OperationResult<Cultivo>> GetByIdAsync(int id)
+        {
+            using var scope = AbrirScopeConsolaAdmin();
+            return await base.GetByIdAsync(id);
+        }
+
+        public override async Task<OperationResult<Cultivo>> UpdateAsync(Cultivo entity)
+        {
+            using var scope = AbrirScopeConsolaAdmin();
+            return await base.UpdateAsync(entity);
+        }
+
+        public override async Task<OperationResult> DeleteAsync(int id)
+        {
+            using var scope = AbrirScopeConsolaAdmin();
+            return await base.DeleteAsync(id);
         }
 
         public override async Task<OperationResult<Cultivo>> CreateAsync(Cultivo entity)
         {
             try
             {
+                using var scope = AbrirScopeConsolaAdmin();
+
                 // Check if user wants to create a global record (SuperAdmin) or owned record (regular user)
                 // This logic is handled by ServiceBase.CreateAsync for IOptionalLicenciaEntity
                 var result = await base.CreateAsync(entity);

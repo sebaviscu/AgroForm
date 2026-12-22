@@ -1,0 +1,308 @@
+# Plan de ejecución — Fase 0: Fundaciones y beta cerrada
+
+- **Fecha:** 22 de diciembre de 2026
+- **Estado:** en ejecución
+- **Hoja de ruta marco:** `docs/producto/hoja-de-ruta.md` (Fase 0, sección 3)
+- **Estrategia y contexto:** `docs/producto/analisis-competitivo-y-estrategia.md`
+- **Objetivo:** pasar de "suite verde en el repo" a un producto desplegable, usable con datos reales por 5–10 design partners y con precio validado. **No vender a escala todavía.**
+- **Regla de salida:** no se inicia la Fase 1 (cobro, planes pagos, stock) hasta cumplir el gate de la sección 9.
+- **Configuración local:** los `AgroForm.Web/appsettings*.json` reales están ignorados por Git; la única plantilla versionada es `AgroForm.Web/appsettings.example.json`. No commitear secretos ni archivos de configuración local.
+
+> **Leyenda de estados:** `Hecho` · `En curso` · `Pendiente` · `Bloqueado externo` (requiere acción del owner o de un tercero).
+
+---
+
+## 1. Estado actual al 22/12/2026
+
+### Hecho
+
+- **Sub-etapa 0.1 (código) — Identidad y presencia base** (commit `f711407`):
+  - Marca **RindeCampo** unificada en UI, login, registro, layout, menú, PDFs, emails, manifest, `appsettings.Development.json`, tests y documentación viva.
+  - Landing pública reescrita con posicionamiento "Que tu campo rinda cuentas", planes tentativos, FAQ, `schema.org`, `llms.txt`, `robots.txt`, `sitemap.xml`, página pública de privacidad y botón **Ingresar** arriba a la derecha hacia `/Access/Login`.
+  - `plans/landing-page-plan.md` marcado como superseded.
+- **Avances de seguridad/operación** (commits `22c4122`, `e99fe4b`):
+  - `appsettings*.json` reales ignorados por Git; plantilla `appsettings.example.json` versionada.
+  - Key ring local regenerado (carpeta `keys/` ignorada por Git).
+  - DataProtection fail-closed en producción, headers de seguridad/HSTS, CSP en `Report-Only`, endurecimiento de login, cuota de caché de tiles, gate de vulnerabilidades y dependabot en CI.
+  - `PublishProfiles_UsanNet10` tolera checkout limpio sin publish profiles locales.
+- **Base de tests:** build con 0 errores; suite unitaria 1329/1329; integración SQL/RLS 50/50; JS 89/89 (según último registro en `version.md`).
+
+### Pendiente / bloqueado externo
+
+- Verificación y registro de dominio/marca/redes y definición de WhatsApp/dominio para Resend (owner).
+- P0.1: rotación/purga de secretos históricos y key ring de producción, UAT y staging (owner + desarrollo).
+- Producto mínimo de Fase 0: PWA móvil/offline, PDF de cierre compartible con marca, precio de grano configurable, importación Excel/KML, onboarding y límites del plan Gratis.
+- Validación comercial: entrevistas, design partners y definición de precios.
+
+---
+
+## 2. Sub-etapas de Fase 0 (resumen)
+
+| Sub-etapa | Qué resuelve | Estado | Responsable | Esfuerzo indicativo | Depende de |
+|---|---|---|---|---|---|
+| **0.1** Identidad, marca y presencia base | Nombre RindeCampo, landing, botón Ingresar, SEO/GEO base, privacidad | `Hecho` (código) / `Bloqueado externo` (dominio, INPI, redes, WhatsApp, Resend) | Dev + owner | 2–3 días (resto externo) | — |
+| **0.2** Seguridad y operación para beta | P0.1, staging/producción, backups, UAT, CSP enforcement/SRI, API keys por licencia | `En curso` / parcial | Owner + dev | 5–8 días | 0.1 (dominio/config) |
+| **0.3** PWA móvil/offline | Cargar labores y gastos desde el celular sin señal y sincronizar | `Pendiente` (próximo) | Dev | 5–8 días | 0.2 staging mínimo |
+| **0.4** Cierre compartible + marca del asesor | Link/PDF de cierre con marca blanca, expiración y revocación | `Pendiente` | Dev | 3–5 días | 0.3 o en paralelo |
+| **0.5** Precio de grano configurable / margen real | Reemplazar precio fijo por precio por campaña/cultivo y calcular margen real | `Hecho` (revisado) | Dev | 3–4 días | 0.1 |
+| **0.6** Importación de campos/lotes | CSV/Excel y KML/GeoJSON con vista previa y validación | `Hecho` (revisado) | Dev | 3–4 días | 0.5 |
+| **0.7** Onboarding + límites plan Gratis | Checklist guiado y límites server-side del plan gratuito | `Pendiente` | Dev + owner | 2–3 días | 0.5, decisión de límites |
+| **0.8** Validación comercial y design partners | Entrevistas, métricas de landing, 5–10 design partners, precios y costos por tenant | `En curso` (landing lista) | Owner | continuo | 0.1 |
+| **0.9** Gate Fase 0 y arranque Fase 1 | Cierre formal de checklist, evidencia y decisión go/no-go | `Pendiente` | Owner + dev | 1–2 días | 0.1–0.8 |
+
+**Estimación total restante (1 dev + owner a tiempo parcial):** 4–6 semanas hasta el gate, supeditado a las acciones externas y a la disponibilidad de design partners.
+
+---
+
+## 3. Sub-etapa 0.1 — Identidad, marca y presencia base
+
+**Estado:** código `Hecho`; quedan acciones externas.
+
+- [x] Unificar marca a **RindeCampo** en UI, login, registro, layout, menú, PDFs, emails, manifest, `appsettings.Development.json`, tests y docs vivas.
+- [x] Reescribir landing inicial con propuesta "Que tu campo rinda cuentas", funcionalidades reales, planes tentativos, FAQ y schema.org.
+- [x] Agregar botón **Ingresar** arriba a la derecha enlazando a `/Access/Login` y actualizar enlace del footer.
+- [x] Agregar `llms.txt`, `robots.txt`, `sitemap.xml` y `privacidad.html`.
+- [x] Marcar `plans/landing-page-plan.md` como superseded.
+- [ ] **Externo:** verificar y registrar `rindecampo.com.ar` (y `.com`/`.lat` como defensivos) en NIC.ar.
+- [ ] **Externo:** búsqueda de anterioridades y registro de marca en INPI (clases 9, 42, 35).
+- [ ] **Externo:** reservar handles en Instagram, LinkedIn, YouTube, TikTok y X.
+- [ ] **Externo:** definir número de WhatsApp comercial y dominio verificado para Resend (`FromAddress`/`FromName`).
+- [ ] Crear página `/ia` (resumen para asistentes) y enlazarla desde `llms.txt`; configurar Google Search Console y Bing Webmaster.
+- [ ] Revisar términos y política de privacidad con criterio legal antes de abrir la beta al público.
+
+**Criterio de cierre:** dominio y marca registrados/iniciados; configuración de email/WhatsApp definida; SEO base publicado en el dominio real.
+
+---
+
+## 4. Sub-etapa 0.2 — Seguridad y operación para beta
+
+**Estado:** `En curso` / parcial.
+
+### 4.1 Bloqueantes operativos (P0.1 y staging)
+
+- [ ] **Externo/owner:** rotar todas las credenciales históricas (SQL, Copernicus, `Automation:ApiKey`, Resend) y el key ring de producción.
+- [ ] **Externo/owner:** purgar del historial Git los secretos y key ring antiguos (`git filter-repo`/BFG), forzar clones nuevos y habilitar gitleaks full-history recién después de la purga.
+- [ ] **Externo/owner:** cargar la nueva `Automation:ApiKey` en `appsettings.Development.json` local y en el entorno de staging/producción (sin commitear).
+- [ ] Provisionar staging con HTTPS, base separada, RLS (`agroform_app`/`agroform_system`), scripts SQL aplicados y `sp_labores.sql`.
+- [ ] Configurar `DataProtection:KeysPath` absoluto, fuera del content root y con ACL/cifrado; backups automáticos y restore probado.
+- [ ] Configurar logs/monitoreo/alertas mínimas y `AllowedHosts`/CORS reales.
+- [ ] Ejecutar UAT según `docs/produccion/uat-go-live.md` con el juego de datos mínimo (2 licencias, usuarios A/B, campos, lotes, labores, reportes, CSRF, aislamiento, backups/restore). Registrar evidencia y tratar cualquier fallo de aislamiento como S1 bloqueante.
+- [ ] Ejecutar `Script SQL/verificar_superadmin_consistencia.sql` (solo lectura) y decidir remediaciones con el owner.
+
+### 4.2 Endurecimiento P1/P2 (priorizar lo que bloquea beta)
+
+- [ ] Pasar CSP de `Report-Only` a enforcement, extraer scripts inline con nonce/hash y agregar SRI/versiones fijas de CDN (Bootstrap, jQuery, Toastr, DataTables, SweetAlert, Select2, Choices, Phosphor).
+- [ ] API keys por licencia con hash, rotación y scoping para automatización/satélite; rate limits/cuotas en endpoints costosos.
+- [ ] Grants RLS por tabla y FKs compuestas pendientes (`CicloCultivos`/padres opcionales) según deuda P1 documentada.
+- [ ] MFA, reset de contraseña con tokens de un solo uso, auditoría administrativa y pentest: planificar para post-beta o antes de clientes pagos grandes (P2).
+- [ ] Definir política de backups/restore y rotación de secretos documentada en runbooks (`docs/produccion/`).
+
+**Criterio de cierre:** P0.1 con evidencia de rotación/purga; staging con UAT aprobada y sin fallos S1; backups/restore probados; configuración de producción validada.
+
+---
+
+## 5. Sub-etapa 0.3 — PWA móvil/offline (MVP de captura en el campo)
+
+**Estado:** `Pendiente` — próximo bloque de producto.
+
+**Alcance mínimo**
+
+- [ ] Service Worker con precache de shell/estáticos y estrategia de actualización (hoy `sw.js` solo hace `skipWaiting`/`clients.claim`, no cachea).
+- [ ] Cola offline en IndexedDB para altas/ediciones de labores y gastos, con ID idempotente de cliente y reintento al volver la señal.
+- [ ] Pantallas mobile-first para cargar al menos: siembra, pulverización, fertilización, cosecha y gasto, con defaults por lote/campaña y validaciones básicas.
+- [ ] GPS y foto opcionales en la carga (si el navegador lo permite), sin bloquear el flujo si se niegan permisos.
+- [ ] Endpoints/acciones de sincronización autenticadas con el mismo esquema de cookies/CSRF/tenant; resolución simple de conflictos y feedback claro (pendiente/sincronizado/error).
+- [ ] Indicador de estado offline/online y de elementos pendientes de sincronizar.
+- [ ] Tests: unitarios JS de la cola/lógica offline, tests de backend de sincronización/aislamiento por licencia, E2E estático/list; prueba manual en celular real.
+
+**Criterio de aceptación:** un usuario puede cargar una labor completa desde el celular en **menos de 60 segundos**, sin señal, y al volver la conexión queda registrada una sola vez, en la licencia y campaña correctas.
+
+**Riesgos a cuidar:** no cachear datos sensibles de otra licencia; limpiar cola al cerrar sesión; no romper CSRF; no duplicar labores por reintentos.
+
+---
+
+## 6. Sub-etapa 0.4 — PDF de cierre compartible y marca del asesor
+
+**Estado:** `Pendiente`.
+
+- [ ] Configuración de marca del asesor por usuario/licencia: nombre visible, logo y datos de contacto opcionales para el PDF/portal.
+- [ ] Aplicar la marca en el PDF de cierre de campaña (encabezado/pie) sin romper el footer actual de RindeCampo.
+- [ ] Link compartible de solo lectura del informe: token aleatorio guardado hasheado, expiración configurable y revocación; o descarga directa con token de un solo uso (elegir y documentar).
+- [ ] Endpoint público autenticado por token con aislamiento estricto (no filtra datos de otra licencia/campaña; validar expiración/revocación; headers de caché/seguridad; sin XSS).
+- [ ] UI para copiar link / compartir por WhatsApp o email y para revocar.
+- [ ] Tests de seguridad (token inválido/expirado/revocado, IDOR, aislamiento), unitarios de servicio y PDF.
+
+**Criterio de aceptación:** 3 design partners generan y comparten un cierre de campaña con su marca; el link se revoca y deja de funcionar.
+
+---
+
+## 7. Sub-etapa 0.5 — Precio de grano configurable y margen real
+
+**Estado:** `Hecho` (revisado por `agroform-reviewer`, hallazgos corregidos y verificados). Implementación: `docs/producto/implementacion-fase-0-2026-12-22.md`.
+
+- [x] Modelo y esquema SQL (scripts `base_datos.sql` + `migracion_2026_12.sql`): precio de grano por campaña/cultivo o ingreso/venta cargable, con moneda ARS/USD.
+- [x] Servicio/UI para cargar/editar el precio o ingreso por campaña/cultivo (sin depender de integración externa en esta etapa). Pantalla nueva `/PrecioGrano/Index` + enlace en menú.
+- [x] Reemplazar el precio fijo hardcodeado de `ReportService` (`250.000 ARS/t` / `250 USD/t`) por el precio configurado; si falta precio, mostrar "sin precio configurado" en lugar de un margen engañoso.
+- [x] Reporte de cierre usando margen/rentabilidad real; tests unitarios y de integración SQL/RLS para el nuevo dato.
+- [x] (Opcional) importación manual de pizarra BCR: no realizada; queda para Fase 1/2.
+- [ ] Seguimiento no bloqueante: aplicar la misma lógica de precios configurados a `GetComparativaCamposAsync`/`GetComparativaCamposIntegralAsync` (hoy `null` preexistente).
+
+**Criterio de aceptación:** no queda ningún precio de referencia fijo en el cálculo de margen; un cambio de precio en la UI se refleja en el reporte y en el PDF. **Cumplido y cubierto por tests.**
+
+---
+
+## 8. Sub-etapas 0.6 y 0.7 — Importación y onboarding/límites
+
+### 0.6 Importación de campos y lotes
+
+**Estado:** `Hecho` (revisado por `agroform-reviewer`, hallazgos corregidos y verificados). Implementación: `docs/producto/implementacion-fase-0-2026-12-22.md`.
+
+- [x] Importación CSV/TSV/XLSX de campos y lotes con vista previa, mapeo de columnas y validaciones (superficie, nombres, duplicados, pertenencia a la licencia). XLSX lee la primera hoja del libro.
+- [x] Importación KML/GeoJSON de lotes/polígonos con validación de coordenadas y superficie; límite de tamaño; polígonos simples (se rechazan multipolígonos/huecos).
+- [x] Confirmación antes de guardar; manejo de errores por fila; atomicidad/compensación; serialización de confirmaciones concurrentes; tests de servicio, seguridad/tenant, integración SQL/RLS y JS. Pantalla nueva `/Importacion/Index` + enlace en menú.
+
+**Criterio de aceptación:** un asesor importa 20 lotes desde Excel/CSV y KML en menos de 5 minutos sin cruzar datos entre licencias. **Cumplido y cubierto por tests; prueba manual con archivos reales pendiente en beta.**
+
+**Deuda documentada:** idempotencia multi-instancia requiere índice único/transacción SQL (el semáforo actual es por proceso); XLSX sin fórmulas/estilos/fechas.
+
+### 0.7 Onboarding guiado y límites del plan Gratis
+
+**Estado:** `Pendiente`; requiere decisión del owner sobre los números exactos.
+
+- [ ] Decidir y documentar límites del plan Gratis (propuesta a validar: 1 campo, hasta 200 ha o 10 lotes, 1 usuario, 1 PDF de cierre por campaña, sin WhatsApp/IA/satélite HD).
+- [ ] Implementar límites server-side (no solo en UI) y mensajes de upgrade; tests de enforcement y aislamiento.
+- [ ] Checklist de onboarding en Home/inicio: crear campo → lotes → campaña → primera labor → generar PDF, con progreso y links directos.
+- [ ] Cuenta self-service: verificar que el flujo registro → activación → primer campo/campaña sea claro y sin fricción.
+
+**Criterio de aceptación:** un usuario nuevo completa el flujo mínimo y genera su primer PDF sin ayuda; el plan Gratis no se puede exceder desde la API.
+
+---
+
+## 9. Sub-etapa 0.8 — Validación comercial y design partners
+
+**Estado:** `En curso` (landing lista); depende del owner.
+
+- [ ] Crear guion de entrevistas (`docs/producto/guion-entrevistas.md`): cómo cierran hoy la campaña, tiempo, datos, cuánto pagan y qué les haría cambiar.
+- [ ] Realizar 15–20 entrevistas (asesores independientes, productores 100–1.000 ha, 2–3 contratistas) y documentar hallazgos.
+- [ ] Medir interés de la landing (registros, solicitudes de demo, consultas por email) y ajustar mensaje/precios.
+- [ ] Reclutar 5–10 design partners (asesores/productores) con precio fundador o beta gratuita a cambio de feedback y caso de éxito; usarlos en el cierre de campaña fina 2026/27 y/o gruesa 2026/27.
+- [ ] Estimar costo variable por tenant (satélite, clima, PDF, almacenamiento, IA/WhatsApp futuro, soporte) y definir política de uso razonable.
+- [ ] Definir precios finales tentativos de Pro y Asesor/Empresa y preparar la landing definitiva de Fase 1.
+
+**Criterio de aceptación:** al menos 10 entrevistas documentadas, 3 hipótesis de precio validadas (disposición a pagar) y 5 design partners comprometidos.
+
+---
+
+## 10. Sub-etapa 0.9 — Gate de salida de Fase 0
+
+**Estado:** `Pendiente`.
+
+- [ ] Deploy estable en staging/producción con backups, monitoreo y HTTPS.
+- [ ] UAT y rotación/purga de secretos cerradas; auditoría sin P0 abiertos de código.
+- [ ] Marca RindeCampo unificada; dominio y marca registrados/iniciados; configuración de email/WhatsApp definida.
+- [ ] 5 design partners cargando labores reales y al menos 3 PDFs de cierre generados y compartidos.
+- [ ] Al menos 10 entrevistas documentadas y 3 hipótesis de precio validadas.
+- [ ] Tiempo de carga de una labor desde el celular < 60 segundos (medido con usuarios).
+- [ ] Revisión de gate con el owner: **go/no-go** a Fase 1 y actualización de `docs/producto/hoja-de-ruta.md`.
+
+---
+
+## 11. Orden de ejecución recomendado (rieles paralelos)
+
+| Riel | Quién | Orden | Notas |
+|---|---|---|---|
+| **Producto (MVP beta)** | Dev/agente | 0.3 PWA offline → 0.4 PDF compartible → 0.5 precio configurable → 0.6 importación → 0.7 onboarding/límites | Empezar por 0.3 + 0.4; 0.5/0.6/0.7 desbloquean la beta con datos reales |
+| **Seguridad/operación** | Owner + dev | 0.2 en paralelo: P0.1/secretos → staging + backups → UAT → CSP enforcement/SRI → API keys por licencia | P0.1 y staging son requisito para usar datos reales de design partners |
+| **Comercial** | Owner | 0.8 desde ya: entrevistas + design partners + precio | No esperar a que el producto esté "perfecto" para entrevistar |
+| **Cierre** | Owner + dev | 0.9 gate | Actualizar hoja de ruta y `version.md` al cerrar cada sub-etapa |
+
+### Próximos 5 pasos inmediatos
+
+1. **Owner:** verificar/registrar dominio y marca (NIC.ar/INPI/redes) y definir WhatsApp/Resend.
+2. **Dev:** implementar **0.3 PWA móvil/offline** (empezando por cola IndexedDB + Service Worker + carga de labor desde el celular).
+3. **Dev:** implementar **0.4 PDF compartible con marca del asesor**.
+4. **Dev:** implementar **0.7 Onboarding guiado y límites del plan Gratis**.
+5. **Owner:** lanzar las primeras 5 entrevistas y definir los límites exactos del plan Gratis, mientras avanza 0.2 (P0.1/UAT/staging).
+
+---
+
+## 12. Dependencias externas y decisiones abiertas
+
+- Dominio/trademark/handles y email/WhatsApp comercial (0.1).
+- Proveedor de hosting/staging, base de datos y backups; dominio para Resend y credenciales nuevas (0.2).
+- Definición de límites del plan Gratis y precios de lanzamiento (0.7/0.8).
+- Design partners dispuestos a cargar datos reales y dar feedback durante el cierre de campaña fina/gruesa (0.8).
+- Responsable de UAT/evidencia y ventana de pruebas (0.2/0.9).
+- Revisión legal de términos/privacidad antes de apertura pública (0.1).
+
+---
+
+## 13. Seguimiento
+
+- Actualizar las casillas de este plan al cerrar cada tarea/sub-etapa.
+- Agregar entrada en `version.md` al finalizar cada tarea, con archivos tocados y verificación real.
+- Actualizar `docs/producto/hoja-de-ruta.md` (Estado de avance) cuando se cierre una sub-etapa o cambie una fecha/decisión.
+- Revisión semanal de avance y bloqueos; revisar el gate de la sub-etapa 0.9 antes de pasar a Fase 1.
+
+---
+
+## 14. Estrategia de pruebas y cobertura 100%
+
+**Regla general:** toda funcionalidad nueva o modificada en Fase 0 debe tener pruebas **unitarias, de integración y JS** según aplique, y **100% de cobertura de líneas y ramas** sobre el código nuevo/modificado (medida con coverlet/`XPlat Code Coverage` en los proyectos de test). No se acepta como "cubierto" código muerto, ramas defensivas sin test o lógica solo probada manualmente. Los tests deben validar el comportamiento funcional (no solo que compile) y el aislamiento multi-licencia.
+
+### 14.1 Matriz por sub-etapa
+
+| Sub-etapa | Unitarios (xUnit) | Integración (SQL/EF real) | JS (Node tests) | E2E / verificación funcional |
+|---|---|---|---|---|
+| **0.2 Seguridad/operación** | Políticas de headers/CSP, login, key ring, API keys por licencia, límites de cuota | RLS/grants/consistencia SuperAdmin sobre SQL descartable; migración incremental | Guardas estáticas de JS/HTML sin inline/CDN/fetch | Smoke staging: headers CSP, login, aislamiento, backups/restore; UAT documentada |
+| **0.3 PWA móvil/offline** | Servicios/endpoints de sincronización, idempotencia, validaciones | Persistencia real de labores sincronizadas y aislamiento por licencia/campaña | Cola offline (encolar, reintentar, idempotencia, limpieza al logout), Service Worker, estado online/offline, guardas XSS/no fetch | Prueba manual en celular: cargar labor sin señal y sincronizar; carga < 60 s; sin duplicados |
+| **0.4 Cierre compartible + marca asesor** | Servicio de tokens (crear/validar/expirar/revocar), marca del asesor, PDF | Tabla de tokens/marca con RLS y aislamiento; expiración/revocación real | Generación/validación de payload, copiar link, revocar, estados de UI | 3 design partners generan y comparten PDF con su marca; link revocado deja de funcionar |
+| **0.5 Precio de grano configurable** | `PrecioGranoService` (CRUD, validaciones, unicidad, ARS/USD, tenant), controller (autorización/errores), `ReportService` (con/sin precio, multi-cultivo) | Tabla/RLS/migración + EF real; precio por licencia/campaña/cultivo y reporte con margen real | Validación/formateo ARS/USD, payload y CSRF del JS de precios; guardas estáticas | Configurar precio, generar reporte/PDF y verificar margen; sin precio no muestra margen engañoso |
+| **0.6 Importación campos/lotes** | Parseo CSV/TSV/KML/GeoJSON, validaciones de fila/coordenadas/límites, preview vs confirm, tenant/rol, controller | Flujo real de importación con EF/SQL descartable y aislamiento por licencia/campaña | Parseo/preview/resumen en core UMD, manejo de errores, CSRF y guardas estáticas | Importar 20 lotes desde Excel/CSV y KML en < 5 min sin cruzar licencias |
+| **0.7 Onboarding + límites plan Gratis** | Servicio de límites (campos/ha/lotes/usuarios/PDF), onboarding, enforcement server-side | Límites con datos reales/RLS y campaña activa; edición concurrente | Checklist/progreso, mensajes de upgrade, API de límites | Usuario nuevo completa registro → campo → campaña → labor → PDF sin ayuda |
+| **0.8 Validación comercial** | No aplica código nuevo | No aplica | No aplica | 15–20 entrevistas documentadas, 5–10 design partners, 3 hipótesis de precio |
+| **0.9 Gate Fase 0** | Suite completa verde + cobertura 100% de lo nuevo/modificado | Suite de integración verde | `npm run test:js`, `tsc --noEmit`, `playwright test --list`/estático | UAT firmada, smoke staging, evidencia de rotación/purga de secretos, go/no-go |
+
+### 14.2 Comandos de verificación obligatorios por entrega
+
+```powershell
+dotnet build AgroForm.sln --nologo
+dotnet test AgroForm.Tests/AgroForm.Tests.csproj --nologo
+dotnet test AgroForm.Tests.Integration/AgroForm.Tests.Integration.csproj --nologo
+cd AgroForm.Tests.E2E
+npm run test:js
+npm run typecheck
+npm run test:list
+```
+
+- Para cobertura de la entrega: usar coverlet/`dotnet test --collect:"XPlat Code Coverage"` (o el mecanismo ya configurado en el repo) y reportar líneas y ramas de cada archivo nuevo/modificado. Si una rama no se puede cubrir por código generado por el framework, justificarlo y aislarlo; no desactivar tests.
+- Cada subagente que implementa una sub-etapa debe correr los tests focalizados y la suite completa; el **subagente revisor** (`agroform-reviewer`) controla los cambios en modo solo lectura (tenancy, autorización/CSRF, mass assignment, EF, XSS, tests y cobertura faltante) y el orquestador corrige los hallazgos antes de cerrar la sub-etapa.
+- No se ejecutan DDL/DML sobre bases existentes ni deploy/commit sin autorización explícita.
+
+---
+
+## 15. Coordinación de subagentes y propiedad de archivos
+
+Para evitar pisadas entre tareas concurrentes:
+
+| Rol / subagente | Sub-etapa / alcance | Archivos propios (exclusivos) | Prohibido tocar |
+|---|---|---|---|
+| **Backend 0.5** (`agroform-backend`) | Precio de grano configurable + margen real | `AgroForm.Model/PrecioGrano.cs` (nuevo), `AppDbContext.cs`, SQL de la tabla/precio, `ReportService.cs`/`ReportesDto.cs`, `PrecioGrano*` en Business/Web, `Views/PrecioGrano/*` y `js/views/precioGrano*` (nuevos), tests nuevos/afines | Vistas/estáticos existentes (CSP), `version.md`, docs, planes, archivos de 0.6 |
+| **Backend 0.6** (`agroform-backend`) | Importación CSV/TSV/KML/GeoJSON | `Importacion*` en Business/Web/Views/JS (nuevos) y tests nuevos | Model/Data/SQL, `ReportService`, vistas/estáticos existentes, archivos de 0.5, `version.md`/docs/planes |
+| **CSP/self-host** (agente concurrente externo) | Seguridad frontend / self-hosting | Vistas existentes, `_Layout`, componentes, `wwwroot/lib`, `SecurityHeadersPolicy`, tests estáticos | Backend/model/SQL, `version.md` de otros, archivos nuevos de 0.5/0.6 |
+| **Revisor** (`agroform-reviewer`) | Revisión de todos los cambios de la ola | Solo lectura; no edita | Todo el repo |
+| **Orquestador** | Integración final, enlaces de menú, docs y `version.md` | `version.md`, `docs/producto/*`, `plans/plan-fase-0-2026-12.md`, enlaces en `MenuLateral` cuando termine CSP | Archivos en curso de subagentes |
+
+**Regla:** si un subagente necesita un cambio en un archivo que no es propio, lo informa en su entrega y no lo edita; el orquestador lo integra al final (o lo deriva al subagente responsable). Cada ola se cierra con revisión, corrección de hallazgos, suites verdes y documentación en `version.md`/plan.
+
+---
+
+## 16. Registro de ejecución
+
+- **2026-12-22 — Ola 0.5 + 0.6 implementada, revisada y verificada.**
+  - Subagentes backend en paralelo para 0.5 y 0.6 con propiedad exclusiva de archivos; revisión independiente con `agroform-reviewer` (2 hallazgos altos, 3 medios y 3 bajos) corregidos por los subagentes y vueltos a verificar.
+  - Integración del orquestador: enlaces en `MenuLateral` para `/PrecioGrano/Index` y `/Importacion/Index`; aviso de margen/sin precio en `reporteCampos.js` y ayuda en `Views/Reporte/Campo.cshtml`.
+  - Documentación completa en `docs/producto/implementacion-fase-0-2026-12-22.md`.
+  - Verificación final: build **0 errores/0 advertencias**; unitarios **1488/1488**; integración **61/61**; JS **154/154**; typecheck/list OK; `security-static.spec.ts` **6/6**; cobertura **100% líneas/ramas** en el código nuevo/modificado de 0.5 y 0.6 (corrida final focalizada: 157 tests).
+  - Deuda documentada: comparativa de campos con margen configurado; idempotencia multi-instancia de importación (índice único SQL); XLSX primera hoja sin fórmulas; KML/GeoJSON polígonos simples; sin DDL/deploy/commit.
+  - Próximas sub-etapas: 0.3 (PWA offline), 0.4 (PDF compartible + marca), 0.7 (onboarding/límites), 0.2 (P0.1/UAT/staging), 0.8 (validación comercial) y 0.9 (gate).

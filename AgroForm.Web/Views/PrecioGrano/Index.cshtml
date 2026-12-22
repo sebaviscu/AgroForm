@@ -1,0 +1,94 @@
+@{
+    ViewData["Title"] = "Precios de grano";
+}
+
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="h3 fw-bold mb-1">
+                <i class="ph ph-currency-circle-dollar text-success me-2"></i>Precios de grano
+            </h1>
+            <p class="text-muted mb-0">Precio por tonelada por campaña y cultivo, en pesos y dólares.</p>
+        </div>
+        <button type="button" id="btnNuevoPrecio" class="btn btn-primary">
+            <i class="ph ph-plus-circle me-1"></i>Nuevo precio
+        </button>
+    </div>
+
+    <div class="alert alert-info small" role="note">
+        <i class="ph ph-info me-1"></i>El reporte de costos y rentabilidad usa estos precios para calcular el margen. Si falta el precio de un cultivo, el margen queda sin calcular.
+    </div>
+
+    <div class="card shadow-sm">
+        <div class="card-body">
+            <div class="table-responsive">
+                <table id="tblPreciosGrano" class="table table-striped table-hover w-100">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Cultivo</th>
+                            <th class="text-end">Precio ingresado</th>
+                            <th class="text-end">ARS por tonelada</th>
+                            <th class="text-end">USD por tonelada</th>
+                            <th>Vigencia</th>
+                            <th class="text-center" style="width: 120px;">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="modalPrecioGrano" tabindex="-1" aria-labelledby="modalPrecioGranoLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form id="formPrecioGrano" novalidate>
+                @Html.AntiForgeryToken()
+                <div class="modal-header modal-header-app">
+                    <h5 class="modal-title" id="modalPrecioGranoLabel">Nuevo precio de grano</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body">
+                    <input type="hidden" id="idPrecioGrano" value="" />
+                    <div class="mb-3">
+                        <label for="idCultivo" class="form-label">Cultivo <span class="text-danger">*</span></label>
+                        <select class="form-select" id="idCultivo" required>
+                            <option value="">Seleccione un cultivo...</option>
+                        </select>
+                        <div class="invalid-feedback">Seleccioná un cultivo.</div>
+                    </div>
+                    <div class="row g-3">
+                        <div class="col-sm-7">
+                            <label for="precioTonelada" class="form-label">Precio por tonelada <span class="text-danger">*</span></label>
+                            <input type="number" class="form-control" id="precioTonelada" step="0.01" min="0.01" required />
+                            <div class="invalid-feedback">Ingresá un precio mayor a cero.</div>
+                        </div>
+                        <div class="col-sm-5">
+                            <label for="monedaPrecio" class="form-label">Moneda <span class="text-danger">*</span></label>
+                            <select class="form-select" id="monedaPrecio" required>
+                                <option value="ARS">ARS</option>
+                                <option value="USD">USD</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="mb-3 mt-3">
+                        <label for="fechaVigencia" class="form-label">Fecha de vigencia <span class="text-danger">*</span></label>
+                        <input type="date" class="form-control" id="fechaVigencia" required />
+                        <div class="invalid-feedback">Ingresá la fecha de vigencia.</div>
+                    </div>
+                    <p class="text-muted small mb-0">Se guardan los equivalentes en ARS y USD con la cotización vigente.</p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-primary" id="btnGuardarPrecioGrano">Guardar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/precioGrano-core.js" asp-append-version="true"></script>
+    <script src="~/js/views/precioGrano.js" asp-append-version="true"></script>
+}

@@ -256,6 +256,25 @@ namespace AgroForm.Business.Contracts
         public decimal? MargenEstimadoARS { get; set; }
         public decimal? MargenEstimadoUSD { get; set; }
         public decimal? RentabilidadProyectada { get; set; }
+
+        /// <summary>
+        /// Indica si existe precio de grano configurado para todos los cultivos
+        /// con cosecha del reporte.
+        /// </summary>
+        public bool PrecioConfigurado { get; set; }
+
+        /// <summary>
+        /// Indica si el margen y la rentabilidad pudieron calcularse con precios
+        /// configurados (si es false, los campos de margen quedan en null).
+        /// </summary>
+        public bool MargenDisponible { get; set; }
+
+        /// <summary>
+        /// Motivo legible cuando no hay margen disponible (sin cosecha o sin
+        /// precio de grano configurado para la campaña/cultivo).
+        /// </summary>
+        public string? MensajeMargen { get; set; }
+
         public CostosDesglosadosDto Desglose { get; set; } = new();
     }
 

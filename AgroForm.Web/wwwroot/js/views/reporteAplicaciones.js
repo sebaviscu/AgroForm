@@ -1,3 +1,14 @@
+(function () {
+    var dataEl = document.getElementById('reporteAplicacionesData');
+    if (dataEl && dataEl.dataset.model) {
+        try {
+            window.aplicacionesModel = JSON.parse(dataEl.dataset.model);
+        } catch (e) {
+            console.error('No se pudo leer el modelo de aplicaciones', e);
+        }
+    }
+})();
+
 // ============================================================
 // Reporte de Aplicaciones Agrícolas - Módulo JavaScript
 // Maneja: KPIs, Tabla, Timeline, Insumos, Gráficos, Trazabilidad
@@ -24,6 +35,16 @@ const pageSize = 20;
 $(document).ready(function () {
     initFiltros();
     initTabs();
+    $('#btnExportarExcelAplicaciones').on('click', exportarExcel);
+    $('#btnExportarPDFAplicaciones').on('click', exportarPDF);
+    $('#btnCargarReporteAplicaciones').on('click', cargarDatos);
+    $('#paginacionContainer').on('click', 'a.page-link', function (e) {
+        e.preventDefault();
+        var page = parseInt($(this).attr('data-page'), 10);
+        if (!isNaN(page) && !$(this).closest('.page-item').hasClass('disabled')) {
+            irPagina(page);
+        }
+    });
 });
 
 function initTabs() {
@@ -342,32 +363,30 @@ function renderPaginacion() {
 
     // Anterior
     pagHtml += `<li class="page-item ${pagActual <= 1 ? 'disabled' : ''}">
-        <a class="page-link" href="#" onclick="${pagActual > 1 ? `irPagina(${pagActual - 1})` : 'return false'}"><i class="ph-caret-left"></i></a>
+        <a class="page-link" href="#" data-page="${pagActual > 1 ? pagActual - 1 : ''}"><i class="ph-caret-left"></i></a>
     </li>`;
 
-    // Páginas
     const inicio = Math.max(1, pagActual - 2);
     const fin = Math.min(totalPag, pagActual + 2);
 
     if (inicio > 1) {
-        pagHtml += `<li class="page-item"><a class="page-link" href="#" onclick="irPagina(1)">1</a></li>`;
+        pagHtml += `<li class="page-item"><a class="page-link" href="#" data-page="1">1</a></li>`;
         if (inicio > 2) pagHtml += `<li class="page-item disabled"><a class="page-link">...</a></li>`;
     }
 
     for (let i = inicio; i <= fin; i++) {
         pagHtml += `<li class="page-item ${i === pagActual ? 'active' : ''}">
-            <a class="page-link" href="#" onclick="irPagina(${i})">${i}</a>
+            <a class="page-link" href="#" data-page="${i}">${i}</a>
         </li>`;
     }
 
     if (fin < totalPag) {
         if (fin < totalPag - 1) pagHtml += `<li class="page-item disabled"><a class="page-link">...</a></li>`;
-        pagHtml += `<li class="page-item"><a class="page-link" href="#" onclick="irPagina(${totalPag})">${totalPag}</a></li>`;
+        pagHtml += `<li class="page-item"><a class="page-link" href="#" data-page="${totalPag}">${totalPag}</a></li>`;
     }
 
-    // Siguiente
     pagHtml += `<li class="page-item ${pagActual >= totalPag ? 'disabled' : ''}">
-        <a class="page-link" href="#" onclick="${pagActual < totalPag ? `irPagina(${pagActual + 1})` : 'return false'}"><i class="ph-caret-right"></i></a>
+        <a class="page-link" href="#" data-page="${pagActual < totalPag ? pagActual + 1 : ''}"><i class="ph-caret-right"></i></a>
     </li>`;
 
     pagHtml += '</ul>';
