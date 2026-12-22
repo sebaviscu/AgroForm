@@ -74,6 +74,7 @@ namespace AgroForm.Data.DBContext
         public DbSet<ReporteCierreCampania> ReportesCierreCampania { get; set; }
         public DbSet<Gasto> Gastos { get; set; }
         public DbSet<PrecioGrano> PreciosGrano { get; set; }
+        public DbSet<OperacionIdempotente> OperacionesIdempotentes { get; set; }
         public DbSet<MarcaAsesor> MarcasAsesor { get; set; }
         public DbSet<ReporteCompartido> ReportesCompartidos { get; set; }
 
@@ -1236,6 +1237,26 @@ namespace AgroForm.Data.DBContext
                     .WithMany()
                     .HasForeignKey(e => e.IdCultivo)
                     .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne<Licencia>()
+                    .WithMany()
+                    .HasForeignKey(e => e.IdLicencia)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<OperacionIdempotente>(entity =>
+            {
+                entity.ToTable("OperacionesIdempotentes");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.ClaveIdempotencia).IsRequired().HasMaxLength(64);
+                entity.Property(e => e.Tipo).IsRequired().HasMaxLength(20);
+                entity.Property(e => e.Fecha).HasColumnType("datetime");
+
+                entity.HasIndex(e => e.IdLicencia)
+                    .HasDatabaseName("IX_OperacionesIdempotentes_IdLicencia");
+                entity.HasIndex(e => new { e.IdLicencia, e.Tipo, e.ClaveIdempotencia })
+                    .IsUnique()
+                    .HasDatabaseName("UX_OperacionesIdempotentes_IdLicencia_Tipo_ClaveIdempotencia");
 
                 entity.HasOne<Licencia>()
                     .WithMany()

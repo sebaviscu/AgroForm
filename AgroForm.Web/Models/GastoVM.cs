@@ -1,4 +1,5 @@
 ﻿using AgroForm.Model;
+using System.ComponentModel.DataAnnotations;
 using static AgroForm.Model.EnumClass;
 
 namespace AgroForm.Web.Models
@@ -15,6 +16,9 @@ namespace AgroForm.Web.Models
         public int IdMoneda { get; set; }
 
         public int IdCampania { get; set; }
+
+        [StringLength(64, ErrorMessage = "La clave de idempotencia no puede superar los 64 caracteres.")]
+        public string? ClaveIdempotencia { get; set; }
 
         public string TipoGastoString => TipoGasto.ToString();
         public bool EsDolar { get; set; }

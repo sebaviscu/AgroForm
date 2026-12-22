@@ -21,6 +21,8 @@ namespace AgroForm.Tests.Services
         private readonly Mock<IGastoService> _service = new();
         private readonly Mock<IMonedaService> _monedaService = new();
         private readonly Mock<IActividadService> _actividadService = new();
+        private readonly Mock<IOperacionIdempotenteService> _idempotenciaService = new();
+        private readonly Mock<ICampaniaService> _campaniaService = new();
         private readonly GastoController _controller;
 
         public GastoControllerTests()
@@ -30,7 +32,18 @@ namespace AgroForm.Tests.Services
                 Mock.Of<ILogger<GastoController>>(),
                 _service.Object,
                 _monedaService.Object,
-                _actividadService.Object);
+                _actividadService.Object,
+                _idempotenciaService.Object,
+                _campaniaService.Object);
+
+            _campaniaService.Setup(s => s.GetCurrent())
+                .ReturnsAsync(OperationResult<Campania>.SuccessResult(new Campania
+                {
+                    Id = 1,
+                    Nombre = "2026/27",
+                    IdLicencia = 1,
+                    EstadosCampania = EstadosCamapaña.EnCurso
+                }));
 
             var httpContext = new DefaultHttpContext();
             httpContext.User = new ClaimsPrincipal(new ClaimsIdentity(new[]
@@ -84,6 +97,29 @@ namespace AgroForm.Tests.Services
         }
 
         [Fact]
+        public async Task Create_EnPesos_AsignaMonedaPeso()
+        {
+            _monedaService.Setup(s => s.ObtenerTipoCambioActualAsync())
+                .ReturnsAsync(new Moneda { Id = 1, Nombre = "Peso", TipoCambioReferencia = 1000m });
+            _service.Setup(s => s.CreateAsync(It.IsAny<Gasto>()))
+                .ReturnsAsync(OperationResult<Gasto>.SuccessResult(new Gasto { Id = 1 }));
+
+            var result = await _controller.Create(new GastoVM
+            {
+                TipoGasto = TipoGastoEnum.Otros,
+                Fecha = DateOnly.FromDateTime(TimeHelper.GetArgentinaTime()),
+                Costo = 1500m,
+                EsDolar = false
+            });
+
+            Assert.IsType<OkObjectResult>(result);
+            _service.Verify(s => s.CreateAsync(It.Is<Gasto>(g =>
+                g.IdMoneda == (int)Monedas.Peso &&
+                g.CostoARS == 1500m &&
+                g.CostoUSD == 1.5m)), Times.Once);
+        }
+
+        [Fact]
         public async Task GetGatosIndex_DebeUnirLaboresYGastos()
         {
             _actividadService.Setup(s => s.GetLaboresByAsync(1, null, null))
@@ -119,6 +155,176 @@ namespace AgroForm.Tests.Services
             var response = Assert.IsType<GenericResponse<GastoDto>>(ok.Value);
             Assert.True(response.Success);
             Assert.Equal(2, response.ListObject!.Count);
+        }
+
+        private static GastoVM CrearGastoVm(string? clave = null) => new()
+        {
+            TipoGasto = TipoGastoEnum.Combustible,
+            Observacion = "Nafta",
+            Fecha = DateOnly.FromDateTime(TimeHelper.GetArgentinaTime()),
+            Costo = 10m,
+            EsDolar = true,
+            ClaveIdempotencia = clave
+        };
+
+        private void ConfigurarGastoCreado(int id = 5)
+        {
+            _monedaService.Setup(s => s.ObtenerTipoCambioActualAsync())
+                .ReturnsAsync(new Moneda { Id = 2, Nombre = "Dólar", TipoCambioReferencia = 1000m });
+            _service.Setup(s => s.CreateAsync(It.IsAny<Gasto>()))
+                .ReturnsAsync((Gasto g) =>
+                {
+                    g.Id = id;
+                    g.IdLicencia = 1;
+                    g.IdCampania = 1;
+                    return OperationResult<Gasto>.SuccessResult(g);
+                });
+        }
+
+        private void ConfigurarEjecucionIdempotencia(OperationResult<IdempotenciaResultado<GastoVM>> resultado)
+        {
+            _idempotenciaService
+                .Setup(s => s.EjecutarConIdempotenciaAsync(
+                    It.IsAny<string>(),
+                    It.IsAny<string>(),
+                    It.IsAny<Func<Task<OperationResult<GastoVM>>>>(),
+                    It.IsAny<Func<GastoVM, int?>?>(),
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync(resultado);
+        }
+
+        [Fact]
+        public async Task Create_SinClave_NoLlamaAlServicioDeIdempotencia()
+        {
+            ConfigurarGastoCreado();
+
+            var result = await _controller.Create(CrearGastoVm());
+
+            Assert.IsType<OkObjectResult>(result);
+            _idempotenciaService.VerifyNoOtherCalls();
+        }
+
+        [Fact]
+        public async Task Create_ClaveServicioFalla_DevuelveBadRequest()
+        {
+            ConfigurarEjecucionIdempotencia(OperationResult<IdempotenciaResultado<GastoVM>>.Failure(
+                "La clave de idempotencia no puede superar los 64 caracteres.", "VALIDATION_ERROR"));
+
+            var result = await _controller.Create(CrearGastoVm(new string('a', 65)));
+
+            var bad = Assert.IsType<BadRequestObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<GastoVM>>(bad.Value);
+            Assert.False(response.Success);
+            Assert.Contains("64", response.Message);
+            _service.Verify(s => s.CreateAsync(It.IsAny<Gasto>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task Create_ClaveYaSincronizada_DevuelveSuccessSinCrear()
+        {
+            ConfigurarEjecucionIdempotencia(OperationResult<IdempotenciaResultado<GastoVM>>.SuccessResult(
+                new IdempotenciaResultado<GastoVM> { YaSincronizada = true }));
+
+            var result = await _controller.Create(CrearGastoVm("clave-1"));
+
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<GastoVM>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Operación ya sincronizada.", response.Message);
+            Assert.Null(response.Object);
+            _service.Verify(s => s.CreateAsync(It.IsAny<Gasto>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task Create_ClaveNuevaExitosa_DevuelveResultadoCreado()
+        {
+            ConfigurarEjecucionIdempotencia(OperationResult<IdempotenciaResultado<GastoVM>>.SuccessResult(
+                new IdempotenciaResultado<GastoVM>
+                {
+                    YaSincronizada = false,
+                    Data = new GastoVM { Id = 25 }
+                }));
+
+            var result = await _controller.Create(CrearGastoVm("clave-nueva"));
+
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<GastoVM>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Registro creado correctamente", response.Message);
+            Assert.Equal(25, response.Object!.Id);
+            _idempotenciaService.Verify(s => s.EjecutarConIdempotenciaAsync(
+                "clave-nueva",
+                TiposOperacionIdempotente.Gasto,
+                It.IsAny<Func<Task<OperationResult<GastoVM>>>>(),
+                It.IsAny<Func<GastoVM, int?>?>(),
+                It.IsAny<CancellationToken>()), Times.Once);
+        }
+
+        [Fact]
+        public async Task Create_CampaniaInexistente_DevuelveBadRequest()
+        {
+            _campaniaService.Setup(s => s.GetCurrent())
+                .ReturnsAsync(OperationResult<Campania>.Failure("No existe una Campaña en curso", "NOT_FOUND"));
+
+            var result = await _controller.Create(CrearGastoVm());
+
+            var bad = Assert.IsType<BadRequestObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<GastoVM>>(bad.Value);
+            Assert.False(response.Success);
+            Assert.Equal("No existe una Campaña en curso", response.Message);
+            _service.Verify(s => s.CreateAsync(It.IsAny<Gasto>()), Times.Never);
+        }
+
+        [Theory]
+        [InlineData(EstadosCamapaña.Finalizada)]
+        [InlineData(EstadosCamapaña.Cancelada)]
+        public async Task Create_CampaniaFinalizadaOCancelada_DevuelveBadRequest(EstadosCamapaña estado)
+        {
+            _campaniaService.Setup(s => s.GetCurrent())
+                .ReturnsAsync(OperationResult<Campania>.SuccessResult(new Campania
+                {
+                    Id = 1,
+                    Nombre = "2026/27",
+                    IdLicencia = 1,
+                    EstadosCampania = estado
+                }));
+
+            var result = await _controller.Create(CrearGastoVm());
+
+            var bad = Assert.IsType<BadRequestObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<GastoVM>>(bad.Value);
+            Assert.False(response.Success);
+            Assert.Contains("finalizada o cancelada", response.Message);
+            _service.Verify(s => s.CreateAsync(It.IsAny<Gasto>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task Create_CuandoServicioLanzaExcepcionInesperada_Devuelve500()
+        {
+            _monedaService.Setup(s => s.ObtenerTipoCambioActualAsync())
+                .ReturnsAsync(new Moneda { Id = 2, Nombre = "Dólar", TipoCambioReferencia = 1000m });
+            _service.Setup(s => s.CreateAsync(It.IsAny<Gasto>()))
+                .ThrowsAsync(new InvalidOperationException("detalle interno"));
+
+            var result = await _controller.Create(CrearGastoVm());
+
+            var objectResult = Assert.IsType<ObjectResult>(result);
+            Assert.Equal(StatusCodes.Status500InternalServerError, objectResult.StatusCode);
+            var response = Assert.IsType<GenericResponse<object>>(objectResult.Value);
+            Assert.False(response.Success);
+            Assert.Equal("No se pudo crear el gasto.", response.Message);
+            Assert.DoesNotContain("detalle", response.Message);
+        }
+
+        [Fact]
+        public async Task Create_CuandoServicioLanzaAccessViolation_SePropaga()
+        {
+            _monedaService.Setup(s => s.ObtenerTipoCambioActualAsync())
+                .ReturnsAsync(new Moneda { Id = 2, Nombre = "Dólar", TipoCambioReferencia = 1000m });
+            _service.Setup(s => s.CreateAsync(It.IsAny<Gasto>()))
+                .ThrowsAsync(new AccessViolationException("sin permiso"));
+
+            await Assert.ThrowsAsync<AccessViolationException>(() => _controller.Create(CrearGastoVm()));
         }
     }
 }

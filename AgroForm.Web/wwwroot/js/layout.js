@@ -270,3 +270,117 @@ $(document).ready(function () {
         error: function () { }
     });
 });
+
+// ===== LIMPIEZA DE DATOS OFFLINE AL CERRAR SESIÓN =====
+
+function limpiarDatosOfflineLogout() {
+    var tareas = [];
+    try {
+        var almacenLocal = window.localStorage;
+        if (almacenLocal) {
+            var claves = [];
+            for (var i = 0; i < almacenLocal.length; i++) {
+                var clave = almacenLocal.key(i);
+                if (clave && clave.indexOf('agroform-offline') === 0) {
+                    claves.push(clave);
+                }
+            }
+            for (var j = 0; j < claves.length; j++) {
+                almacenLocal.removeItem(claves[j]);
+            }
+        }
+    } catch (error) {
+        // Sin localStorage disponible: sigue con caches e IndexedDB.
+    }
+
+    if (window.caches && typeof window.caches.keys === 'function') {
+        try {
+            tareas.push(window.caches.keys().then(function (nombres) {
+                return Promise.all(nombres
+                    .filter(function (nombre) { return String(nombre).indexOf('agroform-offline-') === 0; })
+                    .map(function (nombre) { return window.caches.delete(nombre); }));
+            }).catch(function () {
+                return null;
+            }));
+        } catch (error) {
+            // Sin Cache Storage disponible: sigue con IndexedDB.
+        }
+    }
+
+    if (window.indexedDB && typeof window.indexedDB.deleteDatabase === 'function') {
+        tareas.push(new Promise(function (resolve) {
+            var terminado = false;
+            var temporizador = null;
+            function finalizar() {
+                if (terminado) {
+                    return;
+                }
+                terminado = true;
+                if (temporizador !== null && typeof clearTimeout === 'function') {
+                    clearTimeout(temporizador);
+                }
+                resolve();
+            }
+            temporizador = setTimeout(finalizar, 1500);
+            try {
+                var solicitud = window.indexedDB.deleteDatabase('agroform-offline');
+                solicitud.onsuccess = finalizar;
+                solicitud.onerror = finalizar;
+                solicitud.onblocked = finalizar;
+            } catch (error) {
+                finalizar();
+            }
+        }));
+    }
+
+    if (window.navigator && window.navigator.serviceWorker && window.navigator.serviceWorker.controller
+        && typeof window.navigator.serviceWorker.controller.postMessage === 'function') {
+        try {
+            window.navigator.serviceWorker.controller.postMessage({ tipo: 'LIMPIAR_CACHE_OFFLINE' });
+        } catch (error) {
+            // El service worker puede no estar controlando la página.
+        }
+    }
+
+    return Promise.all(tareas);
+}
+
+function obtenerFormulariosLogout() {
+    var formularios = [];
+    if (document.querySelectorAll) {
+        var encontrados = document.querySelectorAll('form[action*="/Access/Logout"]');
+        for (var i = 0; i < encontrados.length; i++) {
+            if (formularios.indexOf(encontrados[i]) === -1) {
+                formularios.push(encontrados[i]);
+            }
+        }
+    }
+    var porId = document.getElementById ? document.getElementById('logoutForm') : null;
+    if (porId && formularios.indexOf(porId) === -1) {
+        formularios.push(porId);
+    }
+    return formularios;
+}
+
+function interceptarLogoutOffline() {
+    var formularios = obtenerFormulariosLogout();
+    for (var i = 0; i < formularios.length; i++) {
+        (function (formulario) {
+            if (!formulario || !formulario.addEventListener) {
+                return;
+            }
+            formulario.addEventListener('submit', function (evento) {
+                evento.preventDefault();
+                limpiarDatosOfflineLogout().then(function () {
+                    formulario.submit();
+                }, function () {
+                    formulario.submit();
+                });
+            });
+        })(formularios[i]);
+    }
+}
+
+$(document).ready(function () {
+    interceptarLogoutOffline();
+});

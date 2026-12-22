@@ -316,6 +316,10 @@ namespace AgroForm.Web.Controllers
             // (por si cambió el rol o la licencia del usuario).
             _cache.Remove(UtilidadService.SessionCacheKeyPrefix + user.Id);
 
+            // Limpia restos offline/cache de una sesión anterior en el mismo
+            // navegador antes de navegar a la aplicación.
+            Response.Headers["Clear-Site-Data"] = "\"cache\", \"storage\"";
+
             if (user.Rol == Roles.SuperAdmin)
             {
                 var simulacionActiva = HttpContext.Session.GetString("SimulacionLicenciaId");
@@ -429,6 +433,11 @@ namespace AgroForm.Web.Controllers
             _userContext.ClearSimulation();
             _userContext.SetCampaniaActiva(null);
             await HttpContext.SignOutAsync("AgroFormAuth");
+
+            // Limpia Cache Storage, IndexedDB y localStorage del navegador para
+            // que la cola/datos offline de la licencia no queden en el equipo.
+            Response.Headers["Clear-Site-Data"] = "\"cache\", \"storage\"";
+
             return RedirectToAction("Login", "Access");
         }
 

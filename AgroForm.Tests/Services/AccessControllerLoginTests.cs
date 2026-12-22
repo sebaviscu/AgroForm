@@ -134,6 +134,7 @@ namespace AgroForm.Tests.Services
 
             var viewResult = Assert.IsType<ViewResult>(result);
             Assert.Equal("Email o contraseña incorrectos.", viewResult.ViewData["Error"]);
+            Assert.False(_controller.ControllerContext.HttpContext.Response.Headers.ContainsKey("Clear-Site-Data"));
         }
 
         [Fact]
@@ -220,6 +221,8 @@ namespace AgroForm.Tests.Services
             var redirectResult = Assert.IsType<RedirectToActionResult>(result);
             Assert.Equal("Index", redirectResult.ActionName);
             Assert.Equal("Home", redirectResult.ControllerName);
+            Assert.Equal("\"cache\", \"storage\"",
+                _controller.ControllerContext.HttpContext.Response.Headers["Clear-Site-Data"].ToString());
         }
 
         [Fact]
@@ -466,6 +469,43 @@ namespace AgroForm.Tests.Services
             var redirectResult = Assert.IsType<RedirectToActionResult>(result);
             Assert.Equal("Login", redirectResult.ActionName);
             Assert.Equal("Access", redirectResult.ControllerName);
+        }
+
+        [Fact]
+        public async Task Logout_LimpiaSesionYAgregaClearSiteData()
+        {
+            var authService = new Mock<IAuthenticationService>();
+            authService
+                .Setup(a => a.SignOutAsync(
+                    It.IsAny<HttpContext>(),
+                    It.IsAny<string?>(),
+                    It.IsAny<AuthenticationProperties?>()))
+                .Returns(Task.CompletedTask);
+            var services = new ServiceCollection();
+            services.AddSingleton(authService.Object);
+
+            var httpContext = new DefaultHttpContext
+            {
+                RequestServices = services.BuildServiceProvider()
+            };
+            httpContext.User = new ClaimsPrincipal(new ClaimsIdentity(new[]
+            {
+                new Claim(ClaimTypes.NameIdentifier, "1"),
+                new Claim(ClaimTypes.Name, "admin")
+            }, "AgroFormAuth"));
+
+            _controller.ControllerContext = new ControllerContext { HttpContext = httpContext };
+            _controller.Url = new Mock<IUrlHelper>().Object;
+
+            var result = await _controller.Logout();
+
+            var redirect = Assert.IsType<RedirectToActionResult>(result);
+            Assert.Equal("Login", redirect.ActionName);
+            Assert.Equal("Access", redirect.ControllerName);
+            Assert.Equal("\"cache\", \"storage\"", httpContext.Response.Headers["Clear-Site-Data"].ToString());
+            _mockUserContext.Verify(c => c.ClearSimulation(), Times.Once);
+            _mockUserContext.Verify(c => c.SetCampaniaActiva(null), Times.Once);
+            authService.Verify(a => a.SignOutAsync(httpContext, "AgroFormAuth", It.IsAny<AuthenticationProperties?>()), Times.Once);
         }
     }
 }

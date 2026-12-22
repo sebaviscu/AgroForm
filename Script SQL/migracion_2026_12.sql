@@ -365,4 +365,41 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_ReportesCompartidos_I
     CREATE INDEX IX_ReportesCompartidos_IdLicencia_IdCampania ON dbo.ReportesCompartidos(IdLicencia, IdCampania);
 GO
 
+/* 10. Idempotencia de operaciones offline (sincronización de la PWA).
+   Tabla nueva: no requiere backfill y tolera reaplicaciones. */
+IF OBJECT_ID(N'dbo.OperacionesIdempotentes', N'U') IS NULL
+   AND OBJECT_ID(N'dbo.Licencias', N'U') IS NOT NULL
+BEGIN
+    CREATE TABLE dbo.OperacionesIdempotentes (
+        Id INT IDENTITY(1,1) PRIMARY KEY,
+        IdLicencia INT NOT NULL,
+        ClaveIdempotencia NVARCHAR(64) NOT NULL,
+        Tipo NVARCHAR(20) NOT NULL,
+        IdResultado INT NULL,
+        Fecha DATETIME NOT NULL,
+        RegistrationDate DATETIME NULL,
+        RegistrationUser NVARCHAR(150) NULL,
+        ModificationDate DATETIME NULL,
+        ModificationUser NVARCHAR(150) NULL,
+
+        CONSTRAINT FK_OperacionesIdempotentes_Licencias FOREIGN KEY (IdLicencia)
+            REFERENCES dbo.Licencias(Id) ON DELETE CASCADE
+    );
+END
+GO
+
+IF EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_OperacionesIdempotentes_IdLicencia_ClaveIdempotencia' AND object_id = OBJECT_ID(N'dbo.OperacionesIdempotentes'))
+    DROP INDEX UX_OperacionesIdempotentes_IdLicencia_ClaveIdempotencia ON dbo.OperacionesIdempotentes;
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_OperacionesIdempotentes_IdLicencia_Tipo_ClaveIdempotencia' AND object_id = OBJECT_ID(N'dbo.OperacionesIdempotentes'))
+   AND OBJECT_ID(N'dbo.OperacionesIdempotentes', N'U') IS NOT NULL
+    CREATE UNIQUE INDEX UX_OperacionesIdempotentes_IdLicencia_Tipo_ClaveIdempotencia ON dbo.OperacionesIdempotentes(IdLicencia, Tipo, ClaveIdempotencia);
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_OperacionesIdempotentes_IdLicencia' AND object_id = OBJECT_ID(N'dbo.OperacionesIdempotentes'))
+   AND OBJECT_ID(N'dbo.OperacionesIdempotentes', N'U') IS NOT NULL
+    CREATE INDEX IX_OperacionesIdempotentes_IdLicencia ON dbo.OperacionesIdempotentes(IdLicencia);
+GO
+
 PRINT 'Migración incremental aplicada. Continuar con fks_compuestas.sql y rls_multitenancy.sql.';

@@ -42,7 +42,7 @@
 |---|---|---|---|---|---|
 | **0.1** Identidad, marca y presencia base | Nombre RindeCampo, landing, botón Ingresar, SEO/GEO base, privacidad | `Hecho` (código) / `Bloqueado externo` (dominio, INPI, redes, WhatsApp, Resend) | Dev + owner | 2–3 días (resto externo) | — |
 | **0.2** Seguridad y operación para beta | P0.1, staging/producción, backups, UAT, CSP enforcement/SRI, API keys por licencia | `En curso` / parcial | Owner + dev | 5–8 días | 0.1 (dominio/config) |
-| **0.3** PWA móvil/offline | Cargar labores y gastos desde el celular sin señal y sincronizar | `Pendiente` (próximo) | Dev | 5–8 días | 0.2 staging mínimo |
+| **0.3** PWA móvil/offline | Cargar labores y gastos desde el celular sin señal y sincronizar | `Hecho` (revisado) | Dev | 5–8 días | 0.2 staging mínimo |
 | **0.4** Cierre compartible + marca del asesor | Link público read-only (resumen + PDF) con token, expiración y revocación; marca por licencia | `Hecho` (revisado) | Dev | 3–5 días | 0.3 o en paralelo |
 | **0.5** Precio de grano configurable / margen real | Reemplazar precio fijo por precio por campaña/cultivo y calcular margen real | `Hecho` (revisado) | Dev | 3–4 días | 0.1 |
 | **0.6** Importación de campos/lotes | CSV/Excel y KML/GeoJSON con vista previa y validación | `Hecho` (revisado) | Dev | 3–4 días | 0.5 |
@@ -103,21 +103,21 @@
 
 ## 5. Sub-etapa 0.3 — PWA móvil/offline (MVP de captura en el campo)
 
-**Estado:** `Pendiente` — próximo bloque de producto.
+**Estado:** `Hecho` (revisado en 2 pasadas por `agroform-reviewer`: 3 altos, 3 medios y 3 bajos corregidos). Implementación: `docs/producto/implementacion-0.3-pwa-offline-2026-12-22.md`.
 
 **Alcance mínimo**
 
-- [ ] Service Worker con precache de shell/estáticos y estrategia de actualización (hoy `sw.js` solo hace `skipWaiting`/`clients.claim`, no cachea).
-- [ ] Cola offline en IndexedDB para altas/ediciones de labores y gastos, con ID idempotente de cliente y reintento al volver la señal.
-- [ ] Pantallas mobile-first para cargar al menos: siembra, pulverización, fertilización, cosecha y gasto, con defaults por lote/campaña y validaciones básicas.
-- [ ] GPS y foto opcionales en la carga (si el navegador lo permite), sin bloquear el flujo si se niegan permisos.
-- [ ] Endpoints/acciones de sincronización autenticadas con el mismo esquema de cookies/CSRF/tenant; resolución simple de conflictos y feedback claro (pendiente/sincronizado/error).
-- [ ] Indicador de estado offline/online y de elementos pendientes de sincronizar.
-- [ ] Tests: unitarios JS de la cola/lógica offline, tests de backend de sincronización/aislamiento por licencia, E2E estático/list; prueba manual en celular real.
+- [x] Service Worker con precache de shell/estáticos y estrategia de actualización (`sw.js` real + `offline-sw-core.js`, network-first con fallback para `/Offline/Index`, sin cachear API/privados/POST).
+- [x] Cola offline en IndexedDB (fallback localStorage) para altas de labores y gastos, con `claveIdempotencia` y reintento al volver la señal; mutaciones atómicas multi-pestaña y errores de cuota propagados.
+- [x] Pantallas mobile-first para cargar siembra, pulverización, fertilización, cosecha y gasto, con defaults por lote/campaña, catálogos, unidades y validaciones.
+- [x] GPS opcional (coordenadas agregadas a observación; `geolocation=(self)`). **Foto opcional diferida** documentada (requiere adjuntos backend).
+- [x] Sincronización autenticada con cookies/CSRF (`csrfToken` en memoria desde `/Offline/Datos`) y tenant; idempotencia atómica transaccional + índice único `(IdLicencia, Tipo, ClaveIdempotencia)`; feedback pendiente/sincronizado/error.
+- [x] Indicador de estado offline/online y de elementos pendientes de sincronizar.
+- [x] Tests: unitarios JS de cola/lógica/SW, unitarios backend/controllers, integración SQL/RLS/EF (incluido `/Offline/Datos` real y concurrencia multi-contexto), E2E estático/list y cobertura 100% del código nuevo/modificado. **Prueba manual en celular real pendiente en beta/0.8.**
 
-**Criterio de aceptación:** un usuario puede cargar una labor completa desde el celular en **menos de 60 segundos**, sin señal, y al volver la conexión queda registrada una sola vez, en la licencia y campaña correctas.
+**Criterio de aceptación:** un usuario puede cargar una labor completa desde el celular en **menos de 60 segundos**, sin señal, y al volver la conexión queda registrada una sola vez, en la licencia y campaña correctas. **Cumplido en lógica/tests; medición manual con usuarios pendiente en beta.**
 
-**Riesgos a cuidar:** no cachear datos sensibles de otra licencia; limpiar cola al cerrar sesión; no romper CSRF; no duplicar labores por reintentos.
+**Riesgos a cuidar:** no cachear datos sensibles de otra licencia; limpiar cola al cerrar sesión/login; no romper CSRF; no duplicar labores por reintentos.
 
 ---
 

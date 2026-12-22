@@ -20,6 +20,9 @@ namespace AgroForm.Web.Models.IndexVM
 
         public string? Observacion { get; set; }
 
+        [StringLength(64, ErrorMessage = "La clave de idempotencia no puede superar los 64 caracteres.")]
+        public string? ClaveIdempotencia { get; set; }
+
         public decimal? Cantidad { get; set; }
         public int? IdInsumo { get; set; }
 

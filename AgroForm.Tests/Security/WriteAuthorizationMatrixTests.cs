@@ -35,7 +35,9 @@ namespace AgroForm.Tests.Security
                         Mock.Of<ILogger<GastoController>>(),
                         new Mock<IGastoService>(MockBehavior.Strict).Object,
                         new Mock<IMonedaService>(MockBehavior.Strict).Object,
-                        new Mock<IActividadService>(MockBehavior.Strict).Object),
+                        new Mock<IActividadService>(MockBehavior.Strict).Object,
+                        new Mock<IOperacionIdempotenteService>(MockBehavior.Strict).Object,
+                        new Mock<ICampaniaService>(MockBehavior.Strict).Object),
                     c => ((GastoController)c).Delete(1)),
 
                 ["CicloCultivo.Create"] = (
@@ -82,7 +84,9 @@ namespace AgroForm.Tests.Security
                         new Mock<IMonedaService>(MockBehavior.Strict).Object,
                         new Mock<ICampaniaService>(MockBehavior.Strict).Object,
                         new Mock<ICicloCultivoService>(MockBehavior.Strict).Object,
-                        new Mock<IUnidadMedidaService>(MockBehavior.Strict).Object),
+                        new Mock<IUnidadMedidaService>(MockBehavior.Strict).Object,
+                        new Mock<IOperacionIdempotenteService>(MockBehavior.Strict).Object,
+                        new Mock<ILoteService>(MockBehavior.Strict).Object),
                     c => ((ActividadController)c).Delete(1, (int)TipoActividadEnum.Siembra)),
 
                 ["Configuracion.ToggleEstadoFenologico"] = (
@@ -260,7 +264,9 @@ namespace AgroForm.Tests.Security
                 Mock.Of<ILogger<GastoController>>(),
                 service.Object,
                 Mock.Of<IMonedaService>(),
-                Mock.Of<IActividadService>());
+                Mock.Of<IActividadService>(),
+                Mock.Of<IOperacionIdempotenteService>(),
+                Mock.Of<ICampaniaService>());
             Configurar(controller, Roles.Administrador);
 
             var result = await controller.Delete(1);
@@ -350,7 +356,9 @@ namespace AgroForm.Tests.Security
                 new Mock<IMonedaService>(MockBehavior.Strict).Object,
                 new Mock<ICampaniaService>(MockBehavior.Strict).Object,
                 new Mock<ICicloCultivoService>(MockBehavior.Strict).Object,
-                new Mock<IUnidadMedidaService>(MockBehavior.Strict).Object);
+                new Mock<IUnidadMedidaService>(MockBehavior.Strict).Object,
+                new Mock<IOperacionIdempotenteService>(MockBehavior.Strict).Object,
+                new Mock<ILoteService>(MockBehavior.Strict).Object);
             ConfigurarConRol(controller, rolClaim);
 
             await Assert.ThrowsAsync<AccessViolationException>(
@@ -372,7 +380,9 @@ namespace AgroForm.Tests.Security
                 Mock.Of<IMonedaService>(),
                 Mock.Of<ICampaniaService>(),
                 Mock.Of<ICicloCultivoService>(),
-                Mock.Of<IUnidadMedidaService>());
+                Mock.Of<IUnidadMedidaService>(),
+                Mock.Of<IOperacionIdempotenteService>(),
+                Mock.Of<ILoteService>());
             Configurar(controller, Roles.Administrador);
 
             var result = await controller.Delete(1, (int)TipoActividadEnum.Siembra);

@@ -1,0 +1,287 @@
+@{
+    Layout = null;
+    ViewData["Title"] = "Carga offline";
+}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Carga offline - RindeCampo</title>
+    <link rel="manifest" href="~/manifest.json">
+    <link rel="icon" href="~/images/android-launchericon-72-72.png" type="image/png" />
+    <link rel="apple-touch-icon" href="~/images/android-launchericon-192x192.png">
+    <link href="~/lib/bootstrap/5.3.9/bootstrap.min.css" rel="stylesheet" asp-append-version="true" />
+    <link href="~/lib/phosphor-icons/2.1.2/style.css" rel="stylesheet" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/offline.css" asp-append-version="true" />
+</head>
+<body class="offline-page">
+    <div class="offline-shell">
+        <header class="offline-header d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+            <div>
+                <h1 class="h3 fw-bold mb-1">
+                    <i class="ph ph-cloud-slash text-success me-2"></i>Carga offline
+                </h1>
+                <p class="offline-subtitle small mb-0">
+                    Cargá labores y gastos aunque no tengas señal. Las operaciones quedan guardadas en este dispositivo
+                    y se sincronizan cuando vuelve la conexión.
+                </p>
+            </div>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <span id="offlineEstadoConexion" class="badge bg-secondary" role="status">Comprobando...</span>
+                <span id="offlineContadorPendientes" class="badge bg-warning text-dark" role="status">0 pendientes</span>
+            </div>
+        </header>
+
+        <div id="offlineAlerta" class="alert d-none" role="alert"></div>
+
+        <div id="offlineSinDatos" class="alert alert-warning d-none" role="alert">
+            <i class="ph ph-warning me-1"></i>
+            <span id="offlineSinDatosTexto">No hay datos descargados para trabajar sin conexión. Conectate a internet y recargá esta página.</span>
+        </div>
+
+        <div class="row g-3">
+            <div class="col-12 col-lg-5">
+                <div class="card offline-card mb-3" id="offlineFormCard">
+                    <div class="card-header bg-white">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                            <h2 class="h5 mb-0"><i class="ph ph-plus-circle me-1"></i>Nueva operación</h2>
+                            <small class="offline-subtitle" id="offlineCampaniaInfo"></small>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <form id="formOfflineOperacion" novalidate>
+                            <input type="hidden" id="offlineUnidadSuperficieId" value="" />
+                            <input type="hidden" id="offlineUnidadDensidadId" value="" />
+                            <input type="hidden" id="offlineUnidadVolumenId" value="" />
+                            <input type="hidden" id="offlineUnidadDosisPulverizacionId" value="" />
+                            <input type="hidden" id="offlineUnidadDosisFertilizacionId" value="" />
+                            <input type="hidden" id="offlineUnidadCantidadId" value="" />
+                            <input type="hidden" id="offlineUnidadRendimientoId" value="" />
+                            <input type="hidden" id="offlineUnidadSuperficieCosechadaId" value="" />
+
+                            <div class="mb-3">
+                                <label for="offlineTipoOperacion" class="form-label">Tipo de operación</label>
+                                <select class="form-select form-select-lg" id="offlineTipoOperacion">
+                                    <option value="siembra">Siembra</option>
+                                    <option value="pulverizacion">Pulverización</option>
+                                    <option value="fertilizacion">Fertilización</option>
+                                    <option value="cosecha">Cosecha</option>
+                                    <option value="gasto">Gasto</option>
+                                </select>
+                            </div>
+
+                            <div class="mb-3">
+                                <label for="offlineFecha" class="form-label">Fecha</label>
+                                <input type="date" class="form-control" id="offlineFecha" required />
+                            </div>
+
+                            <div class="mb-3" id="offlineLoteGroup">
+                                <label for="offlineLote" class="form-label">Lote</label>
+                                <select class="form-select" id="offlineLote" required></select>
+                            </div>
+
+                            <div class="mb-3 d-none" id="offlineCultivoGroup">
+                                <label for="offlineCultivo" class="form-label">Cultivo</label>
+                                <select class="form-select" id="offlineCultivo" required></select>
+                            </div>
+
+                            <div class="offline-campos-tipo d-none" data-tipos="siembra">
+                                <div class="mb-3">
+                                    <label for="offlineSiembraMetodo" class="form-label">Método de siembra (opcional)</label>
+                                    <select class="form-select" id="offlineSiembraMetodo"></select>
+                                </div>
+                                <div class="mb-3">
+                                    <label for="offlineSiembraSuperficie" class="form-label">Superficie (opcional)</label>
+                                    <div class="input-group">
+                                        <input type="number" class="form-control" id="offlineSiembraSuperficie" min="0" step="0.01" inputmode="decimal" />
+                                        <span class="input-group-text offline-unit" id="offlineUnidadSuperficie"></span>
+                                    </div>
+                                </div>
+                                <div class="mb-3">
+                                    <label for="offlineSiembraDensidad" class="form-label">Densidad (opcional)</label>
+                                    <div class="input-group">
+                                        <input type="number" class="form-control" id="offlineSiembraDensidad" min="0" step="0.01" inputmode="decimal" />
+                                        <span class="input-group-text offline-unit" id="offlineUnidadDensidad"></span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="offline-campos-tipo d-none" data-tipos="pulverizacion">
+                                <div class="mb-3">
+                                    <label for="offlinePulverizacionProducto" class="form-label">Producto (opcional)</label>
+                                    <select class="form-select" id="offlinePulverizacionProducto"></select>
+                                </div>
+                                <div class="mb-3">
+                                    <label for="offlinePulverizacionVolumen" class="form-label">Volumen (opcional)</label>
+                                    <div class="input-group">
+                                        <input type="number" class="form-control" id="offlinePulverizacionVolumen" min="0" step="0.01" inputmode="decimal" />
+                                        <span class="input-group-text offline-unit" id="offlineUnidadVolumen"></span>
+                                    </div>
+                                </div>
+                                <div class="mb-3">
+                                    <label for="offlinePulverizacionDosis" class="form-label">Dosis (opcional)</label>
+                                    <div class="input-group">
+                                        <input type="number" class="form-control" id="offlinePulverizacionDosis" min="0" step="0.01" inputmode="decimal" />
+                                        <span class="input-group-text offline-unit" id="offlineUnidadDosisPulv"></span>
+                                    </div>
+                                </div>
+                                <div class="mb-3">
+                                    <label for="offlinePulverizacionCondiciones" class="form-label">Condiciones climáticas (opcional)</label>
+                                    <input type="text" class="form-control" id="offlinePulverizacionCondiciones" maxlength="200" placeholder="Ej.: viento leve, 22 °C" />
+                                </div>
+                            </div>
+
+                            <div class="offline-campos-tipo d-none" data-tipos="fertilizacion">
+                                <div class="mb-3">
+                                    <label for="offlineFertilizacionNutriente" class="form-label">Nutriente (opcional)</label>
+                                    <select class="form-select" id="offlineFertilizacionNutriente"></select>
+                                </div>
+                                <div class="mb-3">
+                                    <label for="offlineFertilizacionTipo" class="form-label">Tipo de fertilizante (opcional)</label>
+                                    <select class="form-select" id="offlineFertilizacionTipo"></select>
+                                </div>
+                                <div class="mb-3">
+                                    <label for="offlineFertilizacionMetodo" class="form-label">Método de aplicación (opcional)</label>
+                                    <select class="form-select" id="offlineFertilizacionMetodo"></select>
+                                </div>
+                                <div class="mb-3">
+                                    <label for="offlineFertilizacionDosis" class="form-label">Dosis (opcional)</label>
+                                    <div class="input-group">
+                                        <input type="number" class="form-control" id="offlineFertilizacionDosis" min="0" step="0.01" inputmode="decimal" />
+                                        <span class="input-group-text offline-unit" id="offlineUnidadDosisFert"></span>
+                                    </div>
+                                </div>
+                                <div class="mb-3">
+                                    <label for="offlineFertilizacionCantidad" class="form-label">Cantidad (opcional)</label>
+                                    <div class="input-group">
+                                        <input type="number" class="form-control" id="offlineFertilizacionCantidad" min="0" step="0.01" inputmode="decimal" />
+                                        <span class="input-group-text offline-unit" id="offlineUnidadCantidad"></span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="offline-campos-tipo d-none" data-tipos="cosecha">
+                                <div class="mb-3">
+                                    <label for="offlineCosechaRendimiento" class="form-label">Rendimiento (opcional)</label>
+                                    <div class="input-group">
+                                        <input type="number" class="form-control" id="offlineCosechaRendimiento" min="0" step="0.01" inputmode="decimal" />
+                                        <span class="input-group-text offline-unit" id="offlineUnidadRendimiento"></span>
+                                    </div>
+                                </div>
+                                <div class="mb-3">
+                                    <label for="offlineCosechaHumedad" class="form-label">Humedad del grano (opcional)</label>
+                                    <input type="number" class="form-control" id="offlineCosechaHumedad" min="0" step="0.01" inputmode="decimal" />
+                                </div>
+                                <div class="mb-3">
+                                    <label for="offlineCosechaSuperficie" class="form-label">Superficie cosechada (opcional)</label>
+                                    <div class="input-group">
+                                        <input type="number" class="form-control" id="offlineCosechaSuperficie" min="0" step="0.01" inputmode="decimal" />
+                                        <span class="input-group-text offline-unit" id="offlineUnidadSuperficieCosechada"></span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="offline-campos-tipo d-none" data-tipos="gasto">
+                                <div class="mb-3">
+                                    <label for="offlineGasto" class="form-label">Tipo de gasto</label>
+                                    <select class="form-select" id="offlineGasto" required></select>
+                                </div>
+                            </div>
+
+                            <div class="mb-3">
+                                <label for="offlineCosto" class="form-label">Costo</label>
+                                <div class="input-group">
+                                    <span class="input-group-text" id="offlineMonedaLabel">$</span>
+                                    <input type="number" class="form-control" id="offlineCosto" min="0" step="0.01" inputmode="decimal" placeholder="0,00" />
+                                </div>
+                                <div class="form-check form-switch mt-2">
+                                    <input class="form-check-input" type="checkbox" role="switch" id="offlineEsDolar">
+                                    <label class="form-check-label" for="offlineEsDolar">Costo en dólares (USD)</label>
+                                </div>
+                            </div>
+
+                            <div class="mb-3">
+                                <label for="offlineObservacion" class="form-label">Observación (opcional)</label>
+                                <textarea class="form-control" id="offlineObservacion" rows="2" maxlength="1000" placeholder="Notas de la labor o gasto"></textarea>
+                                <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
+                                    <button type="button" class="btn btn-outline-secondary btn-sm" id="btnOfflineGps">
+                                        <i class="ph ph-crosshair me-1"></i>Usar ubicación
+                                    </button>
+                                    <small class="offline-subtitle" id="offlineGpsEstado" role="status"></small>
+                                </div>
+                                <div class="form-text">
+                                    El GPS es opcional: si lo permitís, se agregan las coordenadas a la observación.
+                                </div>
+                            </div>
+
+                            <button type="submit" class="btn btn-success btn-lg w-100" id="btnOfflineEncolar">
+                                <i class="ph ph-plus-circle me-1"></i>Guardar en cola
+                            </button>
+                        </form>
+
+                        <div class="alert alert-light border small mt-3 mb-0" role="note">
+                            <i class="ph ph-camera me-1 text-muted"></i>
+                            La captura de fotos adjuntas queda prevista para una próxima iteración; por ahora podés
+                            cargar la labor o el gasto con su observación y ubicación GPS opcional.
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-12 col-lg-7">
+                <div class="card offline-card">
+                    <div class="card-header bg-white">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                            <div>
+                                <h2 class="h5 mb-0"><i class="ph ph-list-checks me-1"></i>Cola de sincronización</h2>
+                                <small class="offline-subtitle">Pendientes y errores guardados en este dispositivo</small>
+                            </div>
+                            <div class="d-flex flex-wrap gap-2">
+                                <button type="button" class="btn btn-outline-danger btn-sm" id="btnOfflineLimpiar">
+                                    <i class="ph ph-trash me-1"></i>Limpiar pendientes
+                                </button>
+                                <button type="button" class="btn btn-primary btn-sm" id="btnOfflineSincronizar">
+                                    <i class="ph ph-arrows-clockwise me-1"></i>Sincronizar
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="card-body p-0">
+                        <div id="offlineColaVacia" class="offline-queue-empty text-center py-4">
+                            <i class="ph ph-check-circle fs-3 d-block mb-1"></i>
+                            No hay operaciones pendientes.
+                        </div>
+                        <div class="table-responsive">
+                            <table class="table table-sm table-hover align-middle mb-0 d-none" id="tblOfflineCola">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Operación</th>
+                                        <th>Fecha</th>
+                                        <th class="text-end">Costo</th>
+                                        <th>Estado</th>
+                                        <th class="text-end">Acciones</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="offlineColaBody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="alert alert-light border small mt-3 mb-0" role="note">
+                    <i class="ph ph-info me-1"></i>
+                    Los errores de validación se marcan en la cola para que los corrijas o elimines. Si se corta la
+                    conexión durante la sincronización, las operaciones pendientes se reintentan al volver la señal
+                    sin duplicarse.
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="~/lib/jquery/4.1.0/jquery.min.js" asp-append-version="true"></script>
+    <script src="~/js/sw-register.js" asp-append-version="true"></script>
+    <script src="~/js/views/offline-core.js" asp-append-version="true"></script>
+    <script src="~/js/views/offline.js" asp-append-version="true"></script>
+</body>
+</html>

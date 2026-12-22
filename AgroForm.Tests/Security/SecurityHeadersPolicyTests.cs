@@ -17,6 +17,7 @@ namespace AgroForm.Tests.Security
             Assert.Equal("DENY", headers["X-Frame-Options"].ToString());
             Assert.Equal("strict-origin-when-cross-origin", headers["Referrer-Policy"].ToString());
             Assert.Contains("camera=()", headers["Permissions-Policy"].ToString());
+            Assert.Contains("geolocation=(self)", headers["Permissions-Policy"].ToString());
             Assert.Equal("same-origin-allow-popups", headers["Cross-Origin-Opener-Policy"].ToString());
 
             Assert.False(headers.ContainsKey("Content-Security-Policy-Report-Only"));

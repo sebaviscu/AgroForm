@@ -25,9 +25,11 @@ namespace AgroForm.Web.Controllers
         private readonly ICampaniaService _campaniaService;
         private readonly ICicloCultivoService _cicloCultivoService;
         private readonly IUnidadMedidaService _unidadMedidaService;
+        private readonly IOperacionIdempotenteService _operacionIdempotenteService;
+        private readonly ILoteService _loteService;
         protected string CurrentUser => HttpContext?.User?.Identity?.Name ?? "Anonimo";
 
-        public ActividadController(ILogger<ActividadController> logger, IActividadService service, ICampoService campoService, IMonedaService monedaService, ICampaniaService campaniaService, ICicloCultivoService cicloCultivoService, IUnidadMedidaService unidadMedidaService)
+        public ActividadController(ILogger<ActividadController> logger, IActividadService service, ICampoService campoService, IMonedaService monedaService, ICampaniaService campaniaService, ICicloCultivoService cicloCultivoService, IUnidadMedidaService unidadMedidaService, IOperacionIdempotenteService operacionIdempotenteService, ILoteService loteService)
         {
             _logger = logger;
             _service = service;
@@ -36,6 +38,8 @@ namespace AgroForm.Web.Controllers
             _campaniaService = campaniaService;
             _cicloCultivoService = cicloCultivoService;
             _unidadMedidaService = unidadMedidaService;
+            _operacionIdempotenteService = operacionIdempotenteService;
+            _loteService = loteService;
         }
 
         public async Task<IActionResult> Index()
@@ -357,82 +361,36 @@ namespace AgroForm.Web.Controllers
             {
                 var user = ValidarAutorizacion(new[] { Roles.Administrador });
 
-                // Validación de seguridad: verificar que los datos requeridos estén presentes
-                if (model.Fecha == default || 
-                    model.LotesIds == null || model.LotesIds.Count == 0 ||
-                    model.TipoIdActividad == 0)
+                if (model.ClaveIdempotencia != null)
                 {
-                    gResponse.Success = false;
-                    gResponse.Message = "Complete todos los campos requeridos antes de guardar";
-                    return BadRequest(gResponse);
-                }
+                    var resultado = await _operacionIdempotenteService.EjecutarConIdempotenciaAsync<bool>(
+                        model.ClaveIdempotencia,
+                        TiposOperacionIdempotente.Labor,
+                        () => CrearLaborInternoAsync(model, user),
+                        obtenerIdResultado: null,
+                        HttpContext.RequestAborted);
 
-                if (!ModelState.IsValid)
-                {
-                    var errors = ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage);
-                    gResponse.Success = false;
-                    gResponse.Message = $"Ah ocurrido un error: {string.Join(", ", errors)}";
-                    return BadRequest(gResponse);
-                }
-
-                var tipoCambioUSD = await _monedaService.ObtenerTipoCambioActualAsync();
-                var actividades = new List<ILabor>();
-
-                // TODO
-                //if(model.LotesIds.Count > 1)
-                //{
-                //    var costo = model.DatosEspecificos?.Costo;
-                //    var lotes = await _loteService.GetByIds(model.LotesIds);
-                //    if(lotes.Success)
-                //    {
-                //        var sumaSup = lotes.Data.Sum(l => l.SuperficieHectareas);
-                //    }
-                //}
-
-                foreach (var loteId in model.LotesIds)
-                {
-                    model.IdLote = loteId;
-
-                    // Si no viene IdCicloCultivo, buscar ciclo activo o crear uno automáticamente
-                    if (!model.IdCicloCultivo.HasValue)
+                    if (!resultado.Success)
                     {
-                        var cicloActivo = await _cicloCultivoService.ObtenerCicloActivoAsync(loteId);
-                        if (cicloActivo.Success && cicloActivo.Data != null)
-                        {
-                            model.IdCicloCultivo = cicloActivo.Data.Id;
-                        }
-                        else
-                        {
-                            // Si es siembra, crear ciclo automáticamente
-                            if ((TipoActividadEnum)model.TipoIdActividad == TipoActividadEnum.Siembra)
-                            {
-                                var nuevoCiclo = await _cicloCultivoService.CrearCicloAsync(
-                                    loteId,
-                                    model.DatosEspecificos?.IdCultivo ?? 0,
-                                    null);
-                                if (nuevoCiclo.Success)
-                                    model.IdCicloCultivo = nuevoCiclo.Data.Id;
-                            }
-                        }
+                        gResponse.Success = false;
+                        gResponse.Message = resultado.ErrorMessage;
+                        return BadRequest(gResponse);
                     }
 
-                    var actividad = await ArmarLaborAsync(model, user, tipoCambioUSD.TipoCambioReferencia);
-                    actividades.Add(actividad);
+                    gResponse.Success = true;
+                    gResponse.Message = resultado.Data!.YaSincronizada ? "Operación ya sincronizada." : string.Empty;
+                    return Ok(gResponse);
                 }
 
-                var campania = await _campaniaService.GetCurrent();
-                if (campania.Success && campania.Data.EstadosCampania == EstadosCamapaña.Planificada)
-                {
-                    campania.Data.EstadosCampania = EstadosCamapaña.EnCurso;
-                    await _campaniaService.UpdateAsync(campania.Data);
-                }
+                var creacion = await CrearLaborInternoAsync(model, user);
+                gResponse.Success = creacion.Success;
+                gResponse.Message = creacion.ErrorMessage;
 
-                var response = await _service.SaveActividadAsync(actividades);
-
-                gResponse.Success = response.Success;
-                gResponse.Message = response.ErrorMessage;
-
-                return Ok(gResponse);
+                // Compatibilidad con el quick-add existente: un fallo al guardar
+                // (no una validación previa) respondía 200 con Success=false.
+                return creacion.Success || creacion.ErrorCode == "SAVE_FAILED"
+                    ? Ok(gResponse)
+                    : BadRequest(gResponse);
             }
             catch (AccessViolationException) { throw; } catch (Exception ex)
             {
@@ -441,6 +399,164 @@ namespace AgroForm.Web.Controllers
                 gResponse.Message = "Ah ocurrido un error";
                 return BadRequest(gResponse);
             }
+        }
+
+        private async Task<OperationResult<bool>> CrearLaborInternoAsync(ActividadRapidaVM model, UserAuth user)
+        {
+            // Validación de seguridad: verificar que los datos requeridos estén presentes
+            if (model.Fecha == default ||
+                model.LotesIds == null || model.LotesIds.Count == 0 ||
+                model.TipoIdActividad == 0)
+            {
+                return OperationResult<bool>.Failure(
+                    "Complete todos los campos requeridos antes de guardar", "VALIDATION_ERROR");
+            }
+
+            if (!ModelState.IsValid)
+            {
+                var errors = ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage);
+                return OperationResult<bool>.Failure(
+                    $"Ah ocurrido un error: {string.Join(", ", errors)}", "VALIDATION_ERROR");
+            }
+
+            var campaniaResult = await _campaniaService.GetCurrent();
+            if (!campaniaResult.Success)
+                return OperationResult<bool>.Failure(campaniaResult.ErrorMessage, "VALIDATION_ERROR");
+
+            var campania = campaniaResult.Data!;
+            if (campania.EstadosCampania == EstadosCamapaña.Finalizada
+                || campania.EstadosCampania == EstadosCamapaña.Cancelada)
+            {
+                return OperationResult<bool>.Failure(
+                    "La campaña activa está finalizada o cancelada; no se pueden cargar labores.",
+                    "VALIDATION_ERROR");
+            }
+
+            foreach (var loteId in model.LotesIds)
+            {
+                var loteResult = await _loteService.GetByIdAsync(loteId);
+                if (!loteResult.Success
+                    || loteResult.Data == null
+                    || loteResult.Data.IdLicencia != user.IdLicencia
+                    || loteResult.Data.IdCampania != campania.Id)
+                {
+                    return OperationResult<bool>.Failure(
+                        "El lote no existe o no pertenece a la campaña activa.", "VALIDATION_ERROR");
+                }
+            }
+
+            if (model.IdCicloCultivo.HasValue)
+            {
+                var cicloResult = await _cicloCultivoService.GetByIdAsync(model.IdCicloCultivo.Value);
+                if (!cicloResult.Success
+                    || cicloResult.Data == null
+                    || cicloResult.Data.IdLicencia != user.IdLicencia
+                    || cicloResult.Data.IdCampania != campania.Id
+                    || !model.LotesIds.Contains(cicloResult.Data.IdLote))
+                {
+                    return OperationResult<bool>.Failure(
+                        "El ciclo de cultivo no existe o no pertenece a la campaña activa.", "VALIDATION_ERROR");
+                }
+            }
+
+            var errorUnidades = await ValidarUnidadesAsync(model.DatosEspecificos, model.TipoIdActividad);
+            if (errorUnidades != null)
+                return OperationResult<bool>.Failure(errorUnidades, "VALIDATION_ERROR");
+
+            var tipoCambioUSD = await _monedaService.ObtenerTipoCambioActualAsync();
+            var actividades = new List<ILabor>();
+
+            foreach (var loteId in model.LotesIds)
+            {
+                model.IdLote = loteId;
+
+                // Si no viene IdCicloCultivo, buscar ciclo activo o crear uno automáticamente
+                if (!model.IdCicloCultivo.HasValue)
+                {
+                    var cicloActivo = await _cicloCultivoService.ObtenerCicloActivoAsync(loteId);
+                    if (cicloActivo.Success && cicloActivo.Data != null)
+                    {
+                        model.IdCicloCultivo = cicloActivo.Data.Id;
+                    }
+                    else
+                    {
+                        // Si es siembra, crear ciclo automáticamente
+                        if ((TipoActividadEnum)model.TipoIdActividad == TipoActividadEnum.Siembra)
+                        {
+                            var nuevoCiclo = await _cicloCultivoService.CrearCicloAsync(
+                                loteId,
+                                model.DatosEspecificos?.IdCultivo ?? 0,
+                                null);
+                            if (nuevoCiclo.Success)
+                                model.IdCicloCultivo = nuevoCiclo.Data.Id;
+                        }
+                    }
+                }
+
+                var actividad = await ArmarLaborAsync(model, user, tipoCambioUSD.TipoCambioReferencia);
+                actividad.IdCampania = campania.Id;
+                actividades.Add(actividad);
+            }
+
+            if (campania.EstadosCampania == EstadosCamapaña.Planificada)
+            {
+                campania.EstadosCampania = EstadosCamapaña.EnCurso;
+                await _campaniaService.UpdateAsync(campania);
+            }
+
+            var response = await _service.SaveActividadAsync(actividades);
+            if (!response.Success)
+                return OperationResult<bool>.Failure(response.ErrorMessage, "SAVE_FAILED");
+
+            return OperationResult<bool>.SuccessResult(true);
+        }
+
+        private const string MensajeUnidadInvalida =
+            "La unidad de medida seleccionada no es válida para el campo de la labor.";
+
+        private async Task<string?> ValidarUnidadesAsync(DatosEspecificosVM? datos, int tipoIdActividad)
+        {
+            if (datos == null)
+                return null;
+
+            var unidades = new (int? Id, string NombreCampo, string NombrePropiedad)[]
+            {
+                (datos.IdUnidadSuperficie, "Superficie", "Superficie"),
+                (datos.IdUnidadDensidad, "Densidad", "Densidad"),
+                (datos.IdUnidadVolumenAgua, "Volumen", "VolumenAgua"),
+                (datos.IdUnidadVolumen, "Volumen", "Volumen"),
+                (datos.IdUnidadDosis, "Dosis", "Dosis"),
+                (datos.IdUnidadCantidad, "Cantidad", "Cantidad"),
+                (datos.IdUnidadRendimiento, "Rendimiento", "Rendimiento"),
+                (datos.IdUnidadSuperficieCosechada, "Superficie", "SuperficieCosechada")
+            };
+
+            if (unidades.All(u => !u.Id.HasValue))
+                return null;
+
+            var configuracion = await _unidadMedidaService.GetConfigUnidadesAsync(tipoIdActividad);
+
+            foreach (var item in unidades)
+            {
+                if (!item.Id.HasValue)
+                    continue;
+
+                if (item.Id.Value <= 0)
+                    return MensajeUnidadInvalida;
+
+                var unidad = await _unidadMedidaService.GetByIdAsync(item.Id.Value);
+                if (unidad == null || !unidad.Activo)
+                    return MensajeUnidadInvalida;
+
+                var campo = configuracion?.FirstOrDefault(c =>
+                    string.Equals(c.NombreCampo, item.NombreCampo, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(c.NombrePropiedad, item.NombrePropiedad, StringComparison.OrdinalIgnoreCase));
+
+                if (campo == null || !campo.Unidades.Any(u => u.Id == item.Id.Value))
+                    return MensajeUnidadInvalida;
+            }
+
+            return null;
         }
 
         [HttpGet]

@@ -767,6 +767,29 @@ CREATE TABLE Gastos (
 );
 
 -- ============================================
+-- TABLA: OperacionesIdempotentes (claves de sincronización offline por licencia)
+-- ============================================
+CREATE TABLE OperacionesIdempotentes (
+    Id INT IDENTITY(1,1) PRIMARY KEY,
+    IdLicencia INT NOT NULL,
+    ClaveIdempotencia NVARCHAR(64) NOT NULL,
+    Tipo NVARCHAR(20) NOT NULL,
+    IdResultado INT NULL,
+    Fecha DATETIME NOT NULL,
+    RegistrationDate DATETIME NULL,
+    RegistrationUser NVARCHAR(150) NULL,
+    ModificationDate DATETIME NULL,
+    ModificationUser NVARCHAR(150) NULL,
+
+    CONSTRAINT FK_OperacionesIdempotentes_Licencias FOREIGN KEY (IdLicencia)
+        REFERENCES Licencias(Id) ON DELETE CASCADE
+);
+
+CREATE UNIQUE INDEX UX_OperacionesIdempotentes_IdLicencia_Tipo_ClaveIdempotencia
+    ON OperacionesIdempotentes (IdLicencia, Tipo, ClaveIdempotencia);
+CREATE INDEX IX_OperacionesIdempotentes_IdLicencia ON OperacionesIdempotentes (IdLicencia);
+
+-- ============================================
 -- TABLA: PreciosGrano (precio de grano por licencia/campania/cultivo)
 -- ============================================
 CREATE TABLE PreciosGrano (

@@ -21,7 +21,7 @@ namespace AgroForm.Web.Utilities
             "connect-src 'self'; worker-src 'self'; manifest-src 'self'; media-src 'self'";
 
         public const string PermissionsPolicy =
-            "camera=(), microphone=(), geolocation=(), payment=(), usb=()";
+            "camera=(), microphone=(), geolocation=(self), payment=(), usb=()";
 
         public static void Apply(Microsoft.AspNetCore.Http.IHeaderDictionary headers)
         {

@@ -1,3 +1,8 @@
+@{
+    var rolCargaOffline = User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value;
+    var puedeCargaOffline = rolCargaOffline == ((int)AgroForm.Model.EnumClass.Roles.Administrador).ToString()
+        || rolCargaOffline == ((int)AgroForm.Model.EnumClass.Roles.SuperAdmin).ToString();
+}
 <style>
     #sidebar {
         display: flex;
@@ -122,6 +127,14 @@
                             Importar campos y lotes
                         </a>
                     </li>
+                    @if (puedeCargaOffline)
+                    {
+                        <li>
+                            <a href="/Offline/Index" class="sidebar-subitem">
+                                Carga offline
+                            </a>
+                        </li>
+                    }
                 </ul>
             </li>
             <li>

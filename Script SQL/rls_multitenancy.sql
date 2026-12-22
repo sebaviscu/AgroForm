@@ -143,9 +143,10 @@ GO
 
 -- T2.4: permisos por tabla para el login de aplicación. Se revoca el grant
 -- amplio sobre todo el esquema y se otorga sólo lo necesario: DML sobre
--- tablas de tenant/propias, lectura de catálogos globales y escritura mínima
--- de auditoría. Las tablas nuevas de sistema (Licencias/ApiKeys) se escriben
--- únicamente dentro de un scope de sistema (login agroform_system).
+-- tablas de tenant/propias, lectura de catálogos globales (incluidas Monedas
+-- y TiposActividad) y escritura mínima de auditoría. Las tablas nuevas de
+-- sistema (Licencias/ApiKeys) y los catálogos globales se escriben únicamente
+-- dentro de un scope de sistema (login agroform_system).
 REVOKE SELECT, INSERT, UPDATE, DELETE ON SCHEMA::dbo FROM agroform_app_role;
 GO
 
@@ -180,11 +181,11 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.ReportesCompartidos TO agroform_app_
 GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.Cultivos TO agroform_app_role;
 GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.Catalogos TO agroform_app_role;
 GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.EstadosFenologicos TO agroform_app_role;
-GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.Monedas TO agroform_app_role;
-GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.TiposActividad TO agroform_app_role;
 
 -- Catálogos/configuración de sólo lectura para la aplicación.
 GRANT SELECT ON dbo.Licencias TO agroform_app_role;
+GRANT SELECT ON dbo.Monedas TO agroform_app_role;
+GRANT SELECT ON dbo.TiposActividad TO agroform_app_role;
 GRANT SELECT ON dbo.UnidadesMedida TO agroform_app_role;
 GRANT SELECT ON dbo.CamposLaborUnidad TO agroform_app_role;
 GRANT SELECT ON dbo.CamposLaborUnidadPermitida TO agroform_app_role;
@@ -457,6 +458,7 @@ CREATE SECURITY POLICY dbo.TenantPolicy
     ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.PreciosGrano,
     ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.MarcasAsesor,
     ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.ReportesCompartidos,
+    ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.OperacionesIdempotentes,
 
     -- Escrituras: ninguna fila puede nacer, quedar asignada ni borrarse
     -- fuera de la licencia de la sesión o de un scope de sistema.
@@ -556,7 +558,10 @@ CREATE SECURITY POLICY dbo.TenantPolicy
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.MarcasAsesor BEFORE DELETE,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.ReportesCompartidos AFTER INSERT,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.ReportesCompartidos AFTER UPDATE,
-    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.ReportesCompartidos BEFORE DELETE
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.ReportesCompartidos BEFORE DELETE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.OperacionesIdempotentes AFTER INSERT,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.OperacionesIdempotentes AFTER UPDATE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.OperacionesIdempotentes BEFORE DELETE
     WITH (STATE = ON);
 GO
 

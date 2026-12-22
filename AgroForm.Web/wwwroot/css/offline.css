@@ -1,0 +1,80 @@
+/* Pantalla standalone de carga offline (RindeCampo).
+   Estilos propios; Bootstrap 5 self-host se carga en la vista. */
+:root {
+    --offline-primary: #198754;
+    --offline-primary-dark: #146c43;
+    --offline-bg: #f3f6f4;
+    --offline-surface: #ffffff;
+    --offline-ink: #1f2933;
+    --offline-muted: #5f6b76;
+    --offline-border: rgba(31, 41, 51, 0.12);
+}
+
+html,
+body {
+    min-height: 100%;
+}
+
+body.offline-page {
+    background-color: var(--offline-bg);
+    color: var(--offline-ink);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+.offline-shell {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 1rem;
+}
+
+.offline-header {
+    border-bottom: 1px solid var(--offline-border);
+    padding-bottom: 0.75rem;
+}
+
+.offline-brand {
+    color: var(--offline-primary-dark);
+    font-weight: 700;
+    letter-spacing: -0.01em;
+}
+
+.offline-card {
+    border: 0;
+    border-radius: 12px;
+    box-shadow: 0 4px 15px rgba(31, 41, 51, 0.08);
+}
+
+.offline-card .card-header {
+    border-bottom: 1px solid var(--offline-border);
+    border-radius: 12px 12px 0 0;
+}
+
+.offline-unit {
+    min-width: 3.25rem;
+    justify-content: center;
+    background-color: #eef4f0;
+    color: var(--offline-primary-dark);
+    font-weight: 600;
+}
+
+.offline-unit:empty {
+    min-width: 2.25rem;
+}
+
+.offline-subtitle {
+    color: var(--offline-muted);
+}
+
+.offline-queue-empty {
+    color: var(--offline-muted);
+}
+
+.offline-actions-col {
+    white-space: nowrap;
+}
+
+@media (min-width: 992px) {
+    .offline-shell {
+        padding: 1.5rem;
+    }
+}

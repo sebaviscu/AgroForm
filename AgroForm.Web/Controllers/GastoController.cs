@@ -13,12 +13,16 @@ namespace AgroForm.Web.Controllers
     {
         private readonly IMonedaService _monedaService;
         private readonly IActividadService _actividadService;
+        private readonly IOperacionIdempotenteService _operacionIdempotenteService;
+        private readonly ICampaniaService _campaniaService;
 
-        public GastoController(ILogger<GastoController> logger, IGastoService service, IMonedaService monedaService, IActividadService actividadService)
+        public GastoController(ILogger<GastoController> logger, IGastoService service, IMonedaService monedaService, IActividadService actividadService, IOperacionIdempotenteService operacionIdempotenteService, ICampaniaService campaniaService)
             : base(logger, service)
         {
             _monedaService = monedaService;
             _actividadService = actividadService;
+            _operacionIdempotenteService = operacionIdempotenteService;
+            _campaniaService = campaniaService;
         }
 
         public async Task<IActionResult> Index()
@@ -29,16 +33,102 @@ namespace AgroForm.Web.Controllers
 
         public override async Task<IActionResult> Create([FromBody] GastoVM dto)
         {
-            var user = ValidarAutorizacion(new[] { Roles.Administrador });
+            ValidarAutorizacion(new[] { Roles.Administrador });
 
+            try
+            {
+                if (dto.ClaveIdempotencia != null)
+                {
+                    var resultado = await _operacionIdempotenteService.EjecutarConIdempotenciaAsync<GastoVM>(
+                        dto.ClaveIdempotencia,
+                        TiposOperacionIdempotente.Gasto,
+                        () => CrearGastoInternoAsync(dto),
+                        gasto => gasto.Id,
+                        HttpContext.RequestAborted);
+
+                    if (!resultado.Success)
+                    {
+                        gResponse.Success = false;
+                        gResponse.Object = null;
+                        gResponse.Message = resultado.ErrorMessage;
+                        return BadRequest(gResponse);
+                    }
+
+                    if (resultado.Data!.YaSincronizada)
+                    {
+                        gResponse.Success = true;
+                        gResponse.Object = null;
+                        gResponse.Message = "Operación ya sincronizada.";
+                        return Ok(gResponse);
+                    }
+
+                    gResponse.Success = true;
+                    gResponse.Object = resultado.Data.Data;
+                    gResponse.Message = "Registro creado correctamente";
+                    return Ok(gResponse);
+                }
+
+                var campania = await ValidarCampaniaActivaAsync();
+                if (!campania.Success)
+                {
+                    gResponse.Success = false;
+                    gResponse.Object = null;
+                    gResponse.Message = campania.ErrorMessage;
+                    return BadRequest(gResponse);
+                }
+
+                await PrepararGastoAsync(dto, campania.Data!.Id);
+                return await base.Create(dto);
+            }
+            catch (AccessViolationException) { throw; }
+            catch (Exception ex)
+            {
+                return HandleException(ex, "No se pudo crear el gasto.", "Create");
+            }
+        }
+
+        private async Task<OperationResult<GastoVM>> CrearGastoInternoAsync(GastoVM dto)
+        {
+            var campania = await ValidarCampaniaActivaAsync();
+            if (!campania.Success)
+                return OperationResult<GastoVM>.Failure(campania.ErrorMessage, campania.ErrorCode);
+
+            await PrepararGastoAsync(dto, campania.Data!.Id);
+
+            var entity = MapEntradaSegura(dto, esAlta: true);
+            var result = await _service.CreateAsync(entity);
+            if (!result.Success)
+                return OperationResult<GastoVM>.Failure(result.ErrorMessage, result.ErrorCode);
+
+            return OperationResult<GastoVM>.SuccessResult(Map<Gasto, GastoVM>(result.Data));
+        }
+
+        private async Task<OperationResult<Campania>> ValidarCampaniaActivaAsync()
+        {
+            var campaniaResult = await _campaniaService.GetCurrent();
+            if (!campaniaResult.Success)
+                return OperationResult<Campania>.Failure(campaniaResult.ErrorMessage, "VALIDATION_ERROR");
+
+            var campania = campaniaResult.Data!;
+            if (campania.EstadosCampania == EstadosCamapaña.Finalizada
+                || campania.EstadosCampania == EstadosCamapaña.Cancelada)
+            {
+                return OperationResult<Campania>.Failure(
+                    "La campaña activa está finalizada o cancelada; no se pueden cargar gastos.",
+                    "VALIDATION_ERROR");
+            }
+
+            return OperationResult<Campania>.SuccessResult(campania);
+        }
+
+        private async Task PrepararGastoAsync(GastoVM dto, int idCampania)
+        {
             var tipoCambioUSD = await _monedaService.ObtenerTipoCambioActualAsync();
 
             dto.CostoARS = UtilidadService.CalcularCostoARS(dto.Costo, dto.EsDolar, tipoCambioUSD.TipoCambioReferencia);
             dto.CostoUSD = UtilidadService.CalcularCostoUSD(dto.Costo, dto.EsDolar, tipoCambioUSD.TipoCambioReferencia);
             dto.IdMoneda = dto.EsDolar ? (int)Monedas.DolarOficial : (int)Monedas.Peso;
-            dto.IdCampania = user.IdCampaña.GetValueOrDefault();
-
-            return await base.Create(dto);
+            dto.IdCampania = idCampania;
         }
 
         public override async Task<IActionResult> Update([FromBody] GastoVM dto)
