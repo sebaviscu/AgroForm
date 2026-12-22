@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using AgroForm.Data.DBContext;
 using AgroForm.Model;
@@ -91,24 +92,73 @@ namespace AgroForm.Tests.Security
         }
 
         [Fact]
-        public void AppSettings_NoContienenCredenciales()
+        public void AppSettingsExample_NoContieneCredencialesReales()
         {
             var raiz = Path.GetDirectoryName(BuscarArchivo("AgroForm.sln"))!;
-            var archivos = Directory.GetFiles(
-                Path.Combine(raiz, "AgroForm.Web"), "appsettings*.json");
+            var ruta = Path.Combine(raiz, "AgroForm.Web", "appsettings.example.json");
+            Assert.True(File.Exists(ruta), "No se encontró appsettings.example.json");
 
-            var infractores = archivos
-                .Where(a =>
-                {
-                    var contenido = File.ReadAllText(a);
-                    return contenido.Contains("ClientSecret", StringComparison.OrdinalIgnoreCase)
-                        || contenido.Contains("Password=", StringComparison.OrdinalIgnoreCase);
-                })
-                .Select(a => Path.GetRelativePath(raiz, a))
-                .ToList();
+            using var documento = JsonDocument.Parse(
+                File.ReadAllText(ruta),
+                new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
 
-            Assert.True(infractores.Count == 0,
-                "Los appsettings no deben contener credenciales: " + string.Join(", ", infractores));
+            var infracciones = new List<string>();
+            BuscarCredencialesNoVacias(documento.RootElement, string.Empty, infracciones);
+
+            Assert.True(infracciones.Count == 0,
+                "appsettings.example.json no debe contener credenciales reales: " + string.Join(", ", infracciones));
+        }
+
+        [Fact]
+        public void AppSettingsReales_EstanEnGitignore()
+        {
+            var raiz = Path.GetDirectoryName(BuscarArchivo("AgroForm.sln"))!;
+            var gitignore = File.ReadAllText(Path.Combine(raiz, ".gitignore"));
+
+            Assert.Contains("/AgroForm.Web/appsettings*.json", gitignore, StringComparison.Ordinal);
+            Assert.Contains("!/AgroForm.Web/appsettings.example.json", gitignore, StringComparison.Ordinal);
+        }
+
+        private static void BuscarCredencialesNoVacias(
+            JsonElement elemento,
+            string ruta,
+            List<string> infracciones)
+        {
+            switch (elemento.ValueKind)
+            {
+                case JsonValueKind.Object:
+                    foreach (var propiedad in elemento.EnumerateObject())
+                    {
+                        var rutaActual = string.IsNullOrEmpty(ruta)
+                            ? propiedad.Name
+                            : ruta + ":" + propiedad.Name;
+
+                        var esSensible = propiedad.Name.Equals("ClientSecret", StringComparison.OrdinalIgnoreCase)
+                            || propiedad.Name.Equals("ApiKey", StringComparison.OrdinalIgnoreCase)
+                            || propiedad.Name.Equals("ResendKey", StringComparison.OrdinalIgnoreCase)
+                            || rutaActual.StartsWith("ConnectionStrings:", StringComparison.OrdinalIgnoreCase)
+                            || rutaActual.StartsWith("DataProtection:KeysPath", StringComparison.OrdinalIgnoreCase);
+
+                        if (esSensible
+                            && propiedad.Value.ValueKind == JsonValueKind.String
+                            && !string.IsNullOrWhiteSpace(propiedad.Value.GetString()))
+                        {
+                            infracciones.Add(rutaActual);
+                        }
+
+                        BuscarCredencialesNoVacias(propiedad.Value, rutaActual, infracciones);
+                    }
+                    break;
+
+                case JsonValueKind.Array:
+                    var indice = 0;
+                    foreach (var item in elemento.EnumerateArray())
+                    {
+                        BuscarCredencialesNoVacias(item, $"{ruta}[{indice}]", infracciones);
+                        indice++;
+                    }
+                    break;
+            }
         }
 
         [Fact]

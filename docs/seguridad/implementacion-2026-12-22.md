@@ -53,3 +53,10 @@ dotnet test AgroForm.Tests/AgroForm.Tests.csproj --no-build --nologo --filter "F
 - **T2.2/T2.4:** ejecutar script de consistencia SuperAdmin y decidir remediaciones; grants RLS por tabla y validaciones de referencias opcionales restantes.
 - **T2.5:** lockout distribuido, MFA, cambio/reset de contraseña con tokens de un solo uso, retiro del fallback HMAC y política de complejidad.
 - **T3.2/T3.3/T3.4:** auditoría administrativa, observabilidad/health detallado, revisión de dependencias (incluidas preview/legacy) y despliegue/rotación documentados; E2E autenticado solo en staging.
+
+## 5. Configuración local en appsettings ignorados por Git (actualización 22/12/2026)
+
+- Los `AgroForm.Web/appsettings*.json` reales ahora están en `.gitignore` y se dejaron de trackear (`git rm --cached`): `appsettings.json`, `appsettings.Development.json` y `appsettings.Production.json` quedan solo en el entorno local/servidor.
+- La única plantilla versionada es `AgroForm.Web/appsettings.example.json` (sin secretos ni credenciales reales). Se copia a `appsettings.json` / `appsettings.{Environment}.json` y se completan los valores locales.
+- Se migraron los valores activos de `dotnet user-secrets` locales a `AgroForm.Web/appsettings.Development.json` sin imprimirlos: `ConnectionStrings:SQL`/`SQLSystem`, `Copernicus:ClientId`/`ClientSecret` y sección `Automation` con `ApiKey` vacía (pendiente de cargar la key nueva). Se eliminaron las claves migradas y las `SqlLocal:*` obsoletas de user-secrets.
+- Verificación: build 0 errores; tests enfocados de higiene/arquitectura/login/key ring 33/33; suite unitaria completa **1329/1329**; en worktree limpio sin appsettings reales el build da 0 errores y pasan 1314/1315 tests (único fallo preexistente de `PublishProfiles_UsanNet10` por la carpeta ignorada de publish profiles en un checkout aislado).

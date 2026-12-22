@@ -7,6 +7,20 @@ conserva como entrada de release y se actualiza al cerrar cada versión.
 
 ## Log de cambios
 
+### 2026-12-22 - Configuración local en appsettings ignorados por Git
+
+- Se agregó regla a `.gitignore` para ignorar los `AgroForm.Web/appsettings*.json` reales (`appsettings.json`, `appsettings.Development.json`, `appsettings.Production.json` y futuros) y mantener versionada solo la plantilla sin secretos `AgroForm.Web/appsettings.example.json`.
+- Se dejaron de trackear los tres `appsettings*.json` reales (`git rm --cached`), conservando los archivos locales con la configuración del entorno.
+- Se migraron los valores activos de `dotnet user-secrets` locales a `AgroForm.Web/appsettings.Development.json` (`ConnectionStrings` SQL/SQLSystem, `Copernicus` ClientId/ClientSecret y sección `Automation` con `ApiKey` vacía) sin imprimir valores; se eliminaron las claves migradas y las `SqlLocal:*` obsoletas de user-secrets.
+- Tests actualizados: `SecretHygieneTests` y `TenancyArchitectureTests` validan que la plantilla `appsettings.example.json` no tenga credenciales reales y que `.gitignore` ignora los appsettings reales, sin depender de archivos locales en un checkout limpio.
+- `AGENTS.md`, runbooks y documentación de seguridad alineados con la nueva regla: appsettings reales ignorados por Git, nunca versionados ni publicados; `appsettings.example.json` es la única plantilla versionada.
+- **Archivos tocados:** `.gitignore`, `AGENTS.md`, `AgroForm.Web/appsettings.example.json` (nuevo), `AgroForm.Tests/Security/SecretHygieneTests.cs`, `AgroForm.Tests/Security/TenancyArchitectureTests.cs`, `docs/produccion/{runbook-despliegue,runbook-rotacion-secretos,copernicus-integracion,activepieces-copernicus}.md`, `docs/seguridad/implementacion-2026-12-22.md`, `version.md`; des-trackeados `AgroForm.Web/appsettings.json`, `appsettings.Development.json` y `appsettings.Production.json`.
+- **Verificación:**
+  - `dotnet build AgroForm.sln --nologo` → **0 errores**.
+  - `dotnet test AgroForm.Tests/AgroForm.Tests.csproj --no-build --nologo --filter "FullyQualifiedName~SecretHygieneTests|FullyQualifiedName~TenancyArchitectureTests|FullyQualifiedName~LoginHardeningTests|FullyQualifiedName~DataProtectionKeyRingPolicyTests"` → **33/33**.
+  - `dotnet test AgroForm.Tests/AgroForm.Tests.csproj --no-build --nologo` → **1329/1329**.
+  - Worktree limpio con el commit propuesto (sin `appsettings*.json` reales): build 0 errores y 1314/1315 tests (único fallo preexistente `PublishProfiles_UsanNet10` por la carpeta ignorada `Properties/PublishProfiles` ausente en worktree aislado).
+
 ### 2026-12-22 - Endurecimiento de seguridad: key ring, headers/CSP, login, cuota de tiles y CI
 
 - **DataProtection (T0.4 código):** `DataProtectionKeyRingPolicy` valida `DataProtection:KeysPath` en el arranque: en producción exige ruta absoluta, fuera del content root y escribible; si falla, el arranque falla cerrado (ya no captura el error y sigue con claves efímeras). En Development mantiene `contentRoot/keys`. Test de póliza y ampliación de guardas estáticas.

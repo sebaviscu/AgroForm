@@ -366,3 +366,8 @@ FodyWeavers.xsd
 # Secretos locales: key ring de DataProtection
 AgroForm.Web/keys/
 
+# Configuracion real/local con credenciales: nunca versionar.
+# La unica plantilla versionada es appsettings.example.json (sin secretos).
+/AgroForm.Web/appsettings*.json
+!/AgroForm.Web/appsettings.example.json
+

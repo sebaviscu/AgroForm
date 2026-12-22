@@ -25,8 +25,8 @@ npm test                            # requiere la app corriendo y credenciales A
 
 ## Configuración y datos
 
-- `Program.cs` exige `ConnectionStrings:SQL` y `ConnectionStrings:SQLSystem` al arrancar. Development: `dotnet user-secrets` en `AgroForm.Web`; producción: `ConnectionStrings__SQL`/`ConnectionStrings__SQLSystem`.
-- `appsettings*.json` solo contiene configuración no sensible. Las credenciales de SQL, Copernicus y `Automation:ApiKey` van en user-secrets o variables de entorno; no las imprimas, repitas ni commitees.
+- `Program.cs` exige `ConnectionStrings:SQL` y `ConnectionStrings:SQLSystem` al arrancar. La configuración local del entorno (connection strings, Copernicus, `Automation:ApiKey`, DataProtection, etc.) vive en `AgroForm.Web/appsettings.json` y `appsettings.{Environment}.json`, que están **ignorados por Git y nunca se versionan**. En producción también se pueden usar variables de entorno/bóveda (precedencia estándar).
+- `AgroForm.Web/appsettings.example.json` es la única plantilla versionada y no contiene secretos ni credenciales reales. No volver a trackear `appsettings*.json` reales; verificar `.gitignore` y `git status` antes de commitear. No imprimir ni repetir secretos.
 - Cultura global `es-AR` con coma decimal; cuidado al parsear números en C# y JS.
 - Logs de runtime: `AgroForm.Web/logs/logfile.txt` (Serilog, Warning+; excluye `UnauthorizedAccessException`).
 - Esquema SQL manual en `Script SQL/`. `base_datos.sql` hace `DROP DATABASE`: no lo ejecutes sobre una base existente. Para una base existente usá `migracion_2026_12.sql`; después `fks_compuestas.sql`, `IX_indices.sql`, `sp_labores.sql` y `rls_multitenancy.sql` (con cuenta administradora). RLS crea los logins `agroform_app`/`agroform_system`, que deben coincidir con `ConnectionStrings:SQL`/`SQLSystem`.

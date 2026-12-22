@@ -46,7 +46,7 @@ No iniciar el despliegue si alguno de estos puntos falla.
 
 ### 2.2. Configuración sensible
 
-- [ ] `ConnectionStrings__SQL` y `ConnectionStrings__SQLSystem` están en la bóveda/variables de entorno, no en `appsettings*.json`.
+- [ ] `ConnectionStrings:SQL`/`SQLSystem`, Copernicus y `Automation:ApiKey` están en los `appsettings*.json` locales del entorno (ignorados por Git) o en bóveda/variables de entorno; nunca versionados.
 - [ ] `DataProtection__KeysPath` apunta a un directorio persistente fuera del artefacto de publicación.
 - [ ] `Copernicus__TileCacheRoot` apunta a un directorio persistente y escribible.
 - [ ] `Automation__ApiKey` está definida si se usan los endpoints de automatización o satélite por API key.
@@ -87,7 +87,7 @@ La aplicación falla al arrancar si falta `ConnectionStrings:SQL`, `ConnectionSt
 | `ConnectionStrings__SQL` | Sí | Conexión de la aplicación con `agroform_app` | `Server=<sql-host>;Database=AgroForm;User Id=agroform_app;Password=<secreto>;Encrypt=True;TrustServerCertificate=False;Application Name=AgroForm;` |
 | `ConnectionStrings__SQLSystem` | Sí | Conexión del scope de sistema con `agroform_system` | Mismo formato, `User Id=agroform_system`. Es una credencial de mayor privilegio: custodiala aparte. |
 | `App__PublicBaseUrl` | Sí en producción | URL pública canónica para links de activación, registro y logo de mails | Debe ser absoluta (`https://app.tudominio.com`); el arranque falla si falta o es inválida fuera de Development. |
-| `Email__ResendKey` | Si se envían mails reales | API key de Resend (contraseña SMTP `resend`) | Secreto en bóveda/variable de entorno; nunca en `appsettings*.json`. En Development puede omitirse con `Email__OmitirEnvios=true`. |
+| `Email__ResendKey` | Si se envían mails reales | API key de Resend (contraseña SMTP `resend`) | Secreto en `appsettings` local ignorado por Git o en bóveda/variable de entorno; nunca versionado. En Development puede omitirse con `Email__OmitirEnvios=true`. |
 | `Email__FromAddress` | Si se envían mails reales | Remitente verificado en Resend | Dominio con SPF/DKIM verificados; por ejemplo `no-reply@tudominio.com`. |
 | `Email__FromName` | Opcional | Nombre visible del remitente | Por defecto `RindeCampo`; el `From` sale como `{FromName} Activación`. |
 | `Email__ReplyTo` / `Email__ListUnsubscribe` | Opcional | Buzón de respuesta / baja | Solo si se configuró un buzón monitoreado. |

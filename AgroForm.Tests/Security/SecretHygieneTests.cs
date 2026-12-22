@@ -55,10 +55,10 @@ namespace AgroForm.Tests.Security
         }
 
         [Fact]
-        public void AppSettingsJson_NoDebeTenerClientSecretNiApiKeyNoVacios()
+        public void AppSettingsExample_NoDebeTenerCredencialesNiSecretosReales()
         {
-            var ruta = Path.Combine(Raiz, "AgroForm.Web", "appsettings.json");
-            Assert.True(File.Exists(ruta), "No se encontró AgroForm.Web/appsettings.json");
+            var ruta = Path.Combine(Raiz, "AgroForm.Web", "appsettings.example.json");
+            Assert.True(File.Exists(ruta), "No se encontró AgroForm.Web/appsettings.example.json");
 
             using var documento = JsonDocument.Parse(
                 File.ReadAllText(ruta),
@@ -72,7 +72,16 @@ namespace AgroForm.Tests.Security
             BuscarCredencialesNoVacias(documento.RootElement, string.Empty, infracciones);
 
             Assert.True(infracciones.Count == 0,
-                "appsettings.json tiene secretos con valor no vacío: " + string.Join(", ", infracciones));
+                "appsettings.example.json tiene secretos o cadenas con valor no vacío: " + string.Join(", ", infracciones));
+        }
+
+        [Fact]
+        public void AppSettingsReales_EstanIgnoradosPorGit()
+        {
+            var gitignore = File.ReadAllText(Path.Combine(Raiz, ".gitignore"));
+
+            Assert.Contains("/AgroForm.Web/appsettings*.json", gitignore, StringComparison.Ordinal);
+            Assert.Contains("!/AgroForm.Web/appsettings.example.json", gitignore, StringComparison.Ordinal);
         }
 
         private static bool EsPlaceholder(string valor)
@@ -95,7 +104,10 @@ namespace AgroForm.Tests.Security
                             : ruta + ":" + propiedad.Name;
 
                         var esSensible = propiedad.Name.Equals("ClientSecret", StringComparison.OrdinalIgnoreCase)
-                            || propiedad.Name.Equals("ApiKey", StringComparison.OrdinalIgnoreCase);
+                            || propiedad.Name.Equals("ApiKey", StringComparison.OrdinalIgnoreCase)
+                            || propiedad.Name.Equals("ResendKey", StringComparison.OrdinalIgnoreCase)
+                            || rutaActual.StartsWith("ConnectionStrings:", StringComparison.OrdinalIgnoreCase)
+                            || rutaActual.StartsWith("DataProtection:KeysPath", StringComparison.OrdinalIgnoreCase);
 
                         if (esSensible)
                         {

@@ -5,6 +5,8 @@
 - **Alcance:** credenciales de SQL de aplicación y sistema, Copernicus, API key de automatización, key ring de DataProtection, certificado TLS y credenciales de despliegue.
 - **Documentos relacionados:** [Despliegue](runbook-despliegue.md), [Backup y restore](runbook-backup-restore.md), [Observabilidad](observabilidad.md), [UAT y go-live](uat-go-live.md).
 
+> **Nota (22/12/2026):** los `AgroForm.Web/appsettings*.json` reales están **ignorados por Git** y pueden contener la configuración/credenciales locales del entorno. La única plantilla versionada es `AgroForm.Web/appsettings.example.json`, sin secretos reales. Las variables de entorno/bóveda siguen siendo válidas y tienen precedencia; nunca commitear ni publicar los appsettings reales.
+
 > **Regla:** primero se rota, después se purga. Si un secreto estuvo en el historial, se considera comprometido aunque ya no esté en el árbol actual. Purgar Git sin rotar no elimina el riesgo.
 
 ---

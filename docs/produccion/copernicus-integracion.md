@@ -55,9 +55,11 @@ AgroForm con `x-api-key`.
 - `TileCacheRoot` es la raíz del caché de tiles; en producción conviene una ruta
   absoluta persistente y escribible.
 
-### 2.2. Credenciales (nunca en `appsettings*.json`)
+### 2.2. Credenciales (en appsettings local ignorado o bóveda/variables)
 
-Development (`dotnet user-secrets` del proyecto `AgroForm.Web`):
+Los `appsettings.json` y `appsettings.{Environment}.json` reales están ignorados por Git y pueden contener las credenciales del entorno. La única plantilla versionada es `appsettings.example.json` (sin secretos reales); nunca commitear los reales.
+
+Development (`appsettings.Development.json` local o `dotnet user-secrets` del proyecto `AgroForm.Web`):
 
 ```powershell
 dotnet user-secrets set "Copernicus:ClientId" "<client-id>" --project AgroForm.Web
@@ -65,7 +67,9 @@ dotnet user-secrets set "Copernicus:ClientSecret" "<client-secret>" --project Ag
 dotnet user-secrets set "Automation:ApiKey" "<api-key-automatizacion>" --project AgroForm.Web
 ```
 
-Producción (variables de entorno / bóveda):
+En `appsettings.Development.json` (ignorado) equivalen a las secciones `Copernicus:ClientId`, `Copernicus:ClientSecret` y `Automation:ApiKey`.
+
+Producción (appsettings locales ignorados o variables de entorno / bóveda):
 
 - `Copernicus__ClientId`
 - `Copernicus__ClientSecret`

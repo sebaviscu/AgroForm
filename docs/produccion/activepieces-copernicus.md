@@ -35,8 +35,7 @@ Prerrequisito de datos:
   GeoJSON EPSG:4326. Si falta, el endpoint devuelve `409` con código interno
   `GEOMETRY_MISSING` en logs.
 
-En desarrollo, `Automation__ApiKey` va en user-secrets; en producción, en la
-bóveda/variables de entorno. Nunca en `appsettings*.json`.
+En desarrollo, `Automation:ApiKey` va en `AgroForm.Web/appsettings.Development.json` (ignorado por Git) o en user-secrets; en producción, en `appsettings.Production.json` local ignorado o en bóveda/variables de entorno. Nunca versionar `appsettings*.json` reales.
 
 ## 3. Contrato HTTP para Activepieces
 
