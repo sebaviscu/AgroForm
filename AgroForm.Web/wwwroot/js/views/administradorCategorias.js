@@ -32,7 +32,7 @@ function inicializarDataTableCategorias() {
     // Tabla Cultivos
     tableCultivos = $('#tblCultivos').DataTable({
         language: {
-            url: '/lib/datatables/2.2.2/i18n/es-ES.json'
+            url: '/lib/datatables/3.1.8/i18n/es-ES.json'
         },
         ajax: {
             url: '/Cultivo/GetAllDataTable',

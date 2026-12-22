@@ -7,7 +7,22 @@ conserva como entrada de release y se actualiza al cerrar cada versión.
 
 ## Log de cambios
 
-### 2026-12-22 — Fase 0 (sub-etapas 0.5 y 0.6): precio de grano configurable e importación de campos/lotes
+### 2026-12-22 - Ola NuGet: actualización de paquetes .NET
+
+- Auditoría NuGet sin vulnerabilidades en los 6 proyectos; se actualizaron las versiones compatibles con `net10.0`: EF Core/Microsoft.Extensions 10.0.7→10.0.16, `System.Security.Cryptography.Pkcs` y `Logging.Abstractions` 10.0.15→10.0.16, `Microsoft.Extensions.Http.Polly` preview→10.0.16 estable, Mapster/DI 10.0.16, Serilog 4.4.2, Settings.Configuration 10.0.1, Sinks.File 8.0.0, iText7/adapter 8.0.3→9.8.0, coverlet 10.1.1, Microsoft.NET.Test.Sdk 18.13.0, xunit.runner.visualstudio 4.0.2, Moq 4.21.0; eliminado `Portable.BouncyCastle 1.9.0` sin usos. Se omitieron .NET 11/Serilog.AspNetCore 11 por target net10.0 y CI 10.0.x.
+- **Archivos tocados:** los 6 `.csproj` (`Business`, `Data`, `Model`, `Tests`, `Tests.Integration`, `Web`), `plans/plan-actualizacion-dependencias-2026-12-22.md`, `docs/seguridad/implementacion-2026-12-22.md`, `version.md`.
+- **Verificación:** build aislado `obj\agent-nuget-update` → 0 errores; enfocados PDF/seguridad 31/31; suite unitaria **1652/1652**; integración SQL 64/67 (3 fallos ajenos en `ReporteCompartidoIntegrationTests` del agente concurrente); smoke Playwright público/librerías OK (0 CSP/errores/404); `/Access/Login` 200; `/health` agota timeout también con build anterior (preexistente). No se tocó lógica de negocio/SQL; no se hizo commit.
+
+### 2026-12-22 - Actualización completa de dependencias front-end
+
+- Se actualizaron las librerías self-host: **jsPDF 2.5.1→4.2.1** y **XLSX 0.18.5→SheetJS 0.20.3 oficial** (corrigen avisos OSV), JSZip 3.10.2, jQuery Validation 1.22.1, Bootstrap Icons 1.13.2, Bootstrap 5.3.9, Chart.js 4.6.3, Select2 4.2.0, **jQuery 4.1.0**, **DataTables 3.1.8** + bs5, **Buttons 4.1.4** + bs5 y **ApexCharts 8.10.1**.
+- Se movieron `i18n/es-ES.json`/`es-AR.json` a DataTables 3.1.8 y se actualizaron referencias en vistas/JS/README; se agregó carga local de ApexCharts en el componente `Lluvia`.
+- **Terraformer 1.0.9 y Terraformer WKT Parser 1.2.1 eliminados** por no tener uso real; se limpiaron las referencias en `Views/Campo/Index.cshtml`.
+- SheetJS 0.20.3 descargado del CDN oficial con licencia y SHA256 registrados en `wwwroot/lib/README.md`.
+- **Archivos tocados:** `AgroForm.Web/wwwroot/lib/**` (nuevas versiones y README; eliminadas carpetas viejas), vistas con referencias a librerías (`Access/Login`, `Administrador/Index`, `Registro/*`, `Campo/Index`, `Gasto/Index`, `Reporte/{Aplicaciones,Campo,ComparativaCampos,Cosecha}`, `Shared/_Layout`, `_ValidationScriptsPartial`, componente `Lluvia`), JS de vistas con i18n de DataTables (10 archivos), `plans/plan-actualizacion-dependencias-2026-12-22.md`, `docs/seguridad/implementacion-2026-12-22.md`, `version.md`.
+- **Verificación:** build aislado `obj\agent-deps-update` → **0 errores**; tests de seguridad enfocados **33/33**; suite unitaria completa **1488/1488**; `npm run test:js` **154/154**; `tsc --noEmit` OK; `security-static.spec.ts` **6/6**; smoke Playwright local con páginas públicas y librerías bajo CSP (**0 violaciones, 0 errores de consola, 0 requests fallidos/4xx**) y descargas reales PDF/XLSX de DataTables OK. Pendiente: smoke visual autenticado de reportes/mapa con usuario local. No se tocaron NuGet ni SQL; no se hizo commit.
+
+### 2026-12-22 - Fase 0 (sub-etapas 0.5 y 0.6): precio de grano configurable e importación de campos/lotes
 
 - **0.5 Precio de grano configurable y margen real:** nueva entidad `PrecioGrano` (tenant/campaña/cultivo, ARS/USD, unicidad, moneda Peso/DolarOficial, rechazo de campaña finalizada), tabla/índices/RLS/migración idempotente, service/controller, pantalla nueva `/PrecioGrano/Index` y enlace en el menú; `ReportService` eliminó los precios fijos `250000`/`250` y calcula margen/rentabilidad con precios por campaña/cultivo, devolviendo `MargenDisponible=false` y aviso cuando falta precio. UI de reporte muestra “Sin precio” y `mensajeMargen`.
 - **0.6 Importación de campos y lotes:** `ImportacionService` + parser para CSV/TSV/XLSX y KML/GeoJSON con vista previa/confirmación, límites de tamaño/filas/referencias XLSX, resolución de primera hoja por `workbook.xml`+rels, centroide para lat/lon, validación de área máxima SQL, atomicidad/compensación por fila, serialización de confirmaciones concurrentes por licencia+campaña, rechazo de multipolígonos/huecos y rechazo de campaña finalizada; pantalla nueva `/Importacion/Index`, enlace en el menú y invalidación de vista previa al cambiar campo destino.

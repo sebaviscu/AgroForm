@@ -211,15 +211,47 @@ Una fase se considera cerrada cuando: build 0 errores; tests de seguridad/CSP 10
 
 ## 7. Orden resumido (checklist de ejecución)
 
-- [ ] Fase 0: coordinar árbol, línea base y backups.
-- [ ] Fase 1: jsPDF 2.5.1 → 4.2.1 + validación PDF.
-- [ ] Fase 2: XLSX 0.18.5 → SheetJS 0.20.3 + validación Excel.
-- [ ] Fase 3.1: JSZip 3.10.2.
-- [ ] Fase 3.2: jquery-validation 1.22.1.
-- [ ] Fase 3.3: Bootstrap Icons 1.13.2.
-- [ ] Fase 3.4: Bootstrap 5.3.9.
-- [ ] Fase 3.5: Chart.js 4.6.3.
-- [ ] Fase 4.1: evaluar Select2 4.2.0 (condicional).
-- [ ] Fase 4.2: confirmar/eliminar Terraformer+WKT o migrar a paquetes mantenidos.
-- [ ] Fase 5: backlog separado de jQuery 4, DataTables 3/Buttons 4 y ApexCharts 8.
-- [ ] Actualizar docs/version.md por cada fase ejecutada.
+- [x] Fase 0: coordinar árbol, línea base y backups.
+- [x] Fase 1: jsPDF 2.5.1 → 4.2.1 + validación PDF.
+- [x] Fase 2: XLSX 0.18.5 → SheetJS 0.20.3 + validación Excel.
+- [x] Fase 3.1: JSZip 3.10.2.
+- [x] Fase 3.2: jquery-validation 1.22.1.
+- [x] Fase 3.3: Bootstrap Icons 1.13.2.
+- [x] Fase 3.4: Bootstrap 5.3.9.
+- [x] Fase 3.5: Chart.js 4.6.3.
+- [x] Fase 4.1: Select2 4.2.0 actualizado y validado.
+- [x] Fase 4.2: Terraformer y WKT eliminados (sin usos reales).
+- [x] Fase 5: jQuery 4.1.0, DataTables 3.1.8/Buttons 4.1.4 y ApexCharts 8.10.1 ejecutados con smoke OK.
+- [x] Actualizar docs/version.md por cada fase ejecutada.
+
+## 8. Ejecución completa (22/12/2026)
+
+Se ejecutaron todas las fases, incluidas las actualizaciones mayores que el plan inicialmente difería. Versiones finales self-host:
+
+- jsPDF 4.2.1; SheetJS XLSX 0.20.3 (oficial, SHA256 registrado); JSZip 3.10.2; jQuery Validation 1.22.1; Bootstrap Icons 1.13.2; Bootstrap 5.3.9; Chart.js 4.6.3; Select2 4.2.0.
+- jQuery 4.1.0; DataTables 3.1.8 + `datatables.net-bs5` 3.1.8; DataTables Buttons 4.1.4 + `buttons-bs5` 4.1.4; ApexCharts 8.10.1.
+- Sin cambios: pdfmake 0.3.16, SweetAlert2 11.26.28, Choices.js 11.2.4, Phosphor Icons 2.1.2, Leaflet 1.9.4, Turf 7.5.1, chartjs-plugin-datalabels 2.2.0, html2canvas 1.4.1, unobtrusive 4.0.0, Toastr 2.1.4.
+- Terraformer 1.0.9 y Terraformer WKT Parser 1.2.1 eliminados (no tenían uso real). Se movieron `i18n/es-ES.json` y `es-AR.json` a DataTables 3.1.8 y se actualizaron las 10 referencias JS.
+- Se agregó la carga local de ApexCharts 8.10.1 en el componente `Lluvia` (faltaba al quitar el CDN en la tarea CSP anterior).
+
+**Validación de fases:**
+- jsPDF 4.2.1: API `window.jspdf.jsPDF`, `addImage`, `addPage`, `output('blob')` y `save` con descarga real, 0 violaciones CSP.
+- SheetJS 0.20.3: `json_to_sheet`, `write`, `read`, `writeFile` con acentos, descarga `.xlsx` real y SHA256 `CC015130...`.
+- JSZip 3.10.2, Chart.js 4.6.3 + datalabels, Select2 4.2.0, jQuery Validation 1.22.1, unobtrusive y Toastr 2.1.4: smoke OK bajo CSP.
+- Mayores: jQuery 4.1.0 + DataTables 3.1.8 + Buttons 4.1.4 (incluye `DataTable.render.text()`, `$.fn.dataTable.tables({api:true}).iterator`, configuración compleja `dom`/`buttons`, exportaciones PDF/XLSX reales), ApexCharts 8.10.1 (bar/pie, `updateOptions`, `updateSeries`, `destroy`), Select2 y validación: OK, 0 CSP/errores/404.
+
+**Verificación final:** build aislado `obj\agent-deps-update` → 0 errores; tests de seguridad enfocados 33/33; suite unitaria completa 1488/1488; `npm run test:js` 154/154; `tsc --noEmit` OK; `security-static.spec.ts` 6/6; smoke Playwright local de `/`, `/privacidad.html`, `/Access/Login`, `/Access/Registro` y `/Access/ReenviarActivacion` (0 violaciones CSP, 0 errores de consola, 0 requests fallidos/4xx) y exports DataTables OK. El smoke visual autenticado de reportes/mapa queda como verificación manual con usuario local (no hay credenciales E2E automatizadas). No se tocaron NuGet ni SQL; no se hizo commit.
+
+## 9. Ola 2 — Actualización de paquetes NuGet (22/12/2026)
+
+- **Auditoría:** `dotnet list AgroForm.sln package --vulnerable --include-transitive` → 0 paquetes vulnerables en los 6 proyectos, antes y después. Se actualizaron solo versiones compatibles con `net10.0` (CI usa .NET 10.0.x); se omitieron los saltos a paquetes 11.0.1 de .NET 11 y `Serilog.AspNetCore` 11 (se mantiene 10.0.0, última de la rama 10).
+- **Paquetes actualizados:**
+  - EF Core / Microsoft.Extensions 10.0.7 → 10.0.16 en Data, Model, Tests, Integration y Web (EF Core, SqlServer, Tools, InMemory, Abstractions, Components, Configuration, DI, HealthChecks EF).
+  - `System.Security.Cryptography.Pkcs` 10.0.15 → 10.0.16 (Business, Data, Web); `Microsoft.Extensions.Logging.Abstractions` 10.0.15 → 10.0.16 (Integration).
+  - `Microsoft.Extensions.Http.Polly` `10.0.0-preview.3.25172.1` → `10.0.16` estable (Web).
+  - Mapster / Mapster.DependencyInjection 10.0.7 → 10.0.16; Serilog 4.3.1 → 4.4.2; Serilog.Settings.Configuration 10.0.0 → 10.0.1; Serilog.Sinks.File 7.0.0 → 8.0.0.
+  - iText7 / `itext7.bouncy-castle-adapter` 8.0.3 → 9.8.0.
+  - Tooling de tests: coverlet.collector 6.0.4 → 10.1.1; Microsoft.NET.Test.Sdk 17.14.1 → 18.13.0; xunit.runner.visualstudio 3.1.4 → 4.0.2; Moq 4.20.72 → 4.21.0.
+  - Eliminada la referencia directa `Portable.BouncyCastle 1.9.0` (sin usos en código; BouncyCastle.Cryptography 2.7.0 se mantiene).
+- **Verificación:** build aislado `obj\agent-nuget-update` → 0 errores (restauración de los 6 proyectos OK); tests enfocados PDF/seguridad 31/31; suite unitaria completa **1652/1652**; integración SQL 64/67 con 3 fallos ajenos en `ReporteCompartidoIntegrationTests` (fixture nuevo del otro agente: “Implicit conversion from data type nvarchar to varbinary(max)” en `InsertarMarcaAsync`); `/health` agota timeout tanto en build nuevo como en el build anterior a NuGet (comportamiento preexistente, no regresión de paquetes); `/Access/Login` 200 y smoke Playwright de páginas públicas/librerías OK con 0 violaciones CSP, 0 errores de consola y 0 requests fallidos/4xx.
+- **Archivos tocados:** `AgroForm.Business/AgroForm.Business.csproj`, `AgroForm.Data/AgroForm.Data.csproj`, `AgroForm.Model/AgroForm.Model.csproj`, `AgroForm.Tests/AgroForm.Tests.csproj`, `AgroForm.Tests.Integration/AgroForm.Tests.Integration.csproj`, `AgroForm.Web/AgroForm.Web.csproj`, `plans/plan-actualizacion-dependencias-2026-12-22.md`, `docs/seguridad/implementacion-2026-12-22.md`, `version.md`. No se tocó código de negocio/SQL; no se hizo commit.

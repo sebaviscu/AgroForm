@@ -2,7 +2,7 @@ $(document).ready(function () {
     // Inicializar DataTable
     var tabla = $('#tablaCiclos').DataTable({
         language: {
-            url: '/lib/datatables/2.2.2/i18n/es-AR.json'
+            url: '/lib/datatables/3.1.8/i18n/es-AR.json'
         },
         order: [[5, 'desc']],
         pageLength: 25,

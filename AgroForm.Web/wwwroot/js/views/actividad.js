@@ -7,7 +7,7 @@ $(document).ready(function () {
 function inicializarDataTable() {
     var table = $('#tblActividades').DataTable({
         language: {
-            url: '/lib/datatables/2.2.2/i18n/es-ES.json'
+            url: '/lib/datatables/3.1.8/i18n/es-ES.json'
         },
         dom: '<"row"<"col-md-6"B><"col-md-6"f>>rt<"row"<"col-md-6"l><"col-md-6"p>>',
         buttons: {
