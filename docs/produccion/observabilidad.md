@@ -272,7 +272,7 @@ Los umbrales son un punto de partida; ajustalos con la línea base de staging y 
 | A07 | Disco | < 15% libre en datos, logs o backups | P1/P2 | Liberar espacio seguro, ampliar volumen. |
 | A08 | Certificado TLS | Vence en < 30 días o error de cadena | P2 | Renovar e instalar. |
 | A09 | Satélite degradado | `status: unhealthy` > 30 min | P2 | Revisar Copernicus, credenciales, circuit breaker. |
-| A10 | API key inválida | > 10 respuestas 401 en `/api/automation/*` o satélite en 5 min | P2 | Revisar rotación, consumidores, reloj. |
+| A10 | API key inválida | > 10 respuestas 401/503 en `/api/automation/*` o satélite en 5 min | P2 | Revisar rotación, consumidores, reloj, licencia inactiva/prueba vencida y disponibilidad de auth/DB (503). |
 | A11 | Violación de tenant | Cualquier `TenantViolationException` en logs | P1/P2 (seguridad) | Investigar usuario, endpoint, datos; preservar logs. |
 | A12 | DataProtection | `ERROR EN LA KEY` o fallo de escritura del key ring | P1 | Revisar ACL, disco, path; los usuarios pueden perder sesión. |
 | A13 | Logs sin crecer | Archivo de log no se actualiza en 24 h con tráfico | P2 | Revisar permisos, sink, disco. |
@@ -334,7 +334,7 @@ Antes del go-live:
 | `The target principal name is incorrect` / TLS | Certificado, binding | Certificado vencido o nombre incorrecto. |
 | `Cannot open database` | Estado de la base, permisos | Restore incompleto, usuario huérfano, DB offline. |
 | Satélite lento/falla | `/satelite/health`, Copernicus | Token/secret inválido, cuota, circuit breaker. |
-| Jobs con 401 | API key usada, prefijo, `ApiKeysLicencia` | API key de licencia revocada/rotada/expirada, o se intentó usar `Automation:ApiKey` global en `/satelite/*`. |
+| Jobs con 401 | API key usada, prefijo, `ApiKeysLicencia` | API key de licencia revocada/rotada/expirada, licencia inactiva/prueba vencida, o se intentó usar `Automation:ApiKey` global en `/satelite/*`. Si el fallo es `503`, reintentar: auth/DB no disponible. |
 | `TenantViolationException` | Logs, usuario, endpoint | Intento cross-tenant, bug, datos inconsistentes. |
 
 ### 6.3. Evidencia mínima de un incidente

@@ -360,6 +360,7 @@ namespace AgroForm.Tests.Services
             await SembrarLicenciasAsync();
             var service = CrearServicio();
             var creada = await service.CrearAsync(1, "Scheduler", TimeHelper.GetArgentinaTime().AddDays(1));
+            Assert.True(ApiKeyPrefixRegistry.TryObtenerPrefijo(creada.Data!.ApiKey, out _));
 
             using (TenantAccessor.BeginSystemScope("test expiración"))
             {
@@ -372,6 +373,7 @@ namespace AgroForm.Tests.Services
 
             Assert.False(result.Success);
             Assert.Equal("API_KEY_EXPIRED", result.ErrorCode);
+            Assert.False(ApiKeyPrefixRegistry.TryObtenerPrefijo(creada.Data.ApiKey, out _));
         }
 
         [Fact]
@@ -404,10 +406,12 @@ namespace AgroForm.Tests.Services
             await SembrarLicenciasAsync();
             var service = CrearServicio();
             var creada = await service.CrearAsync(1, "Scheduler", null);
+            Assert.True(ApiKeyPrefixRegistry.TryObtenerPrefijo(creada.Data!.ApiKey, out _));
 
             var result = await service.RevocarAsync(creada.Data!.Id, "  Clave filtrada  ");
 
             Assert.True(result.Success, result.ErrorMessage);
+            Assert.False(ApiKeyPrefixRegistry.TryObtenerPrefijo(creada.Data.ApiKey, out _));
             var entidad = await DbContext.ApiKeysLicencia.AsNoTracking().SingleAsync(k => k.Id == creada.Data.Id);
             Assert.False(entidad.Activo);
             Assert.Equal("Clave filtrada", entidad.MotivoRevocacion);
@@ -493,10 +497,14 @@ namespace AgroForm.Tests.Services
             var service = CrearServicio();
             var expiracion = TimeHelper.GetArgentinaTime().AddDays(15);
             var creada = await service.CrearAsync(2, "Scheduler", expiracion);
+            Assert.True(ApiKeyPrefixRegistry.TryObtenerPrefijo(creada.Data!.ApiKey, out _));
 
             var rotada = await service.RotarAsync(creada.Data!.Id);
 
             Assert.True(rotada.Success, rotada.ErrorMessage);
+            Assert.False(ApiKeyPrefixRegistry.TryObtenerPrefijo(creada.Data.ApiKey, out _));
+            Assert.True(ApiKeyPrefixRegistry.TryObtenerPrefijo(rotada.Data!.ApiKey, out var prefijoNuevo));
+            Assert.Equal(rotada.Data.Prefijo, prefijoNuevo);
             Assert.NotEqual(creada.Data.Id, rotada.Data!.Id);
             Assert.Equal(2, rotada.Data.IdLicencia);
             Assert.Equal("Scheduler", rotada.Data.Nombre);
@@ -649,6 +657,8 @@ namespace AgroForm.Tests.Services
             var creadaInactiva = await service.CrearAsync(1, "Inactiva", null);
             var creadaPrueba = await service.CrearAsync(2, "Prueba", null);
             Assert.True(creadaInactiva.Success && creadaPrueba.Success);
+            Assert.True(ApiKeyPrefixRegistry.TryObtenerPrefijo(creadaInactiva.Data!.ApiKey, out _));
+            Assert.True(ApiKeyPrefixRegistry.TryObtenerPrefijo(creadaPrueba.Data!.ApiKey, out _));
 
             using (TenantAccessor.BeginSystemScope("test licencia inactiva"))
             {
@@ -666,8 +676,10 @@ namespace AgroForm.Tests.Services
 
             Assert.False(r1.Success);
             Assert.Equal("LICENCIA_INACTIVA", r1.ErrorCode);
+            Assert.False(ApiKeyPrefixRegistry.TryObtenerPrefijo(creadaInactiva.Data.ApiKey, out _));
             Assert.False(r2.Success);
             Assert.Equal("LICENCIA_INACTIVA", r2.ErrorCode);
+            Assert.False(ApiKeyPrefixRegistry.TryObtenerPrefijo(creadaPrueba.Data.ApiKey, out _));
         }
 
         [Fact]

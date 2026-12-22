@@ -263,7 +263,7 @@ Convenciones:
 | H07 | Actualización on-demand | `POST /satelite/actualizar/{idLote}` dos veces seguidas | Primera OK; segunda 429 por rate limit de 60 s | P1 | |
 | H08 | API key pendientes | `GET /satelite/pendientes?diasSinActualizar=5` con `x-api-key` de licencia A | 200 con lotes de A; sin key 401; `idLicencia=B` 400; `Automation:ApiKey` global 401 | P0 | |
 | H09 | API key actualizar | `POST /satelite/api/actualizar/{idLote}` con key de la licencia del lote | 200/404/429 según corresponda; sin 500 | P0 | |
-| H10 | API key inválida | Key incorrecta, revocada o expirada | 401; no procesa | P0 | |
+| H10 | API key inválida | Key incorrecta, revocada o expirada; licencia inactiva o prueba vencida; auth/DB caída | 401 sin procesar; licencia inactiva/prueba vencida 401; auth/DB no disponible 503 (reintentar) | P0 | |
 | H11 | Copernicus caído | Simular timeout/credencial inválida | Error controlado; `/satelite/health` unhealthy; no stack trace | P1 | |
 | H12 | Cross-tenant satélite | Intentar lote de B con API key de A o con sesión A | 404; no consulta ni escribe | P0 | |
 | H13 | Administración API keys | `/ApiKey/*` con Administrador/Operador vs SuperAdmin | No SuperAdmin 403; SuperAdmin crea/lista/revoca/rota; clave en claro sólo una vez y sin cache | P0 | |
