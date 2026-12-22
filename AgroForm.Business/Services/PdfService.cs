@@ -2,6 +2,7 @@
 using AgroForm.Model;
 using AgroForm.Business.Services;
 using iText.IO.Font.Constants;
+using iText.IO.Image;
 using iText.Kernel.Colors;
 using iText.Kernel.Font;
 using iText.Kernel.Geom;
@@ -26,6 +27,11 @@ namespace AgroForm.Business.Services
 
         public async Task<OperationResult<byte[]>> GenerarPdfCierreCampaniaAsync(ReporteCierreCampania reporte)
         {
+            return await GenerarPdfCierreCampaniaAsync(reporte, null);
+        }
+
+        public async Task<OperationResult<byte[]>> GenerarPdfCierreCampaniaAsync(ReporteCierreCampania reporte, MarcaAsesor? marca)
+        {
             try
             {
                 using var memoryStream = new MemoryStream();
@@ -37,7 +43,7 @@ namespace AgroForm.Business.Services
                 document.SetMargins(20, 25, 20, 30);
 
                 // Agregar secciones
-                AgregarHeader(document, reporte);
+                AgregarHeader(document, reporte, marca);
                 AgregarIndicadoresPrincipales(document, reporte);
 
                 AgregarDatosPorCultivo(document, reporte);
@@ -61,8 +67,11 @@ namespace AgroForm.Business.Services
             }
         }
 
-        private void AgregarHeader(Document document, ReporteCierreCampania reporte)
+        private void AgregarHeader(Document document, ReporteCierreCampania reporte, MarcaAsesor? marca)
         {
+            if (marca != null)
+                AgregarMarcaHeader(document, marca);
+
             var headerTable = new Table(1)
                 .SetWidth(UnitValue.CreatePercentValue(100))
                 .SetMarginBottom(0);
@@ -91,6 +100,80 @@ namespace AgroForm.Business.Services
 
             headerTable.AddCell(headerCell);
             document.Add(headerTable);
+        }
+
+        private void AgregarMarcaHeader(Document document, MarcaAsesor marca)
+        {
+            var nombre = string.IsNullOrWhiteSpace(marca.NombreComercial) ? null : marca.NombreComercial.Trim();
+            var contacto = string.Join(" · ", new[] { marca.EmailContacto, marca.TelefonoContacto }
+                .Where(valor => !string.IsNullOrWhiteSpace(valor))
+                .Select(valor => valor!.Trim()));
+            var logo = CrearImagenLogo(marca);
+
+            var hayTexto = nombre != null || contacto.Length > 0;
+            if (!hayTexto && logo == null)
+                return;
+
+            var columnas = logo != null && hayTexto ? 2 : 1;
+            var marcaTable = new Table(columnas)
+                .SetWidth(UnitValue.CreatePercentValue(100))
+                .SetMarginBottom(8);
+
+            if (logo != null)
+            {
+                marcaTable.AddCell(new Cell()
+                    .SetBorder(Border.NO_BORDER)
+                    .SetVerticalAlignment(VerticalAlignment.MIDDLE)
+                    .SetPaddingRight(12)
+                    .Add(logo));
+            }
+
+            if (hayTexto)
+            {
+                var textoCell = new Cell()
+                    .SetBorder(Border.NO_BORDER)
+                    .SetVerticalAlignment(VerticalAlignment.MIDDLE);
+
+                if (nombre != null)
+                {
+                    textoCell.Add(new Paragraph(nombre)
+                        .SetFont(PdfFontFactory.CreateFont(StandardFonts.HELVETICA_BOLD))
+                        .SetFontSize(13)
+                        .SetFontColor(_colorPrimario)
+                        .SetMarginBottom(0));
+                }
+
+                if (contacto.Length > 0)
+                {
+                    textoCell.Add(new Paragraph(contacto)
+                        .SetFont(PdfFontFactory.CreateFont(StandardFonts.HELVETICA))
+                        .SetFontSize(9)
+                        .SetFontColor(_colorSecundario));
+                }
+
+                marcaTable.AddCell(textoCell);
+            }
+
+            document.Add(marcaTable);
+        }
+
+        private static iText.Layout.Element.Image? CrearImagenLogo(MarcaAsesor marca)
+        {
+            if (marca.LogoContenido is not { Length: > 0 } contenido)
+                return null;
+
+            try
+            {
+                var imageData = ImageDataFactory.Create(contenido);
+                return new iText.Layout.Element.Image(imageData)
+                    .SetWidth(70)
+                    .SetAutoScale(true);
+            }
+            catch (Exception)
+            {
+                // Un logo inválido no debe impedir generar el PDF.
+                return null;
+            }
         }
 
         private void AgregarIndicadoresPrincipales(Document document, ReporteCierreCampania reporte)

@@ -22,6 +22,7 @@ namespace AgroForm.Tests.Services
         protected ServiceProvider ServiceProvider { get; private set; }
         protected AppDbContext DbContext { get; private set; }
         protected ITenantScopeAccessor TenantAccessor { get; private set; }
+        protected Mock<IPdfService> PdfServiceMock { get; private set; }
         protected UserAuth TestUserAuth { get; private set; } = new UserAuth
         {
             UserName = "testuser",
@@ -113,8 +114,8 @@ namespace AgroForm.Tests.Services
             services.AddScoped(typeof(IGenericRepository<>), typeof(GenericRepository<>));
 
             // Registrar mocks para dependencias externas
-            var pdfServiceMock = new Mock<IPdfService>();
-            pdfServiceMock.Setup(x => x.GenerarPdfCierreCampaniaAsync(It.IsAny<ReporteCierreCampania>()))
+            PdfServiceMock = new Mock<IPdfService>();
+            PdfServiceMock.Setup(x => x.GenerarPdfCierreCampaniaAsync(It.IsAny<ReporteCierreCampania>()))
                 .ReturnsAsync((ReporteCierreCampania r) =>
                 {
                     // Simulate the real PdfService behavior for null reports
@@ -130,7 +131,20 @@ namespace AgroForm.Tests.Services
                     pdf[3] = 0x46; // F
                     return OperationResult<byte[]>.SuccessResult(pdf);
                 });
-            services.AddScoped<IPdfService>(_ => pdfServiceMock.Object);
+            PdfServiceMock.Setup(x => x.GenerarPdfCierreCampaniaAsync(It.IsAny<ReporteCierreCampania>(), It.IsAny<MarcaAsesor?>()))
+                .ReturnsAsync((ReporteCierreCampania r, MarcaAsesor? _) =>
+                {
+                    if (r == null)
+                        return OperationResult<byte[]>.Failure("El reporte no puede ser nulo.", "VALIDATION_ERROR");
+
+                    var pdf = new byte[15000];
+                    pdf[0] = 0x25; // %
+                    pdf[1] = 0x50; // P
+                    pdf[2] = 0x44; // D
+                    pdf[3] = 0x46; // F
+                    return OperationResult<byte[]>.SuccessResult(pdf);
+                });
+            services.AddScoped<IPdfService>(_ => PdfServiceMock.Object);
 
             // Registrar todos los servicios
             services.AddScoped<IActividadService, ActividadService>();
@@ -141,6 +155,8 @@ namespace AgroForm.Tests.Services
             services.AddScoped<ICultivoService, CultivoService>();
             services.AddScoped<IEstadoFenologicoService, EstadoFenologicoService>();
             services.AddScoped<IGastoService, GastoService>();
+            services.AddScoped<IMarcaAsesorService, MarcaAsesorService>();
+            services.AddScoped<IReporteCompartidoService, ReporteCompartidoService>();
             services.AddScoped<IPrecioGranoService, PrecioGranoService>();
             services.AddScoped<ILicenciaService, LicenciaService>();
             services.AddScoped<ILoteService, LoteService>();
@@ -262,7 +278,15 @@ namespace AgroForm.Tests.Services
 
         public virtual void Dispose()
         {
-            DbContext?.Database?.EnsureDeleted();
+            try
+            {
+                DbContext?.Database?.EnsureDeleted();
+            }
+            catch (ObjectDisposedException)
+            {
+                // Algunos tests simulan fallos de base disponiendo el contexto.
+            }
+
             DbContext?.Dispose();
             ServiceProvider?.Dispose();
         }

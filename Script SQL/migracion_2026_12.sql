@@ -255,4 +255,76 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_PreciosGrano_IdLicenc
     CREATE INDEX IX_PreciosGrano_IdLicencia_IdCampania ON dbo.PreciosGrano(IdLicencia, IdCampania);
 GO
 
+/* 9. Marca del asesor por licencia y enlaces públicos del cierre de campaña.
+   Tablas nuevas: no requieren backfill y toleran reaplicaciones. */
+IF OBJECT_ID(N'dbo.MarcasAsesor', N'U') IS NULL
+   AND OBJECT_ID(N'dbo.Licencias', N'U') IS NOT NULL
+BEGIN
+    CREATE TABLE dbo.MarcasAsesor (
+        Id INT IDENTITY(1,1) PRIMARY KEY,
+        IdLicencia INT NOT NULL,
+        NombreComercial NVARCHAR(150) NOT NULL,
+        EmailContacto NVARCHAR(256) NULL,
+        TelefonoContacto NVARCHAR(50) NULL,
+        LogoContenido VARBINARY(MAX) NULL,
+        LogoContentType NVARCHAR(50) NULL,
+        LogoVersion NVARCHAR(64) NULL,
+        RegistrationDate DATETIME NULL,
+        RegistrationUser NVARCHAR(150) NULL,
+        ModificationDate DATETIME NULL,
+        ModificationUser NVARCHAR(150) NULL,
+
+        CONSTRAINT FK_MarcasAsesor_Licencias FOREIGN KEY (IdLicencia)
+            REFERENCES dbo.Licencias(Id) ON DELETE CASCADE
+    );
+END
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_MarcasAsesor_IdLicencia' AND object_id = OBJECT_ID(N'dbo.MarcasAsesor'))
+   AND OBJECT_ID(N'dbo.MarcasAsesor', N'U') IS NOT NULL
+    CREATE UNIQUE INDEX UX_MarcasAsesor_IdLicencia ON dbo.MarcasAsesor(IdLicencia);
+GO
+
+IF OBJECT_ID(N'dbo.ReportesCompartidos', N'U') IS NULL
+   AND OBJECT_ID(N'dbo.Licencias', N'U') IS NOT NULL
+   AND OBJECT_ID(N'dbo.Campanias', N'U') IS NOT NULL
+BEGIN
+    CREATE TABLE dbo.ReportesCompartidos (
+        Id INT IDENTITY(1,1) PRIMARY KEY,
+        IdLicencia INT NOT NULL,
+        IdCampania INT NOT NULL,
+        TokenHash NVARCHAR(64) NOT NULL,
+        FechaCreacion DATETIME2 NOT NULL,
+        FechaExpiracion DATETIME2 NOT NULL,
+        DiasVigencia INT NOT NULL,
+        Revocado BIT NOT NULL CONSTRAINT DF_ReportesCompartidos_Revocado DEFAULT 0,
+        FechaRevocacion DATETIME2 NULL,
+        RegistrationDate DATETIME NULL,
+        RegistrationUser NVARCHAR(150) NULL,
+        ModificationDate DATETIME NULL,
+        ModificationUser NVARCHAR(150) NULL,
+
+        CONSTRAINT FK_ReportesCompartidos_Licencias FOREIGN KEY (IdLicencia)
+            REFERENCES dbo.Licencias(Id) ON DELETE CASCADE,
+        CONSTRAINT FK_ReportesCompartidos_Campanias FOREIGN KEY (IdCampania)
+            REFERENCES dbo.Campanias(Id) ON DELETE NO ACTION
+    );
+END
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_ReportesCompartidos_TokenHash' AND object_id = OBJECT_ID(N'dbo.ReportesCompartidos'))
+   AND OBJECT_ID(N'dbo.ReportesCompartidos', N'U') IS NOT NULL
+    CREATE UNIQUE INDEX UX_ReportesCompartidos_TokenHash ON dbo.ReportesCompartidos(TokenHash);
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_ReportesCompartidos_IdLicencia' AND object_id = OBJECT_ID(N'dbo.ReportesCompartidos'))
+   AND OBJECT_ID(N'dbo.ReportesCompartidos', N'U') IS NOT NULL
+    CREATE INDEX IX_ReportesCompartidos_IdLicencia ON dbo.ReportesCompartidos(IdLicencia);
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_ReportesCompartidos_IdLicencia_IdCampania' AND object_id = OBJECT_ID(N'dbo.ReportesCompartidos'))
+   AND OBJECT_ID(N'dbo.ReportesCompartidos', N'U') IS NOT NULL
+    CREATE INDEX IX_ReportesCompartidos_IdLicencia_IdCampania ON dbo.ReportesCompartidos(IdLicencia, IdCampania);
+GO
+
 PRINT 'Migración incremental aplicada. Continuar con fks_compuestas.sql y rls_multitenancy.sql.';

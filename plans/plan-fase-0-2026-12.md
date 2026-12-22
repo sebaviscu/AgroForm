@@ -43,7 +43,7 @@
 | **0.1** Identidad, marca y presencia base | Nombre RindeCampo, landing, botón Ingresar, SEO/GEO base, privacidad | `Hecho` (código) / `Bloqueado externo` (dominio, INPI, redes, WhatsApp, Resend) | Dev + owner | 2–3 días (resto externo) | — |
 | **0.2** Seguridad y operación para beta | P0.1, staging/producción, backups, UAT, CSP enforcement/SRI, API keys por licencia | `En curso` / parcial | Owner + dev | 5–8 días | 0.1 (dominio/config) |
 | **0.3** PWA móvil/offline | Cargar labores y gastos desde el celular sin señal y sincronizar | `Pendiente` (próximo) | Dev | 5–8 días | 0.2 staging mínimo |
-| **0.4** Cierre compartible + marca del asesor | Link/PDF de cierre con marca blanca, expiración y revocación | `Pendiente` | Dev | 3–5 días | 0.3 o en paralelo |
+| **0.4** Cierre compartible + marca del asesor | Link público read-only (resumen + PDF) con token, expiración y revocación; marca por licencia | `Hecho` (revisado) | Dev | 3–5 días | 0.3 o en paralelo |
 | **0.5** Precio de grano configurable / margen real | Reemplazar precio fijo por precio por campaña/cultivo y calcular margen real | `Hecho` (revisado) | Dev | 3–4 días | 0.1 |
 | **0.6** Importación de campos/lotes | CSV/Excel y KML/GeoJSON con vista previa y validación | `Hecho` (revisado) | Dev | 3–4 días | 0.5 |
 | **0.7** Onboarding + límites plan Gratis | Checklist guiado y límites server-side del plan gratuito | `Pendiente` | Dev + owner | 2–3 días | 0.5, decisión de límites |
@@ -123,16 +123,20 @@
 
 ## 6. Sub-etapa 0.4 — PDF de cierre compartible y marca del asesor
 
-**Estado:** `Pendiente`.
+**Estado:** `Hecho` (revisado por `agroform-reviewer`: 0 bloqueantes, 5 observaciones bajas corregidas). Implementación: `docs/producto/implementacion-0.4-cierre-compartido-2026-12-22.md`.
 
-- [ ] Configuración de marca del asesor por usuario/licencia: nombre visible, logo y datos de contacto opcionales para el PDF/portal.
-- [ ] Aplicar la marca en el PDF de cierre de campaña (encabezado/pie) sin romper el footer actual de RindeCampo.
-- [ ] Link compartible de solo lectura del informe: token aleatorio guardado hasheado, expiración configurable y revocación; o descarga directa con token de un solo uso (elegir y documentar).
-- [ ] Endpoint público autenticado por token con aislamiento estricto (no filtra datos de otra licencia/campaña; validar expiración/revocación; headers de caché/seguridad; sin XSS).
-- [ ] UI para copiar link / compartir por WhatsApp o email y para revocar.
-- [ ] Tests de seguridad (token inválido/expirado/revocado, IDOR, aislamiento), unitarios de servicio y PDF.
+**Decisiones cerradas con el usuario (22/12/2026):**
+- El link público abre una **página de resumen de solo lectura** (sin login) con botón para **descargar el PDF**; token aleatorio guardado hasheado, expiración configurable con default **30 días** (opciones de UI 7/30/90), **revocable**, `noindex`/`no-store`, sin filtrar datos de otra licencia/campaña.
+- **Marca del asesor por licencia**, configurable por Administrador: nombre comercial, email/teléfono opcionales y logo opcional (PNG/JPG/WebP con validación de tamaño/magic bytes). Se aplica al PDF de cierre y al resumen público; sin marca configurada se mantiene el branding RindeCampo.
 
-**Criterio de aceptación:** 3 design partners generan y comparten un cierre de campaña con su marca; el link se revoca y deja de funcionar.
+- [x] Configuración de marca del asesor por licencia: nombre visible, logo y datos de contacto opcionales para el PDF/portal.
+- [x] Aplicar la marca en el PDF de cierre de campaña (encabezado/pie) sin romper el footer actual de RindeCampo.
+- [x] Link compartible de solo lectura del informe (página resumen + PDF): token aleatorio guardado hasheado, expiración configurable y revocación.
+- [x] Endpoint público autenticado por token con aislamiento estricto (no filtra datos de otra licencia/campaña; validar expiración/revocación; headers de caché/seguridad/noindex; sin XSS).
+- [x] UI para configurar marca, generar/copiar link, listar links y revocar.
+- [x] Tests de seguridad (token inválido/expirado/revocado, IDOR, aislamiento), unitarios de servicio/PDF/controller, integración SQL/RLS y JS.
+
+**Criterio de aceptación:** 3 design partners generan y comparten un cierre de campaña con su marca; el link se revoca y deja de funcionar. **Cumplido en código/tests; validación con design partners pendiente en 0.8.**
 
 ---
 
@@ -167,9 +171,11 @@
 
 ### 0.7 Onboarding guiado y límites del plan Gratis
 
-**Estado:** `Pendiente`; requiere decisión del owner sobre los números exactos.
+**Estado:** `Pendiente`; **límites decididos por el owner el 22/12/2026**.
 
-- [ ] Decidir y documentar límites del plan Gratis (propuesta a validar: 1 campo, hasta 200 ha o 10 lotes, 1 usuario, 1 PDF de cierre por campaña, sin WhatsApp/IA/satélite HD).
+**Decisión de límites (plan Gratis "Campo Único"):** 1 campo, hasta **200 ha o 10 lotes**, **1 usuario**, **1 PDF de cierre por campaña**; sin WhatsApp/IA ni satélite HD. (A validar con métricas de beta, pero es la regla a implementar.)
+
+- [x] Decidir y documentar límites del plan Gratis (1 campo, 200 ha o 10 lotes, 1 usuario, 1 PDF de cierre por campaña, sin WhatsApp/IA/satélite HD).
 - [ ] Implementar límites server-side (no solo en UI) y mensajes de upgrade; tests de enforcement y aislamiento.
 - [ ] Checklist de onboarding en Home/inicio: crear campo → lotes → campaña → primera labor → generar PDF, con progreso y links directos.
 - [ ] Cuenta self-service: verificar que el flujo registro → activación → primer campo/campaña sea claro y sin fricción.

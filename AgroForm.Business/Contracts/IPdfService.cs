@@ -11,6 +11,7 @@ namespace AgroForm.Business.Contracts
   public interface IPdfService
   {
       Task<OperationResult<byte[]>> GenerarPdfCierreCampaniaAsync(ReporteCierreCampania reporte);
+      Task<OperationResult<byte[]>> GenerarPdfCierreCampaniaAsync(ReporteCierreCampania reporte, MarcaAsesor? marca);
   }
   
 }

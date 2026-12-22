@@ -799,6 +799,57 @@ CREATE UNIQUE INDEX UX_PreciosGrano_IdLicencia_IdCampania_IdCultivo
 CREATE INDEX IX_PreciosGrano_IdLicencia ON PreciosGrano (IdLicencia);
 CREATE INDEX IX_PreciosGrano_IdLicencia_IdCampania ON PreciosGrano (IdLicencia, IdCampania);
 
+-- ============================================
+-- TABLA: MarcasAsesor (marca blanca del asesor por licencia)
+-- ============================================
+CREATE TABLE MarcasAsesor (
+    Id INT IDENTITY(1,1) PRIMARY KEY,
+    IdLicencia INT NOT NULL,
+    NombreComercial NVARCHAR(150) NOT NULL,
+    EmailContacto NVARCHAR(256) NULL,
+    TelefonoContacto NVARCHAR(50) NULL,
+    LogoContenido VARBINARY(MAX) NULL,
+    LogoContentType NVARCHAR(50) NULL,
+    LogoVersion NVARCHAR(64) NULL,
+    RegistrationDate DATETIME NULL,
+    RegistrationUser NVARCHAR(150) NULL,
+    ModificationDate DATETIME NULL,
+    ModificationUser NVARCHAR(150) NULL,
+
+    CONSTRAINT FK_MarcasAsesor_Licencias FOREIGN KEY (IdLicencia)
+        REFERENCES Licencias(Id) ON DELETE CASCADE
+);
+
+CREATE UNIQUE INDEX UX_MarcasAsesor_IdLicencia ON MarcasAsesor (IdLicencia);
+
+-- ============================================
+-- TABLA: ReportesCompartidos (links públicos de cierre)
+-- ============================================
+CREATE TABLE ReportesCompartidos (
+    Id INT IDENTITY(1,1) PRIMARY KEY,
+    IdLicencia INT NOT NULL,
+    IdCampania INT NOT NULL,
+    TokenHash NVARCHAR(64) NOT NULL,
+    FechaCreacion DATETIME2 NOT NULL,
+    FechaExpiracion DATETIME2 NOT NULL,
+    DiasVigencia INT NOT NULL,
+    Revocado BIT NOT NULL CONSTRAINT DF_ReportesCompartidos_Revocado DEFAULT 0,
+    FechaRevocacion DATETIME2 NULL,
+    RegistrationDate DATETIME NULL,
+    RegistrationUser NVARCHAR(150) NULL,
+    ModificationDate DATETIME NULL,
+    ModificationUser NVARCHAR(150) NULL,
+
+    CONSTRAINT FK_ReportesCompartidos_Licencias FOREIGN KEY (IdLicencia)
+        REFERENCES Licencias(Id) ON DELETE CASCADE,
+    CONSTRAINT FK_ReportesCompartidos_Campanias FOREIGN KEY (IdCampania)
+        REFERENCES Campanias(Id) ON DELETE NO ACTION
+);
+
+CREATE UNIQUE INDEX UX_ReportesCompartidos_TokenHash ON ReportesCompartidos (TokenHash);
+CREATE INDEX IX_ReportesCompartidos_IdLicencia ON ReportesCompartidos (IdLicencia);
+CREATE INDEX IX_ReportesCompartidos_IdLicencia_IdCampania ON ReportesCompartidos (IdLicencia, IdCampania);
+
 GO
 
 

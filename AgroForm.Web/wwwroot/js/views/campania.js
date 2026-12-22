@@ -127,6 +127,11 @@ function inicializarDataTable() {
                                 title="Ver campaña" data-id="${escapeHtml(data)}">
                             <i class="ph ph-eye"></i>
                         </button>
+                        <button type="button" class="btn btn-outline-primary btn-compartir"
+                                title="Compartir cierre" data-id="${escapeHtml(data)}" data-nombre="${escapeHtml(row.nombre)}">
+                            <i class="ph ph-share-network"></i>
+                            <span class="d-none d-sm-inline">Compartir</span>
+                        </button>
                     `;
                     }
 
@@ -180,6 +185,14 @@ function configurarEventosGrilla() {
     $('#tblCampanias tbody').on('click', '.btn-ver', function () {
         var id = $(this).data('id');
         generarPdf(id);
+    });
+
+    $('#tblCampanias tbody').on('click', '.btn-compartir', function () {
+        var id = $(this).data('id');
+        var nombre = $(this).data('nombre');
+        if (window.CompartirCierre && typeof window.CompartirCierre.abrir === 'function') {
+            window.CompartirCierre.abrir(id, nombre);
+        }
     });
 }
 

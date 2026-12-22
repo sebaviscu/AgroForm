@@ -471,7 +471,8 @@ namespace AgroForm.Business.Services
 
         public async Task<OperationResult<byte[]>> GenerarPdfReporteAsync(ReporteCierreCampania reporteCierreCampania)
         {
-            return await _pdfService.GenerarPdfCierreCampaniaAsync(reporteCierreCampania);
+            var marca = await ObtenerMarcaAsesorAsync();
+            return await _pdfService.GenerarPdfCierreCampaniaAsync(reporteCierreCampania, marca);
         }
 
 
@@ -484,7 +485,16 @@ namespace AgroForm.Business.Services
                 throw new Exception("No existe reporte creado");
             }
 
-            return await _pdfService.GenerarPdfCierreCampaniaAsync(reporte);
+            var marca = await ObtenerMarcaAsesorAsync();
+            return await _pdfService.GenerarPdfCierreCampaniaAsync(reporte, marca);
+        }
+
+        private async Task<MarcaAsesor?> ObtenerMarcaAsesorAsync()
+        {
+            return await _unitOfWork.Repository<MarcaAsesor>()
+                .Query()
+                .AsNoTracking()
+                .FirstOrDefaultAsync();
         }
 
     }

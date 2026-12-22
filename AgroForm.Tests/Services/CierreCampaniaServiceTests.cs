@@ -3,6 +3,7 @@ using AgroForm.Business.Services;
 using AgroForm.Business.Contracts;
 using AgroForm.Model;
 using AgroForm.Model.Actividades;
+using Moq;
 using System.Text.Json;
 using Xunit;
 
@@ -904,6 +905,85 @@ namespace AgroForm.Tests.Services
         {
             await Assert.ThrowsAsync<Exception>(() =>
                 _cierreCampaniaService.GenerarPdfReporteAsync(999));
+        }
+
+        [Fact]
+        public async Task GenerarPdfReporteAsync_ConMarcaAsesor_EnviaMarcaDeLaLicenciaAlPdf()
+        {
+            var ahora = TimeHelper.GetArgentinaTime();
+            await AddTestDataAsync(new MarcaAsesor
+            {
+                IdLicencia = 1,
+                NombreComercial = "Asesor Propio",
+                EmailContacto = "propio@test.local"
+            });
+            await AddTestDataAsync(new MarcaAsesor
+            {
+                IdLicencia = 2,
+                NombreComercial = "Asesor Ajeno"
+            });
+
+            var reporte = new ReporteCierreCampania
+            {
+                Id = 1,
+                NombreCampania = "Campaña 2025/26",
+                IdLicencia = 1,
+                IdCampania = 1,
+                FechaInicio = ahora.AddMonths(-6),
+                FechaFin = ahora
+            };
+
+            MarcaAsesor? marcaCapturada = null;
+            PdfServiceMock.Setup(p => p.GenerarPdfCierreCampaniaAsync(
+                    It.IsAny<ReporteCierreCampania>(), It.IsAny<MarcaAsesor?>()))
+                .Callback<ReporteCierreCampania, MarcaAsesor?>((_, marca) => marcaCapturada = marca)
+                .ReturnsAsync(OperationResult<byte[]>.SuccessResult(new byte[] { 1, 2, 3 }));
+
+            var result = await _cierreCampaniaService.GenerarPdfReporteAsync(reporte);
+
+            Assert.True(result.Success);
+            Assert.NotNull(marcaCapturada);
+            Assert.Equal("Asesor Propio", marcaCapturada!.NombreComercial);
+        }
+
+        [Fact]
+        public async Task GenerarPdfReporteAsync_PorId_ConMarcaAsesor_EnviaMarcaYReporteAlPdf()
+        {
+            var ahora = TimeHelper.GetArgentinaTime();
+            await AddTestDataAsync(new ReporteCierreCampania
+            {
+                Id = 10,
+                NombreCampania = "Campaña 2025/26",
+                IdLicencia = 1,
+                IdCampania = 1,
+                FechaInicio = ahora.AddMonths(-6),
+                FechaFin = ahora
+            });
+            await AddTestDataAsync(new MarcaAsesor
+            {
+                IdLicencia = 1,
+                NombreComercial = "Asesor Propio"
+            });
+
+            ReporteCierreCampania? reporteCapturado = null;
+            MarcaAsesor? marcaCapturada = null;
+            PdfServiceMock.Setup(p => p.GenerarPdfCierreCampaniaAsync(
+                    It.IsAny<ReporteCierreCampania>(), It.IsAny<MarcaAsesor?>()))
+                .Callback<ReporteCierreCampania, MarcaAsesor?>((reporte, marca) =>
+                {
+                    reporteCapturado = reporte;
+                    marcaCapturada = marca;
+                })
+                .ReturnsAsync(OperationResult<byte[]>.SuccessResult(new byte[] { 4, 5, 6 }));
+
+            var result = await _cierreCampaniaService.GenerarPdfReporteAsync(10);
+
+            Assert.True(result.Success);
+            Assert.Equal(new byte[] { 4, 5, 6 }, result.Data);
+            Assert.NotNull(reporteCapturado);
+            Assert.Equal(10, reporteCapturado!.Id);
+            Assert.NotNull(marcaCapturada);
+            Assert.Equal("Asesor Propio", marcaCapturada!.NombreComercial);
         }
     }
 }

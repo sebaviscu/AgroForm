@@ -8,6 +8,7 @@ using AgroForm.Business.Contracts;
 using AgroForm.Business.Services;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -564,7 +565,11 @@ public class Program
 
                 // Un usuario normal sin licencia no puede operar; un SuperAdmin
                 // sin licencia simulada solo puede usar la consola de admin.
-                if (userContext.IsAuthenticated && !userContext.IdLicencia.HasValue)
+                // Los endpoints [AllowAnonymous] (p. ej. cierre compartido) no se
+                // redirigen aunque haya una sesión sin licencia.
+                var endpointActual = context.GetEndpoint();
+                var esEndpointAnonimo = endpointActual?.Metadata.GetMetadata<IAllowAnonymous>() != null;
+                if (!esEndpointAnonimo && userContext.IsAuthenticated && !userContext.IdLicencia.HasValue)
                 {
                     var path = context.Request.Path;
                     var esRutaAdmin = StartupPolicy.EsRutaAdminPermitida(path);

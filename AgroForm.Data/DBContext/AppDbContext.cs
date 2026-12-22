@@ -74,6 +74,8 @@ namespace AgroForm.Data.DBContext
         public DbSet<ReporteCierreCampania> ReportesCierreCampania { get; set; }
         public DbSet<Gasto> Gastos { get; set; }
         public DbSet<PrecioGrano> PreciosGrano { get; set; }
+        public DbSet<MarcaAsesor> MarcasAsesor { get; set; }
+        public DbSet<ReporteCompartido> ReportesCompartidos { get; set; }
 
         // Satelital
         public DbSet<IndiceSatelital> IndicesSatelitales { get; set; }
@@ -1211,6 +1213,56 @@ namespace AgroForm.Data.DBContext
                     .WithMany()
                     .HasForeignKey(e => e.IdCultivo)
                     .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne<Licencia>()
+                    .WithMany()
+                    .HasForeignKey(e => e.IdLicencia)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<MarcaAsesor>(entity =>
+            {
+                entity.ToTable("MarcasAsesor");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.NombreComercial).IsRequired().HasMaxLength(150);
+                entity.Property(e => e.EmailContacto).HasMaxLength(256);
+                entity.Property(e => e.TelefonoContacto).HasMaxLength(50);
+                entity.Property(e => e.LogoContentType).HasMaxLength(50);
+                entity.Property(e => e.LogoVersion).HasMaxLength(64);
+                entity.Property(e => e.LogoContenido).HasColumnType("varbinary(max)");
+
+                entity.HasIndex(e => e.IdLicencia)
+                    .IsUnique()
+                    .HasDatabaseName("UX_MarcasAsesor_IdLicencia");
+
+                entity.HasOne<Licencia>()
+                    .WithMany()
+                    .HasForeignKey(e => e.IdLicencia)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<ReporteCompartido>(entity =>
+            {
+                entity.ToTable("ReportesCompartidos");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.TokenHash).IsRequired().HasMaxLength(64);
+                entity.Property(e => e.FechaCreacion).HasColumnType("datetime2");
+                entity.Property(e => e.FechaExpiracion).HasColumnType("datetime2");
+                entity.Property(e => e.FechaRevocacion).HasColumnType("datetime2");
+                entity.Property(e => e.Revocado).HasDefaultValue(false);
+
+                entity.HasIndex(e => e.TokenHash)
+                    .IsUnique()
+                    .HasDatabaseName("UX_ReportesCompartidos_TokenHash");
+                entity.HasIndex(e => e.IdLicencia)
+                    .HasDatabaseName("IX_ReportesCompartidos_IdLicencia");
+                entity.HasIndex(e => new { e.IdLicencia, e.IdCampania })
+                    .HasDatabaseName("IX_ReportesCompartidos_IdLicencia_IdCampania");
+
+                entity.HasOne(e => e.Campania)
+                    .WithMany()
+                    .HasForeignKey(e => e.IdCampania)
+                    .OnDelete(DeleteBehavior.NoAction);
 
                 entity.HasOne<Licencia>()
                     .WithMany()

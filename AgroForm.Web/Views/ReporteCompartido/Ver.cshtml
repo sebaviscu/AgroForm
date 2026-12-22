@@ -1,0 +1,241 @@
+@model AgroForm.Web.Models.ReporteCompartidoVerVM
+@{
+    ViewData["Title"] = "Cierre de campaña";
+    Layout = null;
+    var marca = Model.Marca ?? new AgroForm.Web.Models.ReporteCompartidoMarcaVM();
+    var tieneMarca = !string.IsNullOrWhiteSpace(marca.NombreComercial)
+        || !string.IsNullOrWhiteSpace(marca.EmailContacto)
+        || !string.IsNullOrWhiteSpace(marca.TelefonoContacto)
+        || !string.IsNullOrWhiteSpace(marca.LogoDataUri);
+}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="application-name" content="RindeCampo">
+    <meta name="theme-color" content="#198754">
+    <title>Cierre de campaña @Model.NombreCampania - RindeCampo</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/5.3.9/bootstrap.min.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/landing.css" asp-append-version="true" />
+</head>
+<body class="bg-light">
+    <div class="container py-4" style="max-width: 1100px;">
+        <header class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+            <div class="d-flex align-items-center gap-3">
+                @if (!string.IsNullOrWhiteSpace(marca.LogoDataUri))
+                {
+                    <img src="@marca.LogoDataUri" alt="Logo @marca.NombreComercial" style="max-height: 64px; max-width: 180px;" />
+                }
+                <div>
+                    @if (!string.IsNullOrWhiteSpace(marca.NombreComercial))
+                    {
+                        <div class="h4 mb-0">@marca.NombreComercial</div>
+                    }
+                    else if (!tieneMarca)
+                    {
+                        <div class="h4 mb-0 text-success">RindeCampo</div>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(marca.EmailContacto) || !string.IsNullOrWhiteSpace(marca.TelefonoContacto))
+                    {
+                        <div class="text-muted small">
+                            @if (!string.IsNullOrWhiteSpace(marca.EmailContacto))
+                            {
+                                <span>@marca.EmailContacto</span>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(marca.TelefonoContacto))
+                            {
+                                <span class="ms-2">@marca.TelefonoContacto</span>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+            <a class="btn btn-success" href="/ReporteCompartido/Descargar/@Model.Token">Descargar PDF</a>
+        </header>
+
+        <div class="card shadow-sm border-0 mb-4">
+            <div class="card-body p-4">
+                <p class="text-success text-uppercase small fw-bold mb-1">Informe de cierre de campaña</p>
+                <h1 class="h2 mb-2">@Model.NombreCampania</h1>
+                <p class="text-muted mb-0">
+                    Período: @Model.FechaInicio.ToString("MM/yyyy") al @Model.FechaFin.ToString("MM/yyyy")
+                    · Enlace válido hasta @Model.FechaExpiracion.ToString("dd/MM/yyyy")
+                </p>
+            </div>
+        </div>
+
+        <div class="row g-3 mb-4">
+            <div class="col-6 col-lg-3">
+                <div class="card h-100 border-0 shadow-sm">
+                    <div class="card-body text-center">
+                        <div class="h4 mb-1 text-success">@Model.SuperficieTotalHa.ToString("N1") ha</div>
+                        <div class="small text-muted">Superficie total</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-6 col-lg-3">
+                <div class="card h-100 border-0 shadow-sm">
+                    <div class="card-body text-center">
+                        <div class="h4 mb-1 text-success">@Model.ToneladasProducidas.ToString("N0") Tn</div>
+                        <div class="small text-muted">Producción total</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-6 col-lg-3">
+                <div class="card h-100 border-0 shadow-sm">
+                    <div class="card-body text-center">
+                        <div class="h4 mb-1 text-success">@Model.RendimientoPromedioHa.ToString("N1") Tn/ha</div>
+                        <div class="small text-muted">Rendimiento promedio</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-6 col-lg-3">
+                <div class="card h-100 border-0 shadow-sm">
+                    <div class="card-body text-center">
+                        <div class="h4 mb-1 text-success">$@Model.CostoTotalArs.ToString("N0")</div>
+                        <div class="small text-muted">US$@Model.CostoTotalUsd.ToString("N2") · Costo total</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row g-3 mb-4">
+            <div class="col-md-4">
+                <div class="card h-100 border-0 shadow-sm">
+                    <div class="card-body">
+                        <div class="small text-muted mb-1">Costo por hectárea</div>
+                        <div class="fw-bold">$@Model.CostoPorHaArs.ToString("N0")</div>
+                        <div class="small text-muted">US$@Model.CostoPorHaUsd.ToString("N2")</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="card h-100 border-0 shadow-sm">
+                    <div class="card-body">
+                        <div class="small text-muted mb-1">Costo por tonelada</div>
+                        <div class="fw-bold">$@Model.CostoPorToneladaArs.ToString("N0")</div>
+                        <div class="small text-muted">US$@Model.CostoPorToneladaUsd.ToString("N2")</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="card h-100 border-0 shadow-sm">
+                    <div class="card-body">
+                        <div class="small text-muted mb-1">Rendimiento promedio</div>
+                        <div class="fw-bold">@Model.RendimientoPromedioHa.ToString("N1") Tn/ha</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        @if (Model.Cultivos != null && Model.Cultivos.Any())
+        {
+            <div class="card border-0 shadow-sm mb-4">
+                <div class="card-body">
+                    <h2 class="h5 mb-3">Análisis por cultivo</h2>
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Cultivo</th>
+                                    <th class="text-end">Superficie (ha)</th>
+                                    <th class="text-end">Producción (Tn)</th>
+                                    <th class="text-end">Rendimiento (Tn/ha)</th>
+                                    <th class="text-end">Costo ARS</th>
+                                    <th class="text-end">Costo USD</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var cultivo in Model.Cultivos)
+                                {
+                                    <tr>
+                                        <td>@cultivo.NombreCultivo</td>
+                                        <td class="text-end">@cultivo.SuperficieHa.ToString("N1")</td>
+                                        <td class="text-end">@cultivo.ToneladasProducidas.ToString("N1")</td>
+                                        <td class="text-end">@cultivo.RendimientoHa.ToString("N1")</td>
+                                        <td class="text-end">$@cultivo.CostoTotalArs.ToString("N0")</td>
+                                        <td class="text-end">US$@cultivo.CostoTotalUsd.ToString("N2")</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        }
+
+        @if (Model.Campos != null && Model.Campos.Any())
+        {
+            <div class="card border-0 shadow-sm mb-4">
+                <div class="card-body">
+                    <h2 class="h5 mb-3">Análisis por campos y lotes</h2>
+                    @foreach (var campo in Model.Campos)
+                    {
+                        <div class="border rounded-3 p-3 mb-3">
+                            <div class="d-flex flex-wrap justify-content-between gap-2 mb-2">
+                                <div class="fw-bold text-uppercase">@campo.NombreCampo</div>
+                                <div class="small text-muted">
+                                    @campo.SuperficieHa.ToString("N1") ha
+                                    · @campo.ToneladasProducidas.ToString("N1") Tn
+                                    · $@campo.CostoTotalArs.ToString("N0") / US$@campo.CostoTotalUsd.ToString("N2")
+                                </div>
+                            </div>
+                            @if (campo.Lotes != null && campo.Lotes.Any())
+                            {
+                                <div class="table-responsive">
+                                    <table class="table table-sm align-middle mb-0">
+                                        <thead>
+                                            <tr>
+                                                <th>Lote</th>
+                                                <th>Cultivo</th>
+                                                <th>Época</th>
+                                                <th class="text-end">Superficie (ha)</th>
+                                                <th class="text-end">Producción (Tn)</th>
+                                                <th class="text-end">Rendimiento (Tn/ha)</th>
+                                                <th class="text-end">Costo ARS</th>
+                                                <th class="text-end">Costo USD</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @foreach (var lote in campo.Lotes)
+                                            {
+                                                <tr>
+                                                    <td>@lote.NombreLote</td>
+                                                    <td>@(string.IsNullOrWhiteSpace(lote.Cultivo) ? "Sin cultivo" : lote.Cultivo)</td>
+                                                    <td>@(string.IsNullOrWhiteSpace(lote.Epoca) ? "-" : lote.Epoca)</td>
+                                                    <td class="text-end">@lote.SuperficieHa.ToString("N1")</td>
+                                                    <td class="text-end">@lote.ToneladasProducidas.ToString("N1")</td>
+                                                    <td class="text-end">@lote.RendimientoHa.ToString("N1")</td>
+                                                    <td class="text-end">$@lote.CostoTotalArs.ToString("N0")</td>
+                                                    <td class="text-end">US$@lote.CostoTotalUsd.ToString("N2")</td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                </div>
+                            }
+                            else
+                            {
+                                <p class="small text-muted mb-0">No hay lotes registrados.</p>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+
+        <footer class="text-center text-muted small py-3 border-top">
+            @if (tieneMarca)
+            {
+                <span>Informe compartido por @(string.IsNullOrWhiteSpace(marca.NombreComercial) ? "el asesor" : marca.NombreComercial) · Generado con RindeCampo</span>
+            }
+            else
+            {
+                <span>Generado con RindeCampo</span>
+            }
+        </footer>
+    </div>
+</body>
+</html>

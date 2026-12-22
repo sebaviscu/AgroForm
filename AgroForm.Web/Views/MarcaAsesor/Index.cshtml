@@ -1,0 +1,99 @@
+@{
+    ViewData["Title"] = "Marca del asesor";
+}
+
+<div class="container-fluid">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+        <div>
+            <h1 class="h3 fw-bold mb-1">
+                <i class="ph ph-storefront text-primary me-2"></i>Marca del asesor
+            </h1>
+            <p class="text-muted mb-0">
+                Personalizá el nombre, los datos de contacto y el logo que se muestran en el cierre de campaña y en el enlace compartido.
+            </p>
+        </div>
+    </div>
+
+    <div id="marcaAsesorAlerta" class="alert d-none" role="alert"></div>
+
+    <div class="alert alert-info small" role="note">
+        <i class="ph ph-info me-1"></i>
+        La marca se guarda por licencia y es configurable solo por un Administrador. Si no cargás un logo, el reporte usa el diseño estándar de RindeCampo.
+    </div>
+
+    <div class="row g-4">
+        <div class="col-12 col-lg-7">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <h5 class="card-title">
+                        <i class="ph ph-identification-card me-1"></i>Datos de la marca
+                    </h5>
+                    <form id="formMarcaAsesor" novalidate>
+                        @Html.AntiForgeryToken()
+                        <div class="mb-3">
+                            <label for="nombreComercial" class="form-label">Nombre comercial <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control" id="nombreComercial" name="nombreComercial"
+                                   maxlength="150" required placeholder="Ej.: Asesoría Agronómica Pérez" />
+                            <div class="invalid-feedback">Ingresá el nombre comercial (hasta 150 caracteres).</div>
+                        </div>
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label for="emailContacto" class="form-label">Email de contacto</label>
+                                <input type="email" class="form-control" id="emailContacto" name="emailContacto"
+                                       maxlength="256" placeholder="contacto@ejemplo.com" />
+                                <div class="invalid-feedback">Ingresá un email de contacto válido.</div>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="telefonoContacto" class="form-label">Teléfono de contacto</label>
+                                <input type="tel" class="form-control" id="telefonoContacto" name="telefonoContacto"
+                                       maxlength="50" placeholder="+54 11 5555-5555" />
+                                <div class="invalid-feedback">Ingresá un teléfono válido (números, espacios, +, -, paréntesis y puntos).</div>
+                            </div>
+                        </div>
+                        <div class="d-flex justify-content-end mt-4">
+                            <button type="submit" class="btn btn-primary" id="btnGuardarMarca">
+                                <i class="ph ph-check-circle me-1"></i>Guardar marca
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12 col-lg-5">
+            <div class="card shadow-sm h-100">
+                <div class="card-body d-flex flex-column">
+                    <h5 class="card-title">
+                        <i class="ph ph-image me-1"></i>Logo
+                    </h5>
+                    <div class="border rounded bg-light d-flex align-items-center justify-content-center p-3 mb-3 flex-grow-1"
+                         style="min-height: 170px;">
+                        <img id="marcaLogoPreview" class="img-fluid d-none" alt="Logo de la marca" style="max-height: 150px;" />
+                        <div id="marcaLogoVacio" class="text-muted small text-center">
+                            <i class="ph ph-image display-6 d-block mb-1"></i>Sin logo cargado
+                        </div>
+                    </div>
+                    <form id="formLogoMarca" novalidate>
+                        <label for="archivoLogo" class="form-label">Subir logo</label>
+                        <input type="file" class="form-control" id="archivoLogo" name="logo"
+                               accept="image/png,image/jpeg,image/webp" />
+                        <div class="form-text">Formato PNG, JPG o WebP. Tamaño máximo: 512 KB.</div>
+                        <div class="d-flex flex-wrap gap-2 mt-3">
+                            <button type="button" class="btn btn-primary" id="btnSubirLogo">
+                                <i class="ph ph-upload-simple me-1"></i>Subir logo
+                            </button>
+                            <button type="button" class="btn btn-outline-danger d-none" id="btnEliminarLogo">
+                                <i class="ph ph-trash me-1"></i>Eliminar logo
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/views/marcaAsesor-core.js" asp-append-version="true"></script>
+    <script src="~/js/views/marcaAsesor.js" asp-append-version="true"></script>
+}
