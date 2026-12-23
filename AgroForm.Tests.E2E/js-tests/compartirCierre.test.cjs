@@ -1584,8 +1584,11 @@ describe('guardas estáticas de las vistas y scripts', () => {
     assert.match(fuenteCampaniaJs, /title="Compartir cierre" data-id="\$\{escapeHtml\(data\)\}" data-nombre="\$\{escapeHtml\(row\.nombre\)\}"/);
     assert.match(fuenteCampaniaJs, /window\.CompartirCierre\.abrir\(id,\s*nombre\)/);
     assert.match(fuenteCampaniaJs, /'\.btn-compartir'/);
+    assert.match(fuenteCampaniaJs, /xhr\.responseJSON\.message/);
+    assert.match(fuenteCampaniaJs, /mostrarError\(mensaje\)/);
     assert.doesNotMatch(fuenteCampaniaJs, /\son[a-z]+\s*=\s*["']/i);
     assert.doesNotMatch(fuenteCampaniaJs, /onclick=/i);
     assert.doesNotMatch(fuenteCampaniaJs, /\bfetch\s*\(/);
+    assert.doesNotMatch(fuenteCampaniaJs, /\binnerHTML\b/);
   });
 });

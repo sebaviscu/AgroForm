@@ -157,6 +157,8 @@ namespace AgroForm.Tests.Services
             services.AddScoped<IGastoService, GastoService>();
             services.AddScoped<IMarcaAsesorService, MarcaAsesorService>();
             services.AddScoped<IReporteCompartidoService, ReporteCompartidoService>();
+            services.AddScoped<IPlanLicenciaService, PlanLicenciaService>();
+            services.AddScoped<IOnboardingService, OnboardingService>();
             services.AddScoped<IPrecioGranoService, PrecioGranoService>();
             services.AddScoped<IOperacionIdempotenteService, OperacionIdempotenteService>();
             services.AddScoped<ILicenciaService, LicenciaService>();

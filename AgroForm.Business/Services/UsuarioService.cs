@@ -29,12 +29,19 @@ namespace AgroForm.Business.Services
 
         private readonly PasswordHasher<Usuario> _passwordHasher;
         private readonly ITenantScopeAccessor _tenantAccessor;
+        private readonly IPlanLicenciaService _planLicenciaService;
 
-        public UsuarioService(IUnitOfWork unitOfWork, ILogger<ServiceBase<Usuario>> logger, IUserContext userContext, ITenantScopeAccessor tenantAccessor)
+        public UsuarioService(
+            IUnitOfWork unitOfWork,
+            ILogger<ServiceBase<Usuario>> logger,
+            IUserContext userContext,
+            ITenantScopeAccessor tenantAccessor,
+            IPlanLicenciaService planLicenciaService)
             : base(unitOfWork, logger, userContext)
         {
             _passwordHasher = new PasswordHasher<Usuario>();
             _tenantAccessor = tenantAccessor;
+            _planLicenciaService = planLicenciaService;
         }
 
         public override async Task<OperationResult<Usuario>> CreateAsync(Usuario entity)
@@ -69,7 +76,56 @@ namespace AgroForm.Business.Services
                 return OperationResult<Usuario>.Failure("El email ingresado, ya existe");
             }
 
+            using var _ = await PlanLicenciaLock.AdquirirAsync(_userContext.IdLicencia.GetValueOrDefault());
+
+            var validacionPlan = await _planLicenciaService.ValidarCreacionUsuarioAsync(entity);
+            if (!validacionPlan.Success)
+            {
+                return OperationResult<Usuario>.Failure(
+                    validacionPlan.ErrorMessage, validacionPlan.ErrorCode);
+            }
+
             return await base.CreateAsync(entity);
+        }
+
+        public override async Task<OperationResult<List<Usuario>>> CreateRangeAsync(List<Usuario> entityList)
+        {
+            foreach (var entity in entityList)
+            {
+                if (string.IsNullOrWhiteSpace(entity.PasswordHash))
+                {
+                    return OperationResult<List<Usuario>>.Failure(
+                        "La contraseña es obligatoria para crear un usuario.",
+                        "VALIDATION_ERROR");
+                }
+
+                if (!_userContext.IsSuperAdmin && (entity.Rol == Roles.SuperAdmin || entity.SuperAdmin))
+                {
+                    return OperationResult<List<Usuario>>.Failure(
+                        "No tiene permisos para crear un SuperAdmin.",
+                        "FORBIDDEN");
+                }
+
+                entity.Email = NormalizarEmail(entity.Email);
+                entity.EmailConfirmed = true;
+
+                var validaEmail = await GetUserByEmailAsync(entity.Email);
+                if (validaEmail != null)
+                {
+                    return OperationResult<List<Usuario>>.Failure("El email ingresado, ya existe");
+                }
+            }
+
+            using var _ = await PlanLicenciaLock.AdquirirAsync(_userContext.IdLicencia.GetValueOrDefault());
+
+            var validacionPlan = await _planLicenciaService.ValidarCreacionUsuariosAsync(entityList);
+            if (!validacionPlan.Success)
+            {
+                return OperationResult<List<Usuario>>.Failure(
+                    validacionPlan.ErrorMessage, validacionPlan.ErrorCode);
+            }
+
+            return await base.CreateRangeAsync(entityList);
         }
 
         public override async Task<OperationResult<Usuario>> UpdateAsync(Usuario entity)

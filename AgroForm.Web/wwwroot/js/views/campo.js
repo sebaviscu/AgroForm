@@ -279,8 +279,16 @@ function guardarCampo() {
                 mostrarError(response.message || 'Error al guardar el campo');
             }
         },
-        error: function (xhr, status, error) {
-            mostrarError('Error al conectar con el servidor');
+        error: function (xhr) {
+            cerrarAlertas();
+            var mensaje = 'Error al conectar con el servidor';
+            if (xhr && xhr.responseJSON && typeof xhr.responseJSON.message === 'string') {
+                var mensajeServidor = xhr.responseJSON.message.trim();
+                if (mensajeServidor) {
+                    mensaje = mensajeServidor;
+                }
+            }
+            mostrarError(mensaje);
         },
         complete: function () {
             submitBtn.html(originalText).prop('disabled', false);

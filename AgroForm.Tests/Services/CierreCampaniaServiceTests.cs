@@ -878,9 +878,53 @@ namespace AgroForm.Tests.Services
         }
 
         [Fact]
+        public async Task GenerarReporteCierreAsync_DosVecesMismaCampania_MantieneUnSoloReporte()
+        {
+            var ahora = TimeHelper.GetArgentinaTime();
+            await AddTestDataAsync(new Campania
+            {
+                Id = 1,
+                Nombre = "Campaña 2025/26",
+                IdLicencia = 1,
+                EstadosCampania = EnumClass.EstadosCamapaña.EnCurso,
+                FechaInicio = ahora.AddMonths(-6)
+            });
+            await AddTestDataAsync(new Campo { Id = 1, Nombre = "Campo Test", IdLicencia = 1 });
+            await AddTestDataAsync(new Lote
+            {
+                Id = 1,
+                Nombre = "Lote Test",
+                IdLicencia = 1,
+                IdCampania = 1,
+                IdCampo = 1,
+                SuperficieHectareas = 10
+            });
+
+            var primero = await _cierreCampaniaService.GenerarReporteCierreAsync(1);
+            DbContext.ChangeTracker.Clear();
+            var segundo = await _cierreCampaniaService.GenerarReporteCierreAsync(1);
+
+            Assert.True(primero.Success, primero.ErrorMessage);
+            Assert.True(segundo.Success, segundo.ErrorMessage);
+            var reportes = await DbContext.ReportesCierreCampania
+                .IgnoreQueryFilters()
+                .Where(r => r.IdCampania == 1)
+                .ToListAsync();
+            Assert.Single(reportes);
+            Assert.Equal(segundo.Data!.Id, reportes[0].Id);
+        }
+
+        [Fact]
         public async Task GenerarPdfReporteAsync_DebeDelegarEnPdfService()
         {
             // Arrange
+            await AddTestDataAsync(new Campania
+            {
+                Id = 1,
+                Nombre = "Campaña 2025/26",
+                IdLicencia = 1,
+                FechaInicio = TimeHelper.GetArgentinaTime().AddMonths(-6)
+            });
             var reporte = new ReporteCierreCampania
             {
                 Id = 1,
@@ -911,6 +955,13 @@ namespace AgroForm.Tests.Services
         public async Task GenerarPdfReporteAsync_ConMarcaAsesor_EnviaMarcaDeLaLicenciaAlPdf()
         {
             var ahora = TimeHelper.GetArgentinaTime();
+            await AddTestDataAsync(new Campania
+            {
+                Id = 1,
+                Nombre = "Campaña 2025/26",
+                IdLicencia = 1,
+                FechaInicio = ahora.AddMonths(-6)
+            });
             await AddTestDataAsync(new MarcaAsesor
             {
                 IdLicencia = 1,
@@ -950,6 +1001,13 @@ namespace AgroForm.Tests.Services
         public async Task GenerarPdfReporteAsync_PorId_ConMarcaAsesor_EnviaMarcaYReporteAlPdf()
         {
             var ahora = TimeHelper.GetArgentinaTime();
+            await AddTestDataAsync(new Campania
+            {
+                Id = 1,
+                Nombre = "Campaña 2025/26",
+                IdLicencia = 1,
+                FechaInicio = ahora.AddMonths(-6)
+            });
             await AddTestDataAsync(new ReporteCierreCampania
             {
                 Id = 10,
@@ -984,6 +1042,196 @@ namespace AgroForm.Tests.Services
             Assert.Equal(10, reporteCapturado!.Id);
             Assert.NotNull(marcaCapturada);
             Assert.Equal("Asesor Propio", marcaCapturada!.NombreComercial);
+        }
+
+        // ============================================================
+        // Límites del Plan Gratuito en cierre/PDF
+        // ============================================================
+
+        private Task SembrarLicenciaAsync(bool esPlanGratuito = true)
+            => AddTestDataAsync(new Licencia
+            {
+                Id = 1,
+                RazonSocial = "Licencia test",
+                Activo = true,
+                EsPlanGratuito = esPlanGratuito
+            });
+
+        private Task SembrarCampaniaAsync(int id = 1, int idLicencia = 1)
+            => AddTestDataAsync(new Campania
+            {
+                Id = id,
+                Nombre = $"Campaña {id}",
+                IdLicencia = idLicencia,
+                EstadosCampania = EnumClass.EstadosCamapaña.EnCurso,
+                FechaInicio = TimeHelper.GetArgentinaTime().AddMonths(-6)
+            });
+
+        [Fact]
+        public async Task GenerarReporteCierreAsync_PlanGratuito_PermiteGenerarYRegenerarUnSoloReporte()
+        {
+            await SembrarLicenciaAsync();
+            await SembrarCampaniaAsync();
+
+            var primero = await _cierreCampaniaService.GenerarReporteCierreAsync(1);
+            DbContext.ChangeTracker.Clear();
+            var segundo = await _cierreCampaniaService.GenerarReporteCierreAsync(1);
+
+            Assert.True(primero.Success, primero.ErrorMessage);
+            Assert.True(segundo.Success, segundo.ErrorMessage);
+            var reportes = await DbContext.ReportesCierreCampania
+                .IgnoreQueryFilters()
+                .Where(r => r.IdCampania == 1)
+                .ToListAsync();
+            Assert.Single(reportes);
+            Assert.Equal(segundo.Data!.Id, reportes[0].Id);
+        }
+
+        [Fact]
+        public async Task GenerarReporteCierreAsync_PlanGratuitoConDosReportesHistoricos_RechazaSinBorrar()
+        {
+            await SembrarLicenciaAsync();
+            await SembrarCampaniaAsync();
+            await AddTestDataAsync(new ReporteCierreCampania
+            {
+                Id = 1,
+                NombreCampania = "Campaña 1",
+                IdLicencia = 1,
+                IdCampania = 1,
+                FechaInicio = TimeHelper.GetArgentinaTime().AddMonths(-6),
+                FechaFin = TimeHelper.GetArgentinaTime(),
+                FechaCreacion = TimeHelper.GetArgentinaTime()
+            });
+            await AddTestDataAsync(new ReporteCierreCampania
+            {
+                Id = 2,
+                NombreCampania = "Campaña 1",
+                IdLicencia = 1,
+                IdCampania = 1,
+                FechaInicio = TimeHelper.GetArgentinaTime().AddMonths(-6),
+                FechaFin = TimeHelper.GetArgentinaTime(),
+                FechaCreacion = TimeHelper.GetArgentinaTime()
+            });
+
+            var result = await _cierreCampaniaService.GenerarReporteCierreAsync(1);
+
+            Assert.False(result.Success);
+            Assert.Equal("PLAN_LIMIT", result.ErrorCode);
+            var reportes = await DbContext.ReportesCierreCampania
+                .IgnoreQueryFilters()
+                .Where(r => r.IdCampania == 1)
+                .ToListAsync();
+            Assert.Equal(2, reportes.Count);
+        }
+
+        [Fact]
+        public async Task GenerarReporteCierreAsync_CampaniaDeOtraLicencia_DevuelveNotFound()
+        {
+            await SembrarLicenciaAsync();
+            await SembrarCampaniaAsync(id: 2, idLicencia: 2);
+
+            var result = await _cierreCampaniaService.GenerarReporteCierreAsync(2);
+
+            Assert.False(result.Success);
+            Assert.Equal("NOT_FOUND", result.ErrorCode);
+            Assert.Contains("campaña", result.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+            Assert.Equal(0, await DbContext.ReportesCierreCampania.IgnoreQueryFilters().CountAsync());
+        }
+
+        [Fact]
+        public async Task GenerarReporteCierreAsync_PlanNoGratuito_PermiteGenerar()
+        {
+            await SembrarLicenciaAsync(esPlanGratuito: false);
+            await SembrarCampaniaAsync();
+
+            var result = await _cierreCampaniaService.GenerarReporteCierreAsync(1);
+
+            Assert.True(result.Success, result.ErrorMessage);
+        }
+
+        [Fact]
+        public async Task GenerarPdfReporteAsync_PlanGratuito_PermiteUnPdf()
+        {
+            await SembrarLicenciaAsync();
+            await SembrarCampaniaAsync();
+            var reporte = new ReporteCierreCampania
+            {
+                Id = 1,
+                NombreCampania = "Campaña 1",
+                IdLicencia = 1,
+                IdCampania = 1,
+                FechaInicio = TimeHelper.GetArgentinaTime().AddMonths(-6),
+                FechaFin = TimeHelper.GetArgentinaTime()
+            };
+
+            var result = await _cierreCampaniaService.GenerarPdfReporteAsync(reporte);
+
+            Assert.True(result.Success, result.ErrorMessage);
+            Assert.NotEmpty(result.Data);
+        }
+
+        [Fact]
+        public async Task GenerarPdfReporteAsync_PlanGratuitoCampaniaDeOtraLicencia_DevuelveNotFound()
+        {
+            await SembrarLicenciaAsync();
+            await SembrarCampaniaAsync(id: 2, idLicencia: 2);
+            var reporte = new ReporteCierreCampania
+            {
+                Id = 1,
+                NombreCampania = "Campaña ajena",
+                IdLicencia = 1,
+                IdCampania = 2,
+                FechaInicio = TimeHelper.GetArgentinaTime().AddMonths(-6),
+                FechaFin = TimeHelper.GetArgentinaTime()
+            };
+
+            var result = await _cierreCampaniaService.GenerarPdfReporteAsync(reporte);
+
+            Assert.False(result.Success);
+            Assert.Equal("NOT_FOUND", result.ErrorCode);
+            PdfServiceMock.Verify(p => p.GenerarPdfCierreCampaniaAsync(
+                It.IsAny<ReporteCierreCampania>(), It.IsAny<MarcaAsesor?>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task GenerarPdfReporteAsync_PorId_CampaniaDeOtraLicencia_DevuelveNotFound()
+        {
+            await SembrarLicenciaAsync();
+            await SembrarCampaniaAsync(id: 2, idLicencia: 2);
+            await AddTestDataAsync(new ReporteCierreCampania
+            {
+                Id = 10,
+                NombreCampania = "Campaña ajena",
+                IdLicencia = 1,
+                IdCampania = 2,
+                FechaInicio = TimeHelper.GetArgentinaTime().AddMonths(-6),
+                FechaFin = TimeHelper.GetArgentinaTime()
+            });
+
+            var result = await _cierreCampaniaService.GenerarPdfReporteAsync(10);
+
+            Assert.False(result.Success);
+            Assert.Equal("NOT_FOUND", result.ErrorCode);
+        }
+
+        [Fact]
+        public async Task GenerarPdfReporteAsync_PlanNoGratuito_Permite()
+        {
+            await SembrarLicenciaAsync(esPlanGratuito: false);
+            await SembrarCampaniaAsync();
+            var reporte = new ReporteCierreCampania
+            {
+                Id = 1,
+                NombreCampania = "Campaña 1",
+                IdLicencia = 1,
+                IdCampania = 1,
+                FechaInicio = TimeHelper.GetArgentinaTime().AddMonths(-6),
+                FechaFin = TimeHelper.GetArgentinaTime()
+            };
+
+            var result = await _cierreCampaniaService.GenerarPdfReporteAsync(reporte);
+
+            Assert.True(result.Success, result.ErrorMessage);
         }
     }
 }

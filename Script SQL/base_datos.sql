@@ -22,6 +22,7 @@ CREATE TABLE Licencias (
 	TipoLicencia INT NOT NULL DEFAULT 0,
     EsPrueba BIT NOT NULL DEFAULT 0,
     FechaFinPrueba DATETIME NULL,
+    EsPlanGratuito BIT NOT NULL CONSTRAINT DF_Licencias_EsPlanGratuito DEFAULT(0),
 	Activo BIT NOT NULL DEFAULT 1,
 	
     RegistrationDate DATETIME NULL,
@@ -739,6 +740,9 @@ CREATE TABLE [dbo].[ReporteCierreCampania](
     CONSTRAINT [FK_ReporteCierreCampania_Licencia_IdLicencia] FOREIGN KEY ([IdLicencia])
         REFERENCES [dbo].[Licencias] ([Id]) ON DELETE CASCADE
 ) ON [PRIMARY] TEXTIMAGE_ON [PRIMARY];
+
+-- Un único reporte de cierre (y PDF) por campaña: el modelo ya es uno a uno.
+CREATE UNIQUE INDEX UX_ReporteCierreCampania_IdCampania ON [dbo].[ReporteCierreCampania] ([IdCampania]);
 
 CREATE TABLE Gastos (
     Id INT IDENTITY(1,1) PRIMARY KEY,

@@ -191,6 +191,7 @@ DELETE FROM dbo.Licencias WHERE RazonSocial = @RazonSocial;
                 Assert.True(licencia.Activo);
                 Assert.False(licencia.EsPrueba);
                 Assert.Null(licencia.FechaFinPrueba);
+                Assert.True(licencia.EsPlanGratuito);
                 Assert.Equal("registro-web", licencia.RegistrationUser);
                 Assert.NotNull(licencia.RegistrationDate);
 

@@ -22,13 +22,20 @@ namespace AgroForm.Business.Services
         private readonly IGenericRepository<Campania> _campaniaRepo;
         private readonly IGenericRepository<Acopio> _acopioRepo;
         private readonly IPdfService _pdfService;
+        private readonly IPlanLicenciaService _planLicenciaService;
 
-        public CierreCampaniaService(IUnitOfWork unitOfWork, ILogger<ServiceBase<ReporteCierreCampania>> logger, IUserContext userContext, IPdfService pdfService)
+        public CierreCampaniaService(
+            IUnitOfWork unitOfWork,
+            ILogger<ServiceBase<ReporteCierreCampania>> logger,
+            IUserContext userContext,
+            IPdfService pdfService,
+            IPlanLicenciaService planLicenciaService)
             : base(unitOfWork, logger, userContext)
         {
             _campaniaRepo = unitOfWork.Repository<Campania>();
             _acopioRepo = unitOfWork.Repository<Acopio>();
             _pdfService = pdfService;
+            _planLicenciaService = planLicenciaService;
         }
 
         public async Task<OperationResult<ReporteCierreCampania>> GetByIdCampania(int idCampania)
@@ -44,6 +51,15 @@ namespace AgroForm.Business.Services
 
         public async Task<OperationResult<ReporteCierreCampania>> GenerarReporteCierreAsync(int idCampania)
         {
+            // Valida que la campaña pertenezca a la licencia y el límite de un
+            // cierre/PDF por campaña del Plan Gratuito antes de reemplazar el existente.
+            var validacionPlan = await _planLicenciaService.ValidarPdfCierreCampaniaAsync(idCampania);
+            if (!validacionPlan.Success)
+            {
+                return OperationResult<ReporteCierreCampania>.Failure(
+                    validacionPlan.ErrorMessage, validacionPlan.ErrorCode);
+            }
+
             var reportesExistentes = await GetQuery()
                 .Where(r => r.IdCampania == idCampania)
                 .Select(r => r.Id)
@@ -471,6 +487,13 @@ namespace AgroForm.Business.Services
 
         public async Task<OperationResult<byte[]>> GenerarPdfReporteAsync(ReporteCierreCampania reporteCierreCampania)
         {
+            var validacionPlan = await _planLicenciaService.ValidarPdfCierreCampaniaAsync(reporteCierreCampania.IdCampania);
+            if (!validacionPlan.Success)
+            {
+                return OperationResult<byte[]>.Failure(
+                    validacionPlan.ErrorMessage, validacionPlan.ErrorCode);
+            }
+
             var marca = await ObtenerMarcaAsesorAsync();
             return await _pdfService.GenerarPdfCierreCampaniaAsync(reporteCierreCampania, marca);
         }
@@ -483,6 +506,13 @@ namespace AgroForm.Business.Services
             if (reporte == null)
             {
                 throw new Exception("No existe reporte creado");
+            }
+
+            var validacionPlan = await _planLicenciaService.ValidarPdfCierreCampaniaAsync(reporte.IdCampania);
+            if (!validacionPlan.Success)
+            {
+                return OperationResult<byte[]>.Failure(
+                    validacionPlan.ErrorMessage, validacionPlan.ErrorCode);
             }
 
             var marca = await ObtenerMarcaAsesorAsync();

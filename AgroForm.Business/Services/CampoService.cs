@@ -11,9 +11,167 @@ namespace AgroForm.Business.Services
 {
     public class CampoService : ServiceBase<Campo>, ICampoService
     {
-        public CampoService(IUnitOfWork unitOfWork, ILogger<ServiceBase<Campo>> logger, IUserContext userContext)
+        private readonly IPlanLicenciaService _planLicenciaService;
+
+        public CampoService(
+            IUnitOfWork unitOfWork,
+            ILogger<ServiceBase<Campo>> logger,
+            IUserContext userContext,
+            IPlanLicenciaService planLicenciaService)
             : base(unitOfWork, logger, userContext)
         {
+            _planLicenciaService = planLicenciaService;
+        }
+
+        public override async Task<OperationResult<Campo>> CreateAsync(Campo entity)
+        {
+            if (entity == null)
+                return OperationResult<Campo>.Failure("El campo es inválido.", "VALIDATION_ERROR");
+
+            using var _ = await PlanLicenciaLock.AdquirirAsync(_userContext.IdLicencia.GetValueOrDefault());
+
+            var validacion = await _planLicenciaService.ValidarCreacionCampoAsync(entity);
+            if (!validacion.Success)
+                return OperationResult<Campo>.Failure(validacion.ErrorMessage, validacion.ErrorCode);
+
+            var validacionLotes = await ValidarYPrepararLotesAnidadosAsync(new[] { entity });
+            if (!validacionLotes.Success)
+                return OperationResult<Campo>.Failure(validacionLotes.ErrorMessage, validacionLotes.ErrorCode);
+
+            LimpiarNavegacionesCampo(entity);
+
+            return await base.CreateAsync(entity);
+        }
+
+        public override async Task<OperationResult<List<Campo>>> CreateRangeAsync(List<Campo> entityList)
+        {
+            if (entityList == null || entityList.Any(c => c == null))
+            {
+                return OperationResult<List<Campo>>.Failure(
+                    "La lista de campos contiene un elemento inválido.", "VALIDATION_ERROR");
+            }
+
+            using var _ = await PlanLicenciaLock.AdquirirAsync(_userContext.IdLicencia.GetValueOrDefault());
+
+            var validacion = await _planLicenciaService.ValidarCreacionCamposAsync(entityList);
+            if (!validacion.Success)
+                return OperationResult<List<Campo>>.Failure(validacion.ErrorMessage, validacion.ErrorCode);
+
+            var validacionLotes = await ValidarYPrepararLotesAnidadosAsync(entityList);
+            if (!validacionLotes.Success)
+                return OperationResult<List<Campo>>.Failure(validacionLotes.ErrorMessage, validacionLotes.ErrorCode);
+
+            foreach (var campo in entityList)
+                LimpiarNavegacionesCampo(campo);
+
+            return await base.CreateRangeAsync(entityList);
+        }
+
+        public override async Task<OperationResult<Campo>> UpdateAsync(Campo entity)
+        {
+            if (entity == null)
+                return OperationResult<Campo>.Failure("El campo es inválido.", "VALIDATION_ERROR");
+
+            using var _ = await PlanLicenciaLock.AdquirirAsync(_userContext.IdLicencia.GetValueOrDefault());
+
+            var validacion = await _planLicenciaService.ValidarActualizacionCampoAsync(entity);
+            if (!validacion.Success)
+                return OperationResult<Campo>.Failure(validacion.ErrorMessage, validacion.ErrorCode);
+
+            return await base.UpdateAsync(entity);
+        }
+
+        public override async Task<OperationResult<List<Campo>>> UpdateRangeAsync(List<Campo> entityList)
+        {
+            if (entityList == null || entityList.Any(c => c == null))
+            {
+                return OperationResult<List<Campo>>.Failure(
+                    "La lista de campos contiene un elemento inválido.", "VALIDATION_ERROR");
+            }
+
+            using var _ = await PlanLicenciaLock.AdquirirAsync(_userContext.IdLicencia.GetValueOrDefault());
+
+            var validacion = await _planLicenciaService.ValidarActualizacionCamposAsync(entityList);
+            if (!validacion.Success)
+                return OperationResult<List<Campo>>.Failure(validacion.ErrorMessage, validacion.ErrorCode);
+
+            return await base.UpdateRangeAsync(entityList);
+        }
+
+        public override Task<OperationResult> ValidateAsync(Campo entity)
+        {
+            if (entity == null)
+            {
+                return Task.FromResult(OperationResult.Failure(
+                    "El campo es inválido.", "VALIDATION_ERROR"));
+            }
+
+            if (entity.SuperficieHectareas.HasValue && entity.SuperficieHectareas.Value <= 0m)
+            {
+                return Task.FromResult(OperationResult.Failure(
+                    "La superficie del campo debe ser mayor a cero.", "VALIDATION_ERROR"));
+            }
+
+            return base.ValidateAsync(entity);
+        }
+
+        private async Task<OperationResult> ValidarYPrepararLotesAnidadosAsync(IReadOnlyCollection<Campo> campos)
+        {
+            var lotes = campos
+                .Where(c => c.Lotes != null)
+                .SelectMany(c => c.Lotes!)
+                .ToList();
+            if (lotes.Count == 0)
+                return OperationResult.SuccessResult();
+
+            if (lotes.Any(l => l == null))
+            {
+                return OperationResult.Failure(
+                    "La lista de lotes contiene un lote inválido.", "VALIDATION_ERROR");
+            }
+
+            var idLicencia = _userContext.IdLicencia;
+            var idCampania = _userContext.IdCampaña;
+            if (!idCampania.HasValue)
+            {
+                return OperationResult.Failure(
+                    "No hay una campaña activa para crear los lotes del campo.", "NO_CAMPAIGN");
+            }
+
+            var campaniaValida = await _unitOfWork.Repository<Campania>().Query()
+                .AnyAsync(c => c.Id == idCampania.Value && c.IdLicencia == idLicencia);
+            if (!campaniaValida)
+            {
+                return OperationResult.Failure(
+                    "La campaña activa no existe o no pertenece a su licencia.", "VALIDATION_ERROR");
+            }
+
+            foreach (var lote in lotes)
+            {
+                if (lote.IdCampania != 0 && lote.IdCampania != idCampania.Value)
+                {
+                    return OperationResult.Failure(
+                        "La campaña del lote no pertenece a la campaña activa de su licencia.", "VALIDATION_ERROR");
+                }
+            }
+
+            var validacionPlan = await _planLicenciaService.ValidarCreacionLotesAsync(lotes);
+            if (!validacionPlan.Success)
+                return validacionPlan;
+
+            foreach (var lote in lotes)
+            {
+                LoteService.LimpiarNavegaciones(lote);
+                lote.IdCampo = 0;
+                lote.IdCampania = idCampania.Value;
+            }
+
+            return OperationResult.SuccessResult();
+        }
+
+        private static void LimpiarNavegacionesCampo(Campo campo)
+        {
+            campo.RegistrosClima = new();
         }
 
         public override async Task<OperationResult<List<Campo>>> GetAllWithDetailsAsync()

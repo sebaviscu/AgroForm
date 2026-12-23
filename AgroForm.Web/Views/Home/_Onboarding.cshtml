@@ -1,0 +1,135 @@
+@model AgroForm.Web.Models.IndexVM.OnboardingVM
+
+@{
+    var maxPdfPorCampania = Model.MaxPdfPorCampania > 0 ? Model.MaxPdfPorCampania : 1;
+    var pasos = new[]
+    {
+        new { Numero = 1, Titulo = "Crear tu campo", Detalle = "Registrá tu campo y su superficie.", Hecho = Model.TieneCampo, Url = "/Campo/Index" },
+        new { Numero = 2, Titulo = "Cargar lotes en la campaña", Detalle = "Agregá los lotes de tu campo dentro de la campaña.", Hecho = Model.TieneLote, Url = "/Campania/Index" },
+        new { Numero = 3, Titulo = "Crear una campaña", Detalle = "Definí la campaña sobre la que vas a trabajar.", Hecho = Model.TieneCampania, Url = "/Campania/Index" },
+        new { Numero = 4, Titulo = "Cargar tu primera labor", Detalle = "Registrá una siembra, pulverización o cosecha.", Hecho = Model.TieneLabor, Url = "/Actividad/Index" },
+        new { Numero = 5, Titulo = "Generar el cierre de campaña (PDF)", Detalle = "Descargá el PDF con el resumen de la campaña.", Hecho = Model.TieneCierreCampania, Url = "/Campania/Index" }
+    };
+}
+
+<div class="row g-3 mb-4">
+    <div class="@(Model.EsPlanGratuito ? "col-xl-8" : "col-12")">
+        <div class="card border-0 shadow-sm onboarding-card h-100" id="onboardingCard">
+            <div class="card-body">
+                <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+                    <div class="d-flex align-items-center">
+                        <div class="bg-success bg-opacity-10 rounded-circle p-2 me-3">
+                            <i class="ph ph-flag-checkered text-success fs-4" aria-hidden="true"></i>
+                        </div>
+                        <div>
+                            <h5 class="mb-0">Primeros pasos en RindeCampo</h5>
+                            <div class="small text-muted">Completá el recorrido mínimo para cerrar tu primera campaña.</div>
+                        </div>
+                    </div>
+                    <span class="badge rounded-pill @(Model.Completado ? "text-bg-success" : "text-bg-light border text-dark")">
+                        @Model.PasosCompletados / @Model.TotalPasos pasos
+                    </span>
+                </div>
+
+                <div class="mb-3">
+                    <div class="d-flex justify-content-between align-items-center small mb-1">
+                        <span class="text-muted">@Model.PasosCompletados de @Model.TotalPasos pasos completados</span>
+                        <span class="fw-semibold">@(Model.Porcentaje)%</span>
+                    </div>
+                    <progress class="onboarding-progress" value="@Model.Porcentaje" max="100" aria-label="Progreso de primeros pasos">@(Model.Porcentaje)%</progress>
+                </div>
+
+                @if (Model.Completado)
+                {
+                    <div class="alert alert-success d-flex align-items-center mb-2" role="status">
+                        <i class="ph ph-check-circle fs-5 me-2" aria-hidden="true"></i>
+                        <div>¡Listo! Ya generaste tu primer cierre de campaña.</div>
+                    </div>
+                    <button type="button"
+                            class="btn btn-sm btn-outline-secondary onboarding-toggle mb-3"
+                            data-bs-toggle="collapse"
+                            data-bs-target="#onboardingPasos"
+                            aria-expanded="false"
+                            aria-controls="onboardingPasos">
+                        <i class="ph ph-list-checks me-1" aria-hidden="true"></i>
+                        <span class="onboarding-toggle-collapsed">Ver pasos</span>
+                        <span class="onboarding-toggle-expanded">Ocultar pasos</span>
+                    </button>
+                }
+
+                <div class="@(Model.Completado ? "collapse" : "")" id="onboardingPasos">
+                    <ul class="list-group list-group-flush onboarding-steps">
+                        @foreach (var paso in pasos)
+                        {
+                            <li class="list-group-item px-0 py-0">
+                                <a class="d-flex align-items-center gap-3 py-2 px-2 rounded text-decoration-none onboarding-step-link"
+                                   href="@paso.Url">
+                                    <span class="onboarding-step-badge @(paso.Hecho ? "onboarding-step-badge--done" : "onboarding-step-badge--pending")" aria-hidden="true">
+                                        @if (paso.Hecho)
+                                        {
+                                            <i class="ph ph-check"></i>
+                                        }
+                                        else
+                                        {
+                                            @paso.Numero
+                                        }
+                                    </span>
+                                    <span class="flex-grow-1">
+                                        <span class="d-block fw-semibold @(paso.Hecho ? "text-muted" : "")">@paso.Titulo</span>
+                                        <span class="d-block small text-muted">@paso.Detalle</span>
+                                    </span>
+                                    <span class="badge rounded-pill @(paso.Hecho ? "text-bg-success" : "text-bg-light border text-dark")">
+                                        @(paso.Hecho ? "Listo" : "Pendiente")
+                                    </span>
+                                    <i class="ph ph-arrow-right text-muted" aria-hidden="true"></i>
+                                </a>
+                            </li>
+                        }
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @if (Model.EsPlanGratuito)
+    {
+        <div class="col-xl-4">
+            <div class="card border-0 shadow-sm onboarding-plan-card h-100" id="planGratuitoCard">
+                <div class="card-body">
+                    <div class="d-flex align-items-center gap-2 mb-2">
+                        <span class="badge text-bg-success">
+                            <i class="ph ph-seal-check me-1" aria-hidden="true"></i>Plan Gratuito
+                        </span>
+                    </div>
+                    <p class="small mb-3">
+                        Plan Gratuito: @Model.MaxCampos @(Model.MaxCampos == 1 ? "campo" : "campos") · hasta @Model.MaxHectareas.ToString("N0") ha o @Model.MaxLotes lotes · @Model.MaxUsuarios @(Model.MaxUsuarios == 1 ? "usuario" : "usuarios") · @maxPdfPorCampania @(maxPdfPorCampania == 1 ? "PDF de cierre por campaña" : "PDFs de cierre por campaña")
+                    </p>
+                    <div class="small fw-semibold mb-1">Uso actual</div>
+                    <ul class="list-unstyled small mb-3 onboarding-usage">
+                        <li class="d-flex justify-content-between align-items-center py-1">
+                            <span><i class="ph ph-map-trifold me-1" aria-hidden="true"></i>Campos</span>
+                            <span class="fw-semibold">@Model.CamposActuales / @Model.MaxCampos</span>
+                        </li>
+                        <li class="d-flex justify-content-between align-items-center py-1">
+                            <span><i class="ph ph-grid-four me-1" aria-hidden="true"></i>Lotes</span>
+                            <span class="fw-semibold">@Model.LotesActuales / @Model.MaxLotes</span>
+                        </li>
+                        <li class="d-flex justify-content-between align-items-center py-1">
+                            <span><i class="ph ph-plant me-1" aria-hidden="true"></i>Hectáreas</span>
+                            <span class="fw-semibold">@Model.HectareasActuales.ToString("N1") / @Model.MaxHectareas.ToString("N0") ha</span>
+                        </li>
+                        <li class="d-flex justify-content-between align-items-center py-1">
+                            <span><i class="ph ph-user me-1" aria-hidden="true"></i>Usuarios</span>
+                            <span class="fw-semibold">@Model.UsuariosActuales / @Model.MaxUsuarios</span>
+                        </li>
+                    </ul>
+                    <a class="btn btn-sm btn-success w-100"
+                       href="mailto:hola@rindecampo.com.ar?subject=Quiero%20pasar%20a%20RindeCampo%20Pro">
+                        <i class="ph ph-arrow-up-right me-1" aria-hidden="true"></i>Quiero pasar a RindeCampo Pro
+                    </a>
+                    <div class="small text-muted mt-2 text-center">Próximamente planes pagos.</div>
+                </div>
+            </div>
+        </div>
+    }
+</div>

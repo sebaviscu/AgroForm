@@ -2,6 +2,7 @@ using AgroForm.Business.Contracts;
 using AgroForm.Business.Services;
 using AgroForm.Model;
 using AgroForm.Web.Models;
+using AgroForm.Web.Utilities;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
 using Moq;
@@ -82,6 +83,45 @@ namespace AgroForm.Tests.Services
             var result = await _controller.CierreCampania(1);
 
             Assert.IsType<BadRequestObjectResult>(result);
+            _cierreService.Verify(s => s.GenerarPdfReporteAsync(It.IsAny<ReporteCierreCampania>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task CierreCampania_CuandoPlanGratuitoExcedeLimitePdf_DebeRetornarBadRequestConMensaje()
+        {
+            _cierreService.Setup(s => s.GetByIdCampania(1))
+                .ReturnsAsync(OperationResult<ReporteCierreCampania>.SuccessResult(new ReporteCierreCampania
+                {
+                    Id = 1,
+                    IdCampania = 1,
+                    IdLicencia = 1
+                }));
+            _cierreService.Setup(s => s.GenerarPdfReporteAsync(It.IsAny<ReporteCierreCampania>()))
+                .ReturnsAsync(OperationResult<byte[]>.Failure(
+                    "El Plan Gratuito permite un PDF de cierre por campaña. Actualizá tu plan para generar más.",
+                    "PLAN_LIMIT"));
+
+            var result = await _controller.CierreCampania(1);
+
+            var badRequest = Assert.IsType<BadRequestObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<byte[]>>(badRequest.Value);
+            Assert.False(response.Success);
+            Assert.Contains("PDF de cierre", response.Message);
+        }
+
+        [Fact]
+        public async Task CierreCampania_CuandoCampaniaEsDeOtraLicencia_DebeRetornarBadRequest()
+        {
+            _cierreService.Setup(s => s.GetByIdCampania(2))
+                .ReturnsAsync(OperationResult<ReporteCierreCampania>.Failure(
+                    "La campaña no existe o no pertenece a su licencia.", "NOT_FOUND"));
+
+            var result = await _controller.CierreCampania(2);
+
+            var badRequest = Assert.IsType<BadRequestObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<byte[]>>(badRequest.Value);
+            Assert.False(response.Success);
+            Assert.Contains("licencia", response.Message, StringComparison.OrdinalIgnoreCase);
             _cierreService.Verify(s => s.GenerarPdfReporteAsync(It.IsAny<ReporteCierreCampania>()), Times.Never);
         }
     }

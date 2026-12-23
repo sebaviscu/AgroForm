@@ -1,0 +1,76 @@
+/* Tarjeta de primeros pasos y límites del Plan Gratuito (RindeCampo).
+   Bootstrap 5 se carga desde el layout; acá van solo estilos propios. */
+
+.onboarding-progress {
+    width: 100%;
+    height: 0.75rem;
+    border: 0;
+    border-radius: 999px;
+    overflow: hidden;
+    accent-color: var(--brand-primary, #198754);
+    background-color: var(--surface-2, #f1f3f5);
+}
+
+.onboarding-progress::-webkit-progress-bar {
+    background-color: var(--surface-2, #f1f3f5);
+    border-radius: 999px;
+}
+
+.onboarding-progress::-webkit-progress-value {
+    background-color: var(--brand-primary, #198754);
+    border-radius: 999px;
+}
+
+.onboarding-progress::-moz-progress-bar {
+    background-color: var(--brand-primary, #198754);
+    border-radius: 999px;
+}
+
+.onboarding-step-link {
+    color: inherit;
+    transition: background-color 0.15s ease;
+}
+
+.onboarding-step-link:hover,
+.onboarding-step-link:focus-visible {
+    background-color: var(--surface-2, #f1f3f5);
+}
+
+.onboarding-step-badge {
+    width: 2rem;
+    height: 2rem;
+    flex: 0 0 2rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    font-weight: 600;
+    font-size: 0.875rem;
+}
+
+.onboarding-step-badge--done {
+    background-color: var(--brand-primary, #198754);
+    color: #fff;
+}
+
+.onboarding-step-badge--pending {
+    background-color: var(--surface-2, #f1f3f5);
+    color: var(--text, #212529);
+    border: 1px solid var(--border, rgba(0, 0, 0, 0.12));
+}
+
+.onboarding-usage li + li {
+    border-top: 1px solid var(--border, rgba(0, 0, 0, 0.12));
+}
+
+.onboarding-toggle .onboarding-toggle-expanded {
+    display: none;
+}
+
+.onboarding-toggle[aria-expanded="true"] .onboarding-toggle-collapsed {
+    display: none;
+}
+
+.onboarding-toggle[aria-expanded="true"] .onboarding-toggle-expanded {
+    display: inline;
+}

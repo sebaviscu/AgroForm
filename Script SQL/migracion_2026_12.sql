@@ -402,4 +402,32 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_OperacionesIdempotent
     CREATE INDEX IX_OperacionesIdempotentes_IdLicencia ON dbo.OperacionesIdempotentes(IdLicencia);
 GO
 
+/* 11. Plan Gratuito "Campo Único": marca de licencia autoservicio.
+   Las licencias existentes y las creadas por administración quedan en 0
+   (sin límites de este plan). */
+IF COL_LENGTH('dbo.Licencias', 'EsPlanGratuito') IS NULL
+    ALTER TABLE dbo.Licencias
+        ADD EsPlanGratuito BIT NOT NULL CONSTRAINT DF_Licencias_EsPlanGratuito DEFAULT(0);
+GO
+
+/* 12. Un único reporte de cierre por campaña. Antes de crear el índice se
+   conserva el reporte más reciente por campaña si existieran duplicados
+   históricos. Se omite en esquemas mínimos de pruebas que no tienen IdCampania. */
+IF COL_LENGTH('dbo.ReporteCierreCampania', 'IdCampania') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_ReporteCierreCampania_IdCampania' AND object_id = OBJECT_ID(N'dbo.ReporteCierreCampania'))
+BEGIN
+    EXEC(N'
+        DELETE r
+        FROM dbo.ReporteCierreCampania r
+        INNER JOIN (
+            SELECT Id, ROW_NUMBER() OVER (PARTITION BY IdCampania ORDER BY Id DESC) AS rn
+            FROM dbo.ReporteCierreCampania
+        ) duplicados ON duplicados.Id = r.Id
+        WHERE duplicados.rn > 1;
+
+        CREATE UNIQUE INDEX UX_ReporteCierreCampania_IdCampania ON dbo.ReporteCierreCampania(IdCampania);
+    ');
+END
+GO
+
 PRINT 'Migración incremental aplicada. Continuar con fks_compuestas.sql y rls_multitenancy.sql.';

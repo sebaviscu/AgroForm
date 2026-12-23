@@ -12,27 +12,60 @@ namespace AgroForm.Business.Services
     public class CampaniaService : ServiceBase<Campania>, ICampaniaService
     {
         private readonly ITenantScopeAccessor _tenantAccessor;
+        private readonly IPlanLicenciaService _planLicenciaService;
 
-        public CampaniaService(IUnitOfWork unitOfWork, ILogger<ServiceBase<Campania>> logger, IUserContext userContext, ITenantScopeAccessor tenantAccessor)
+        public CampaniaService(
+            IUnitOfWork unitOfWork,
+            ILogger<ServiceBase<Campania>> logger,
+            IUserContext userContext,
+            ITenantScopeAccessor tenantAccessor,
+            IPlanLicenciaService planLicenciaService)
             : base(unitOfWork, logger, userContext)
         {
             _tenantAccessor = tenantAccessor;
+            _planLicenciaService = planLicenciaService;
         }
 
         public override async Task<OperationResult<Campania>> CreateAsync(Campania entity)
         {
+            if (entity == null)
+                return OperationResult<Campania>.Failure("La campaña es inválida.", "VALIDATION_ERROR");
+
             try
             {
+                using var _ = await PlanLicenciaLock.AdquirirAsync(_userContext.IdLicencia.GetValueOrDefault());
+
                 var validationResult = await ValidateAsync(entity);
                 if (!validationResult.Success)
                     return OperationResult<Campania>.Failure(validationResult.ErrorMessage);
 
-                foreach (var item in entity.Lotes ?? new List<Lote>())
+                var lotesAnidados = entity.Lotes?.ToList() ?? new List<Lote>();
+                if (lotesAnidados.Count > 0)
                 {
+                    var validacionCampos = await _planLicenciaService.ValidarCamposDeLotesAsync(lotesAnidados);
+                    if (!validacionCampos.Success)
+                    {
+                        return OperationResult<Campania>.Failure(
+                            validacionCampos.ErrorMessage, validacionCampos.ErrorCode);
+                    }
+
+                    var validacionPlan = await _planLicenciaService.ValidarCreacionLotesAsync(lotesAnidados);
+                    if (!validacionPlan.Success)
+                    {
+                        return OperationResult<Campania>.Failure(
+                            validacionPlan.ErrorMessage, validacionPlan.ErrorCode);
+                    }
+                }
+
+                foreach (var item in lotesAnidados)
+                {
+                    LoteService.LimpiarNavegaciones(item);
                     item.Id = 0;
                     item.IdCampania = 0; // EF completa la FK con la campaña nueva
                     item.IdLicencia = _userContext.IdLicencia;
                 }
+
+                LimpiarNavegacionesCampania(entity);
 
                 return await base.CreateAsync(entity);
 
@@ -42,6 +75,70 @@ namespace AgroForm.Business.Services
                 _logger.LogError(ex, "Error al insertar el registro Campania");
                 return OperationResult<Campania>.Failure($"Ocurrió un problema al insertar el registro.", "DATABASE_ERROR");
             }
+        }
+
+        public override async Task<OperationResult<List<Campania>>> CreateRangeAsync(List<Campania> entityList)
+        {
+            if (entityList == null || entityList.Any(c => c == null))
+            {
+                return OperationResult<List<Campania>>.Failure(
+                    "La lista de campañas contiene un elemento inválido.", "VALIDATION_ERROR");
+            }
+
+            try
+            {
+                using var _ = await PlanLicenciaLock.AdquirirAsync(_userContext.IdLicencia.GetValueOrDefault());
+
+                var lotesAnidados = entityList
+                    .Where(c => c.Lotes != null)
+                    .SelectMany(c => c.Lotes!)
+                    .ToList();
+
+                if (lotesAnidados.Count > 0)
+                {
+                    var validacionCampos = await _planLicenciaService.ValidarCamposDeLotesAsync(lotesAnidados);
+                    if (!validacionCampos.Success)
+                    {
+                        return OperationResult<List<Campania>>.Failure(
+                            validacionCampos.ErrorMessage, validacionCampos.ErrorCode);
+                    }
+
+                    var validacionPlan = await _planLicenciaService.ValidarCreacionLotesAsync(lotesAnidados);
+                    if (!validacionPlan.Success)
+                    {
+                        return OperationResult<List<Campania>>.Failure(
+                            validacionPlan.ErrorMessage, validacionPlan.ErrorCode);
+                    }
+                }
+
+                foreach (var campania in entityList)
+                {
+                    foreach (var item in campania.Lotes ?? new List<Lote>())
+                    {
+                        LoteService.LimpiarNavegaciones(item);
+                        item.Id = 0;
+                        item.IdCampania = 0;
+                        item.IdLicencia = _userContext.IdLicencia;
+                    }
+
+                    LimpiarNavegacionesCampania(campania);
+                }
+
+                return await base.CreateRangeAsync(entityList);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error al insertar el rango de registros Campania");
+                return OperationResult<List<Campania>>.Failure(
+                    "Ocurrió un problema al insertar los registros.", "DATABASE_ERROR");
+            }
+        }
+
+        private static void LimpiarNavegacionesCampania(Campania campania)
+        {
+            campania.RegistrosClima = new List<RegistroClima>();
+            campania.Gastos = new List<Gasto>();
+            campania.ReporteCierreCampania = null;
         }
 
         public async Task<OperationResult<Campania>> GetCurrent()

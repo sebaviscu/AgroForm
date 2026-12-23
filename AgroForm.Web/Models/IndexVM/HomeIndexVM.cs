@@ -22,6 +22,8 @@ namespace AgroForm.Web.Models.IndexVM
 
         public List<GastoVM> DistribucionGastos { get; set; } = new();
 
+        public OnboardingVM? Onboarding { get; set; }
+
         // --- Acopio KPI ---
         public string TotalAcopioTn { get; set; } = "-";
         public List<AcopioResumenVM> AcopiosDetalle { get; set; } = new();

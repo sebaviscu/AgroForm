@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
+using AgroForm.Model.Configuracion;
 using AgroForm.Model.Tenancy;
 using static AgroForm.Model.EnumClass;
 
@@ -18,6 +19,15 @@ namespace AgroForm.Model
 
         public bool EsPrueba { get; set; }
         public DateTime? FechaFinPrueba { get; set; }
+
+        /// <summary>
+        /// Marca las licencias autoservicio creadas desde el registro público,
+        /// sujetas a los límites del Plan Gratuito "Campo Único". Las licencias
+        /// creadas por administración quedan en false (sin límites de este plan).
+        /// No se modifica desde altas/ediciones administrativas.
+        /// </summary>
+        [NonUpdatable]
+        public bool EsPlanGratuito { get; set; }
 
         public ICollection<PagoLicencia>? PagoLicencias { get; set; }
     }

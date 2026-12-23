@@ -815,10 +815,17 @@ function guardarCampania() {
                 mostrarError(response.message || (esEdicion ? 'Error al actualizar campaña' : 'Error al crear campaña'));
             }
         },
-        error: function (error) {
+        error: function (xhr) {
             cerrarAlertas();
-            console.error('Error:', error);
-            mostrarError('Error al conectar con el servidor');
+            console.error('Error:', xhr);
+            var mensaje = 'Error al conectar con el servidor';
+            if (xhr && xhr.responseJSON && typeof xhr.responseJSON.message === 'string') {
+                var mensajeServidor = xhr.responseJSON.message.trim();
+                if (mensajeServidor) {
+                    mensaje = mensajeServidor;
+                }
+            }
+            mostrarError(mensaje);
         }
     });
 }
@@ -883,9 +890,16 @@ function finalizarCampania(id, nombre) {
                         mostrarError(response.message || 'Error cerrar la campaña');
                     }
                 },
-                error: function () {
+                error: function (xhr) {
                     cerrarAlertas();
-                    mostrarError('Error al conectar con el servidor');
+                    var mensaje = 'Error al conectar con el servidor';
+                    if (xhr && xhr.responseJSON && typeof xhr.responseJSON.message === 'string') {
+                        var mensajeServidor = xhr.responseJSON.message.trim();
+                        if (mensajeServidor) {
+                            mensaje = mensajeServidor;
+                        }
+                    }
+                    mostrarError(mensaje);
                 }
             });
         }
@@ -908,9 +922,16 @@ function generarPdf(id) {
                 mostrarError(response.message || 'Error al cerrar la campaña');
             }
         },
-        error: function () {
+        error: function (xhr) {
             cerrarAlertas();
-            mostrarError('Error al conectar con el servidor');
+            var mensaje = 'Error al conectar con el servidor';
+            if (xhr && xhr.responseJSON && typeof xhr.responseJSON.message === 'string') {
+                var mensajeServidor = xhr.responseJSON.message.trim();
+                if (mensajeServidor) {
+                    mensaje = mensajeServidor;
+                }
+            }
+            mostrarError(mensaje);
         }
     });
 }

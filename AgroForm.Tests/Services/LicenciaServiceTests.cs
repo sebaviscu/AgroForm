@@ -3,6 +3,8 @@ using AgroForm.Business.Services;
 using AgroForm.Business.Contracts;
 using AgroForm.Model;
 using AgroForm.Model.Actividades;
+using AgroForm.Web.Models;
+using Mapster;
 using Xunit;
 using static AgroForm.Model.EnumClass;
 
@@ -231,6 +233,77 @@ namespace AgroForm.Tests.Services
             // Assert
             Assert.False(result.Success);
             Assert.Equal("NOT_FOUND", result.ErrorCode);
+        }
+
+        [Fact]
+        public async Task UpdateAsync_ConservaEsPlanGratuitoTrue()
+        {
+            await AddTestDataAsync(new Licencia
+            {
+                Id = 1,
+                RazonSocial = "Empresa Gratis",
+                Activo = true,
+                EsPlanGratuito = true
+            });
+
+            var result = await _licenciaService.UpdateAsync(new Licencia
+            {
+                Id = 1,
+                RazonSocial = "Empresa Gratis Editada",
+                Activo = true,
+                EsPlanGratuito = false
+            });
+
+            Assert.True(result.Success, result.ErrorMessage);
+            Assert.True(result.Data!.EsPlanGratuito);
+            var guardada = await DbContext.Licencias.AsNoTracking().SingleAsync(l => l.Id == 1);
+            Assert.True(guardada.EsPlanGratuito);
+        }
+
+        [Fact]
+        public async Task UpdateAsync_MapeadaDesdeLicenciaVMSinCampo_ConservaEsPlanGratuitoTrue()
+        {
+            await AddTestDataAsync(new Licencia
+            {
+                Id = 1,
+                RazonSocial = "Empresa Gratis",
+                Activo = true,
+                EsPlanGratuito = true
+            });
+            var desdeVm = new LicenciaVM
+            {
+                Id = 1,
+                RazonSocial = "Empresa desde VM",
+                Activo = true
+            }.Adapt<Licencia>();
+
+            var result = await _licenciaService.UpdateAsync(desdeVm);
+
+            Assert.True(result.Success, result.ErrorMessage);
+            Assert.True(result.Data!.EsPlanGratuito);
+            var guardada = await DbContext.Licencias.AsNoTracking().SingleAsync(l => l.Id == 1);
+            Assert.True(guardada.EsPlanGratuito);
+        }
+
+        [Fact]
+        public async Task UpdateRangeAsync_ConservaEsPlanGratuitoTrue()
+        {
+            await AddTestDataAsync(new Licencia
+            {
+                Id = 1,
+                RazonSocial = "Empresa Gratis",
+                Activo = true,
+                EsPlanGratuito = true
+            });
+
+            var result = await _licenciaService.UpdateRangeAsync(new List<Licencia>
+            {
+                new() { Id = 1, RazonSocial = "Empresa Gratis Editada", Activo = true, EsPlanGratuito = false }
+            });
+
+            Assert.True(result.Success, result.ErrorMessage);
+            var guardada = await DbContext.Licencias.AsNoTracking().SingleAsync(l => l.Id == 1);
+            Assert.True(guardada.EsPlanGratuito);
         }
 
         [Fact]

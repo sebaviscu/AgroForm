@@ -18,18 +18,21 @@ namespace AgroForm.Web.Controllers
         private readonly ILoteService _loteService;
         private readonly ICierreCampaniaService _cierreCampaniaService;
         private readonly IUserContext _userContext;
+        private readonly IPlanLicenciaService _planLicenciaService;
 
         public CampaniaController(
             ILogger<CampaniaController> logger,
             ICampaniaService service,
             ILoteService loteService,
             ICierreCampaniaService cierreCampaniaService,
-            IUserContext userContext)
+            IUserContext userContext,
+            IPlanLicenciaService planLicenciaService)
             : base(logger, service)
         {
             _loteService = loteService;
             _cierreCampaniaService = cierreCampaniaService;
             _userContext = userContext;
+            _planLicenciaService = planLicenciaService;
         }
 
         public async Task<IActionResult> Index()
@@ -91,6 +94,41 @@ namespace AgroForm.Web.Controllers
             ValidarAutorizacion(new[] { Roles.Administrador });
 
             var entity = MapEntradaSegura(dto, esAlta: false);
+
+            if (entity.Lotes != null && entity.Lotes.Any(l => l == null))
+            {
+                gResponse.Success = false;
+                gResponse.Message = "La lista de lotes contiene un lote inválido.";
+                return BadRequest(gResponse);
+            }
+
+            // Validar los lotes nuevos contra el plan antes de persistir la campaña:
+            // si exceden el límite o tienen referencias inválidas, la campaña no
+            // debe quedar modificada.
+            if (entity.Lotes != null && entity.Lotes.Any())
+            {
+                foreach (var lote in entity.Lotes)
+                {
+                    lote.IdCampania = entity.Id;
+                }
+
+                var validacionReferencias = await _planLicenciaService.ValidarCamposDeLotesAsync(entity.Lotes.ToList());
+                if (!validacionReferencias.Success)
+                {
+                    gResponse.Success = false;
+                    gResponse.Message = validacionReferencias.ErrorMessage;
+                    return BadRequest(gResponse);
+                }
+
+                var validacionPlan = await _planLicenciaService.ValidarCreacionLotesAsync(entity.Lotes.ToList());
+                if (!validacionPlan.Success)
+                {
+                    gResponse.Success = false;
+                    gResponse.Message = validacionPlan.ErrorMessage;
+                    return BadRequest(gResponse);
+                }
+            }
+
             var result = await _service.UpdateAsync(entity);
 
             if (!result.Success)

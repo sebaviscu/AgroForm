@@ -61,11 +61,13 @@ public sealed class OfflineDatosIntegrationTests
             unitOfWork,
             NullLogger<ServiceBase<Campania>>.Instance,
             userContext,
-            accessor);
+            accessor,
+            new PlanLicenciaService(unitOfWork, NullLogger<PlanLicenciaService>.Instance, userContext));
         var loteService = new LoteService(
             unitOfWork,
             NullLogger<LoteService>.Instance,
-            userContext);
+            userContext,
+            new PlanLicenciaService(unitOfWork, NullLogger<PlanLicenciaService>.Instance, userContext));
         var cicloService = new CicloCultivoService(
             unitOfWork,
             NullLogger<CicloCultivoService>.Instance,

@@ -297,14 +297,20 @@ public sealed class ImportacionIntegrationTests
     private static ImportacionService CrearServicio(AppDbContext context, IUserContext userContext)
     {
         var unitOfWork = new UnitOfWork(context);
+        var planLicenciaService = new PlanLicenciaService(
+            unitOfWork,
+            NullLogger<PlanLicenciaService>.Instance,
+            userContext);
         var campoService = new CampoService(
             unitOfWork,
             NullLogger<ServiceBase<Campo>>.Instance,
-            userContext);
+            userContext,
+            planLicenciaService);
         var loteService = new LoteService(
             unitOfWork,
             NullLogger<LoteService>.Instance,
-            userContext);
+            userContext,
+            planLicenciaService);
 
         return new ImportacionService(
             unitOfWork,

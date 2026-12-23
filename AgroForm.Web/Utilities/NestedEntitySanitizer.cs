@@ -52,6 +52,7 @@ namespace AgroForm.Web.Utilities
             {
                 LimpiarEntero(entity, nameof(EntityBase.Id));
                 LimpiarEnteroNullable(entity, nameof(ITenantEntity.IdLicencia));
+                LimpiarEntero(entity, nameof(IEntityBaseWithCampania.IdCampania));
                 LimpiarFecha(entity, nameof(EntityBase.RegistrationDate));
                 LimpiarTexto(entity, nameof(EntityBase.RegistrationUser));
                 LimpiarFecha(entity, nameof(EntityBase.ModificationDate));

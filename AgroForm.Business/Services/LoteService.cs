@@ -15,25 +15,55 @@ namespace AgroForm.Business.Services
 {
     public class LoteService : ServiceBase<Lote>, ILoteService
     {
-        public LoteService(IUnitOfWork unitOfWork, ILogger<LoteService> logger, IUserContext userContext)
+        private readonly IPlanLicenciaService _planLicenciaService;
+
+        public LoteService(
+            IUnitOfWork unitOfWork,
+            ILogger<LoteService> logger,
+            IUserContext userContext,
+            IPlanLicenciaService planLicenciaService)
            : base(unitOfWork, logger, userContext)
         {
+            _planLicenciaService = planLicenciaService;
         }
 
         public override async Task<OperationResult<Lote>> CreateAsync(Lote entity)
         {
+            if (entity == null)
+                return OperationResult<Lote>.Failure("El lote es inválido.", "VALIDATION_ERROR");
+
+            using var _ = await PlanLicenciaLock.AdquirirAsync(_userContext.IdLicencia.GetValueOrDefault());
+
             if (!await ExisteEnLicenciaAsync<Campo>(entity.IdCampo))
             {
                 return OperationResult<Lote>.Failure(
                     "El campo no existe o no pertenece a su licencia.",
                     "VALIDATION_ERROR");
             }
+
+            if (entity.IdCampania > 0 && !await ExisteEnLicenciaAsync<Campania>(entity.IdCampania))
+            {
+                return OperationResult<Lote>.Failure(
+                    "La campaña no existe o no pertenece a su licencia.",
+                    "VALIDATION_ERROR");
+            }
+
+            var validacion = await _planLicenciaService.ValidarCreacionLoteAsync(entity);
+            if (!validacion.Success)
+                return OperationResult<Lote>.Failure(validacion.ErrorMessage, validacion.ErrorCode);
+
+            LimpiarNavegaciones(entity);
 
             return await base.CreateAsync(entity);
         }
 
         public override async Task<OperationResult<Lote>> UpdateAsync(Lote entity)
         {
+            if (entity == null)
+                return OperationResult<Lote>.Failure("El lote es inválido.", "VALIDATION_ERROR");
+
+            using var _ = await PlanLicenciaLock.AdquirirAsync(_userContext.IdLicencia.GetValueOrDefault());
+
             if (!await ExisteEnLicenciaAsync<Campo>(entity.IdCampo))
             {
                 return OperationResult<Lote>.Failure(
@@ -41,11 +71,25 @@ namespace AgroForm.Business.Services
                     "VALIDATION_ERROR");
             }
 
+            var validacion = await _planLicenciaService.ValidarActualizacionLoteAsync(entity);
+            if (!validacion.Success)
+                return OperationResult<Lote>.Failure(validacion.ErrorMessage, validacion.ErrorCode);
+
+            LimpiarNavegaciones(entity);
+
             return await base.UpdateAsync(entity);
         }
 
         public override async Task<OperationResult<List<Lote>>> CreateRangeAsync(List<Lote> entityList)
         {
+            if (entityList == null || entityList.Any(l => l == null))
+            {
+                return OperationResult<List<Lote>>.Failure(
+                    "La lista de lotes contiene un elemento inválido.", "VALIDATION_ERROR");
+            }
+
+            using var _ = await PlanLicenciaLock.AdquirirAsync(_userContext.IdLicencia.GetValueOrDefault());
+
             foreach (var lote in entityList)
             {
                 if (!await ExisteEnLicenciaAsync<Campo>(lote.IdCampo))
@@ -63,11 +107,26 @@ namespace AgroForm.Business.Services
                 }
             }
 
+            var validacion = await _planLicenciaService.ValidarCreacionLotesAsync(entityList);
+            if (!validacion.Success)
+                return OperationResult<List<Lote>>.Failure(validacion.ErrorMessage, validacion.ErrorCode);
+
+            foreach (var lote in entityList)
+                LimpiarNavegaciones(lote);
+
             return await base.CreateRangeAsync(entityList);
         }
 
         public override async Task<OperationResult<List<Lote>>> UpdateRangeAsync(List<Lote> entityList)
         {
+            if (entityList == null || entityList.Any(l => l == null))
+            {
+                return OperationResult<List<Lote>>.Failure(
+                    "La lista de lotes contiene un elemento inválido.", "VALIDATION_ERROR");
+            }
+
+            using var _ = await PlanLicenciaLock.AdquirirAsync(_userContext.IdLicencia.GetValueOrDefault());
+
             foreach (var lote in entityList)
             {
                 if (!await ExisteEnLicenciaAsync<Campo>(lote.IdCampo))
@@ -78,7 +137,52 @@ namespace AgroForm.Business.Services
                 }
             }
 
+            var validacion = await _planLicenciaService.ValidarActualizacionLotesAsync(entityList);
+            if (!validacion.Success)
+                return OperationResult<List<Lote>>.Failure(validacion.ErrorMessage, validacion.ErrorCode);
+
+            foreach (var lote in entityList)
+                LimpiarNavegaciones(lote);
+
             return await base.UpdateRangeAsync(entityList);
+        }
+
+        public override Task<OperationResult> ValidateAsync(Lote entity)
+        {
+            if (entity == null)
+            {
+                return Task.FromResult(OperationResult.Failure(
+                    "El lote es inválido.", "VALIDATION_ERROR"));
+            }
+
+            if (entity.SuperficieHectareas.HasValue && entity.SuperficieHectareas.Value <= 0m)
+            {
+                return Task.FromResult(OperationResult.Failure(
+                    "La superficie del lote debe ser mayor a cero.", "VALIDATION_ERROR"));
+            }
+
+            return base.ValidateAsync(entity);
+        }
+
+        /// <summary>
+        /// Elimina navegaciones/colecciones que podrían arrastrar un grafo no
+        /// confiable al guardar (p. ej. Lote.Campo desde LoteVM.Campo). La
+        /// relación real se conserva por las FK IdCampo/IdCampania ya validadas.
+        /// </summary>
+        internal static void LimpiarNavegaciones(Lote lote)
+        {
+            lote.Campo = null!;
+            lote.Campania = null!;
+            lote.Siembras = new();
+            lote.Riegos = new();
+            lote.Fertilizaciones = new();
+            lote.Pulverizaciones = new();
+            lote.Monitoreos = new();
+            lote.AnalisisSuelos = new();
+            lote.Cosechas = new();
+            lote.OtrasLabores = new();
+            lote.Acopios = new();
+            lote.CicloCultivos = new();
         }
 
         public override async Task<OperationResult<List<Lote>>> GetAllWithDetailsAsync()

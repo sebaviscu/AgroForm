@@ -41,12 +41,12 @@
 | Sub-etapa | Qué resuelve | Estado | Responsable | Esfuerzo indicativo | Depende de |
 |---|---|---|---|---|---|
 | **0.1** Identidad, marca y presencia base | Nombre RindeCampo, landing, botón Ingresar, SEO/GEO base, privacidad | `Hecho` (código) / `Bloqueado externo` (dominio, INPI, redes, WhatsApp, Resend) | Dev + owner | 2–3 días (resto externo) | — |
-| **0.2** Seguridad y operación para beta | P0.1, staging/producción, backups, UAT, CSP enforcement/SRI, API keys por licencia | `En curso` / parcial | Owner + dev | 5–8 días | 0.1 (dominio/config) |
+| **0.2** Seguridad y operación para beta | P0.1, staging/producción, backups, UAT, CSP enforcement/SRI, API keys por licencia | `Parcial` (código API keys/grants/health/CSP/self-host hecho; operación/UAT del owner pendiente) | Owner + dev | 5–8 días | 0.1 (dominio/config) |
 | **0.3** PWA móvil/offline | Cargar labores y gastos desde el celular sin señal y sincronizar | `Hecho` (revisado) | Dev | 5–8 días | 0.2 staging mínimo |
 | **0.4** Cierre compartible + marca del asesor | Link público read-only (resumen + PDF) con token, expiración y revocación; marca por licencia | `Hecho` (revisado) | Dev | 3–5 días | 0.3 o en paralelo |
 | **0.5** Precio de grano configurable / margen real | Reemplazar precio fijo por precio por campaña/cultivo y calcular margen real | `Hecho` (revisado) | Dev | 3–4 días | 0.1 |
 | **0.6** Importación de campos/lotes | CSV/Excel y KML/GeoJSON con vista previa y validación | `Hecho` (revisado) | Dev | 3–4 días | 0.5 |
-| **0.7** Onboarding + límites plan Gratis | Checklist guiado y límites server-side del plan gratuito | `Pendiente` | Dev + owner | 2–3 días | 0.5, decisión de límites |
+| **0.7** Onboarding + límites plan Gratis | Checklist guiado y límites server-side del plan gratuito | `Hecho` (revisado) | Dev + owner | 2–3 días | 0.5, decisión de límites |
 | **0.8** Validación comercial y design partners | Entrevistas, métricas de landing, 5–10 design partners, precios y costos por tenant | `En curso` (landing lista) | Owner | continuo | 0.1 |
 | **0.9** Gate Fase 0 y arranque Fase 1 | Cierre formal de checklist, evidencia y decisión go/no-go | `Pendiente` | Owner + dev | 1–2 días | 0.1–0.8 |
 
@@ -76,7 +76,7 @@
 
 ## 4. Sub-etapa 0.2 — Seguridad y operación para beta
 
-**Estado:** `En curso` / parcial.
+**Estado:** `Parcial` — código de endurecimiento y API keys/grants/health/CSP completado; restan tareas operativas/UAT del owner.
 
 ### 4.1 Bloqueantes operativos (P0.1 y staging)
 
@@ -91,11 +91,11 @@
 
 ### 4.2 Endurecimiento P1/P2 (priorizar lo que bloquea beta)
 
-- [ ] Pasar CSP de `Report-Only` a enforcement, extraer scripts inline con nonce/hash y agregar SRI/versiones fijas de CDN (Bootstrap, jQuery, Toastr, DataTables, SweetAlert, Select2, Choices, Phosphor).
-- [ ] API keys por licencia con hash, rotación y scoping para automatización/satélite; rate limits/cuotas en endpoints costosos.
-- [ ] Grants RLS por tabla y FKs compuestas pendientes (`CicloCultivos`/padres opcionales) según deuda P1 documentada.
+- [x] Pasar CSP de `Report-Only` a enforcement, extraer scripts inline con nonce/hash y agregar SRI/versiones fijas de CDN (Bootstrap, jQuery, Toastr, DataTables, SweetAlert, Select2, Choices, Phosphor). → Resuelto con self-host + CSP enforce (`script-src 'self'`).
+- [x] API keys por licencia con hash, rotación y scoping para automatización/satélite; rate limits/cuotas en endpoints costosos. → `ApiKeyLicencia`/`ApiKeyService`/`ApiKeyController`, scoping satélite y `SqlConnectivityHealthCheck` implementados y revisados.
+- [x] Grants RLS por tabla y FKs compuestas pendientes (`CicloCultivos`/padres opcionales) según deuda P1 documentada. → Grants por tabla + `EsPlanGratuito`/índice de cierre en migración; deuda residual documentada.
 - [ ] MFA, reset de contraseña con tokens de un solo uso, auditoría administrativa y pentest: planificar para post-beta o antes de clientes pagos grandes (P2).
-- [ ] Definir política de backups/restore y rotación de secretos documentada en runbooks (`docs/produccion/`).
+- [ ] Definir política de backups/restore y rotación de secretos documentada en runbooks (`docs/produccion/`). (Documentada; falta ejecución/evidencia en staging.)
 
 **Criterio de cierre:** P0.1 con evidencia de rotación/purga; staging con UAT aprobada y sin fallos S1; backups/restore probados; configuración de producción validada.
 
@@ -171,16 +171,18 @@
 
 ### 0.7 Onboarding guiado y límites del plan Gratis
 
-**Estado:** `Pendiente`; **límites decididos por el owner el 22/12/2026**.
+**Estado:** `Hecho` (revisado en 2 pasadas + corrección de alto residual de navegación `Lote.Campo`). Implementación: `docs/producto/implementacion-0.7-onboarding-limites-2026-12-22.md`.
 
-**Decisión de límites (plan Gratis "Campo Único"):** 1 campo, hasta **200 ha o 10 lotes**, **1 usuario**, **1 PDF de cierre por campaña**; sin WhatsApp/IA ni satélite HD. (A validar con métricas de beta, pero es la regla a implementar.)
+**Decisión de límites (plan Gratis "Campo Único"):** 1 campo, hasta **200 ha o 10 lotes**, **1 usuario**, **1 PDF de cierre por campaña**; sin WhatsApp/IA ni satélite HD. (A validar con métricas de beta, pero es la regla implementada.)
 
 - [x] Decidir y documentar límites del plan Gratis (1 campo, 200 ha o 10 lotes, 1 usuario, 1 PDF de cierre por campaña, sin WhatsApp/IA/satélite HD).
-- [ ] Implementar límites server-side (no solo en UI) y mensajes de upgrade; tests de enforcement y aislamiento.
-- [ ] Checklist de onboarding en Home/inicio: crear campo → lotes → campaña → primera labor → generar PDF, con progreso y links directos.
-- [ ] Cuenta self-service: verificar que el flujo registro → activación → primer campo/campaña sea claro y sin fricción.
+- [x] Implementar límites server-side (no solo en UI) y mensajes de upgrade; tests de enforcement y aislamiento. `EsPlanGratuito` + `PlanLicenciaService`/`PlanLicenciaLock`; enforcement en Campo/Lote/Usuario/Campania/Importación/PDF; UI muestra `PLAN_LIMIT`.
+- [x] Checklist de onboarding en Home/inicio: crear campo → lotes → campaña → primera labor → generar PDF, con progreso y links directos.
+- [x] Cuenta self-service: flujo registro → activación → primer campo/campaña verificado con registro público (`EsPlanGratuito=true`); prueba manual en navegador pendiente en beta.
 
-**Criterio de aceptación:** un usuario nuevo completa el flujo mínimo y genera su primer PDF sin ayuda; el plan Gratis no se puede exceder desde la API.
+**Criterio de aceptación:** un usuario nuevo completa el flujo mínimo y genera su primer PDF sin ayuda; el plan Gratis no se puede exceder desde la API. **Cumplido en código/tests; validación manual/E2E autenticada pendiente en staging/beta.**
+
+**Deuda documentada:** lock por proceso (multi-instancia requiere SQL); carrera residual entre prevalidación y creación de lotes en `CampaniaController.Update`; sin flujo de pago/upgrade (Fase 1); satélite/IA sin flag de plan aún; preview de importación no advierte límites.
 
 ---
 

@@ -1,7 +1,12 @@
 using Microsoft.EntityFrameworkCore;
 using AgroForm.Business.Services;
 using AgroForm.Business.Contracts;
+using AgroForm.Data.DBContext;
 using AgroForm.Model;
+using AgroForm.Model.Tenancy;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
 using Xunit;
 
 namespace AgroForm.Tests.Services
@@ -822,6 +827,510 @@ namespace AgroForm.Tests.Services
             // Assert
             Assert.False(result.Success);
             Assert.Equal("NOT_FOUND", result.ErrorCode);
+        }
+
+        // ============================================================
+        // Límites del Plan Gratuito con lotes anidados
+        // ============================================================
+
+        private Task SembrarLicenciaAsync(bool esPlanGratuito = true)
+            => AddTestDataAsync(new Licencia
+            {
+                Id = 1,
+                RazonSocial = "Licencia test",
+                Activo = true,
+                EsPlanGratuito = esPlanGratuito
+            });
+
+        private static List<Lote> CrearLotesAnidados(int cantidad, decimal? superficie = null)
+            => Enumerable.Range(1, cantidad)
+                .Select(i => new Lote
+                {
+                    Nombre = $"Lote {i}",
+                    SuperficieHectareas = superficie,
+                    IdCampo = 1
+                })
+                .ToList();
+
+        private static Campania NuevaCampaniaConLotes(string nombre, List<Lote>? lotes = null) => new()
+        {
+            Nombre = nombre,
+            EstadosCampania = EnumClass.EstadosCamapaña.Planificada,
+            FechaInicio = TimeHelper.GetArgentinaTime(),
+            Lotes = lotes ?? new List<Lote>()
+        };
+
+        [Fact]
+        public async Task CreateAsync_SinLotesAnidados_Permite()
+        {
+            await SembrarLicenciaAsync();
+            var campania = NuevaCampaniaConLotes("Campaña sin lotes", null);
+            campania.Lotes = null!;
+
+            var result = await _campaniaService.CreateAsync(campania);
+
+            Assert.True(result.Success, result.ErrorMessage);
+            Assert.Equal(1, await DbContext.Campanias.CountAsync());
+        }
+
+        [Fact]
+        public async Task CreateAsync_PlanGratuitoConLotesAnidadosDentroDelLimite_Permite()
+        {
+            await SembrarLicenciaAsync();
+            await AddTestDataAsync(new Campo { Id = 1, Nombre = "Campo", IdLicencia = 1 });
+            var campania = NuevaCampaniaConLotes("Campaña válida", CrearLotesAnidados(2, 50));
+
+            var result = await _campaniaService.CreateAsync(campania);
+
+            Assert.True(result.Success, result.ErrorMessage);
+            Assert.Equal(2, result.Data!.Lotes.Count);
+            Assert.Equal(1, await DbContext.Campanias.CountAsync());
+            Assert.Equal(2, await DbContext.Lotes.CountAsync());
+        }
+
+        [Fact]
+        public async Task CreateAsync_PlanGratuitoConMasDeDiezLotesAnidados_RechazaYNoPersiste()
+        {
+            await SembrarLicenciaAsync();
+            await AddTestDataAsync(new Campo { Id = 1, Nombre = "Campo", IdLicencia = 1 });
+            var campania = NuevaCampaniaConLotes("Campaña excedida", CrearLotesAnidados(11));
+
+            var result = await _campaniaService.CreateAsync(campania);
+
+            Assert.False(result.Success);
+            Assert.Equal("PLAN_LIMIT", result.ErrorCode);
+            Assert.Contains("10 lotes", result.ErrorMessage);
+            Assert.Equal(0, await DbContext.Campanias.CountAsync());
+            Assert.Equal(0, await DbContext.Lotes.CountAsync());
+        }
+
+        [Fact]
+        public async Task CreateAsync_PlanGratuitoConSuperficieAnidadaMayorA200_RechazaYNoPersiste()
+        {
+            await SembrarLicenciaAsync();
+            await AddTestDataAsync(new Campo { Id = 1, Nombre = "Campo", IdLicencia = 1 });
+            var campania = NuevaCampaniaConLotes("Campaña excedida", new List<Lote>
+            {
+                new() { Nombre = "Lote 1", SuperficieHectareas = 100, IdCampo = 1 },
+                new() { Nombre = "Lote 2", SuperficieHectareas = 100, IdCampo = 1 },
+                new() { Nombre = "Lote 3", SuperficieHectareas = 1, IdCampo = 1 }
+            });
+
+            var result = await _campaniaService.CreateAsync(campania);
+
+            Assert.False(result.Success);
+            Assert.Equal("PLAN_LIMIT", result.ErrorCode);
+            Assert.Contains("200 ha", result.ErrorMessage);
+            Assert.Equal(0, await DbContext.Campanias.CountAsync());
+            Assert.Equal(0, await DbContext.Lotes.CountAsync());
+        }
+
+        [Fact]
+        public async Task CreateAsync_PlanGratuitoConsideraLotesExistentesDeLaLicencia_RechazaYNoPersiste()
+        {
+            await SembrarLicenciaAsync();
+            await AddTestDataAsync(new Campo { Id = 1, Nombre = "Campo", IdLicencia = 1 });
+            await AddTestDataAsync(new Campania
+            {
+                Id = 1,
+                Nombre = "Campaña existente",
+                IdLicencia = 1,
+                EstadosCampania = EnumClass.EstadosCamapaña.EnCurso,
+                FechaInicio = TimeHelper.GetArgentinaTime()
+            });
+            await AddTestDataAsync(new Lote
+            {
+                Id = 1,
+                Nombre = "Lote existente",
+                SuperficieHectareas = 150,
+                IdCampo = 1,
+                IdCampania = 1,
+                IdLicencia = 1
+            });
+            var campania = NuevaCampaniaConLotes("Campaña nueva", CrearLotesAnidados(1, 60));
+
+            var result = await _campaniaService.CreateAsync(campania);
+
+            Assert.False(result.Success);
+            Assert.Equal("PLAN_LIMIT", result.ErrorCode);
+            Assert.Contains("200 ha", result.ErrorMessage);
+            Assert.Equal(1, await DbContext.Campanias.CountAsync());
+            Assert.Equal(1, await DbContext.Lotes.CountAsync());
+        }
+
+        [Fact]
+        public async Task CreateAsync_PlanGratuitoConsideraLotesExistentesParaElTopeDeCantidad_RechazaYNoPersiste()
+        {
+            await SembrarLicenciaAsync();
+            await AddTestDataAsync(new Campo { Id = 1, Nombre = "Campo", IdLicencia = 1 });
+            await AddTestDataAsync(new Campania
+            {
+                Id = 1,
+                Nombre = "Campaña existente",
+                IdLicencia = 1,
+                EstadosCampania = EnumClass.EstadosCamapaña.EnCurso,
+                FechaInicio = TimeHelper.GetArgentinaTime()
+            });
+            for (var i = 1; i <= 10; i++)
+            {
+                await AddTestDataAsync(new Lote
+                {
+                    Id = i,
+                    Nombre = $"Lote existente {i}",
+                    IdCampo = 1,
+                    IdCampania = 1,
+                    IdLicencia = 1
+                });
+            }
+            var campania = NuevaCampaniaConLotes("Campaña nueva", CrearLotesAnidados(1));
+
+            var result = await _campaniaService.CreateAsync(campania);
+
+            Assert.False(result.Success);
+            Assert.Equal("PLAN_LIMIT", result.ErrorCode);
+            Assert.Contains("10 lotes", result.ErrorMessage);
+            Assert.Equal(1, await DbContext.Campanias.CountAsync());
+            Assert.Equal(10, await DbContext.Lotes.CountAsync());
+        }
+
+        [Fact]
+        public async Task CreateAsync_PlanNoGratuitoConMuchosLotesAnidados_Permite()
+        {
+            await SembrarLicenciaAsync(esPlanGratuito: false);
+            await AddTestDataAsync(new Campo { Id = 1, Nombre = "Campo", IdLicencia = 1 });
+            var campania = NuevaCampaniaConLotes("Campaña paga", CrearLotesAnidados(12, 30));
+
+            var result = await _campaniaService.CreateAsync(campania);
+
+            Assert.True(result.Success, result.ErrorMessage);
+            Assert.Equal(12, result.Data!.Lotes.Count);
+            Assert.Equal(12, await DbContext.Lotes.CountAsync());
+        }
+
+        [Fact]
+        public async Task CreateRangeAsync_SinLotesAnidados_Permite()
+        {
+            await SembrarLicenciaAsync();
+            var campania = NuevaCampaniaConLotes("Campaña sin lotes");
+            campania.Lotes = null!;
+
+            var result = await _campaniaService.CreateRangeAsync(new List<Campania> { campania });
+
+            Assert.True(result.Success, result.ErrorMessage);
+            Assert.Single(result.Data!);
+            Assert.Equal(1, await DbContext.Campanias.CountAsync());
+        }
+
+        [Fact]
+        public async Task CreateAsync_ConLoteAnidadoIdCampoInvalido_DevuelveValidationErrorYNoPersiste()
+        {
+            await SembrarLicenciaAsync();
+            var campania = NuevaCampaniaConLotes("Campaña campo inválido", new List<Lote>
+            {
+                new() { Nombre = "Lote", IdCampo = 0 }
+            });
+
+            var result = await _campaniaService.CreateAsync(campania);
+
+            Assert.False(result.Success);
+            Assert.Equal("VALIDATION_ERROR", result.ErrorCode);
+            Assert.Contains("campo", result.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+            Assert.Equal(0, await DbContext.Campanias.CountAsync());
+            Assert.Equal(0, await DbContext.Lotes.CountAsync());
+        }
+
+        [Fact]
+        public async Task CreateAsync_ConLoteAnidadoCampoAjeno_DevuelveValidationErrorYNoPersiste()
+        {
+            await SembrarLicenciaAsync();
+            await AddTestDataAsync(new Campo { Id = 2, Nombre = "Campo ajeno", IdLicencia = 2 });
+            var campania = NuevaCampaniaConLotes("Campaña campo ajeno", new List<Lote>
+            {
+                new() { Nombre = "Lote", IdCampo = 2 }
+            });
+
+            var result = await _campaniaService.CreateAsync(campania);
+
+            Assert.False(result.Success);
+            Assert.Equal("VALIDATION_ERROR", result.ErrorCode);
+            Assert.Contains("campo", result.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+            Assert.Equal(0, await DbContext.Campanias.CountAsync());
+            Assert.Equal(0, await DbContext.Lotes.CountAsync());
+        }
+
+        [Fact]
+        public async Task CreateRangeAsync_ConLoteAnidadoCampoAjeno_DevuelveValidationErrorYNoPersiste()
+        {
+            await SembrarLicenciaAsync();
+            await AddTestDataAsync(new Campo { Id = 2, Nombre = "Campo ajeno", IdLicencia = 2 });
+            var campanias = new List<Campania>
+            {
+                NuevaCampaniaConLotes("Campaña campo ajeno", new List<Lote>
+                {
+                    new() { Nombre = "Lote", IdCampo = 2 }
+                })
+            };
+
+            var result = await _campaniaService.CreateRangeAsync(campanias);
+
+            Assert.False(result.Success);
+            Assert.Equal("VALIDATION_ERROR", result.ErrorCode);
+            Assert.Equal(0, await DbContext.Campanias.CountAsync());
+            Assert.Equal(0, await DbContext.Lotes.CountAsync());
+        }
+
+        [Fact]
+        public async Task CreateAsync_PlanGratuitoConLoteAnidadoSuperficieNegativa_RechazaYNoPersiste()
+        {
+            await SembrarLicenciaAsync();
+            await AddTestDataAsync(new Campo { Id = 1, Nombre = "Campo", IdLicencia = 1 });
+            var campania = NuevaCampaniaConLotes("Campaña lote negativo", new List<Lote>
+            {
+                new() { Nombre = "Lote negativo", SuperficieHectareas = -5, IdCampo = 1 }
+            });
+
+            var result = await _campaniaService.CreateAsync(campania);
+
+            Assert.False(result.Success);
+            Assert.Equal("VALIDATION_ERROR", result.ErrorCode);
+            Assert.Equal(0, await DbContext.Campanias.CountAsync());
+            Assert.Equal(0, await DbContext.Lotes.CountAsync());
+        }
+
+        [Fact]
+        public async Task CreateRangeAsync_PlanGratuitoConLotesAnidadosExcedidos_RechazaYNoPersiste()
+        {
+            await SembrarLicenciaAsync();
+            await AddTestDataAsync(new Campo { Id = 1, Nombre = "Campo", IdLicencia = 1 });
+            var campanias = new List<Campania>
+            {
+                NuevaCampaniaConLotes("Campaña 1", CrearLotesAnidados(6)),
+                NuevaCampaniaConLotes("Campaña 2", CrearLotesAnidados(6))
+            };
+
+            var result = await _campaniaService.CreateRangeAsync(campanias);
+
+            Assert.False(result.Success);
+            Assert.Equal("PLAN_LIMIT", result.ErrorCode);
+            Assert.Equal(0, await DbContext.Campanias.CountAsync());
+            Assert.Equal(0, await DbContext.Lotes.CountAsync());
+        }
+
+        [Fact]
+        public async Task CreateRangeAsync_PlanGratuitoConLotesAnidadosValidos_Permite()
+        {
+            await SembrarLicenciaAsync();
+            await AddTestDataAsync(new Campo { Id = 1, Nombre = "Campo", IdLicencia = 1 });
+            var campanias = new List<Campania>
+            {
+                NuevaCampaniaConLotes("Campaña 1", CrearLotesAnidados(2, 50)),
+                NuevaCampaniaConLotes("Campaña 2", CrearLotesAnidados(2, 50))
+            };
+
+            var result = await _campaniaService.CreateRangeAsync(campanias);
+
+            Assert.True(result.Success, result.ErrorMessage);
+            Assert.Equal(2, result.Data!.Count);
+            Assert.Equal(2, await DbContext.Campanias.CountAsync());
+            Assert.Equal(4, await DbContext.Lotes.CountAsync());
+        }
+
+        [Fact]
+        public async Task UpdateAsync_ConLotesAnidadosNoInsertaLotesNuevos()
+        {
+            await AddTestDataAsync(new Campania
+            {
+                Id = 1,
+                Nombre = "Campaña original",
+                IdLicencia = 1,
+                EstadosCampania = EnumClass.EstadosCamapaña.Planificada,
+                FechaInicio = TimeHelper.GetArgentinaTime()
+            });
+            var actualizada = new Campania
+            {
+                Id = 1,
+                Nombre = "Campaña actualizada",
+                EstadosCampania = EnumClass.EstadosCamapaña.Planificada,
+                FechaInicio = TimeHelper.GetArgentinaTime(),
+                Lotes = CrearLotesAnidados(2)
+            };
+
+            var result = await _campaniaService.UpdateAsync(actualizada);
+
+            Assert.True(result.Success, result.ErrorMessage);
+            Assert.Equal("Campaña actualizada", result.Data!.Nombre);
+            Assert.Equal(0, await DbContext.Lotes.CountAsync());
+        }
+
+        [Fact]
+        public async Task CreateAsync_ConLoteAnidadoCampoNavegacionNoCreaCampoExtra()
+        {
+            await SembrarLicenciaAsync();
+            await AddTestDataAsync(new Campo { Id = 1, Nombre = "Campo real", SuperficieHectareas = 100, IdLicencia = 1 });
+            var campania = NuevaCampaniaConLotes("Campaña campo falso", new List<Lote>
+            {
+                new()
+                {
+                    Nombre = "Lote",
+                    SuperficieHectareas = 50,
+                    IdCampo = 1,
+                    Campo = new Campo { Nombre = "Campo falso", SuperficieHectareas = 1000, IdLicencia = 1 }
+                }
+            });
+
+            var result = await _campaniaService.CreateAsync(campania);
+
+            Assert.True(result.Success, result.ErrorMessage);
+            Assert.Equal(1, await DbContext.Campos.CountAsync());
+            var campoReal = await DbContext.Campos.AsNoTracking().SingleAsync();
+            Assert.Equal("Campo real", campoReal.Nombre);
+            Assert.Equal(100, campoReal.SuperficieHectareas);
+            var lote = await DbContext.Lotes.AsNoTracking().SingleAsync();
+            Assert.Equal(1, lote.IdCampo);
+            Assert.Equal(result.Data!.Id, lote.IdCampania);
+        }
+
+        [Fact]
+        public async Task CreateRangeAsync_ConLoteAnidadoCampoNavegacionNoCreaCampoExtra()
+        {
+            await SembrarLicenciaAsync();
+            await AddTestDataAsync(new Campo { Id = 1, Nombre = "Campo real", SuperficieHectareas = 100, IdLicencia = 1 });
+            var campanias = new List<Campania>
+            {
+                NuevaCampaniaConLotes("Campaña campo falso", new List<Lote>
+                {
+                    new()
+                    {
+                        Nombre = "Lote",
+                        SuperficieHectareas = 50,
+                        IdCampo = 1,
+                        Campo = new Campo { Nombre = "Campo falso", SuperficieHectareas = 1000, IdLicencia = 1 }
+                    }
+                })
+            };
+
+            var result = await _campaniaService.CreateRangeAsync(campanias);
+
+            Assert.True(result.Success, result.ErrorMessage);
+            Assert.Equal(1, await DbContext.Campos.CountAsync());
+            Assert.Equal(1, await DbContext.Lotes.CountAsync());
+        }
+
+        [Fact]
+        public async Task OperacionesConNull_DevuelvenValidationError()
+        {
+            await SembrarLicenciaAsync();
+            await AddTestDataAsync(new Campo { Id = 1, Nombre = "Campo", IdLicencia = 1 });
+
+            var createNull = await _campaniaService.CreateAsync(null!);
+            var createRangeNull = await _campaniaService.CreateRangeAsync(null!);
+            var createRangeElementoNull = await _campaniaService.CreateRangeAsync(new List<Campania> { null! });
+            var createConLoteNull = await _campaniaService.CreateAsync(
+                NuevaCampaniaConLotes("Campaña lote nulo", new List<Lote> { null! }));
+            var createRangeConLoteNull = await _campaniaService.CreateRangeAsync(new List<Campania>
+            {
+                NuevaCampaniaConLotes("Campaña lote nulo", new List<Lote> { null! })
+            });
+
+            Assert.False(createNull.Success);
+            Assert.Equal("VALIDATION_ERROR", createNull.ErrorCode);
+            Assert.False(createRangeNull.Success);
+            Assert.Equal("VALIDATION_ERROR", createRangeNull.ErrorCode);
+            Assert.False(createRangeElementoNull.Success);
+            Assert.Equal("VALIDATION_ERROR", createRangeElementoNull.ErrorCode);
+            Assert.False(createConLoteNull.Success);
+            Assert.Equal("VALIDATION_ERROR", createConLoteNull.ErrorCode);
+            Assert.False(createRangeConLoteNull.Success);
+            Assert.Equal("VALIDATION_ERROR", createRangeConLoteNull.ErrorCode);
+            Assert.Equal(0, await DbContext.Campanias.CountAsync());
+            Assert.Equal(0, await DbContext.Lotes.CountAsync());
+        }
+
+        private sealed class CampaniaServiceConValidacionFallida : CampaniaService
+        {
+            public CampaniaServiceConValidacionFallida(
+                IUnitOfWork unitOfWork,
+                ILogger<ServiceBase<Campania>> logger,
+                IUserContext userContext,
+                ITenantScopeAccessor tenantAccessor,
+                IPlanLicenciaService planLicenciaService)
+                : base(unitOfWork, logger, userContext, tenantAccessor, planLicenciaService)
+            {
+            }
+
+            public override Task<OperationResult> ValidateAsync(Campania entity)
+                => Task.FromResult(OperationResult.Failure("Validación fallida", "VALIDATION_ERROR"));
+        }
+
+        [Fact]
+        public async Task CreateAsync_CuandoValidateAsyncFalla_DevuelveFailureYNoPersiste()
+        {
+            await SembrarLicenciaAsync();
+            var service = new CampaniaServiceConValidacionFallida(
+                GetService<IUnitOfWork>(),
+                NullLogger<ServiceBase<Campania>>.Instance,
+                GetService<IUserContext>(),
+                TenantAccessor,
+                GetService<IPlanLicenciaService>());
+
+            var result = await service.CreateAsync(NuevaCampaniaConLotes("Campaña inválida"));
+
+            Assert.False(result.Success);
+            Assert.Contains("Validación fallida", result.ErrorMessage);
+            Assert.Equal(0, await DbContext.Campanias.CountAsync());
+        }
+
+        [Fact]
+        public async Task CreateAsync_PlanValidationException_DevuelveDatabaseErrorYNoPersiste()
+        {
+            await SembrarLicenciaAsync();
+            await AddTestDataAsync(new Campo { Id = 1, Nombre = "Campo", IdLicencia = 1 });
+            var plan = new Mock<IPlanLicenciaService>();
+            plan.Setup(p => p.ValidarCamposDeLotesAsync(It.IsAny<IReadOnlyCollection<Lote>>()))
+                .ReturnsAsync(OperationResult.SuccessResult());
+            plan.Setup(p => p.ValidarCreacionLotesAsync(It.IsAny<IReadOnlyCollection<Lote>>()))
+                .ThrowsAsync(new InvalidOperationException("base caída"));
+            var service = new CampaniaService(
+                GetService<IUnitOfWork>(),
+                NullLogger<ServiceBase<Campania>>.Instance,
+                GetService<IUserContext>(),
+                TenantAccessor,
+                plan.Object);
+            var campania = NuevaCampaniaConLotes("Campaña error", CrearLotesAnidados(1));
+
+            var result = await service.CreateAsync(campania);
+
+            Assert.False(result.Success);
+            Assert.Equal("DATABASE_ERROR", result.ErrorCode);
+            Assert.Equal(0, await DbContext.Campanias.CountAsync());
+        }
+
+        [Fact]
+        public async Task CreateRangeAsync_PlanValidationException_DevuelveDatabaseErrorYNoPersiste()
+        {
+            await SembrarLicenciaAsync();
+            await AddTestDataAsync(new Campo { Id = 1, Nombre = "Campo", IdLicencia = 1 });
+            var plan = new Mock<IPlanLicenciaService>();
+            plan.Setup(p => p.ValidarCamposDeLotesAsync(It.IsAny<IReadOnlyCollection<Lote>>()))
+                .ReturnsAsync(OperationResult.SuccessResult());
+            plan.Setup(p => p.ValidarCreacionLotesAsync(It.IsAny<IReadOnlyCollection<Lote>>()))
+                .ThrowsAsync(new InvalidOperationException("base caída"));
+            var service = new CampaniaService(
+                GetService<IUnitOfWork>(),
+                NullLogger<ServiceBase<Campania>>.Instance,
+                GetService<IUserContext>(),
+                TenantAccessor,
+                plan.Object);
+            var campanias = new List<Campania>
+            {
+                NuevaCampaniaConLotes("Campaña error", CrearLotesAnidados(1))
+            };
+
+            var result = await service.CreateRangeAsync(campanias);
+
+            Assert.False(result.Success);
+            Assert.Equal("DATABASE_ERROR", result.ErrorCode);
+            Assert.Equal(0, await DbContext.Campanias.CountAsync());
         }
     }
 }

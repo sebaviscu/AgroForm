@@ -1,6 +1,7 @@
 using AgroForm.Business.Contracts;
 using AgroForm.Web.Models;
 using AgroForm.Web.Models.IndexVM;
+using Mapster;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Diagnostics;
@@ -14,13 +15,20 @@ public class HomeController : Controller
     private readonly IMonedaService _monedaService;
     private readonly IActividadService _actividadService;
     private readonly IGastoService _gastoService;
+    private readonly IOnboardingService _onboardingService;
 
-    public HomeController(ILogger<HomeController> logger, IMonedaService monedaService, IActividadService actividadService, IGastoService gastoService)
+    public HomeController(
+        ILogger<HomeController> logger,
+        IMonedaService monedaService,
+        IActividadService actividadService,
+        IGastoService gastoService,
+        IOnboardingService onboardingService)
     {
         _logger = logger;
         _monedaService = monedaService;
         _actividadService = actividadService;
         _gastoService = gastoService;
+        _onboardingService = onboardingService;
     }
 
     public async Task<IActionResult> Index()
@@ -57,6 +65,10 @@ public class HomeController : Controller
 
         if (acopioResult.Success)
             vm.CargarAcopiosDesdeDatos(acopioResult.Data);
+
+        var onboardingResult = await _onboardingService.ObtenerOnboardingAsync();
+        if (onboardingResult.Success && onboardingResult.Data != null)
+            vm.Onboarding = onboardingResult.Data.Adapt<OnboardingVM>();
 
         return View(vm);
     }

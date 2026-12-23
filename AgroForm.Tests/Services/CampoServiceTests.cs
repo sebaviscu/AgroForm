@@ -1,8 +1,11 @@
 using Microsoft.EntityFrameworkCore;
 using AgroForm.Business.Services;
 using AgroForm.Business.Contracts;
+using AgroForm.Data.DBContext;
 using AgroForm.Model;
 using AgroForm.Model.Actividades;
+using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
 using Xunit;
 
 namespace AgroForm.Tests.Services
@@ -482,6 +485,603 @@ namespace AgroForm.Tests.Services
             // Assert
             Assert.False(result.Success);
             Assert.Equal("NOT_FOUND", result.ErrorCode);
+        }
+
+        // ============================================================
+        // Límites del Plan Gratuito
+        // ============================================================
+
+        private Task SembrarLicenciaAsync(bool esPlanGratuito = true)
+            => AddTestDataAsync(new Licencia
+            {
+                Id = 1,
+                RazonSocial = "Licencia test",
+                Activo = true,
+                EsPlanGratuito = esPlanGratuito
+            });
+
+        [Fact]
+        public async Task CreateAsync_PlanGratuitoConCampoExistente_RechazaYNoPersiste()
+        {
+            await SembrarLicenciaAsync();
+            await AddTestDataAsync(new Campo { Id = 1, Nombre = "Campo existente", IdLicencia = 1 });
+
+            var result = await _campoService.CreateAsync(new Campo { Nombre = "Segundo campo" });
+
+            Assert.False(result.Success);
+            Assert.Equal("PLAN_LIMIT", result.ErrorCode);
+            Assert.Contains("1 campo", result.ErrorMessage);
+            Assert.Equal(1, await DbContext.Campos.CountAsync(c => c.IdLicencia == 1));
+        }
+
+        [Fact]
+        public async Task CreateAsync_PlanGratuitoSuperficieMayorA200_RechazaYNoPersiste()
+        {
+            await SembrarLicenciaAsync();
+
+            var result = await _campoService.CreateAsync(new Campo
+            {
+                Nombre = "Campo grande",
+                SuperficieHectareas = 250
+            });
+
+            Assert.False(result.Success);
+            Assert.Equal("PLAN_LIMIT", result.ErrorCode);
+            Assert.Contains("200 ha", result.ErrorMessage);
+            Assert.Equal(0, await DbContext.Campos.CountAsync());
+        }
+
+        [Fact]
+        public async Task CreateAsync_PlanNoGratuito_PermiteVariosCampos()
+        {
+            await SembrarLicenciaAsync(esPlanGratuito: false);
+            await AddTestDataAsync(new Campo { Id = 1, Nombre = "Campo existente", IdLicencia = 1 });
+
+            var result = await _campoService.CreateAsync(new Campo
+            {
+                Nombre = "Segundo campo",
+                SuperficieHectareas = 500
+            });
+
+            Assert.True(result.Success);
+            Assert.Equal(2, await DbContext.Campos.CountAsync(c => c.IdLicencia == 1));
+        }
+
+        [Fact]
+        public async Task CreateRangeAsync_PlanGratuito_UnCampoPermite()
+        {
+            await SembrarLicenciaAsync();
+
+            var result = await _campoService.CreateRangeAsync(new List<Campo>
+            {
+                new() { Nombre = "Campo único", SuperficieHectareas = 100 }
+            });
+
+            Assert.True(result.Success);
+            Assert.Single(result.Data);
+        }
+
+        [Fact]
+        public async Task CreateRangeAsync_PlanGratuito_DosCamposRechazaYNoPersiste()
+        {
+            await SembrarLicenciaAsync();
+
+            var result = await _campoService.CreateRangeAsync(new List<Campo>
+            {
+                new() { Nombre = "Campo 1" },
+                new() { Nombre = "Campo 2" }
+            });
+
+            Assert.False(result.Success);
+            Assert.Equal("PLAN_LIMIT", result.ErrorCode);
+            Assert.Equal(0, await DbContext.Campos.CountAsync());
+        }
+
+        [Fact]
+        public async Task UpdateAsync_PlanGratuito_MismoCampoPermite()
+        {
+            await SembrarLicenciaAsync();
+            await AddTestDataAsync(new Campo
+            {
+                Id = 1,
+                Nombre = "Campo original",
+                SuperficieHectareas = 100,
+                IdLicencia = 1
+            });
+
+            var result = await _campoService.UpdateAsync(new Campo
+            {
+                Id = 1,
+                Nombre = "Campo actualizado",
+                SuperficieHectareas = 200
+            });
+
+            Assert.True(result.Success);
+            Assert.Equal(200, result.Data!.SuperficieHectareas);
+        }
+
+        [Fact]
+        public async Task UpdateAsync_PlanGratuitoSuperficieMayorA200_RechazaYNoModifica()
+        {
+            await SembrarLicenciaAsync();
+            await AddTestDataAsync(new Campo
+            {
+                Id = 1,
+                Nombre = "Campo original",
+                SuperficieHectareas = 100,
+                IdLicencia = 1
+            });
+
+            var result = await _campoService.UpdateAsync(new Campo
+            {
+                Id = 1,
+                Nombre = "Campo actualizado",
+                SuperficieHectareas = 250
+            });
+
+            Assert.False(result.Success);
+            Assert.Equal("PLAN_LIMIT", result.ErrorCode);
+            var guardado = await DbContext.Campos.AsNoTracking().SingleAsync(c => c.Id == 1);
+            Assert.Equal("Campo original", guardado.Nombre);
+            Assert.Equal(100, guardado.SuperficieHectareas);
+        }
+
+        // ============================================================
+        // Lotes anidados, superficies inválidas y rangos
+        // ============================================================
+
+        private Task SembrarCampaniaAsync(int id = 1, int idLicencia = 1)
+            => AddTestDataAsync(new Campania
+            {
+                Id = id,
+                Nombre = $"Campaña {id}",
+                IdLicencia = idLicencia,
+                FechaInicio = TimeHelper.GetArgentinaTime()
+            });
+
+        private static List<Lote> CrearLotes(int cantidad, decimal? superficie = null)
+            => Enumerable.Range(1, cantidad)
+                .Select(i => new Lote
+                {
+                    Nombre = $"Lote {i}",
+                    SuperficieHectareas = superficie
+                })
+                .ToList();
+
+        private CampoService CrearServicioConUsuario(int? idLicencia, int? idCampania)
+        {
+            var user = new Mock<IUserContext>();
+            user.SetupGet(u => u.IdLicencia).Returns(idLicencia);
+            user.SetupGet(u => u.IdCampaña).Returns(idCampania);
+            user.SetupGet(u => u.IdUsuario).Returns(1);
+            user.SetupGet(u => u.UserName).Returns("testuser");
+            user.SetupGet(u => u.IsSuperAdmin).Returns(false);
+
+            return new CampoService(
+                GetService<IUnitOfWork>(),
+                NullLogger<ServiceBase<Campo>>.Instance,
+                user.Object,
+                new PlanLicenciaService(GetService<IUnitOfWork>(), NullLogger<PlanLicenciaService>.Instance, user.Object));
+        }
+
+        [Fact]
+        public async Task CreateAsync_ConLotesAnidadosDentroDelLimite_Permite()
+        {
+            await SembrarLicenciaAsync();
+            await SembrarCampaniaAsync();
+            var campo = new Campo
+            {
+                Nombre = "Campo con lotes",
+                SuperficieHectareas = 100,
+                Lotes = CrearLotes(2, 50)
+            };
+
+            var result = await _campoService.CreateAsync(campo);
+
+            Assert.True(result.Success, result.ErrorMessage);
+            Assert.Equal(2, result.Data!.Lotes.Count);
+            Assert.Equal(2, await DbContext.Lotes.CountAsync());
+            var lotes = await DbContext.Lotes.AsNoTracking().ToListAsync();
+            Assert.All(lotes, l =>
+            {
+                Assert.Equal(result.Data.Id, l.IdCampo);
+                Assert.Equal(1, l.IdCampania);
+                Assert.Equal(1, l.IdLicencia);
+            });
+        }
+
+        [Fact]
+        public async Task CreateAsync_ConLotesAnidadosExcedenCantidad_RechazaYNoPersiste()
+        {
+            await SembrarLicenciaAsync();
+            await SembrarCampaniaAsync();
+            var campo = new Campo
+            {
+                Nombre = "Campo con 11 lotes",
+                Lotes = CrearLotes(11)
+            };
+
+            var result = await _campoService.CreateAsync(campo);
+
+            Assert.False(result.Success);
+            Assert.Equal("PLAN_LIMIT", result.ErrorCode);
+            Assert.Contains("10 lotes", result.ErrorMessage);
+            Assert.Equal(0, await DbContext.Campos.CountAsync());
+            Assert.Equal(0, await DbContext.Lotes.CountAsync());
+        }
+
+        [Fact]
+        public async Task CreateAsync_ConLotesAnidadosExcedenSuperficie_RechazaYNoPersiste()
+        {
+            await SembrarLicenciaAsync();
+            await SembrarCampaniaAsync();
+            var campo = new Campo
+            {
+                Nombre = "Campo con lotes grandes",
+                Lotes = new List<Lote>
+                {
+                    new() { Nombre = "Lote 1", SuperficieHectareas = 150 },
+                    new() { Nombre = "Lote 2", SuperficieHectareas = 60 }
+                }
+            };
+
+            var result = await _campoService.CreateAsync(campo);
+
+            Assert.False(result.Success);
+            Assert.Equal("PLAN_LIMIT", result.ErrorCode);
+            Assert.Contains("200 ha", result.ErrorMessage);
+            Assert.Equal(0, await DbContext.Campos.CountAsync());
+            Assert.Equal(0, await DbContext.Lotes.CountAsync());
+        }
+
+        [Fact]
+        public async Task CreateAsync_ConLotesAnidadosIdCampaniaAjena_RechazaYNoPersiste()
+        {
+            await SembrarLicenciaAsync();
+            await SembrarCampaniaAsync();
+            var campo = new Campo
+            {
+                Nombre = "Campo con lote ajeno",
+                Lotes = new List<Lote>
+                {
+                    new() { Nombre = "Lote ajeno", SuperficieHectareas = 10, IdCampania = 2 }
+                }
+            };
+
+            var result = await _campoService.CreateAsync(campo);
+
+            Assert.False(result.Success);
+            Assert.Equal("VALIDATION_ERROR", result.ErrorCode);
+            Assert.Equal(0, await DbContext.Campos.CountAsync());
+            Assert.Equal(0, await DbContext.Lotes.CountAsync());
+        }
+
+        [Fact]
+        public async Task CreateAsync_ConLotesAnidadosSinCampaniaActiva_Rechaza()
+        {
+            await SembrarLicenciaAsync();
+            var service = CrearServicioConUsuario(1, null);
+            var campo = new Campo
+            {
+                Nombre = "Campo sin campaña",
+                Lotes = CrearLotes(1, 10)
+            };
+
+            var result = await service.CreateAsync(campo);
+
+            Assert.False(result.Success);
+            Assert.Equal("NO_CAMPAIGN", result.ErrorCode);
+            Assert.Equal(0, await DbContext.Campos.CountAsync());
+        }
+
+        [Fact]
+        public async Task CreateAsync_ConLotesAnidadosCampaniaActivaAjena_Rechaza()
+        {
+            await SembrarLicenciaAsync();
+            await SembrarCampaniaAsync(id: 2, idLicencia: 2);
+            var service = CrearServicioConUsuario(1, 2);
+            var campo = new Campo
+            {
+                Nombre = "Campo campaña ajena",
+                Lotes = CrearLotes(1, 10)
+            };
+
+            var result = await service.CreateAsync(campo);
+
+            Assert.False(result.Success);
+            Assert.Equal("VALIDATION_ERROR", result.ErrorCode);
+            Assert.Equal(0, await DbContext.Campos.CountAsync());
+        }
+
+        [Fact]
+        public async Task CreateAsync_ConLoteAnidadoSuperficieNegativa_Rechaza()
+        {
+            await SembrarLicenciaAsync();
+            await SembrarCampaniaAsync();
+            var campo = new Campo
+            {
+                Nombre = "Campo con lote negativo",
+                Lotes = CrearLotes(1, -5)
+            };
+
+            var result = await _campoService.CreateAsync(campo);
+
+            Assert.False(result.Success);
+            Assert.Equal("VALIDATION_ERROR", result.ErrorCode);
+            Assert.Equal(0, await DbContext.Campos.CountAsync());
+        }
+
+        [Fact]
+        public async Task CreateRangeAsync_ConLotesAnidadosDentroDelLimite_Permite()
+        {
+            await SembrarLicenciaAsync();
+            await SembrarCampaniaAsync();
+            var campo = new Campo
+            {
+                Nombre = "Campo rango",
+                Lotes = CrearLotes(2, 50)
+            };
+
+            var result = await _campoService.CreateRangeAsync(new List<Campo> { campo });
+
+            Assert.True(result.Success, result.ErrorMessage);
+            Assert.Equal(2, await DbContext.Lotes.CountAsync());
+        }
+
+        [Fact]
+        public async Task CreateRangeAsync_ConLotesAnidadosExcedidos_RechazaYNoPersiste()
+        {
+            await SembrarLicenciaAsync();
+            await SembrarCampaniaAsync();
+            var campo = new Campo
+            {
+                Nombre = "Campo rango excedido",
+                Lotes = CrearLotes(11)
+            };
+
+            var result = await _campoService.CreateRangeAsync(new List<Campo> { campo });
+
+            Assert.False(result.Success);
+            Assert.Equal("PLAN_LIMIT", result.ErrorCode);
+            Assert.Equal(0, await DbContext.Campos.CountAsync());
+            Assert.Equal(0, await DbContext.Lotes.CountAsync());
+        }
+
+        [Fact]
+        public async Task UpdateRangeAsync_PlanGratuitoMismoCampo_Permite()
+        {
+            await SembrarLicenciaAsync();
+            await AddTestDataAsync(new Campo
+            {
+                Id = 1,
+                Nombre = "Campo original",
+                SuperficieHectareas = 100,
+                IdLicencia = 1
+            });
+
+            var result = await _campoService.UpdateRangeAsync(new List<Campo>
+            {
+                new() { Id = 1, Nombre = "Campo actualizado", SuperficieHectareas = 150 }
+            });
+
+            Assert.True(result.Success, result.ErrorMessage);
+            var guardado = await DbContext.Campos.AsNoTracking().SingleAsync(c => c.Id == 1);
+            Assert.Equal("Campo actualizado", guardado.Nombre);
+            Assert.Equal(150, guardado.SuperficieHectareas);
+        }
+
+        [Fact]
+        public async Task UpdateRangeAsync_PlanGratuitoSuperficieMayorA200_RechazaYNoModifica()
+        {
+            await SembrarLicenciaAsync();
+            await AddTestDataAsync(new Campo
+            {
+                Id = 1,
+                Nombre = "Campo original",
+                SuperficieHectareas = 100,
+                IdLicencia = 1
+            });
+
+            var result = await _campoService.UpdateRangeAsync(new List<Campo>
+            {
+                new() { Id = 1, Nombre = "Campo actualizado", SuperficieHectareas = 250 }
+            });
+
+            Assert.False(result.Success);
+            Assert.Equal("PLAN_LIMIT", result.ErrorCode);
+            var guardado = await DbContext.Campos.AsNoTracking().SingleAsync(c => c.Id == 1);
+            Assert.Equal("Campo original", guardado.Nombre);
+        }
+
+        [Fact]
+        public async Task UpdateRangeAsync_SuperficieNegativa_Rechaza()
+        {
+            await SembrarLicenciaAsync();
+            await AddTestDataAsync(new Campo { Id = 1, Nombre = "Campo", SuperficieHectareas = 100, IdLicencia = 1 });
+
+            var result = await _campoService.UpdateRangeAsync(new List<Campo>
+            {
+                new() { Id = 1, Nombre = "Campo", SuperficieHectareas = -1 }
+            });
+
+            Assert.False(result.Success);
+            Assert.Equal("VALIDATION_ERROR", result.ErrorCode);
+        }
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(-10)]
+        public async Task CreateAsync_SuperficieCeroONegativa_Rechaza(decimal superficie)
+        {
+            await SembrarLicenciaAsync();
+
+            var result = await _campoService.CreateAsync(new Campo
+            {
+                Nombre = "Campo inválido",
+                SuperficieHectareas = superficie
+            });
+
+            Assert.False(result.Success);
+            Assert.Equal("VALIDATION_ERROR", result.ErrorCode);
+            Assert.Equal(0, await DbContext.Campos.CountAsync());
+        }
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(-10)]
+        public async Task UpdateAsync_SuperficieCeroONegativa_Rechaza(decimal superficie)
+        {
+            await SembrarLicenciaAsync();
+            await AddTestDataAsync(new Campo { Id = 1, Nombre = "Campo", SuperficieHectareas = 100, IdLicencia = 1 });
+
+            var result = await _campoService.UpdateAsync(new Campo
+            {
+                Id = 1,
+                Nombre = "Campo",
+                SuperficieHectareas = superficie
+            });
+
+            Assert.False(result.Success);
+            Assert.Equal("VALIDATION_ERROR", result.ErrorCode);
+        }
+
+        [Fact]
+        public async Task CreateRangeAsync_SuperficieCero_RechazaYNoPersiste()
+        {
+            await SembrarLicenciaAsync();
+
+            var result = await _campoService.CreateRangeAsync(new List<Campo>
+            {
+                new() { Nombre = "Campo inválido", SuperficieHectareas = 0 }
+            });
+
+            Assert.False(result.Success);
+            Assert.Equal("VALIDATION_ERROR", result.ErrorCode);
+            Assert.Equal(0, await DbContext.Campos.CountAsync());
+        }
+
+        [Fact]
+        public async Task ValidateAsync_SuperficieCeroONegativa_RechazaYPositivaONula_Permite()
+        {
+            var negativa = await _campoService.ValidateAsync(new Campo { SuperficieHectareas = -1 });
+            var cero = await _campoService.ValidateAsync(new Campo { SuperficieHectareas = 0 });
+            var positiva = await _campoService.ValidateAsync(new Campo { SuperficieHectareas = 10 });
+            var nula = await _campoService.ValidateAsync(new Campo { SuperficieHectareas = null });
+
+            Assert.False(negativa.Success);
+            Assert.False(cero.Success);
+            Assert.Equal("VALIDATION_ERROR", negativa.ErrorCode);
+            Assert.True(positiva.Success);
+            Assert.True(nula.Success);
+        }
+
+        [Fact]
+        public async Task CreateAsync_ConLoteAnidadoCampoNavegacionNoCreaCampoExtra()
+        {
+            await SembrarLicenciaAsync();
+            await SembrarCampaniaAsync();
+            var campo = new Campo
+            {
+                Nombre = "Campo real",
+                SuperficieHectareas = 100,
+                Lotes = new List<Lote>
+                {
+                    new()
+                    {
+                        Nombre = "Lote con campo falso",
+                        SuperficieHectareas = 50,
+                        Campo = new Campo { Nombre = "Campo falso", SuperficieHectareas = 1000, IdLicencia = 1 }
+                    }
+                }
+            };
+
+            var result = await _campoService.CreateAsync(campo);
+
+            Assert.True(result.Success, result.ErrorMessage);
+            Assert.Equal(1, await DbContext.Campos.CountAsync());
+            var campoReal = await DbContext.Campos.AsNoTracking().SingleAsync();
+            Assert.Equal("Campo real", campoReal.Nombre);
+            Assert.Equal(100, campoReal.SuperficieHectareas);
+            var lote = await DbContext.Lotes.AsNoTracking().SingleAsync();
+            Assert.Equal(result.Data!.Id, lote.IdCampo);
+        }
+
+        [Fact]
+        public async Task CreateRangeAsync_ConLoteAnidadoCampoNavegacionNoCreaCampoExtra()
+        {
+            await SembrarLicenciaAsync();
+            await SembrarCampaniaAsync();
+            var campo = new Campo
+            {
+                Nombre = "Campo real",
+                Lotes = new List<Lote>
+                {
+                    new()
+                    {
+                        Nombre = "Lote",
+                        SuperficieHectareas = 10,
+                        Campo = new Campo { Nombre = "Campo falso", SuperficieHectareas = 1000, IdLicencia = 1 }
+                    }
+                }
+            };
+
+            var result = await _campoService.CreateRangeAsync(new List<Campo> { campo });
+
+            Assert.True(result.Success, result.ErrorMessage);
+            Assert.Equal(1, await DbContext.Campos.CountAsync());
+            Assert.Equal(1, await DbContext.Lotes.CountAsync());
+        }
+
+        [Fact]
+        public async Task CreateAsync_ConNull_DevuelveValidationError()
+        {
+            var result = await _campoService.CreateAsync(null!);
+
+            Assert.False(result.Success);
+            Assert.Equal("VALIDATION_ERROR", result.ErrorCode);
+        }
+
+        [Fact]
+        public async Task CreateAsync_ConLoteNuloEnLotes_DevuelveValidationErrorYNoPersiste()
+        {
+            await SembrarLicenciaAsync();
+            await SembrarCampaniaAsync();
+            var campo = new Campo
+            {
+                Nombre = "Campo con lote nulo",
+                Lotes = new List<Lote> { null! }
+            };
+
+            var result = await _campoService.CreateAsync(campo);
+
+            Assert.False(result.Success);
+            Assert.Equal("VALIDATION_ERROR", result.ErrorCode);
+            Assert.Equal(0, await DbContext.Campos.CountAsync());
+            Assert.Equal(0, await DbContext.Lotes.CountAsync());
+        }
+
+        [Fact]
+        public async Task OperacionesConNull_DevuelvenValidationError()
+        {
+            var createRangeNull = await _campoService.CreateRangeAsync(null!);
+            var createRangeElementoNull = await _campoService.CreateRangeAsync(new List<Campo> { null! });
+            var updateNull = await _campoService.UpdateAsync(null!);
+            var updateRangeNull = await _campoService.UpdateRangeAsync(null!);
+            var updateRangeElementoNull = await _campoService.UpdateRangeAsync(new List<Campo> { null! });
+            var validateNull = await _campoService.ValidateAsync(null!);
+
+            Assert.False(createRangeNull.Success);
+            Assert.Equal("VALIDATION_ERROR", createRangeNull.ErrorCode);
+            Assert.False(createRangeElementoNull.Success);
+            Assert.Equal("VALIDATION_ERROR", createRangeElementoNull.ErrorCode);
+            Assert.False(updateNull.Success);
+            Assert.Equal("VALIDATION_ERROR", updateNull.ErrorCode);
+            Assert.False(updateRangeNull.Success);
+            Assert.Equal("VALIDATION_ERROR", updateRangeNull.ErrorCode);
+            Assert.False(updateRangeElementoNull.Success);
+            Assert.Equal("VALIDATION_ERROR", updateRangeElementoNull.ErrorCode);
+            Assert.False(validateNull.Success);
+            Assert.Equal("VALIDATION_ERROR", validateNull.ErrorCode);
         }
     }
 }

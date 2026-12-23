@@ -5,7 +5,14 @@
     ViewData["Title"] = "Inicio";
 }
 
+<link rel="stylesheet" href="~/css/onboarding.css" asp-append-version="true" />
+
 <div class="container-fluid">
+    @if (Model.Onboarding != null)
+    {
+        @await Html.PartialAsync("_Onboarding", Model.Onboarding)
+    }
+
     <!-- Stats Section -->
     <div class="row g-3 mb-4">
         <!-- Cotización del Dólar -->

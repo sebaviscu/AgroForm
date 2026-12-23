@@ -215,6 +215,7 @@ namespace AgroForm.Tests.Services
                 Assert.True(licencia.Activo);
                 Assert.False(licencia.EsPrueba);
                 Assert.Null(licencia.FechaFinPrueba);
+                Assert.True(licencia.EsPlanGratuito);
                 Assert.Equal(TipoLicenciaEnum.Basica, licencia.TipoLicencia);
                 Assert.Equal("Estancia La Esperanza", licencia.RazonSocial);
                 Assert.Equal("Juan Pérez", licencia.NombreContacto);

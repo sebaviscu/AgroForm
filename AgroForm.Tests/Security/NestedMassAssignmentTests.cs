@@ -102,6 +102,7 @@ namespace AgroForm.Tests.Security
             var lote = capturado.Lotes[0];
             Assert.Equal(0, lote.Id);
             Assert.Equal("Lote anidado", lote.Nombre);
+            Assert.Equal(0, lote.IdCampania);
             Assert.Null(lote.IdLicencia);
             Assert.Null(lote.RegistrationDate);
             Assert.Null(lote.RegistrationUser);
@@ -124,12 +125,21 @@ namespace AgroForm.Tests.Security
                 .Callback<List<Lote>>(lotes => lotesCreados = lotes)
                 .ReturnsAsync((List<Lote> lotes) => OperationResult<List<Lote>>.SuccessResult(lotes));
 
+            var planLicenciaService = new Mock<IPlanLicenciaService>();
+            planLicenciaService
+                .Setup(p => p.ValidarCamposDeLotesAsync(It.IsAny<IReadOnlyCollection<Lote>>()))
+                .ReturnsAsync(OperationResult.SuccessResult());
+            planLicenciaService
+                .Setup(p => p.ValidarCreacionLotesAsync(It.IsAny<IReadOnlyCollection<Lote>>()))
+                .ReturnsAsync(OperationResult.SuccessResult());
+
             var controller = new CampaniaController(
                 Mock.Of<ILogger<CampaniaController>>(),
                 service.Object,
                 loteService.Object,
                 new Mock<ICierreCampaniaService>(MockBehavior.Strict).Object,
-                new Mock<IUserContext>(MockBehavior.Strict).Object);
+                new Mock<IUserContext>(MockBehavior.Strict).Object,
+                planLicenciaService.Object);
             Configurar(controller);
 
             var resultado = await controller.Update(new CampaniaVM

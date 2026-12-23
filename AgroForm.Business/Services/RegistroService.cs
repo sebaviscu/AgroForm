@@ -126,6 +126,7 @@ namespace AgroForm.Business.Services
                         Activo = true,
                         EsPrueba = false,
                         FechaFinPrueba = null,
+                        EsPlanGratuito = true,
                         RegistrationDate = now,
                         RegistrationUser = UsuarioAuditoria
                     };

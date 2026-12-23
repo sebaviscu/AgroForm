@@ -1588,8 +1588,10 @@ namespace AgroForm.Tests.Services
             var inner = GetService<IUnitOfWork>();
             var user = GetService<IUserContext>();
             var uow = new UnitOfWorkQueFalla(inner, 3);
-            var campoService = new CampoService(uow, NullLogger<ServiceBase<Campo>>.Instance, user);
-            var loteService = new LoteService(uow, NullLogger<LoteService>.Instance, user);
+            var campoService = new CampoService(uow, NullLogger<ServiceBase<Campo>>.Instance, user,
+                new PlanLicenciaService(uow, NullLogger<PlanLicenciaService>.Instance, user));
+            var loteService = new LoteService(uow, NullLogger<LoteService>.Instance, user,
+                new PlanLicenciaService(uow, NullLogger<PlanLicenciaService>.Instance, user));
             var servicio = new ImportacionService(
                 uow, campoService, loteService, user, GetService<IConfiguration>(),
                 NullLogger<ImportacionService>.Instance);
@@ -1624,8 +1626,10 @@ namespace AgroForm.Tests.Services
             var inner = GetService<IUnitOfWork>();
             var user = GetService<IUserContext>();
             var uow = new UnitOfWorkQueFalla(inner, 3, 4);
-            var campoService = new CampoService(uow, NullLogger<ServiceBase<Campo>>.Instance, user);
-            var loteService = new LoteService(uow, NullLogger<LoteService>.Instance, user);
+            var campoService = new CampoService(uow, NullLogger<ServiceBase<Campo>>.Instance, user,
+                new PlanLicenciaService(uow, NullLogger<PlanLicenciaService>.Instance, user));
+            var loteService = new LoteService(uow, NullLogger<LoteService>.Instance, user,
+                new PlanLicenciaService(uow, NullLogger<PlanLicenciaService>.Instance, user));
             var servicio = new ImportacionService(
                 uow, campoService, loteService, user, GetService<IConfiguration>(),
                 NullLogger<ImportacionService>.Instance);
@@ -2037,8 +2041,10 @@ namespace AgroForm.Tests.Services
             var inner = GetService<IUnitOfWork>();
             var user = GetService<IUserContext>();
             var uow = new UnitOfWorkQueFalla(inner, 1);
-            var campoService = new CampoService(uow, NullLogger<ServiceBase<Campo>>.Instance, user);
-            var loteService = new LoteService(uow, NullLogger<LoteService>.Instance, user);
+            var campoService = new CampoService(uow, NullLogger<ServiceBase<Campo>>.Instance, user,
+                new PlanLicenciaService(uow, NullLogger<PlanLicenciaService>.Instance, user));
+            var loteService = new LoteService(uow, NullLogger<LoteService>.Instance, user,
+                new PlanLicenciaService(uow, NullLogger<PlanLicenciaService>.Instance, user));
             var servicio = new ImportacionService(
                 uow, campoService, loteService, user, GetService<IConfiguration>(),
                 NullLogger<ImportacionService>.Instance);
@@ -2069,8 +2075,10 @@ namespace AgroForm.Tests.Services
             var inner = GetService<IUnitOfWork>();
             var user = GetService<IUserContext>();
             var uow = new UnitOfWorkQueFalla(inner, 2);
-            var campoService = new CampoService(uow, NullLogger<ServiceBase<Campo>>.Instance, user);
-            var loteService = new LoteService(uow, NullLogger<LoteService>.Instance, user);
+            var campoService = new CampoService(uow, NullLogger<ServiceBase<Campo>>.Instance, user,
+                new PlanLicenciaService(uow, NullLogger<PlanLicenciaService>.Instance, user));
+            var loteService = new LoteService(uow, NullLogger<LoteService>.Instance, user,
+                new PlanLicenciaService(uow, NullLogger<PlanLicenciaService>.Instance, user));
             var servicio = new ImportacionService(
                 uow, campoService, loteService, user, GetService<IConfiguration>(),
                 NullLogger<ImportacionService>.Instance);
@@ -2165,6 +2173,108 @@ namespace AgroForm.Tests.Services
             Assert.All(resultados, r => Assert.True(r.Success, r.ErrorMessage));
             Assert.Equal(0, ImportacionService.ConfirmacionesActivas);
             Assert.Equal(0, ImportacionService.ReferenciasConfirmacion("1:1"));
+        }
+
+        [Fact]
+        public async Task ConfirmarAsync_PlanGratuito_RespetaLimiteDeUnCampo()
+        {
+            await AddTestDataAsync(new Licencia
+            {
+                Id = 1,
+                RazonSocial = "Licencia gratis",
+                Activo = true,
+                EsPlanGratuito = true
+            });
+            await SeedCampaniaAsync();
+            var servicio = CrearServicio();
+            var csv = "Campo,Lote,Latitud,Longitud\n" +
+                      "Campo A,Lote A,-34,-58\n" +
+                      "Campo B,Lote B,-34,-58\n";
+
+            var result = await servicio.ConfirmarAsync("gratis.csv", Utf8(csv));
+
+            Assert.True(result.Success);
+            Assert.Equal(1, result.Data!.CamposCreados);
+            Assert.Equal(1, result.Data.LotesCreados);
+            Assert.Equal(1, result.Data.Errores);
+            Assert.Equal("Error", result.Data.Filas[1].Estado);
+            Assert.Contains("1 campo", result.Data.Filas[1].Mensaje);
+            Assert.Equal(1, await DbContext.Campos.CountAsync());
+            Assert.Equal(1, await DbContext.Lotes.CountAsync());
+        }
+
+        [Fact]
+        public async Task ConfirmarAsync_PlanGratuito_RespetaLimiteDeDiezLotes()
+        {
+            await AddTestDataAsync(new Licencia
+            {
+                Id = 1,
+                RazonSocial = "Licencia gratis",
+                Activo = true,
+                EsPlanGratuito = true
+            });
+            await SeedCampaniaAsync();
+            await AddTestDataAsync(new Campo { Id = 1, Nombre = "Campo Existente", IdLicencia = 1, Latitud = 0, Longitud = 0 });
+            var servicio = CrearServicio();
+            var csv = "Campo,Lote\n" +
+                      string.Join("\n", Enumerable.Range(1, 11).Select(i => $"Campo Existente,Lote {i}")) +
+                      "\n";
+
+            var result = await servicio.ConfirmarAsync("gratis-lotes.csv", Utf8(csv));
+
+            Assert.True(result.Success);
+            Assert.Equal(0, result.Data!.CamposCreados);
+            Assert.Equal(10, result.Data.LotesCreados);
+            Assert.Equal(1, result.Data.Errores);
+            Assert.Contains("10 lotes", result.Data.Filas[10].Mensaje);
+            Assert.Equal(10, await DbContext.Lotes.CountAsync());
+        }
+
+        [Fact]
+        public async Task ConfirmarAsync_PlanGratuito_RespetaLimiteDeSuperficie()
+        {
+            await AddTestDataAsync(new Licencia
+            {
+                Id = 1,
+                RazonSocial = "Licencia gratis",
+                Activo = true,
+                EsPlanGratuito = true
+            });
+            await SeedCampaniaAsync();
+            await AddTestDataAsync(new Campo { Id = 1, Nombre = "Campo Existente", IdLicencia = 1, Latitud = 0, Longitud = 0 });
+            var servicio = CrearServicio();
+            var csv = "Campo,Lote,Superficie (Ha)\n" +
+                      "Campo Existente,Lote 1,150\n" +
+                      "Campo Existente,Lote 2,60\n";
+
+            var result = await servicio.ConfirmarAsync("gratis-ha.csv", Utf8(csv));
+
+            Assert.True(result.Success);
+            Assert.Equal(1, result.Data!.LotesCreados);
+            Assert.Equal(1, result.Data.Errores);
+            Assert.Contains("200 ha", result.Data.Filas[1].Mensaje);
+            Assert.Equal(1, await DbContext.Lotes.CountAsync());
+        }
+
+        [Fact]
+        public async Task ConfirmarAsync_SuperficieNegativaOCero_MarcaErrorSinCrear()
+        {
+            await SeedCampaniaAsync();
+            var servicio = CrearServicio();
+            var csv = "Campo,Lote,Superficie (Ha),Latitud,Longitud\n" +
+                      "Campo N,Lote N,-5,-34,-58\n" +
+                      "Campo Z,Lote Z,0,-34,-58\n";
+
+            var result = await servicio.ConfirmarAsync("superficies.csv", Utf8(csv));
+
+            Assert.True(result.Success);
+            Assert.Equal(0, result.Data!.CamposCreados);
+            Assert.Equal(0, result.Data.LotesCreados);
+            Assert.Equal(2, result.Data.Errores);
+            Assert.All(result.Data.Filas, f =>
+                Assert.Contains("superficie debe ser mayor a 0", f.Mensaje));
+            Assert.Equal(0, await DbContext.Campos.CountAsync());
+            Assert.Equal(0, await DbContext.Lotes.CountAsync());
         }
     }
 }

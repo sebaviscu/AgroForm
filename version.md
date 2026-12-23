@@ -7,6 +7,15 @@ conserva como entrada de release y se actualiza al cerrar cada versión.
 
 ## Log de cambios
 
+### 2026-12-22 — Fase 0 / Ola 4 (0.7): onboarding guiado y límites del Plan Gratuito
+
+- **Plan Gratuito "Campo Único":** `Licencia.EsPlanGratuito` (default false; registro público true; `[NonUpdatable]` preservado al editar), `PlanLicenciaService`/`PlanLicenciaLock` con límites 1 campo, 200 ha o 10 lotes, 1 usuario, 1 PDF de cierre por campaña; enforcement en `CampoService`, `LoteService`, `UsuarioService`, `CampaniaService` (incluye lotes anidados), `ImportacionService` y `CierreCampaniaService`/`ReporteController`; validaciones de superficies `<= 0`, pertenencia de referencias, limpieza de navegaciones anidadas (`Lote.Campo`/colecciones) y prevalidación de `CampaniaController.Update`; mensajes `PLAN_LIMIT` mostrados en la UI de Campo/Campaña.
+- **Onboarding:** `OnboardingService` (9 tablas de labor) + `OnboardingVM` nullable + `HomeController`; tarjeta en Home (`_Onboarding.cshtml` + `onboarding.css`) con 5 pasos, progreso, enlaces, estado completado y bloque del Plan Gratuito con límites/uso y CTA de upgrade; `MaxPdfPorCampania` visible.
+- **Revisión (`agroform-reviewer`, 2 pasadas + residuales):** 3 altos + 4 medios + 4 bajos + 1 alto residual (navegación `Lote.Campo`) + 2 bajos corregidos; tests de concurrencia, lotes anidados, superficies negativas, referencias ajenas, `LicenciaService` y las 9 labores.
+- **Archivos nuevos:** `AgroForm.Business/Contracts/{IPlanLicenciaService,PlanLicenciaDto,IOnboardingService,OnboardingDto}.cs`; `AgroForm.Business/Services/{PlanLicenciaService,PlanLicenciaLock,OnboardingService}.cs`; `AgroForm.Web/Models/IndexVM/OnboardingVM.cs`; `Views/Home/_Onboarding.cshtml`; `wwwroot/css/onboarding.css`; tests `AgroForm.Tests/Services/{PlanLicenciaServiceTests,PlanLicenciaLockTests,OnboardingServiceTests}.cs`; `AgroForm.Tests.Integration/PlanGratisIntegrationTests.cs`; `AgroForm.Tests.E2E/js-tests/{onboarding-view,plan-limit-ui}.test.cjs`.
+- **Archivos modificados:** `Licencia.cs`, `RegistroService.cs`, `CampoService.cs`, `LoteService.cs`, `UsuarioService.cs`, `CampaniaService.cs`, `CierreCampaniaService.cs`, `HomeController.cs`, `CampaniaController.cs`, `HomeIndexVM.cs`, `NestedEntitySanitizer.cs`, `Views/Home/Index.cshtml`, `wwwroot/js/views/{campo,campania}.js`, `Script SQL/{base_datos,migracion_2026_12}.sql`, tests y documentación (`plans/plan-fase-0-2026-12.md`, `docs/producto/{hoja-de-ruta,implementacion-0.7-onboarding-limites-2026-12-22}.md`, `version.md`).
+- **Verificación:** `dotnet build AgroForm.sln --nologo` → 0 errores/0 advertencias; unitarios **2071/2071**; integración SQL/RLS **99/99**; JS **397/397**; typecheck y `security-static.spec.ts` 6/6; cobertura coverlet 100% del código nuevo/modificado (517 tests focalizados). No se ejecutó DDL sobre bases existentes ni deploy.
+
 ### 2026-12-22 - Correcciones tras validación externa de health/API keys/grants
 
 - **Revisión externa independiente (`agroform-reviewer`)** del commit `b5a4b6e`: sin hallazgos críticos ni altos; 4 medios y 5 bajos corregidos en este commit.
