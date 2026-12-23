@@ -78,7 +78,7 @@ namespace AgroForm.Web.Controllers
 
         private void ActualizarCookieIdentidadOffline()
         {
-            var userContext = HttpContext?.RequestServices?.GetService(typeof(IUserContext)) as IUserContext;
+            var userContext = HttpContext.RequestServices?.GetService(typeof(IUserContext)) as IUserContext;
             if (userContext != null)
             {
                 OfflineIdentityCookie.Escribir(

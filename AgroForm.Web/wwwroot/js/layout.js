@@ -340,13 +340,15 @@ function escribirCookieIdentidadOffline(identidad) {
         document.cookie = NOMBRE_COOKIE_IDENTIDAD_OFFLINE + '=' + valor
             + '; Path=/; Max-Age=2592000; SameSite=Lax' + seguro;
     } catch (error) {
-        // Sin cookies disponibles: la vista offline igual valida contra el almacenamiento.
+        // Sin cookies disponibles: la vista offline no podrá validar la identidad actual (fail-closed).
     }
 }
 
 function sincronizarIdentidadOfflineLayout() {
     var actual = leerIdentidadActualLayout();
     if (!actual) {
+        // Identidad efectiva incompleta (p. ej. SuperAdmin sin licencia o campaña):
+        // no se toca cookie/datos; login y /Offline/Index/Datos los actualizan.
         return;
     }
     escribirCookieIdentidadOffline(actual);
