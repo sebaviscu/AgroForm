@@ -185,6 +185,7 @@ function cargarDatosEspecificosEditar(datosEspecificos, tipoActividadNombre) {
 
             if (datosEspecificos.idCultivo != null) setSelectWhenReady('#idCultivo', datosEspecificos.idCultivo);
             $('#idCultivo').trigger('change');
+            cargarConsumoStockEditar(datosEspecificos);
 
             break;
 
@@ -218,6 +219,7 @@ function cargarDatosEspecificosEditar(datosEspecificos, tipoActividadNombre) {
             if (datosEspecificos.idUnidadDosis != null) {
                 setUnidadSelectorValue('dosisKgHa', datosEspecificos.idUnidadDosis);
             }
+            cargarConsumoStockEditar(datosEspecificos);
             break;
 
         case 3:
@@ -227,6 +229,7 @@ function cargarDatosEspecificosEditar(datosEspecificos, tipoActividadNombre) {
             if (datosEspecificos.idProductoAgroquimico != null) setSelectWhenReady('#idProductoAgroquimico', datosEspecificos.idProductoAgroquimico);
             if (datosEspecificos.costo != null) $('#costoPulverizacionTotal').val(datosEspecificos.costo);
             if (datosEspecificos.esDolar != null) $('#switchMonedaCostoPulverizacion').prop('checked', !!datosEspecificos.esDolar).trigger('change');
+            cargarConsumoStockEditar(datosEspecificos);
             break;
 
         case 6:
@@ -333,6 +336,82 @@ function cargarDatosEspecificosEditar(datosEspecificos, tipoActividadNombre) {
             if (datosEspecificos.esDolar != null) $('#switchMonedaCostoAcopio').prop('checked', !!datosEspecificos.esDolar).trigger('change');
             break;
     }
+}
+
+function obtenerElementoConsumoStockEdicion(idElemento) {
+    if (typeof document.querySelector === 'function') {
+        return document.querySelector('#camposEspecificos #' + idElemento);
+    }
+    return document.getElementById(idElemento);
+}
+
+function selectTieneValorConsumoStock(select, valor) {
+    if (!select || !select.options) return false;
+    var buscado = String(valor);
+    for (var i = 0; i < select.options.length; i++) {
+        if (String(select.options[i].value) === buscado) return true;
+    }
+    return false;
+}
+
+function setConsumoStockCuandoListo(idProducto, idDeposito, cantidad) {
+    var intentos = 0;
+    var maxIntentos = 80;
+
+    function intentar() {
+        var selectProducto = obtenerElementoConsumoStockEdicion('idProductoStock');
+        var selectDeposito = obtenerElementoConsumoStockEdicion('idDepositoStock');
+        var inputCantidad = obtenerElementoConsumoStockEdicion('cantidadProductoStock');
+
+        var tieneProducto = selectTieneValorConsumoStock(selectProducto, idProducto);
+        var requiereDeposito = idDeposito !== null && idDeposito !== undefined && String(idDeposito).trim() !== '';
+        var tieneDeposito = !requiereDeposito || selectTieneValorConsumoStock(selectDeposito, idDeposito);
+
+        if (tieneProducto && tieneDeposito) {
+            selectProducto.value = String(idProducto);
+            if (requiereDeposito && selectDeposito) {
+                selectDeposito.value = String(idDeposito);
+            }
+            if (inputCantidad && cantidad !== null && cantidad !== undefined) {
+                inputCantidad.value = String(cantidad);
+            }
+            // Dispara el cambio en el producto para que actividadRapida.js
+            // actualice el indicador de stock con el depósito ya cargado.
+            $(selectProducto).trigger('change');
+            return;
+        }
+
+        intentos += 1;
+        if (intentos < maxIntentos && typeof setTimeout === 'function') {
+            setTimeout(intentar, 100);
+        }
+    }
+
+    intentar();
+}
+
+function cargarConsumoStockEditar(datosEspecificos) {
+    if (!datosEspecificos) return;
+
+    var idProducto = datosEspecificos.idProductoStock;
+    var idDeposito = datosEspecificos.idDepositoStock;
+    var cantidad = datosEspecificos.cantidadProductoStock;
+    var inputCantidad = obtenerElementoConsumoStockEdicion('cantidadProductoStock');
+
+    if (idProducto === null || idProducto === undefined || String(idProducto).trim() === '') {
+        var selectProducto = obtenerElementoConsumoStockEdicion('idProductoStock');
+        var selectDeposito = obtenerElementoConsumoStockEdicion('idDepositoStock');
+        if (selectProducto) selectProducto.value = '';
+        if (selectDeposito) selectDeposito.value = '';
+        if (inputCantidad) inputCantidad.value = '';
+        return;
+    }
+
+    if (inputCantidad && cantidad !== null && cantidad !== undefined) {
+        inputCantidad.value = String(cantidad);
+    }
+
+    setConsumoStockCuandoListo(idProducto, idDeposito, cantidad);
 }
 
 /**

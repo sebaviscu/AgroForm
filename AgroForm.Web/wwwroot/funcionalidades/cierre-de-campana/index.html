@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Cierre de campaña agrícola en PDF | RindeCampo</title>
+    <meta name="description" content="Generá el cierre de campaña por campo, lote y cultivo en PDF: costos por labor, gastos, rinde, margen estimado y link compartible de solo lectura." />
+    <meta name="robots" content="index, follow" />
+    <meta name="author" content="RindeCampo" />
+    <link rel="canonical" href="https://www.rindecampo.com.ar/funcionalidades/cierre-de-campana/" />
+    <meta property="og:locale" content="es_AR" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="RindeCampo" />
+    <meta property="og:title" content="Cierre de campaña agrícola en PDF | RindeCampo" />
+    <meta property="og:description" content="Generá el cierre de campaña por campo, lote y cultivo en PDF: costos por labor, gastos, rinde, margen estimado y link compartible de solo lectura." />
+    <meta property="og:url" content="https://www.rindecampo.com.ar/funcionalidades/cierre-de-campana/" />
+    <meta property="og:image" content="https://www.rindecampo.com.ar/images/logo.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Cierre de campaña agrícola en PDF | RindeCampo" />
+    <meta name="twitter:description" content="Generá el cierre de campaña por campo, lote y cultivo en PDF: costos por labor, gastos, rinde, margen estimado y link compartible de solo lectura." />
+    <meta name="twitter:image" content="https://www.rindecampo.com.ar/images/logo.png" />
+    <meta name="theme-color" content="#198754" />
+    <link rel="icon" href="/images/favicon.ico" type="image/x-icon" />
+    <link rel="apple-touch-icon" href="/images/android-launchericon-180x180.png" />
+    <link rel="manifest" href="/manifest.json" />
+    <link href="/lib/bootstrap/5.3.9/bootstrap.min.css" rel="stylesheet" />
+    <link rel="stylesheet" href="/lib/phosphor-icons/2.1.2/style.css" />
+    <link rel="stylesheet" href="/css/landing.css?v=2026-12-23" />
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "BreadcrumbList",
+      "@id": "https://www.rindecampo.com.ar/funcionalidades/cierre-de-campana/#breadcrumb",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Inicio",
+          "item": "https://www.rindecampo.com.ar/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Funcionalidades",
+          "item": "https://www.rindecampo.com.ar/funcionalidades/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "Cierre de campaña",
+          "item": "https://www.rindecampo.com.ar/funcionalidades/cierre-de-campana/"
+        }
+      ]
+    },
+    {
+      "@type": "WebPage",
+      "@id": "https://www.rindecampo.com.ar/funcionalidades/cierre-de-campana/#webpage",
+      "url": "https://www.rindecampo.com.ar/funcionalidades/cierre-de-campana/",
+      "name": "Cierre de campaña agrícola en PDF | RindeCampo",
+      "description": "Generá el cierre de campaña por campo, lote y cultivo en PDF: costos por labor, gastos, rinde, margen estimado y link compartible de solo lectura.",
+      "inLanguage": "es-AR",
+      "isPartOf": {
+        "@id": "https://www.rindecampo.com.ar/#website"
+      },
+      "about": {
+        "@id": "https://www.rindecampo.com.ar/#software"
+      },
+      "publisher": {
+        "@id": "https://www.rindecampo.com.ar/#organizacion"
+      }
+    },
+    {
+      "@type": "FAQPage",
+      "@id": "https://www.rindecampo.com.ar/funcionalidades/cierre-de-campana/#preguntas",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "¿Qué incluye el informe de cierre de campaña?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Superficie, toneladas producidas, costos por tipo de labor, gastos por categoría, costo por hectárea y por tonelada, rendimiento promedio, lluvias por mes, eventos climáticos extremos y resúmenes por cultivo, campo y lote. Se descarga en PDF."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "¿El margen aparece siempre en el cierre?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "El margen estimado se muestra cuando hay un precio de grano configurado para la campaña o el cultivo y cosechas cargadas. Si falta el precio o la cosecha, el informe indica que el margen no está disponible."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "¿Puedo compartir el cierre con el productor o el contador?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Sí. Podés generar un link público de solo lectura con el resumen y la descarga del PDF, con expiración configurable y revocación, o usar el portal público con token opaco para una campaña completa o un campo. En planes habilitados se aplica la marca del asesor; el plan gratuito no incluye marca propia."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "¿Cuántos PDF de cierre puedo generar en el plan gratuito?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "En beta el plan Gratuito incluye 1 PDF de cierre por campaña según el límite vigente configurable, además de 1 campo, hasta 200 ha, 10 lotes, 1 usuario y 1 campaña."
+          }
+        }
+      ]
+    }
+  ]
+}
+    </script>
+</head>
+<body>
+<header>
+  <nav class="navbar navbar-expand-lg navbar-light bg-white fixed-top landing-navbar shadow-sm" aria-label="Navegación principal">
+    <div class="container">
+      <a class="navbar-brand fw-bold d-flex align-items-center" href="/" aria-label="RindeCampo - Inicio">
+        <img src="/images/logo.png" alt="Logo de RindeCampo" height="36" class="me-2" />
+        <span>RindeCampo</span>
+      </a>
+      <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Abrir menú">
+        <span class="navbar-toggler-icon"></span>
+      </button>
+      <div class="collapse navbar-collapse justify-content-end" id="navbarNav">
+        <ul class="navbar-nav align-items-lg-center gap-lg-2">
+          <li class="nav-item"><a class="nav-link" href="/funcionalidades/">Funcionalidades</a></li>
+          <li class="nav-item"><a class="nav-link" href="/precios/">Precios</a></li>
+          <li class="nav-item"><a class="nav-link" href="/recursos/">Recursos</a></li>
+          <li class="nav-item"><a class="nav-link" href="/guias/">Guías</a></li>
+          <li class="nav-item"><a class="nav-link" href="/glosario/">Glosario</a></li>
+          <li class="nav-item"><a class="btn btn-outline-success rounded-pill px-3" href="/Access/Login">Ingresar</a></li>
+          <li class="nav-item"><a class="btn btn-success rounded-pill px-3" href="/Access/Registro">Probar gratis</a></li>
+        </ul>
+      </div>
+    </div>
+  </nav>
+</header>
+<main id="contenido">
+<nav class="page-breadcrumb" aria-label="Migas de pan">
+  <div class="container">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="/">Inicio</a></li>
+        <li class="breadcrumb-item"><a href="/funcionalidades/">Funcionalidades</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Cierre de campaña</li>
+    </ol>
+  </div>
+</nav>
+<section class="page-hero text-white">
+  <div class="container py-4">
+    <div class="row">
+      <div class="col-lg-9">
+        <span class="hero-badge mb-2 d-inline-block">Funcionalidad disponible en beta</span>
+        <span class="section-kicker section-kicker-light d-block">Cierre de campaña</span>
+        <h1 class="mb-3">Cierre de campaña agrícola en PDF, por campo, lote y cultivo</h1>
+        <p class="lead mb-4">Al terminar la campaña, RindeCampo ordena toda la información de labores, gastos, cosecha y clima en un informe en PDF y un resumen compartible de solo lectura.</p>
+        <div class="d-flex flex-column flex-sm-row flex-wrap gap-2"><a href="/Access/Registro" class="btn btn-light btn-lg rounded-pill px-4 fw-semibold text-success">Generar mi primer cierre</a>
+          <a href="/guias/cierre-de-campana/" class="btn btn-outline-light btn-lg rounded-pill px-4">Leer la guía paso a paso</a></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="py-5 bg-white">
+  <div class="container">
+    <div class="row g-4">
+      <div class="col-lg-8 prose">
+        <span class="section-kicker">Qué resuelve</span>
+        <h2 class="fw-bold">Del cuaderno disperso al informe listo para compartir</h2>
+        <p>
+          El cierre de campaña de RindeCampo reúne lo que cargaste durante la campaña y lo presenta con una estructura
+          clara: qué se hizo en cada lote, cuánto costó, cuánto se cosechó, cómo afectó el clima y cuál es el margen
+          estimado cuando hay precio de grano configurado.
+        </p>
+        <h3>Qué incluye el informe</h3>
+        <ul>
+          <li>Superficie y toneladas producidas, con rendimiento promedio.</li>
+          <li>Costos por tipo de labor y gastos por categoría.</li>
+          <li>Costo por hectárea y costo por tonelada.</li>
+          <li>Lluvias por mes y eventos climáticos extremos registrados.</li>
+          <li>Resúmenes por cultivo, campo y lote.</li>
+          <li>Margen estimado cuando hay precio de grano y cosechas cargadas, y margen real si cargaste ventas de granos en el <a href="/funcionalidades/granos/">registro de granos</a>.</li>
+          <li>Descarga en PDF, link público de solo lectura y <a href="/funcionalidades/portal/">portal público con token opaco</a> (campaña completa o un campo, con PDF de cierre).</li>
+        </ul>
+        <h3>Link compartible, portal público y marca del asesor</h3>
+        <p>
+          El cierre se puede compartir mediante un link público de solo lectura, con expiración configurable y posibilidad
+          de revocarlo. El portal público amplía esta opción con un token opaco (hash SHA-256), noindex/no-store, rate limit
+          y alcance por campaña completa o por campo. En los planes habilitados se puede aplicar la marca del asesor
+          (nombre, contacto y logo) al PDF y al resumen; el plan Gratuito no incluye marca propia.
+        </p>
+        <h3>Cómo generarlo en RindeCampo</h3>
+        <ol>
+          <li>Cargá campos, lotes, campaña, cultivos y ciclos.</li>
+          <li>Registrá labores, gastos y cosecha por lote (también podés usar la carga offline desde el celular).</li>
+          <li>Configurá el precio de grano si querés ver el margen estimado (<a href="/funcionalidades/precio-grano/">ver precio de grano</a>).</li>
+          <li>Generá el informe de cierre en PDF y revisá los totales.</li>
+          <li>Compartí el link de solo lectura o descargá el PDF.</li>
+        </ol>
+        <p class="mb-0">
+          Si querés entender cómo ordenar la información antes de cerrar, la
+          <a href="/guias/cierre-de-campana/">guía de cierre de campaña</a> recorre el proceso completo.
+        </p>
+      </div>
+      <div class="col-lg-4">
+        <div class="card sidebar-card border-0 shadow-sm">
+  <div class="card-body">
+    <h2 class="h5 fw-bold mb-3">Funciones relacionadas</h2>
+    <ul class="list-unstyled mb-0 sidebar-links">
+      <li><a href="/funcionalidades/precio-grano/"><i class="ph ph-currency-circle-dollar me-1"></i>Precio de grano configurable</a></li>
+      <li><a href="/funcionalidades/granos/"><i class="ph ph-chart-line-up me-1"></i>Ventas de granos y granos.ar</a></li>
+      <li><a href="/funcionalidades/portal/"><i class="ph ph-link me-1"></i>Portal público de solo lectura</a></li>
+      <li><a href="/funcionalidades/stock/"><i class="ph ph-package me-1"></i>Stock de insumos por depósito</a></li>
+      <li><a href="/funcionalidades/carga-offline/"><i class="ph ph-wifi-slash me-1"></i>Carga offline (PWA)</a></li>
+      <li><a href="/funcionalidades/importacion-campos/"><i class="ph ph-upload-simple me-1"></i>Importación de campos y lotes</a></li>
+      <li><a href="/recursos/calculadora-margen/"><i class="ph ph-calculator me-1"></i>Calculadora de margen</a></li>
+      <li><a href="/precios/"><i class="ph ph-tag me-1"></i>Planes y precios</a></li>
+      <li><a href="/guias/cierre-de-campana/"><i class="ph ph-book-open me-1"></i>Guía de cierre de campaña</a></li>
+    </ul>
+  </div>
+</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="py-5 bg-light" id="preguntas">
+  <div class="container">
+    <div class="text-center mb-5">
+      <span class="section-kicker">Preguntas frecuentes</span>
+      <h2 class="fw-bold">Cierre de campaña en PDF</h2>
+    </div>
+    <div class="row justify-content-center">
+      <div class="col-lg-9">
+        <div class="accordion" id="faqCierre">
+      <div class="accordion-item">
+        <h3 class="accordion-header" id="faqCierre-h0">
+          <button class="accordion-button" type="button" data-bs-toggle="collapse" data-bs-target="#faqCierre-c0" aria-expanded="true" aria-controls="faqCierre-c0">¿Qué incluye el informe de cierre de campaña?</button>
+        </h3>
+        <div id="faqCierre-c0" class="accordion-collapse collapse show" aria-labelledby="faqCierre-h0" data-bs-parent="#faqCierre">
+          <div class="accordion-body">Superficie, toneladas producidas, costos por tipo de labor, gastos por categoría, costo por hectárea y por tonelada, rendimiento promedio, lluvias por mes, eventos climáticos extremos y resúmenes por cultivo, campo y lote. Se descarga en PDF.</div>
+        </div>
+      </div>
+      <div class="accordion-item">
+        <h3 class="accordion-header" id="faqCierre-h1">
+          <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faqCierre-c1" aria-expanded="false" aria-controls="faqCierre-c1">¿El margen aparece siempre en el cierre?</button>
+        </h3>
+        <div id="faqCierre-c1" class="accordion-collapse collapse" aria-labelledby="faqCierre-h1" data-bs-parent="#faqCierre">
+          <div class="accordion-body">El margen estimado se muestra cuando hay un precio de grano configurado para la campaña o el cultivo y cosechas cargadas. Si falta el precio o la cosecha, el informe indica que el margen no está disponible.</div>
+        </div>
+      </div>
+      <div class="accordion-item">
+        <h3 class="accordion-header" id="faqCierre-h2">
+          <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faqCierre-c2" aria-expanded="false" aria-controls="faqCierre-c2">¿Puedo compartir el cierre con el productor o el contador?</button>
+        </h3>
+        <div id="faqCierre-c2" class="accordion-collapse collapse" aria-labelledby="faqCierre-h2" data-bs-parent="#faqCierre">
+          <div class="accordion-body">Sí. Podés generar un link público de solo lectura con el resumen y la descarga del PDF, con expiración configurable y revocación, o usar el portal público con token opaco para una campaña completa o un campo. En planes habilitados se aplica la marca del asesor; el plan gratuito no incluye marca propia.</div>
+        </div>
+      </div>
+      <div class="accordion-item">
+        <h3 class="accordion-header" id="faqCierre-h3">
+          <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faqCierre-c3" aria-expanded="false" aria-controls="faqCierre-c3">¿Cuántos PDF de cierre puedo generar en el plan gratuito?</button>
+        </h3>
+        <div id="faqCierre-c3" class="accordion-collapse collapse" aria-labelledby="faqCierre-h3" data-bs-parent="#faqCierre">
+          <div class="accordion-body">En beta el plan Gratuito incluye 1 PDF de cierre por campaña según el límite vigente configurable, además de 1 campo, hasta 200 ha, 10 lotes, 1 usuario y 1 campaña.</div>
+        </div>
+      </div>
+    </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="py-5 cta-final text-white">
+  <div class="container text-center">
+    <h2 class="fw-bold mb-3">Cerrá tu próxima campaña con números claros</h2>
+    <p class="lead mb-4">Empezá gratis en beta con un campo y generá tu primer informe de cierre en PDF.</p>
+    <div class="d-flex flex-column flex-sm-row justify-content-center gap-2">
+      <a href="/Access/Registro" class="btn btn-light btn-lg rounded-pill px-4 fw-semibold text-success">Crear cuenta gratis</a>
+      <a href="mailto:hola@rindecampo.com.ar?subject=Consulta%20sobre%20RindeCampo" class="btn btn-outline-light btn-lg rounded-pill px-4">Contacto</a>
+    </div>
+    
+  </div>
+</section>
+</main>
+<footer class="bg-dark text-white py-4">
+  <div class="container">
+    <div class="row g-4">
+      <div class="col-lg-4 d-flex align-items-start">
+        <img src="/images/logo.png" alt="Logo de RindeCampo" height="32" class="me-2" />
+        <div>
+          <div class="fw-bold">RindeCampo</div>
+          <small class="text-white-50">Gestión de labores y cierre de campaña agrícola. Hecho en Argentina.</small>
+        </div>
+      </div>
+      <div class="col-6 col-lg-2">
+        <div class="fw-semibold mb-2">Producto</div>
+        <ul class="list-unstyled small mb-0 footer-links">
+          <li><a class="link-light text-decoration-none" href="/funcionalidades/">Funcionalidades</a></li>
+          <li><a class="link-light text-decoration-none" href="/precios/">Planes y precios</a></li>
+          <li><a class="link-light text-decoration-none" href="/funcionalidades/cierre-de-campana/">Cierre de campaña</a></li>
+          <li><a class="link-light text-decoration-none" href="/funcionalidades/carga-offline/">Carga offline</a></li>
+        </ul>
+      </div>
+      <div class="col-6 col-lg-2">
+        <div class="fw-semibold mb-2">Recursos</div>
+        <ul class="list-unstyled small mb-0 footer-links">
+          <li><a class="link-light text-decoration-none" href="/recursos/">Centro de recursos</a></li>
+          <li><a class="link-light text-decoration-none" href="/guias/">Guías</a></li>
+          <li><a class="link-light text-decoration-none" href="/recursos/calculadora-margen/">Calculadora de margen</a></li>
+          <li><a class="link-light text-decoration-none" href="/glosario/">Glosario</a></li>
+          <li><a class="link-light text-decoration-none" href="/blog/">Blog</a></li>
+        </ul>
+      </div>
+      <div class="col-6 col-lg-2">
+        <div class="fw-semibold mb-2">Perfiles</div>
+        <ul class="list-unstyled small mb-0 footer-links">
+          <li><a class="link-light text-decoration-none" href="/casos/asesores/">Para asesores</a></li>
+          <li><a class="link-light text-decoration-none" href="/casos/productores/">Para productores</a></li>
+          <li><a class="link-light text-decoration-none" href="/comparativas/excel/">vs Excel y cuaderno</a></li>
+          <li><a class="link-light text-decoration-none" href="/ia/">Resumen para IA</a></li>
+        </ul>
+      </div>
+      <div class="col-6 col-lg-2">
+        <div class="fw-semibold mb-2">RindeCampo</div>
+        <ul class="list-unstyled small mb-0 footer-links">
+          <li><a class="link-light text-decoration-none" href="/">Inicio</a></li>
+          <li><a class="link-light text-decoration-none" href="/Access/Registro">Crear cuenta</a></li>
+          <li><a class="link-light text-decoration-none" href="/Access/Login">Ingresar</a></li>
+          <li><a class="link-light text-decoration-none" href="/privacidad.html">Privacidad</a></li>
+          <li><a class="link-light text-decoration-none" href="mailto:hola@rindecampo.com.ar">Contacto</a></li>
+        </ul>
+      </div>
+    </div>
+    <hr class="border-secondary my-3" />
+    <div class="d-flex flex-column flex-md-row justify-content-between small text-white-50 gap-2">
+      <span>&copy; 2026 RindeCampo. Hecho en Argentina.</span>
+      <span>Precios y límites de referencia en beta; los planes pagos están en preparación.</span>
+    </div>
+  </div>
+</footer>
+<script src="/lib/bootstrap/5.3.9/bootstrap.bundle.min.js"></script>
+</body>
+</html>

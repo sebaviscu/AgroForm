@@ -101,6 +101,17 @@ namespace AgroForm.Business.Services
             using var scope = _userContext.IsSuperAdmin
                 ? _tenantAccessor.BeginSystemScope("alta de licencia")
                 : null;
+            if (entity?.IdPlan.HasValue == true)
+            {
+                var plan = await _unitOfWork.Repository<PlanLicencia>().Query()
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(p => p.Id == entity.IdPlan.Value && p.Activo);
+                if (plan == null)
+                    return OperationResult<Licencia>.Failure("El plan seleccionado no existe o está inactivo.", "VALIDATION_ERROR");
+                entity.EsPlanGratuito = string.Equals(plan.Codigo, PlanLicencia.CodigoGratuito, StringComparison.OrdinalIgnoreCase);
+                if (entity.EsPrueba && !entity.FechaFinPrueba.HasValue && plan.DiasPrueba > 0)
+                    entity.FechaFinPrueba = TimeHelper.GetArgentinaTime().AddDays(plan.DiasPrueba);
+            }
             return await base.CreateAsync(entity);
         }
 
@@ -117,7 +128,62 @@ namespace AgroForm.Business.Services
             using var scope = _userContext.IsSuperAdmin
                 ? _tenantAccessor.BeginSystemScope("actualización de licencia")
                 : null;
-            return await base.UpdateAsync(entity);
+
+            PlanLicencia? planCambio = null;
+            if (entity != null)
+            {
+                try
+                {
+                    var existente = await _unitOfWork.Repository<Licencia>().Query()
+                        .FirstOrDefaultAsync(l => l.Id == entity.Id);
+                    if (existente != null
+                        && entity.IdPlan.HasValue
+                        && entity.IdPlan != existente.IdPlan)
+                    {
+                        planCambio = await _unitOfWork.Repository<PlanLicencia>().Query()
+                            .AsNoTracking()
+                            .FirstOrDefaultAsync(p => p.Id == entity.IdPlan.Value && p.Activo);
+                        if (planCambio == null)
+                            return OperationResult<Licencia>.Failure(
+                                "El plan seleccionado no existe o está inactivo.", "VALIDATION_ERROR");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Error al actualizar el plan de la licencia con ID {Id}", entity.Id);
+                    return OperationResult<Licencia>.Failure("No se pudo actualizar el registro.", "DATABASE_ERROR");
+                }
+            }
+
+            var result = await base.UpdateAsync(entity);
+            if (!result.Success || planCambio == null || result.Data == null)
+                return result;
+
+            try
+            {
+                var licencia = result.Data;
+                licencia.IdPlan = planCambio.Id;
+                licencia.EsPlanGratuito = string.Equals(
+                    planCambio.Codigo, PlanLicencia.CodigoGratuito, StringComparison.OrdinalIgnoreCase);
+                var ahora = TimeHelper.GetArgentinaTime();
+                if (licencia.EsPrueba && !licencia.FechaFinPrueba.HasValue && planCambio.DiasPrueba > 0)
+                    licencia.FechaFinPrueba = ahora.AddDays(planCambio.DiasPrueba);
+                await _unitOfWork.Repository<AuditoriaAdmin>().AddAsync(new AuditoriaAdmin
+                {
+                    IdLicenciaAfectada = licencia.Id,
+                    Accion = "Plan de licencia cambiado",
+                    Detalle = $"Licencia {licencia.Id} asignada al plan {planCambio.Id} ({planCambio.Codigo}) desde edición de licencia.",
+                    Usuario = string.IsNullOrWhiteSpace(_userContext.UserName) ? "sistema" : _userContext.UserName,
+                    Fecha = ahora
+                });
+                await _unitOfWork.SaveAsync();
+                return result;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error al aplicar el cambio de plan de la licencia con ID {Id}", entity.Id);
+                return OperationResult<Licencia>.Failure("No se pudo actualizar el registro.", "DATABASE_ERROR");
+            }
         }
 
         public override async Task<OperationResult<List<Licencia>>> UpdateRangeAsync(List<Licencia> entityList)
@@ -151,6 +217,25 @@ namespace AgroForm.Business.Services
                 // Alta de un tenant nuevo: es una operación administrativa que
                 // escribe filas de otra licencia (usuario admin y visibilidades).
                 using var _ = _tenantAccessor.BeginSystemScope("alta de licencia");
+
+                var planGratuito = await _unitOfWork.Repository<PlanLicencia>().Query()
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(p => p.Codigo == PlanLicencia.CodigoGratuito && p.Activo);
+                var planSeleccionado = licencia.IdPlan.HasValue
+                    ? await _unitOfWork.Repository<PlanLicencia>().Query()
+                        .AsNoTracking()
+                        .FirstOrDefaultAsync(p => p.Id == licencia.IdPlan.Value && p.Activo)
+                    : null;
+                if (licencia.IdPlan.HasValue && planSeleccionado == null)
+                    return OperationResult<Licencia>.Failure("El plan seleccionado no existe o está inactivo.", "VALIDATION_ERROR");
+                if (!licencia.IdPlan.HasValue && planGratuito != null && licencia.EsPlanGratuito)
+                    licencia.IdPlan = planGratuito.Id;
+                if (planSeleccionado != null)
+                {
+                    licencia.EsPlanGratuito = string.Equals(planSeleccionado.Codigo, PlanLicencia.CodigoGratuito, StringComparison.OrdinalIgnoreCase);
+                    if (licencia.EsPrueba && !licencia.FechaFinPrueba.HasValue && planSeleccionado.DiasPrueba > 0)
+                        licencia.FechaFinPrueba = TimeHelper.GetArgentinaTime().AddDays(planSeleccionado.DiasPrueba);
+                }
 
                 var adminEmailNormalizado = UsuarioService.NormalizarEmail(adminEmail);
                 var strategy = _unitOfWork.Context.Database.CreateExecutionStrategy();

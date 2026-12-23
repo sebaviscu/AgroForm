@@ -443,6 +443,37 @@ namespace AgroForm.Business.Services
             reporte.MargenBrutoUSD = null;
             reporte.RentabilidadProyectada = null;
             reporte.MensajeMargen = null;
+            reporte.ToneladasVendidas = 0m;
+            reporte.CantidadVentas = 0;
+            reporte.IngresoRealARS = null;
+            reporte.IngresoRealUSD = null;
+            reporte.MargenRealARS = null;
+            reporte.MargenRealUSD = null;
+            reporte.RentabilidadReal = null;
+
+            // El costo total del margen incluye labores y gastos de la campaña
+            // (las compras de insumos ya están como Gasto, sin doble conteo).
+            var costoTotalArs = reporte.CostoTotalArs + reporte.GastosTotalesArs;
+            var costoTotalUsd = reporte.CostoTotalUsd + reporte.GastosTotalesUsd;
+
+            // Ingresos reales: ventas de grano no anuladas de la campaña.
+            var ventas = await _unitOfWork.Repository<VentaGrano>().Query()
+                .AsNoTracking()
+                .Where(v => v.IdCampania == idCampania && !v.Anulada)
+                .ToListAsync();
+            if (ventas.Count > 0)
+            {
+                var ingresoRealArs = Math.Round(ventas.Sum(v => v.TotalARS), 2);
+                var ingresoRealUsd = Math.Round(ventas.Sum(v => v.TotalUSD), 2);
+                reporte.CantidadVentas = ventas.Count;
+                reporte.ToneladasVendidas = Math.Round(ventas.Sum(v => v.CantidadToneladas), 2);
+                reporte.IngresoRealARS = ingresoRealArs;
+                reporte.IngresoRealUSD = ingresoRealUsd;
+                reporte.MargenRealARS = Math.Round(ingresoRealArs - costoTotalArs, 2);
+                reporte.MargenRealUSD = Math.Round(ingresoRealUsd - costoTotalUsd, 2);
+                if (costoTotalArs > 0)
+                    reporte.RentabilidadReal = Math.Round((ingresoRealArs - costoTotalArs) / costoTotalArs * 100, 1);
+            }
 
             // Misma lógica que ReportService.BuildCostosRentabilidad: producción
             // por cultivo de la campaña valuada con los PrecioGrano configurados.
@@ -496,11 +527,6 @@ namespace AgroForm.Business.Services
                 ingresoARS += produccion * precio.PrecioToneladaARS;
                 ingresoUSD += produccion * precio.PrecioToneladaUSD;
             }
-
-            // El costo total del margen incluye labores y gastos de la campaña,
-            // igual que el CostosRentabilidad del Reporte Integral.
-            var costoTotalArs = reporte.CostoTotalArs + reporte.GastosTotalesArs;
-            var costoTotalUsd = reporte.CostoTotalUsd + reporte.GastosTotalesUsd;
 
             reporte.PrecioConfigurado = true;
             reporte.MargenDisponible = true;
@@ -607,9 +633,9 @@ namespace AgroForm.Business.Services
                 .AsNoTracking()
                 .FirstOrDefaultAsync(l => l.Id == licenciaId.Value);
 
-            // La marca propia (Pro/Asesor) no se aplica a licencias del Plan
-            // Gratuito ni si la licencia no existe (fail-closed).
-            if (licencia == null || licencia.EsPlanGratuito)
+            // La marca propia solo se aplica si el plan de la licencia la
+            // habilita (catálogo + fallback legacy). Licencia inexistente falla cerrado.
+            if (licencia == null || !await PlanCapacidades.PermiteMarcaAsesorAsync(_unitOfWork, licencia))
                 return null;
 
             return await _unitOfWork.Repository<MarcaAsesor>()

@@ -60,6 +60,14 @@ namespace AgroForm.Web.Models
         public decimal? MargenBrutoARS { get; set; }
         public decimal? MargenBrutoUSD { get; set; }
         public decimal? RentabilidadProyectada { get; set; }
+        public bool VentasDisponibles { get; set; }
+        public decimal ToneladasVendidas { get; set; }
+        public int CantidadVentas { get; set; }
+        public decimal? IngresoRealARS { get; set; }
+        public decimal? IngresoRealUSD { get; set; }
+        public decimal? MargenRealARS { get; set; }
+        public decimal? MargenRealUSD { get; set; }
+        public decimal? RentabilidadReal { get; set; }
         public bool PrecioConfigurado { get; set; }
         public bool MargenDisponible { get; set; }
         public string? MensajeMargen { get; set; }

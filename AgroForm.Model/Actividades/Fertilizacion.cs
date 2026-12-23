@@ -7,7 +7,7 @@ using AgroForm.Model.Unidades;
 
 namespace AgroForm.Model.Actividades
 {
-    public class Fertilizacion : EntityBaseWithLicencia, ILabor, IEntityBaseWithCampania, IEntityBaseWithMoneda
+    public class Fertilizacion : EntityBaseWithLicencia, ILabor, IEntityBaseWithCampania, IEntityBaseWithMoneda, ILaborConConsumoStock
     {
         public DateTime Fecha { get; set; }
         public string Observacion { get; set; } = string.Empty;
@@ -51,6 +51,10 @@ namespace AgroForm.Model.Actividades
 
         public int IdCicloCultivo { get; set; }
         public CicloCultivo CicloCultivo { get; set; } = null!;
+
+        public int? IdProductoStock { get; set; }
+        public decimal? CantidadProductoStock { get; set; }
+        public int? IdDepositoStock { get; set; }
     }
 
 }

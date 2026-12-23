@@ -25,11 +25,6 @@ namespace AgroForm.Tests.Security
     {
         private static readonly DateTime FechaPayload = new(2000, 1, 1);
 
-        public ControllerMassAssignmentTests()
-        {
-            MapsterConfig.Configure();
-        }
-
         [Fact]
         public async Task Usuario_Create_NoCopiaIdLicenciaNiAuditoriaYHasheaPassword()
         {

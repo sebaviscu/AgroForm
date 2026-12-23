@@ -1,0 +1,245 @@
+@{
+    ViewData["Title"] = "Stock y movimientos";
+    var rol = User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value ?? string.Empty;
+    var esAdmin = rol == ((int)AgroForm.Model.EnumClass.Roles.Administrador).ToString()
+        || rol == ((int)AgroForm.Model.EnumClass.Roles.SuperAdmin).ToString();
+}
+
+<div class="container-fluid" id="movimientoStockApp"
+     data-role="@rol"
+     data-puede-editar="@(esAdmin ? "true" : "false")">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+        <div>
+            <h1 class="h3 fw-bold mb-1">
+                <i class="ph ph-stack text-primary me-2"></i>Stock y movimientos
+            </h1>
+            <p class="text-muted mb-0">Saldos por producto y depósito, libro de movimientos, ajustes y transferencias.</p>
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <button type="button" id="btnRecargarStock" class="btn btn-outline-secondary btn-sm">
+                <i class="ph ph-arrows-clockwise me-1"></i>Recargar
+            </button>
+            <button type="button" id="btnNuevoAjuste"
+                    class="btn btn-warning btn-sm solo-admin @(esAdmin ? "" : "d-none")">
+                <i class="ph ph-sliders-horizontal me-1"></i>Nuevo ajuste
+            </button>
+            <button type="button" id="btnNuevaTransferencia"
+                    class="btn btn-primary btn-sm solo-admin @(esAdmin ? "" : "d-none")">
+                <i class="ph ph-arrows-left-right me-1"></i>Nueva transferencia
+            </button>
+        </div>
+    </div>
+
+    <div class="alert alert-info small" role="note">
+        <i class="ph ph-info me-1"></i>
+        El stock negativo está permitido: no se bloquean compras, consumos ni transferencias por falta de saldo.
+        Los saldos negativos se muestran con el indicador <strong>Stock negativo</strong> y se alerta cuando el saldo está en o por debajo del stock mínimo.
+        Los ajustes manuales requieren rol Administrador y quedan auditados.
+    </div>
+
+    <div id="catalogoStockError" class="alert alert-warning small d-none" role="alert"></div>
+
+    <ul class="nav nav-tabs mb-3" id="stockTabs" role="tablist">
+        <li class="nav-item" role="presentation">
+            <button class="nav-link active" id="tabStockBtn" data-bs-toggle="tab" data-bs-target="#tabStock"
+                    type="button" role="tab" aria-controls="tabStock" aria-selected="true">
+                <i class="ph ph-package me-1"></i>Stock actual
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link" id="tabMovimientosBtn" data-bs-toggle="tab" data-bs-target="#tabMovimientos"
+                    type="button" role="tab" aria-controls="tabMovimientos" aria-selected="false">
+                <i class="ph ph-list-bullets me-1"></i>Movimientos
+            </button>
+        </li>
+    </ul>
+
+    <div class="tab-content">
+        <div class="tab-pane fade show active" id="tabStock" role="tabpanel" aria-labelledby="tabStockBtn">
+            <div id="stockError" class="alert alert-danger small d-none" role="alert"></div>
+            <div id="alertaStockNegativo" class="alert alert-warning small d-none" role="alert"></div>
+
+            <div class="card shadow-sm">
+                <div class="card-body">
+                    <div class="table-responsive">
+                        <table id="tblStock" class="table table-striped table-hover w-100">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Producto</th>
+                                    <th>Depósito</th>
+                                    <th class="text-end">Cantidad</th>
+                                    <th class="text-end">Stock mínimo</th>
+                                    <th class="text-center">Estado</th>
+                                </tr>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="tab-pane fade" id="tabMovimientos" role="tabpanel" aria-labelledby="tabMovimientosBtn">
+            <div class="card shadow-sm">
+                <div class="card-body">
+                    <div class="row g-2 align-items-end mb-3">
+                        <div class="col-md-3">
+                            <label for="filtroMovProducto" class="form-label small fw-semibold">Producto</label>
+                            <select class="form-select form-select-sm" id="filtroMovProducto">
+                                <option value="">Todos los productos</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label for="filtroMovDeposito" class="form-label small fw-semibold">Depósito</label>
+                            <select class="form-select form-select-sm" id="filtroMovDeposito">
+                                <option value="">Todos los depósitos</option>
+                            </select>
+                        </div>
+                        <div class="col-md-2">
+                            <label for="filtroMovTipo" class="form-label small fw-semibold">Tipo</label>
+                            <select class="form-select form-select-sm" id="filtroMovTipo">
+                                <option value="">Todos</option>
+                                <option value="1">Compra</option>
+                                <option value="2">Consumo</option>
+                                <option value="3">Ajuste</option>
+                                <option value="4">Transferencia</option>
+                                <option value="5">Devolución</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4 d-flex gap-2">
+                            <button type="button" id="btnFiltrarMovimientos" class="btn btn-primary btn-sm">
+                                <i class="ph ph-funnel me-1"></i>Filtrar
+                            </button>
+                            <button type="button" id="btnLimpiarFiltrosMov" class="btn btn-outline-secondary btn-sm">
+                                <i class="ph ph-x me-1"></i>Limpiar
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="movimientosError" class="alert alert-danger small d-none" role="alert"></div>
+
+                    <div class="table-responsive">
+                        <table id="tblMovimientos" class="table table-striped table-hover w-100">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Fecha</th>
+                                    <th>Tipo</th>
+                                    <th>Producto</th>
+                                    <th>Depósito</th>
+                                    <th class="text-end">Cantidad</th>
+                                    <th>Campaña</th>
+                                    <th class="text-end">Costo</th>
+                                    <th>Observación</th>
+                                </tr>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="modalAjusteStock" tabindex="-1" aria-labelledby="modalAjusteStockLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form id="formAjusteStock" novalidate>
+                @Html.AntiForgeryToken()
+                <div class="modal-header modal-header-app">
+                    <h5 class="modal-title" id="modalAjusteStockLabel">Nuevo ajuste de stock</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label for="ajusteProducto" class="form-label">Producto <span class="text-danger">*</span></label>
+                        <select class="form-select" id="ajusteProducto" required>
+                            <option value="">Seleccione un producto...</option>
+                        </select>
+                        <div class="invalid-feedback">Seleccioná un producto.</div>
+                    </div>
+                    <div class="mb-3">
+                        <label for="ajusteDeposito" class="form-label">Depósito <span class="text-danger">*</span></label>
+                        <select class="form-select" id="ajusteDeposito" required>
+                            <option value="">Seleccione un depósito...</option>
+                        </select>
+                        <div class="invalid-feedback">Seleccioná un depósito.</div>
+                    </div>
+                    <div class="mb-3">
+                        <label for="ajusteCantidad" class="form-label">Cantidad firmada <span class="text-danger">*</span></label>
+                        <input type="number" class="form-control" id="ajusteCantidad" step="0.01" required />
+                        <div class="invalid-feedback">Ingresá una cantidad distinta de cero.</div>
+                        <div class="form-text">Positiva suma stock; negativa lo resta. Podés dejar stock negativo; no se bloquea.</div>
+                    </div>
+                    <div class="mb-3">
+                        <label for="ajusteObservacion" class="form-label">Motivo <span class="text-danger">*</span></label>
+                        <textarea class="form-control" id="ajusteObservacion" rows="2" maxlength="500" required></textarea>
+                        <div class="invalid-feedback">El motivo del ajuste es obligatorio.</div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-warning" id="btnGuardarAjuste">Registrar ajuste</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="modalTransferenciaStock" tabindex="-1" aria-labelledby="modalTransferenciaStockLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form id="formTransferenciaStock" novalidate>
+                @Html.AntiForgeryToken()
+                <div class="modal-header modal-header-app">
+                    <h5 class="modal-title" id="modalTransferenciaStockLabel">Nueva transferencia de stock</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label for="transferenciaProducto" class="form-label">Producto <span class="text-danger">*</span></label>
+                        <select class="form-select" id="transferenciaProducto" required>
+                            <option value="">Seleccione un producto...</option>
+                        </select>
+                        <div class="invalid-feedback">Seleccioná un producto.</div>
+                    </div>
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label for="transferenciaOrigen" class="form-label">Depósito origen <span class="text-danger">*</span></label>
+                            <select class="form-select" id="transferenciaOrigen" required>
+                                <option value="">Seleccione...</option>
+                            </select>
+                            <div class="invalid-feedback">Seleccioná el depósito de origen.</div>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="transferenciaDestino" class="form-label">Depósito destino <span class="text-danger">*</span></label>
+                            <select class="form-select" id="transferenciaDestino" required>
+                                <option value="">Seleccione...</option>
+                            </select>
+                            <div class="invalid-feedback">Seleccioná el depósito de destino.</div>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label for="transferenciaCantidad" class="form-label">Cantidad <span class="text-danger">*</span></label>
+                        <input type="number" class="form-control" id="transferenciaCantidad" step="0.01" min="0.01" required />
+                        <div class="invalid-feedback">Ingresá una cantidad mayor a cero.</div>
+                        <div class="form-text">El origen y el destino deben ser distintos. Se registran dos movimientos atómicos.</div>
+                    </div>
+                    <div class="mb-3">
+                        <label for="transferenciaObservacion" class="form-label">Observación</label>
+                        <textarea class="form-control" id="transferenciaObservacion" rows="2" maxlength="500"></textarea>
+                    </div>
+                    <p class="text-muted small mb-0">Si el depósito de origen queda con saldo negativo, la operación se registra igual y se señala en stock.</p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-primary" id="btnGuardarTransferencia">Registrar transferencia</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/views/movimientoStock.js" asp-append-version="true"></script>
+}

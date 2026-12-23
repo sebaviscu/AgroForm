@@ -14,6 +14,8 @@ namespace AgroForm.Web.Models
         public bool EsPrueba { get; set; }
         public DateTime? FechaFinPrueba { get; set; }
         public bool Activo { get; set; }
+        public bool EsPlanGratuito { get; set; }
+        public int? IdPlan { get; set; }
 
         public UsuarioVM? Usuario { get; set; }
 

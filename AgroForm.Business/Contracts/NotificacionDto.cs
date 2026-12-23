@@ -11,6 +11,13 @@ namespace AgroForm.Business.Contracts
         public int CantidadCampos { get; set; }
     }
 
+    public class AvisoSuscripcionDto
+    {
+        public int Id { get; set; }
+        public DateTime FechaReferencia { get; set; }
+        public string? Mensaje { get; set; }
+    }
+
     public class AvisoLluviaDto
     {
         public int Id { get; set; }

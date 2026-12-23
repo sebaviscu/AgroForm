@@ -9,14 +9,21 @@ namespace AgroForm.Business.Contracts
     public class PlanLicenciaDto
     {
         public bool EsPlanGratuito { get; set; }
+        public string? PlanCodigo { get; set; }
+        public string? PlanNombre { get; set; }
+        public decimal PrecioMensual { get; set; }
+        public int PeriodicidadMeses { get; set; } = 1;
+        public bool PermiteMarcaAsesor { get; set; }
         public int MaxCampos { get; set; }
         public int MaxLotes { get; set; }
         public decimal MaxHectareas { get; set; }
         public int MaxUsuarios { get; set; }
+        public int MaxCampanias { get; set; }
         public int MaxPdfPorCampania { get; set; }
         public int CamposActuales { get; set; }
         public int LotesActuales { get; set; }
         public decimal HectareasActuales { get; set; }
         public int UsuariosActuales { get; set; }
+        public int CampaniasActuales { get; set; }
     }
 }

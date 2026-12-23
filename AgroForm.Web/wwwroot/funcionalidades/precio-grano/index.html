@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Precio de grano configurable y margen | RindeCampo</title>
+    <meta name="description" content="Configurá el precio de grano por campaña o cultivo, usá datos de granos.ar con atribución y mirá el margen estimado o real de tu campaña en RindeCampo." />
+    <meta name="robots" content="index, follow" />
+    <meta name="author" content="RindeCampo" />
+    <link rel="canonical" href="https://www.rindecampo.com.ar/funcionalidades/precio-grano/" />
+    <meta property="og:locale" content="es_AR" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="RindeCampo" />
+    <meta property="og:title" content="Precio de grano configurable y margen | RindeCampo" />
+    <meta property="og:description" content="Configurá el precio de grano por campaña o cultivo, usá datos de granos.ar con atribución y mirá el margen estimado o real de tu campaña en RindeCampo." />
+    <meta property="og:url" content="https://www.rindecampo.com.ar/funcionalidades/precio-grano/" />
+    <meta property="og:image" content="https://www.rindecampo.com.ar/images/logo.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Precio de grano configurable y margen | RindeCampo" />
+    <meta name="twitter:description" content="Configurá el precio de grano por campaña o cultivo, usá datos de granos.ar con atribución y mirá el margen estimado o real de tu campaña en RindeCampo." />
+    <meta name="twitter:image" content="https://www.rindecampo.com.ar/images/logo.png" />
+    <meta name="theme-color" content="#198754" />
+    <link rel="icon" href="/images/favicon.ico" type="image/x-icon" />
+    <link rel="apple-touch-icon" href="/images/android-launchericon-180x180.png" />
+    <link rel="manifest" href="/manifest.json" />
+    <link href="/lib/bootstrap/5.3.9/bootstrap.min.css" rel="stylesheet" />
+    <link rel="stylesheet" href="/lib/phosphor-icons/2.1.2/style.css" />
+    <link rel="stylesheet" href="/css/landing.css?v=2026-12-23" />
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "BreadcrumbList",
+      "@id": "https://www.rindecampo.com.ar/funcionalidades/precio-grano/#breadcrumb",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Inicio",
+          "item": "https://www.rindecampo.com.ar/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Funcionalidades",
+          "item": "https://www.rindecampo.com.ar/funcionalidades/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "Precio de grano",
+          "item": "https://www.rindecampo.com.ar/funcionalidades/precio-grano/"
+        }
+      ]
+    },
+    {
+      "@type": "WebPage",
+      "@id": "https://www.rindecampo.com.ar/funcionalidades/precio-grano/#webpage",
+      "url": "https://www.rindecampo.com.ar/funcionalidades/precio-grano/",
+      "name": "Precio de grano configurable y margen | RindeCampo",
+      "description": "Configurá el precio de grano por campaña o cultivo, usá datos de granos.ar con atribución y mirá el margen estimado o real de tu campaña en RindeCampo.",
+      "inLanguage": "es-AR",
+      "isPartOf": {
+        "@id": "https://www.rindecampo.com.ar/#website"
+      },
+      "about": {
+        "@id": "https://www.rindecampo.com.ar/#software"
+      },
+      "publisher": {
+        "@id": "https://www.rindecampo.com.ar/#organizacion"
+      }
+    },
+    {
+      "@type": "FAQPage",
+      "@id": "https://www.rindecampo.com.ar/funcionalidades/precio-grano/#preguntas",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "¿Cómo se configura el precio de grano?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Se carga por campaña o por cultivo, en pesos argentinos o en dólares. El precio queda guardado con la campaña y se usa para estimar el margen del cierre cuando también hay cosechas cargadas."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "¿RindeCampo toma el precio automáticamente de la pizarra o de granos.ar?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Sí, en beta RindeCampo integra datos de mercado de granos.ar (pizarra, histórico, dólar y FAS teórico) con atribución visible, fecha del dato, caché/fallback y carga manual de respaldo. Los datos de mercado son de granos.ar y no constituyen asesoramiento financiero. Además podés configurar el precio manual por campaña o cultivo."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "¿Por qué no aparece el margen en mi cierre?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "El margen estimado necesita un precio de grano configurado y cosechas cargadas en la campaña. Si falta alguno de esos datos, el informe lo indica como no disponible en lugar de inventar un valor."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "¿El margen incluye impuestos, fletes o comercialización?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "El margen del cierre es una estimación con los costos y el precio de grano que cargaste. No incluye automáticamente impuestos, retenciones, fletes, comercialización ni costos financieros que no hayas registrado."
+          }
+        }
+      ]
+    }
+  ]
+}
+    </script>
+</head>
+<body>
+<header>
+  <nav class="navbar navbar-expand-lg navbar-light bg-white fixed-top landing-navbar shadow-sm" aria-label="Navegación principal">
+    <div class="container">
+      <a class="navbar-brand fw-bold d-flex align-items-center" href="/" aria-label="RindeCampo - Inicio">
+        <img src="/images/logo.png" alt="Logo de RindeCampo" height="36" class="me-2" />
+        <span>RindeCampo</span>
+      </a>
+      <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Abrir menú">
+        <span class="navbar-toggler-icon"></span>
+      </button>
+      <div class="collapse navbar-collapse justify-content-end" id="navbarNav">
+        <ul class="navbar-nav align-items-lg-center gap-lg-2">
+          <li class="nav-item"><a class="nav-link" href="/funcionalidades/">Funcionalidades</a></li>
+          <li class="nav-item"><a class="nav-link" href="/precios/">Precios</a></li>
+          <li class="nav-item"><a class="nav-link" href="/recursos/">Recursos</a></li>
+          <li class="nav-item"><a class="nav-link" href="/guias/">Guías</a></li>
+          <li class="nav-item"><a class="nav-link" href="/glosario/">Glosario</a></li>
+          <li class="nav-item"><a class="btn btn-outline-success rounded-pill px-3" href="/Access/Login">Ingresar</a></li>
+          <li class="nav-item"><a class="btn btn-success rounded-pill px-3" href="/Access/Registro">Probar gratis</a></li>
+        </ul>
+      </div>
+    </div>
+  </nav>
+</header>
+<main id="contenido">
+<nav class="page-breadcrumb" aria-label="Migas de pan">
+  <div class="container">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="/">Inicio</a></li>
+        <li class="breadcrumb-item"><a href="/funcionalidades/">Funcionalidades</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Precio de grano</li>
+    </ol>
+  </div>
+</nav>
+<section class="page-hero text-white">
+  <div class="container py-4">
+    <div class="row">
+      <div class="col-lg-9">
+        <span class="hero-badge mb-2 d-inline-block">Funcionalidad disponible en beta</span>
+        <span class="section-kicker section-kicker-light d-block">Precio de grano y margen</span>
+        <h1 class="mb-3">Precio de grano configurable y margen estimado del cierre</h1>
+        <p class="lead mb-4">Definí el precio de grano por campaña o cultivo, en pesos o dólares, y RindeCampo estima el margen del cierre con las cosechas cargadas. Sin valores fijos escondidos en el sistema.</p>
+        <div class="d-flex flex-column flex-sm-row flex-wrap gap-2"><a href="/Access/Registro" class="btn btn-light btn-lg rounded-pill px-4 fw-semibold text-success">Probar con mi campaña</a>
+          <a href="/recursos/calculadora-margen/" class="btn btn-outline-light btn-lg rounded-pill px-4">Usar la calculadora</a></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="py-5 bg-white">
+  <div class="container">
+    <div class="row g-4">
+      <div class="col-lg-8 prose">
+        <span class="section-kicker">Cómo funciona</span>
+        <h2 class="fw-bold">Un precio realista para tu campaña, no un número fijo</h2>
+        <p>
+          Antes, el margen dependía de un precio de grano fijo en el sistema. Ahora podés configurar el precio que
+          corresponde a tu campaña o cultivo, en pesos o en dólares, y ver el margen estimado en el informe de cierre
+          y en el resumen compartido.
+        </p>
+        <h3>Configuración por campaña o cultivo</h3>
+        <p>
+          Podés cargar un precio general para la campaña o diferenciarlo por cultivo. El sistema usa el precio configurado
+          y las cosechas cargadas para calcular el ingreso estimado y restarlo de los costos registrados.
+        </p>
+        <h3>Qué pasa si faltan datos</h3>
+        <p>
+          Si no hay precio de grano configurado o no hay cosechas cargadas, el cierre no inventa un margen: lo muestra como
+          no disponible para que sepas exactamente qué dato falta completar.
+        </p>
+        <h3>Qué está disponible en beta</h3>
+        <ul>
+          <li><strong>Precio manual:</strong> por campaña o cultivo en ARS o USD, con margen estimado en el cierre en PDF y en el resumen compartido.</li>
+          <li><strong>Datos de mercado de granos.ar:</strong> pizarra, histórico, dólar y FAS teórico con atribución visible, fecha del dato, caché/fallback y carga manual de respaldo. Los datos de mercado son de granos.ar y no constituyen asesoramiento financiero.</li>
+          <li><strong>Ventas de granos:</strong> ingresos reales y margen real integrados en el cierre, el PDF, el Reporte Integral y el portal público.</li>
+        </ul>
+        <p class="mb-0">
+          Podés ver la diferencia entre ingreso, margen bruto y resultado en la nota
+          <a href="/blog/precio-de-grano-y-margen/">Precio de grano y margen estimado</a>, profundizar en
+          <a href="/funcionalidades/granos/">ventas de granos y granos.ar</a>, o calcular un caso propio con la
+          <a href="/recursos/calculadora-margen/">calculadora de margen</a>.
+        </p>
+      </div>
+      <div class="col-lg-4">
+        <div class="card sidebar-card border-0 shadow-sm">
+  <div class="card-body">
+    <h2 class="h5 fw-bold mb-3">Funciones relacionadas</h2>
+    <ul class="list-unstyled mb-0 sidebar-links">
+      <li><a href="/funcionalidades/cierre-de-campana/"><i class="ph ph-file-pdf me-1"></i>Cierre de campaña en PDF</a></li>
+      <li><a href="/funcionalidades/granos/"><i class="ph ph-chart-line-up me-1"></i>Ventas de granos y granos.ar</a></li>
+      <li><a href="/funcionalidades/carga-offline/"><i class="ph ph-wifi-slash me-1"></i>Carga offline (PWA)</a></li>
+      <li><a href="/funcionalidades/importacion-campos/"><i class="ph ph-upload-simple me-1"></i>Importación de campos y lotes</a></li>
+      <li><a href="/recursos/calculadora-margen/"><i class="ph ph-calculator me-1"></i>Calculadora de margen</a></li>
+      <li><a href="/guias/precio-de-grano-y-margen/"><i class="ph ph-book-open me-1"></i>Guía: precio de grano y margen</a></li>
+      <li><a href="/blog/precio-de-grano-y-margen/"><i class="ph ph-article me-1"></i>Nota: precio de grano y margen</a></li>
+      <li><a href="/glosario/#margen-bruto"><i class="ph ph-book-bookmark me-1"></i>Glosario: margen bruto</a></li>
+    </ul>
+  </div>
+</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="py-5 bg-light" id="preguntas">
+  <div class="container">
+    <div class="text-center mb-5">
+      <span class="section-kicker">Preguntas frecuentes</span>
+      <h2 class="fw-bold">Precio de grano y margen</h2>
+    </div>
+    <div class="row justify-content-center">
+      <div class="col-lg-9">
+        <div class="accordion" id="faqPrecioGrano">
+      <div class="accordion-item">
+        <h3 class="accordion-header" id="faqPrecioGrano-h0">
+          <button class="accordion-button" type="button" data-bs-toggle="collapse" data-bs-target="#faqPrecioGrano-c0" aria-expanded="true" aria-controls="faqPrecioGrano-c0">¿Cómo se configura el precio de grano?</button>
+        </h3>
+        <div id="faqPrecioGrano-c0" class="accordion-collapse collapse show" aria-labelledby="faqPrecioGrano-h0" data-bs-parent="#faqPrecioGrano">
+          <div class="accordion-body">Se carga por campaña o por cultivo, en pesos argentinos o en dólares. El precio queda guardado con la campaña y se usa para estimar el margen del cierre cuando también hay cosechas cargadas.</div>
+        </div>
+      </div>
+      <div class="accordion-item">
+        <h3 class="accordion-header" id="faqPrecioGrano-h1">
+          <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faqPrecioGrano-c1" aria-expanded="false" aria-controls="faqPrecioGrano-c1">¿RindeCampo toma el precio automáticamente de la pizarra o de granos.ar?</button>
+        </h3>
+        <div id="faqPrecioGrano-c1" class="accordion-collapse collapse" aria-labelledby="faqPrecioGrano-h1" data-bs-parent="#faqPrecioGrano">
+          <div class="accordion-body">Sí, en beta RindeCampo integra datos de mercado de granos.ar (pizarra, histórico, dólar y FAS teórico) con atribución visible, fecha del dato, caché/fallback y carga manual de respaldo. Los datos de mercado son de granos.ar y no constituyen asesoramiento financiero. Además podés configurar el precio manual por campaña o cultivo.</div>
+        </div>
+      </div>
+      <div class="accordion-item">
+        <h3 class="accordion-header" id="faqPrecioGrano-h2">
+          <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faqPrecioGrano-c2" aria-expanded="false" aria-controls="faqPrecioGrano-c2">¿Por qué no aparece el margen en mi cierre?</button>
+        </h3>
+        <div id="faqPrecioGrano-c2" class="accordion-collapse collapse" aria-labelledby="faqPrecioGrano-h2" data-bs-parent="#faqPrecioGrano">
+          <div class="accordion-body">El margen estimado necesita un precio de grano configurado y cosechas cargadas en la campaña. Si falta alguno de esos datos, el informe lo indica como no disponible en lugar de inventar un valor.</div>
+        </div>
+      </div>
+      <div class="accordion-item">
+        <h3 class="accordion-header" id="faqPrecioGrano-h3">
+          <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faqPrecioGrano-c3" aria-expanded="false" aria-controls="faqPrecioGrano-c3">¿El margen incluye impuestos, fletes o comercialización?</button>
+        </h3>
+        <div id="faqPrecioGrano-c3" class="accordion-collapse collapse" aria-labelledby="faqPrecioGrano-h3" data-bs-parent="#faqPrecioGrano">
+          <div class="accordion-body">El margen del cierre es una estimación con los costos y el precio de grano que cargaste. No incluye automáticamente impuestos, retenciones, fletes, comercialización ni costos financieros que no hayas registrado.</div>
+        </div>
+      </div>
+    </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="py-5 cta-final text-white">
+  <div class="container text-center">
+    <h2 class="fw-bold mb-3">Configurá el precio de tu campaña</h2>
+    <p class="lead mb-4">Empezá gratis en beta y mirá el margen estimado en tu próximo cierre de campaña.</p>
+    <div class="d-flex flex-column flex-sm-row justify-content-center gap-2">
+      <a href="/Access/Registro" class="btn btn-light btn-lg rounded-pill px-4 fw-semibold text-success">Crear cuenta gratis</a>
+      <a href="mailto:hola@rindecampo.com.ar?subject=Consulta%20sobre%20RindeCampo" class="btn btn-outline-light btn-lg rounded-pill px-4">Contacto</a>
+    </div>
+    
+  </div>
+</section>
+</main>
+<footer class="bg-dark text-white py-4">
+  <div class="container">
+    <div class="row g-4">
+      <div class="col-lg-4 d-flex align-items-start">
+        <img src="/images/logo.png" alt="Logo de RindeCampo" height="32" class="me-2" />
+        <div>
+          <div class="fw-bold">RindeCampo</div>
+          <small class="text-white-50">Gestión de labores y cierre de campaña agrícola. Hecho en Argentina.</small>
+        </div>
+      </div>
+      <div class="col-6 col-lg-2">
+        <div class="fw-semibold mb-2">Producto</div>
+        <ul class="list-unstyled small mb-0 footer-links">
+          <li><a class="link-light text-decoration-none" href="/funcionalidades/">Funcionalidades</a></li>
+          <li><a class="link-light text-decoration-none" href="/precios/">Planes y precios</a></li>
+          <li><a class="link-light text-decoration-none" href="/funcionalidades/cierre-de-campana/">Cierre de campaña</a></li>
+          <li><a class="link-light text-decoration-none" href="/funcionalidades/carga-offline/">Carga offline</a></li>
+        </ul>
+      </div>
+      <div class="col-6 col-lg-2">
+        <div class="fw-semibold mb-2">Recursos</div>
+        <ul class="list-unstyled small mb-0 footer-links">
+          <li><a class="link-light text-decoration-none" href="/recursos/">Centro de recursos</a></li>
+          <li><a class="link-light text-decoration-none" href="/guias/">Guías</a></li>
+          <li><a class="link-light text-decoration-none" href="/recursos/calculadora-margen/">Calculadora de margen</a></li>
+          <li><a class="link-light text-decoration-none" href="/glosario/">Glosario</a></li>
+          <li><a class="link-light text-decoration-none" href="/blog/">Blog</a></li>
+        </ul>
+      </div>
+      <div class="col-6 col-lg-2">
+        <div class="fw-semibold mb-2">Perfiles</div>
+        <ul class="list-unstyled small mb-0 footer-links">
+          <li><a class="link-light text-decoration-none" href="/casos/asesores/">Para asesores</a></li>
+          <li><a class="link-light text-decoration-none" href="/casos/productores/">Para productores</a></li>
+          <li><a class="link-light text-decoration-none" href="/comparativas/excel/">vs Excel y cuaderno</a></li>
+          <li><a class="link-light text-decoration-none" href="/ia/">Resumen para IA</a></li>
+        </ul>
+      </div>
+      <div class="col-6 col-lg-2">
+        <div class="fw-semibold mb-2">RindeCampo</div>
+        <ul class="list-unstyled small mb-0 footer-links">
+          <li><a class="link-light text-decoration-none" href="/">Inicio</a></li>
+          <li><a class="link-light text-decoration-none" href="/Access/Registro">Crear cuenta</a></li>
+          <li><a class="link-light text-decoration-none" href="/Access/Login">Ingresar</a></li>
+          <li><a class="link-light text-decoration-none" href="/privacidad.html">Privacidad</a></li>
+          <li><a class="link-light text-decoration-none" href="mailto:hola@rindecampo.com.ar">Contacto</a></li>
+        </ul>
+      </div>
+    </div>
+    <hr class="border-secondary my-3" />
+    <div class="d-flex flex-column flex-md-row justify-content-between small text-white-50 gap-2">
+      <span>&copy; 2026 RindeCampo. Hecho en Argentina.</span>
+      <span>Precios y límites de referencia en beta; los planes pagos están en preparación.</span>
+    </div>
+  </div>
+</footer>
+<script src="/lib/bootstrap/5.3.9/bootstrap.bundle.min.js"></script>
+</body>
+</html>

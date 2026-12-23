@@ -10,6 +10,8 @@ namespace AgroForm.Business.Contracts
     {
         Task<OperationResult<int>> CrearAvisosLluviaAsync(int idLicencia, DateTime fecha, int cantidadCampos, CancellationToken cancellationToken = default);
         Task<OperationResult<List<NotificacionPendienteDto>>> GetPendientesAsync(CancellationToken cancellationToken = default);
+        Task<OperationResult<List<AvisoSuscripcionDto>>> GetAvisosSuscripcionAsync(CancellationToken cancellationToken = default);
+        Task<OperationResult> MarcarLeidaSuscripcionAsync(int idNotificacion, CancellationToken cancellationToken = default);
         Task<OperationResult<AvisoLluviaDto>> GetAvisoLluviaAsync(int idNotificacion, CancellationToken cancellationToken = default);
         Task<OperationResult<ConfirmarLluviaResultadoDto>> ConfirmarLluviaAsync(ConfirmarLluviaRequestDto request, CancellationToken cancellationToken = default);
         Task<OperationResult> MarcarLeidaAsync(int idNotificacion, CancellationToken cancellationToken = default);

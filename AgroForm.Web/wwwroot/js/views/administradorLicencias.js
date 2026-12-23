@@ -20,10 +20,30 @@ if (typeof escapeHtml !== 'function') {
 $(document).ready(function () {
     inicializarDataTable();
     configurarEventos();
+    cargarPlanesLicencia();
 
     inicializarDataTableCatalogos();
     configurarEventosCatalogos();
 });
+
+function cargarPlanesLicencia() {
+    $.ajax({
+        url: '/Plan/GetAll',
+        type: 'GET',
+        dataType: 'json',
+        success: function (response) {
+            if (!response || !response.success) return;
+            var $select = $('#planLicencia');
+            var valorActual = $select.val();
+            $select.empty();
+            $select.append($('<option>').val('').text('Sin plan (legacy)'));
+            (response.listObject || []).forEach(function (plan) {
+                $select.append($('<option>').val(String(plan.id)).text(String(plan.nombre || plan.codigo || '')));
+            });
+            if (valorActual) $select.val(valorActual);
+        }
+    });
+}
 
 function inicializarDataTable() {
     table = $('#tblLicencias').DataTable({
@@ -242,6 +262,7 @@ function cargarDatosLicencia(id) {
                 $('#nombreContacto').val(licencia.nombreContacto || '');
                 $('#numeroContacto').val(licencia.numeroContacto || '');
                 $('#tipoLicencia').val(licencia.tipoLicencia);
+                $('#planLicencia').val(licencia.idPlan ? String(licencia.idPlan) : '');
                 $('#esPrueba').prop('checked', licencia.esPrueba);
                 $('#activoLicencia').prop('checked', licencia.activo);
 
@@ -300,6 +321,7 @@ function guardarLicencia() {
         NombreContacto: $('#nombreContacto').val().trim() || null,
         NumeroContacto: $('#numeroContacto').val().trim() || null,
         TipoLicencia: parseInt($('#tipoLicencia').val()),
+        IdPlan: $('#planLicencia').val() ? parseInt($('#planLicencia').val()) : null,
         EsPrueba: $('#esPrueba').is(':checked'),
         FechaFinPrueba: $('#esPrueba').is(':checked') ? $('#fechaFinPrueba').val() : null,
         Activo: $('#activoLicencia').is(':checked')

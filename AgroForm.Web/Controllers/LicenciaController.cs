@@ -168,6 +168,7 @@ namespace AgroForm.Web.Controllers
                     TipoLicencia = request.TipoLicencia,
                     EsPrueba = request.EsPrueba,
                     FechaFinPrueba = request.FechaFinPrueba,
+                    IdPlan = request.IdPlan,
                     Activo = true
                 };
 

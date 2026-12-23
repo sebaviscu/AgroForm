@@ -589,11 +589,13 @@ namespace AgroForm.Tests.Services
             Assert.Equal((int)TipoActividadEnum.Cosecha, cosecha.GetProperty("idTipoActividad").GetInt32());
 
             var tiposGasto = operaciones.GetProperty("gasto").GetProperty("tiposGasto");
-            Assert.Equal(5, tiposGasto.GetArrayLength());
+            Assert.Equal(6, tiposGasto.GetArrayLength());
             Assert.Equal(0, tiposGasto[0].GetProperty("id").GetInt32());
             Assert.Equal("Sueldo", tiposGasto[0].GetProperty("nombre").GetString());
             Assert.Equal((int)TipoGastoEnum.Otros, tiposGasto[4].GetProperty("id").GetInt32());
             Assert.Equal("Otros", tiposGasto[4].GetProperty("nombre").GetString());
+            Assert.Equal((int)TipoGastoEnum.Insumos, tiposGasto[5].GetProperty("id").GetInt32());
+            Assert.Equal("Insumos", tiposGasto[5].GetProperty("nombre").GetString());
         }
 
         [Fact]

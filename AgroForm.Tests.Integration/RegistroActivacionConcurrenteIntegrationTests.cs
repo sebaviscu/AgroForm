@@ -31,6 +31,10 @@ public sealed class RegistroActivacionConcurrenteIntegrationTests
             UltimaUrl = urlActivacion;
             return Task.CompletedTask;
         }
+
+        public Task EnviarAvisoSuscripcionAsync(string emailDestino, string nombre, string asunto,
+            string mensaje, string? referencia = null)
+            => Task.CompletedTask;
     }
 
     /// <summary>

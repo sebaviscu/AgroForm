@@ -1,0 +1,66 @@
+@{
+    ViewData["Title"] = "Mi plan";
+}
+
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="h3 fw-bold mb-1">
+                <i class="ph ph-crown text-warning me-2"></i>Mi plan
+            </h1>
+            <p class="text-muted mb-0">Consultá tu plan actual, tus límites y las opciones disponibles.</p>
+        </div>
+        <a href="/Licencia/Index" class="btn btn-outline-secondary">
+            <i class="ph ph-identification-card me-1"></i>Ver licencia
+        </a>
+    </div>
+
+    <div id="miPlanAlerta" class="alert d-none" role="alert"></div>
+
+    <div id="miPlanLoading" class="text-center py-5">
+        <div class="spinner-border text-primary mb-3" role="status"></div>
+        <p class="text-muted mb-0">Cargando estado del plan...</p>
+    </div>
+
+    <div id="miPlanContenido" class="d-none">
+        <div class="card shadow-sm mb-4">
+            <div class="card-body">
+                <div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
+                    <div>
+                        <div class="text-uppercase small text-muted fw-semibold">Plan actual</div>
+                        <h2 class="h4 fw-bold mb-1" id="miPlanNombre">-</h2>
+                        <div class="text-muted" id="miPlanPrecio">-</div>
+                    </div>
+                    <div class="text-end">
+                        <span class="badge bg-secondary" id="miPlanEstado">-</span>
+                        <div class="small text-muted mt-1" id="miPlanProximoPago"></div>
+                    </div>
+                </div>
+                <div class="row g-3 mt-3" id="miPlanResumenSuscripcion"></div>
+            </div>
+        </div>
+
+        <div id="miPlanAccionesSuscripcion" class="d-none mb-4">
+            <div class="d-flex flex-wrap gap-2">
+                <button type="button" class="btn btn-outline-warning" id="btnPausarSuscripcion">
+                    <i class="ph ph-pause-circle me-1"></i>Pausar suscripción
+                </button>
+                <button type="button" class="btn btn-outline-danger" id="btnCancelarSuscripcion">
+                    <i class="ph ph-x-circle me-1"></i>Cancelar suscripción
+                </button>
+            </div>
+        </div>
+
+        <h2 class="h5 fw-bold mb-3">Planes disponibles</h2>
+        <div class="row g-3" id="miPlanPlanes"></div>
+
+        <div class="alert alert-light border small mt-4 mb-0" role="note">
+            <i class="ph ph-info me-1"></i>
+            Los pagos se procesan en Mercado Pago. El plan se activa automáticamente cuando Mercado Pago confirma la suscripción. Si necesitás ayuda, escribinos a hola@rindecampo.com.ar.
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/views/miPlan.js" asp-append-version="true"></script>
+}

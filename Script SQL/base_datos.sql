@@ -14,6 +14,32 @@ GO
 USE AgroForm;
 GO
 
+CREATE TABLE PlanesLicencia (
+    Id INT IDENTITY(1,1) PRIMARY KEY,
+    Codigo NVARCHAR(40) NOT NULL,
+    Nombre NVARCHAR(100) NOT NULL,
+    Descripcion NVARCHAR(500) NULL,
+    PrecioMensual DECIMAL(18,2) NOT NULL DEFAULT 0,
+    PeriodicidadMeses INT NOT NULL DEFAULT 1,
+    DiasPrueba INT NOT NULL DEFAULT 0,
+    MaxCampos INT NULL,
+    MaxHectareas DECIMAL(10,2) NULL,
+    MaxLotes INT NULL,
+    MaxUsuarios INT NULL,
+    MaxCampanias INT NULL,
+    MaxPdfPorCampania INT NULL,
+    PermiteMarcaAsesor BIT NOT NULL DEFAULT 0,
+    Activo BIT NOT NULL DEFAULT 1,
+    Orden INT NOT NULL DEFAULT 0,
+    MercadoPagoPreapprovalPlanId NVARCHAR(100) NULL,
+    RegistrationDate DATETIME NULL,
+    RegistrationUser NVARCHAR(150) NULL,
+    ModificationDate DATETIME NULL,
+    ModificationUser NVARCHAR(150) NULL
+);
+
+CREATE UNIQUE INDEX UX_PlanesLicencia_Codigo ON PlanesLicencia(Codigo);
+
 CREATE TABLE Licencias (
     Id INT IDENTITY(1,1) PRIMARY KEY,
     RazonSocial NVARCHAR(200) NOT NULL,
@@ -23,12 +49,15 @@ CREATE TABLE Licencias (
     EsPrueba BIT NOT NULL DEFAULT 0,
     FechaFinPrueba DATETIME NULL,
     EsPlanGratuito BIT NOT NULL CONSTRAINT DF_Licencias_EsPlanGratuito DEFAULT(0),
+    IdPlan INT NULL,
 	Activo BIT NOT NULL DEFAULT 1,
 	
     RegistrationDate DATETIME NULL,
     RegistrationUser NVARCHAR(150) NULL,
     ModificationDate DATETIME NULL,
-    ModificationUser NVARCHAR(150) NULL
+    ModificationUser NVARCHAR(150) NULL,
+    CONSTRAINT FK_Licencias_PlanesLicencia FOREIGN KEY (IdPlan)
+        REFERENCES PlanesLicencia(Id) ON DELETE SET NULL
 );
 
 CREATE TABLE PagoLicencias (
@@ -45,6 +74,89 @@ CREATE TABLE PagoLicencias (
     CONSTRAINT FK_PagoLicencias_Licencias FOREIGN KEY (IdLicencia) 
         REFERENCES Licencias(Id) ON DELETE CASCADE
 );
+
+CREATE TABLE SuscripcionesMercadoPago (
+    Id INT IDENTITY(1,1) PRIMARY KEY,
+    IdLicencia INT NOT NULL,
+    IdPlan INT NULL,
+    PreapprovalId NVARCHAR(100) NOT NULL,
+    PreapprovalPlanId NVARCHAR(100) NULL,
+    ExternalReference NVARCHAR(150) NOT NULL,
+    Estado NVARCHAR(30) NOT NULL DEFAULT 'pending',
+    Monto DECIMAL(18,2) NOT NULL DEFAULT 0,
+    Moneda NVARCHAR(3) NOT NULL DEFAULT 'ARS',
+    FrecuenciaMeses INT NOT NULL DEFAULT 1,
+    FechaInicio DATETIME NULL,
+    FechaFinPeriodo DATETIME NULL,
+    FechaProximoPago DATETIME NULL,
+    GraciaHasta DATETIME NULL,
+    PayerEmail NVARCHAR(256) NULL,
+    Motivo NVARCHAR(300) NULL,
+    FechaCancelacion DATETIME NULL,
+    FechaPausa DATETIME NULL,
+    RegistrationDate DATETIME NULL,
+    RegistrationUser NVARCHAR(150) NULL,
+    ModificationDate DATETIME NULL,
+    ModificationUser NVARCHAR(150) NULL,
+    CONSTRAINT FK_SuscripcionesMercadoPago_Licencias FOREIGN KEY (IdLicencia)
+        REFERENCES Licencias(Id) ON DELETE CASCADE,
+    CONSTRAINT FK_SuscripcionesMercadoPago_PlanesLicencia FOREIGN KEY (IdPlan)
+        REFERENCES PlanesLicencia(Id) ON DELETE SET NULL
+);
+
+CREATE UNIQUE INDEX UX_SuscripcionesMercadoPago_PreapprovalId ON SuscripcionesMercadoPago(PreapprovalId);
+CREATE UNIQUE INDEX UX_SuscripcionesMercadoPago_ExternalReference ON SuscripcionesMercadoPago(ExternalReference);
+CREATE INDEX IX_SuscripcionesMercadoPago_IdLicencia ON SuscripcionesMercadoPago(IdLicencia);
+CREATE INDEX IX_SuscripcionesMercadoPago_IdLicencia_Estado ON SuscripcionesMercadoPago(IdLicencia, Estado);
+
+CREATE TABLE PagosSuscripcion (
+    Id INT IDENTITY(1,1) PRIMARY KEY,
+    IdLicencia INT NOT NULL,
+    IdSuscripcion INT NULL,
+    PreapprovalId NVARCHAR(100) NULL,
+    MpPaymentId NVARCHAR(100) NOT NULL,
+    ExternalReference NVARCHAR(150) NULL,
+    Estado NVARCHAR(30) NOT NULL DEFAULT 'pending',
+    Importe DECIMAL(18,2) NOT NULL DEFAULT 0,
+    Neto DECIMAL(18,2) NULL,
+    Comision DECIMAL(18,2) NULL,
+    Moneda NVARCHAR(3) NOT NULL DEFAULT 'ARS',
+    FechaPago DATETIME NULL,
+    FechaAcreditacion DATETIME NULL,
+    PeriodoDesde DATETIME NULL,
+    PeriodoHasta DATETIME NULL,
+    Motivo NVARCHAR(300) NULL,
+    RegistrationDate DATETIME NULL,
+    RegistrationUser NVARCHAR(150) NULL,
+    ModificationDate DATETIME NULL,
+    ModificationUser NVARCHAR(150) NULL,
+    CONSTRAINT FK_PagosSuscripcion_Licencias FOREIGN KEY (IdLicencia)
+        REFERENCES Licencias(Id) ON DELETE CASCADE,
+    CONSTRAINT FK_PagosSuscripcion_Suscripciones FOREIGN KEY (IdSuscripcion)
+        REFERENCES SuscripcionesMercadoPago(Id) ON DELETE NO ACTION
+);
+
+CREATE UNIQUE INDEX UX_PagosSuscripcion_MpPaymentId ON PagosSuscripcion(MpPaymentId);
+CREATE INDEX IX_PagosSuscripcion_IdLicencia ON PagosSuscripcion(IdLicencia);
+CREATE INDEX IX_PagosSuscripcion_IdSuscripcion ON PagosSuscripcion(IdSuscripcion);
+
+CREATE TABLE EventosWebhookMercadoPago (
+    Id INT IDENTITY(1,1) PRIMARY KEY,
+    EventKey NVARCHAR(128) NOT NULL,
+    Tipo NVARCHAR(60) NOT NULL,
+    ResourceId NVARCHAR(100) NULL,
+    Payload NVARCHAR(MAX) NULL,
+    Procesado BIT NOT NULL DEFAULT 0,
+    Error NVARCHAR(500) NULL,
+    FechaRecepcion DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
+    FechaProcesamiento DATETIME2 NULL,
+    RegistrationDate DATETIME NULL,
+    RegistrationUser NVARCHAR(150) NULL,
+    ModificationDate DATETIME NULL,
+    ModificationUser NVARCHAR(150) NULL
+);
+
+CREATE UNIQUE INDEX UX_EventosWebhookMercadoPago_EventKey ON EventosWebhookMercadoPago(EventKey);
 
 CREATE TABLE Usuarios (
     Id INT IDENTITY(1,1) PRIMARY KEY,
@@ -294,6 +406,9 @@ CREATE TABLE Siembras (
     DensidadSemillaKgHa DECIMAL(10,2) NULL,
     Densidad DECIMAL(10,2) NULL,
     IdUnidadDensidad INT NULL,
+    IdProductoStock INT NULL,
+    CantidadProductoStock DECIMAL(18,4) NULL,
+    IdDepositoStock INT NULL,
     Costo DECIMAL(18,2) NULL,
 	CostoARS DECIMAL(18,2) NULL,
     CostoUSD DECIMAL(18,2) NULL,
@@ -378,6 +493,9 @@ CREATE TABLE Fertilizaciones (
     IdMetodoAplicacion INT NULL,
 	IdMoneda INT NOT NULL,
     IdCicloCultivo INT NOT NULL,
+    IdProductoStock INT NULL,
+    CantidadProductoStock DECIMAL(18,4) NULL,
+    IdDepositoStock INT NULL,
     RegistrationDate DATETIME NULL,
     RegistrationUser NVARCHAR(150) NULL,
     ModificationDate DATETIME NULL,
@@ -417,6 +535,9 @@ CREATE TABLE Pulverizaciones (
     IdProductoAgroquimico INT NULL,
 	IdMoneda INT NOT NULL,
     IdCicloCultivo INT NOT NULL,
+    IdProductoStock INT NULL,
+    CantidadProductoStock DECIMAL(18,4) NULL,
+    IdDepositoStock INT NULL,
     RegistrationDate DATETIME NULL,
     RegistrationUser NVARCHAR(150) NULL,
     ModificationDate DATETIME NULL,
@@ -700,6 +821,13 @@ CREATE TABLE [dbo].[ReporteCierreCampania](
     [PrecioConfigurado] [bit] NOT NULL CONSTRAINT [DF_ReporteCierreCampania_PrecioConfigurado] DEFAULT(0),
     [MargenDisponible] [bit] NOT NULL CONSTRAINT [DF_ReporteCierreCampania_MargenDisponible] DEFAULT(0),
     [MensajeMargen] [nvarchar](300) NULL,
+    [ToneladasVendidas] [decimal](18,2) NOT NULL CONSTRAINT [DF_ReporteCierreCampania_ToneladasVendidas] DEFAULT(0),
+    [CantidadVentas] [int] NOT NULL CONSTRAINT [DF_ReporteCierreCampania_CantidadVentas] DEFAULT(0),
+    [IngresoRealARS] [decimal](18,2) NULL,
+    [IngresoRealUSD] [decimal](18,2) NULL,
+    [MargenRealARS] [decimal](18,2) NULL,
+    [MargenRealUSD] [decimal](18,2) NULL,
+    [RentabilidadReal] [decimal](18,2) NULL,
     
     [AnalisisSueloArs] [decimal](18,2) NOT NULL,
     [CostoSiembrasArs] [decimal](18,2) NOT NULL,
@@ -1041,4 +1169,331 @@ CREATE TABLE EmailEnviado (
 );
 
 CREATE INDEX IX_EmailEnviado_Fecha ON EmailEnviado(Fecha);
+
+-- ============================================
+-- OLA 2: Depósitos, productos, stock, movimientos y compras
+-- ============================================
+CREATE TABLE Depositos (
+    Id INT IDENTITY(1,1) PRIMARY KEY,
+    IdLicencia INT NOT NULL,
+    Nombre NVARCHAR(150) NOT NULL,
+    Direccion NVARCHAR(250) NULL,
+    Observacion NVARCHAR(500) NULL,
+    Activo BIT NOT NULL CONSTRAINT DF_Depositos_Activo DEFAULT 1,
+    EsPredeterminado BIT NOT NULL CONSTRAINT DF_Depositos_EsPredeterminado DEFAULT 0,
+    RegistrationDate DATETIME NULL,
+    RegistrationUser NVARCHAR(150) NULL,
+    ModificationDate DATETIME NULL,
+    ModificationUser NVARCHAR(150) NULL,
+    CONSTRAINT FK_Depositos_Licencias FOREIGN KEY (IdLicencia)
+        REFERENCES Licencias(Id) ON DELETE CASCADE
+);
+
+CREATE INDEX IX_Depositos_IdLicencia ON Depositos(IdLicencia);
+CREATE UNIQUE INDEX UX_Depositos_IdLicencia_Predeterminado ON Depositos(IdLicencia) WHERE EsPredeterminado = 1;
+
+CREATE TABLE Productos (
+    Id INT IDENTITY(1,1) PRIMARY KEY,
+    IdLicencia INT NOT NULL,
+    Nombre NVARCHAR(150) NOT NULL,
+    Tipo INT NOT NULL CONSTRAINT DF_Productos_Tipo DEFAULT 99,
+    IdUnidadMedida INT NULL,
+    IdCatalogo INT NULL,
+    StockMinimo DECIMAL(18,4) NULL,
+    CostoReferencia DECIMAL(18,4) NULL,
+    Observacion NVARCHAR(500) NULL,
+    Activo BIT NOT NULL CONSTRAINT DF_Productos_Activo DEFAULT 1,
+    RegistrationDate DATETIME NULL,
+    RegistrationUser NVARCHAR(150) NULL,
+    ModificationDate DATETIME NULL,
+    ModificationUser NVARCHAR(150) NULL,
+    CONSTRAINT FK_Productos_Licencias FOREIGN KEY (IdLicencia)
+        REFERENCES Licencias(Id) ON DELETE CASCADE,
+    CONSTRAINT FK_Productos_UnidadesMedida FOREIGN KEY (IdUnidadMedida)
+        REFERENCES UnidadesMedida(Id) ON DELETE NO ACTION,
+    CONSTRAINT FK_Productos_Catalogos FOREIGN KEY (IdCatalogo)
+        REFERENCES Catalogos(Id) ON DELETE NO ACTION
+);
+
+CREATE INDEX IX_Productos_IdLicencia ON Productos(IdLicencia);
+CREATE INDEX IX_Productos_IdUnidadMedida ON Productos(IdUnidadMedida);
+CREATE INDEX IX_Productos_IdCatalogo ON Productos(IdCatalogo);
+
+CREATE TABLE StockProductoDeposito (
+    Id INT IDENTITY(1,1) PRIMARY KEY,
+    IdLicencia INT NOT NULL,
+    IdProducto INT NOT NULL,
+    IdDeposito INT NOT NULL,
+    Cantidad DECIMAL(18,4) NOT NULL CONSTRAINT DF_StockProductoDeposito_Cantidad DEFAULT 0,
+    RegistrationDate DATETIME NULL,
+    RegistrationUser NVARCHAR(150) NULL,
+    ModificationDate DATETIME NULL,
+    ModificationUser NVARCHAR(150) NULL,
+    CONSTRAINT FK_StockProductoDeposito_Licencias FOREIGN KEY (IdLicencia)
+        REFERENCES Licencias(Id) ON DELETE CASCADE,
+    CONSTRAINT FK_StockProductoDeposito_Productos FOREIGN KEY (IdProducto)
+        REFERENCES Productos(Id) ON DELETE NO ACTION,
+    CONSTRAINT FK_StockProductoDeposito_Depositos FOREIGN KEY (IdDeposito)
+        REFERENCES Depositos(Id) ON DELETE NO ACTION
+);
+
+CREATE UNIQUE INDEX UX_StockProductoDeposito_IdLicencia_IdProducto_IdDeposito
+    ON StockProductoDeposito(IdLicencia, IdProducto, IdDeposito);
+CREATE INDEX IX_StockProductoDeposito_IdLicencia ON StockProductoDeposito(IdLicencia);
+CREATE INDEX IX_StockProductoDeposito_IdProducto ON StockProductoDeposito(IdProducto);
+CREATE INDEX IX_StockProductoDeposito_IdDeposito ON StockProductoDeposito(IdDeposito);
+
+CREATE TABLE MovimientosStock (
+    Id INT IDENTITY(1,1) PRIMARY KEY,
+    IdLicencia INT NOT NULL,
+    IdProducto INT NOT NULL,
+    IdDeposito INT NOT NULL,
+    Tipo INT NOT NULL,
+    Cantidad DECIMAL(18,4) NOT NULL,
+    CostoUnitario DECIMAL(18,4) NULL,
+    CostoTotal DECIMAL(18,4) NULL,
+    IdMoneda INT NOT NULL,
+    IdCampania INT NOT NULL,
+    IdLabor INT NULL,
+    IdTipoActividad INT NULL,
+    IdCompraProducto INT NULL,
+    IdCompraProductoDetalle INT NULL,
+    Observacion NVARCHAR(500) NULL,
+    Fecha DATE NOT NULL,
+    RegistrationDate DATETIME NULL,
+    RegistrationUser NVARCHAR(150) NULL,
+    ModificationDate DATETIME NULL,
+    ModificationUser NVARCHAR(150) NULL,
+    CONSTRAINT FK_MovimientosStock_Licencias FOREIGN KEY (IdLicencia)
+        REFERENCES Licencias(Id) ON DELETE CASCADE,
+    CONSTRAINT FK_MovimientosStock_Productos FOREIGN KEY (IdProducto)
+        REFERENCES Productos(Id) ON DELETE NO ACTION,
+    CONSTRAINT FK_MovimientosStock_Depositos FOREIGN KEY (IdDeposito)
+        REFERENCES Depositos(Id) ON DELETE NO ACTION,
+    CONSTRAINT FK_MovimientosStock_Monedas FOREIGN KEY (IdMoneda)
+        REFERENCES Monedas(Id) ON DELETE NO ACTION,
+    CONSTRAINT FK_MovimientosStock_Campanias FOREIGN KEY (IdCampania)
+        REFERENCES Campanias(Id) ON DELETE NO ACTION
+);
+
+CREATE INDEX IX_MovimientosStock_IdLicencia ON MovimientosStock(IdLicencia);
+CREATE INDEX IX_MovimientosStock_IdLicencia_IdCampania ON MovimientosStock(IdLicencia, IdCampania);
+CREATE INDEX IX_MovimientosStock_IdProducto_IdDeposito ON MovimientosStock(IdProducto, IdDeposito);
+CREATE INDEX IX_MovimientosStock_IdLabor ON MovimientosStock(IdLabor);
+
+CREATE TABLE ComprasProducto (
+    Id INT IDENTITY(1,1) PRIMARY KEY,
+    IdLicencia INT NOT NULL,
+    Fecha DATE NOT NULL,
+    Proveedor NVARCHAR(200) NULL,
+    NumeroComprobante NVARCHAR(100) NULL,
+    Observacion NVARCHAR(500) NULL,
+    Total DECIMAL(18,4) NOT NULL CONSTRAINT DF_ComprasProducto_Total DEFAULT 0,
+    TotalARS DECIMAL(18,4) NOT NULL CONSTRAINT DF_ComprasProducto_TotalARS DEFAULT 0,
+    TotalUSD DECIMAL(18,4) NOT NULL CONSTRAINT DF_ComprasProducto_TotalUSD DEFAULT 0,
+    IdMoneda INT NOT NULL,
+    IdCampania INT NOT NULL,
+    IdDeposito INT NOT NULL,
+    IdGasto INT NULL,
+    RegistrationDate DATETIME NULL,
+    RegistrationUser NVARCHAR(150) NULL,
+    ModificationDate DATETIME NULL,
+    ModificationUser NVARCHAR(150) NULL,
+    CONSTRAINT FK_ComprasProducto_Licencias FOREIGN KEY (IdLicencia)
+        REFERENCES Licencias(Id) ON DELETE CASCADE,
+    CONSTRAINT FK_ComprasProducto_Monedas FOREIGN KEY (IdMoneda)
+        REFERENCES Monedas(Id) ON DELETE NO ACTION,
+    CONSTRAINT FK_ComprasProducto_Campanias FOREIGN KEY (IdCampania)
+        REFERENCES Campanias(Id) ON DELETE NO ACTION,
+    CONSTRAINT FK_ComprasProducto_Depositos FOREIGN KEY (IdDeposito)
+        REFERENCES Depositos(Id) ON DELETE NO ACTION,
+    CONSTRAINT FK_ComprasProducto_Gastos FOREIGN KEY (IdGasto)
+        REFERENCES Gastos(Id) ON DELETE NO ACTION
+);
+
+CREATE INDEX IX_ComprasProducto_IdLicencia ON ComprasProducto(IdLicencia);
+CREATE INDEX IX_ComprasProducto_IdLicencia_IdCampania ON ComprasProducto(IdLicencia, IdCampania);
+CREATE INDEX IX_ComprasProducto_IdGasto ON ComprasProducto(IdGasto);
+
+CREATE TABLE CompraProductoDetalle (
+    Id INT IDENTITY(1,1) PRIMARY KEY,
+    IdLicencia INT NOT NULL,
+    IdCompraProducto INT NOT NULL,
+    IdProducto INT NOT NULL,
+    Cantidad DECIMAL(18,4) NOT NULL,
+    PrecioUnitario DECIMAL(18,4) NOT NULL,
+    Subtotal DECIMAL(18,4) NOT NULL,
+    RegistrationDate DATETIME NULL,
+    RegistrationUser NVARCHAR(150) NULL,
+    ModificationDate DATETIME NULL,
+    ModificationUser NVARCHAR(150) NULL,
+    CONSTRAINT FK_CompraProductoDetalle_Licencias FOREIGN KEY (IdLicencia)
+        REFERENCES Licencias(Id) ON DELETE CASCADE,
+    CONSTRAINT FK_CompraProductoDetalle_ComprasProducto FOREIGN KEY (IdCompraProducto)
+        REFERENCES ComprasProducto(Id) ON DELETE NO ACTION,
+    CONSTRAINT FK_CompraProductoDetalle_Productos FOREIGN KEY (IdProducto)
+        REFERENCES Productos(Id) ON DELETE NO ACTION
+);
+
+CREATE INDEX IX_CompraProductoDetalle_IdLicencia ON CompraProductoDetalle(IdLicencia);
+CREATE INDEX IX_CompraProductoDetalle_IdCompraProducto ON CompraProductoDetalle(IdCompraProducto);
+CREATE INDEX IX_CompraProductoDetalle_IdProducto ON CompraProductoDetalle(IdProducto);
+
+ALTER TABLE MovimientosStock WITH CHECK ADD CONSTRAINT FK_MovimientosStock_ComprasProducto
+    FOREIGN KEY (IdCompraProducto) REFERENCES ComprasProducto(Id) ON DELETE NO ACTION;
+ALTER TABLE MovimientosStock WITH CHECK ADD CONSTRAINT FK_MovimientosStock_CompraProductoDetalle
+    FOREIGN KEY (IdCompraProductoDetalle) REFERENCES CompraProductoDetalle(Id) ON DELETE NO ACTION;
+
+-- ============================================
+-- OLA 3: Ventas de grano y cotizaciones de mercado (granos.ar)
+-- ============================================
+CREATE TABLE PreciosMercadoGrano (
+    Id INT IDENTITY(1,1) PRIMARY KEY,
+    Fecha DATE NOT NULL,
+    Cultivo NVARCHAR(50) NOT NULL,
+    Plaza NVARCHAR(50) NOT NULL CONSTRAINT DF_PreciosMercadoGrano_Plaza DEFAULT N'Rosario',
+    PrecioARS DECIMAL(18,4) NULL,
+    PrecioUSD DECIMAL(18,4) NULL,
+    VariacionPct DECIMAL(18,4) NULL,
+    TipoCambio DECIMAL(18,4) NULL,
+    Fuente NVARCHAR(50) NOT NULL CONSTRAINT DF_PreciosMercadoGrano_Fuente DEFAULT N'granos.ar',
+    FuentePrecios NVARCHAR(150) NULL,
+    FetchedAt DATETIME NOT NULL,
+    PayloadJson NVARCHAR(MAX) NULL,
+    RegistrationDate DATETIME NULL,
+    RegistrationUser NVARCHAR(150) NULL,
+    ModificationDate DATETIME NULL,
+    ModificationUser NVARCHAR(150) NULL
+);
+
+CREATE UNIQUE INDEX UX_PreciosMercadoGrano_Fecha_Cultivo_Plaza_Fuente
+    ON PreciosMercadoGrano(Fecha, Cultivo, Plaza, Fuente);
+CREATE INDEX IX_PreciosMercadoGrano_Cultivo_Plaza ON PreciosMercadoGrano(Cultivo, Plaza);
+
+CREATE TABLE VentasGrano (
+    Id INT IDENTITY(1,1) PRIMARY KEY,
+    IdLicencia INT NOT NULL,
+    Fecha DATE NOT NULL,
+    IdCampania INT NOT NULL,
+    IdCultivo INT NOT NULL,
+    IdLote INT NULL,
+    Cantidad DECIMAL(18,4) NOT NULL,
+    Unidad INT NOT NULL CONSTRAINT DF_VentasGrano_Unidad DEFAULT 1,
+    CantidadToneladas DECIMAL(18,4) NOT NULL,
+    PrecioTonelada DECIMAL(18,4) NOT NULL,
+    TipoCambio DECIMAL(18,4) NOT NULL CONSTRAINT DF_VentasGrano_TipoCambio DEFAULT 1,
+    PrecioToneladaARS DECIMAL(18,4) NOT NULL,
+    PrecioToneladaUSD DECIMAL(18,4) NOT NULL,
+    TotalARS DECIMAL(18,2) NOT NULL,
+    TotalUSD DECIMAL(18,2) NOT NULL,
+    IdMoneda INT NOT NULL,
+    Comprador NVARCHAR(200) NULL,
+    Observacion NVARCHAR(500) NULL,
+    Anulada BIT NOT NULL CONSTRAINT DF_VentasGrano_Anulada DEFAULT 0,
+    FechaAnulacion DATETIME NULL,
+    MotivoAnulacion NVARCHAR(300) NULL,
+    RegistrationDate DATETIME NULL,
+    RegistrationUser NVARCHAR(150) NULL,
+    ModificationDate DATETIME NULL,
+    ModificationUser NVARCHAR(150) NULL,
+    CONSTRAINT FK_VentasGrano_Licencias FOREIGN KEY (IdLicencia)
+        REFERENCES Licencias(Id) ON DELETE CASCADE,
+    CONSTRAINT FK_VentasGrano_Campanias FOREIGN KEY (IdCampania)
+        REFERENCES Campanias(Id) ON DELETE NO ACTION,
+    CONSTRAINT FK_VentasGrano_Cultivos FOREIGN KEY (IdCultivo)
+        REFERENCES Cultivos(Id) ON DELETE NO ACTION,
+    CONSTRAINT FK_VentasGrano_Lotes FOREIGN KEY (IdLote)
+        REFERENCES Lotes(Id) ON DELETE NO ACTION,
+    CONSTRAINT FK_VentasGrano_Monedas FOREIGN KEY (IdMoneda)
+        REFERENCES Monedas(Id) ON DELETE NO ACTION
+);
+
+CREATE INDEX IX_VentasGrano_IdLicencia ON VentasGrano(IdLicencia);
+CREATE INDEX IX_VentasGrano_IdLicencia_IdCampania ON VentasGrano(IdLicencia, IdCampania);
+CREATE INDEX IX_VentasGrano_IdCultivo ON VentasGrano(IdCultivo);
+CREATE INDEX IX_VentasGrano_IdLote ON VentasGrano(IdLote);
+
+-- ============================================
+-- OLA 4: Portal público de solo lectura y consola SuperAdmin
+-- ============================================
+CREATE TABLE EnlacesPortalPublico (
+    Id INT IDENTITY(1,1) PRIMARY KEY,
+    IdLicencia INT NOT NULL,
+    IdCampania INT NOT NULL,
+    IdCampo INT NULL,
+    TokenHash NVARCHAR(64) NOT NULL,
+    FechaCreacion DATETIME NOT NULL,
+    FechaExpiracion DATETIME NOT NULL,
+    DiasVigencia INT NOT NULL CONSTRAINT DF_EnlacesPortalPublico_DiasVigencia DEFAULT 30,
+    Revocado BIT NOT NULL CONSTRAINT DF_EnlacesPortalPublico_Revocado DEFAULT 0,
+    FechaRevocacion DATETIME NULL,
+    UltimoAcceso DATETIME NULL,
+    RegistrationDate DATETIME NULL,
+    RegistrationUser NVARCHAR(150) NULL,
+    ModificationDate DATETIME NULL,
+    ModificationUser NVARCHAR(150) NULL,
+    CONSTRAINT FK_EnlacesPortalPublico_Licencias FOREIGN KEY (IdLicencia)
+        REFERENCES Licencias(Id) ON DELETE CASCADE,
+    CONSTRAINT FK_EnlacesPortalPublico_Campanias FOREIGN KEY (IdCampania)
+        REFERENCES Campanias(Id) ON DELETE NO ACTION,
+    CONSTRAINT FK_EnlacesPortalPublico_Campos FOREIGN KEY (IdCampo)
+        REFERENCES Campos(Id) ON DELETE NO ACTION
+);
+
+CREATE UNIQUE INDEX UX_EnlacesPortalPublico_TokenHash ON EnlacesPortalPublico(TokenHash);
+CREATE INDEX IX_EnlacesPortalPublico_IdLicencia ON EnlacesPortalPublico(IdLicencia);
+CREATE INDEX IX_EnlacesPortalPublico_IdLicencia_IdCampania ON EnlacesPortalPublico(IdLicencia, IdCampania);
+
+CREATE TABLE NotasLicencia (
+    Id INT IDENTITY(1,1) PRIMARY KEY,
+    IdLicencia INT NOT NULL,
+    Contenido NVARCHAR(2000) NOT NULL,
+    Importante BIT NOT NULL CONSTRAINT DF_NotasLicencia_Importante DEFAULT 0,
+    RegistrationDate DATETIME NULL,
+    RegistrationUser NVARCHAR(150) NULL,
+    ModificationDate DATETIME NULL,
+    ModificationUser NVARCHAR(150) NULL,
+    CONSTRAINT FK_NotasLicencia_Licencias FOREIGN KEY (IdLicencia)
+        REFERENCES Licencias(Id) ON DELETE CASCADE
+);
+
+CREATE INDEX IX_NotasLicencia_IdLicencia ON NotasLicencia(IdLicencia);
+
+CREATE TABLE AuditoriaAdmin (
+    Id INT IDENTITY(1,1) PRIMARY KEY,
+    IdLicenciaAfectada INT NULL,
+    Accion NVARCHAR(100) NOT NULL,
+    Detalle NVARCHAR(2000) NULL,
+    Usuario NVARCHAR(150) NULL,
+    Fecha DATETIME NOT NULL,
+    RegistrationDate DATETIME NULL,
+    RegistrationUser NVARCHAR(150) NULL,
+    ModificationDate DATETIME NULL,
+    ModificationUser NVARCHAR(150) NULL
+);
+
+CREATE INDEX IX_AuditoriaAdmin_IdLicenciaAfectada ON AuditoriaAdmin(IdLicenciaAfectada);
+CREATE INDEX IX_AuditoriaAdmin_Fecha ON AuditoriaAdmin(Fecha);
+
+-- ============================================
+-- Seed de planes comerciales (configurables desde SuperAdmin)
+-- ============================================
+IF NOT EXISTS (SELECT 1 FROM PlanesLicencia WHERE Codigo = N'Gratuito')
+    INSERT INTO PlanesLicencia (Codigo, Nombre, Descripcion, PrecioMensual, PeriodicidadMeses, DiasPrueba,
+        MaxCampos, MaxHectareas, MaxLotes, MaxUsuarios, MaxCampanias, MaxPdfPorCampania, PermiteMarcaAsesor, Activo, Orden)
+    VALUES (N'Gratuito', N'Gratuito', N'Plan gratuito Campo Único: 1 campo, hasta 200 ha, 10 lotes, 1 usuario y 1 campaña.',
+        0, 1, 0, 1, 200, 10, 1, 1, 1, 0, 1, 1);
+
+IF NOT EXISTS (SELECT 1 FROM PlanesLicencia WHERE Codigo = N'Premium')
+    INSERT INTO PlanesLicencia (Codigo, Nombre, Descripcion, PrecioMensual, PeriodicidadMeses, DiasPrueba,
+        MaxCampos, MaxHectareas, MaxLotes, MaxUsuarios, MaxCampanias, MaxPdfPorCampania, PermiteMarcaAsesor, Activo, Orden)
+    VALUES (N'Premium', N'Premium', N'Plan Premium para productores: sin límites del plan gratuito y marca del asesor.',
+        29900, 1, 30, NULL, NULL, NULL, NULL, NULL, NULL, 1, 1, 2);
+
+IF NOT EXISTS (SELECT 1 FROM PlanesLicencia WHERE Codigo = N'AsesorEmpresa')
+    INSERT INTO PlanesLicencia (Codigo, Nombre, Descripcion, PrecioMensual, PeriodicidadMeses, DiasPrueba,
+        MaxCampos, MaxHectareas, MaxLotes, MaxUsuarios, MaxCampanias, MaxPdfPorCampania, PermiteMarcaAsesor, Activo, Orden)
+    VALUES (N'AsesorEmpresa', N'Asesor/Empresa', N'Plan Asesor/Empresa para agronomías, asesores y equipos.',
+        59900, 1, 30, NULL, NULL, NULL, NULL, NULL, NULL, 1, 1, 3);
+GO
 

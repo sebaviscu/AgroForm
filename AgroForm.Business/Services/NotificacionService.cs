@@ -159,6 +159,68 @@ namespace AgroForm.Business.Services
             }
         }
 
+        public async Task<OperationResult<List<AvisoSuscripcionDto>>> GetAvisosSuscripcionAsync(
+            CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                var avisos = await _repository.Query()
+                    .AsNoTracking()
+                    .Where(n => n.IdUsuario == _userContext.IdUsuario
+                             && !n.Leida
+                             && n.Tipo == TipoNotificacion.Suscripcion)
+                    .OrderByDescending(n => n.FechaReferencia)
+                    .ThenByDescending(n => n.Id)
+                    .Take(LimitePendientes)
+                    .Select(n => new AvisoSuscripcionDto
+                    {
+                        Id = n.Id,
+                        FechaReferencia = n.FechaReferencia,
+                        Mensaje = n.Mensaje
+                    })
+                    .ToListAsync(cancellationToken);
+
+                return OperationResult<List<AvisoSuscripcionDto>>.SuccessResult(avisos);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error al obtener los avisos de suscripción");
+                return OperationResult<List<AvisoSuscripcionDto>>.Failure(
+                    "Ocurrió un problema al obtener los avisos de suscripción.", "DATABASE_ERROR");
+            }
+        }
+
+        public async Task<OperationResult> MarcarLeidaSuscripcionAsync(
+            int idNotificacion,
+            CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                var notificacion = await _repository.Query()
+                    .FirstOrDefaultAsync(n => n.Id == idNotificacion
+                                           && n.IdUsuario == _userContext.IdUsuario
+                                           && n.Tipo == TipoNotificacion.Suscripcion,
+                        cancellationToken);
+
+                if (notificacion == null)
+                    return OperationResult.Failure("No se encontró el aviso.", "NOT_FOUND");
+
+                if (!notificacion.Leida)
+                {
+                    notificacion.Leida = true;
+                    notificacion.FechaLeida = TimeHelper.GetArgentinaTime();
+                    await _unitOfWork.SaveAsync();
+                }
+
+                return OperationResult.SuccessResult();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error al marcar como leído el aviso de suscripción {IdNotificacion}", idNotificacion);
+                return OperationResult.Failure("Ocurrió un problema al marcar el aviso como leído.", "DATABASE_ERROR");
+            }
+        }
+
         public async Task<OperationResult<AvisoLluviaDto>> GetAvisoLluviaAsync(
             int idNotificacion,
             CancellationToken cancellationToken = default)

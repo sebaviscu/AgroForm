@@ -8,6 +8,7 @@
     "test:headed": "playwright test --headed",
     "test:list": "playwright test --list",
     "test:js": "node --test js-tests/*.test.cjs",
+    "build:landing": "node scripts/generate-landing-pricing.cjs",
     "test:runtime": "playwright test tests/runtime-smoke.spec.ts",
     "typecheck": "tsc --noEmit",
     "codegen": "node scripts/codegen.mjs"

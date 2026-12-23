@@ -3,312 +3,539 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>RindeCampo para asistentes de IA | Resumen del producto</title>
-    <meta name="description" content="Resumen verificable de RindeCampo para asistentes de IA: software agrícola argentino con carga móvil/offline (PWA), precio de grano configurable, cierre de campaña en PDF y cierre compartible con marca del asesor en planes habilitados." />
+    <title>RindeCampo para asistentes de IA | Resumen verificable</title>
+    <meta name="description" content="Resumen verificable de RindeCampo para asistentes de IA: software agrícola con offline, stock, granos.ar, portal de solo lectura, cierre en PDF y planes." />
     <meta name="robots" content="index, follow" />
     <meta name="author" content="RindeCampo" />
     <link rel="canonical" href="https://www.rindecampo.com.ar/ia/" />
-
     <meta property="og:locale" content="es_AR" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="RindeCampo" />
-    <meta property="og:title" content="RindeCampo para asistentes de IA" />
-    <meta property="og:description" content="Qué es RindeCampo, funciones disponibles en beta, límites del plan gratuito y contacto." />
+    <meta property="og:title" content="RindeCampo para asistentes de IA | Resumen verificable" />
+    <meta property="og:description" content="Resumen verificable de RindeCampo para asistentes de IA: software agrícola con offline, stock, granos.ar, portal de solo lectura, cierre en PDF y planes." />
     <meta property="og:url" content="https://www.rindecampo.com.ar/ia/" />
     <meta property="og:image" content="https://www.rindecampo.com.ar/images/logo.png" />
-
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="RindeCampo para asistentes de IA | Resumen verificable" />
+    <meta name="twitter:description" content="Resumen verificable de RindeCampo para asistentes de IA: software agrícola con offline, stock, granos.ar, portal de solo lectura, cierre en PDF y planes." />
+    <meta name="twitter:image" content="https://www.rindecampo.com.ar/images/logo.png" />
     <meta name="theme-color" content="#198754" />
     <link rel="icon" href="/images/favicon.ico" type="image/x-icon" />
     <link rel="apple-touch-icon" href="/images/android-launchericon-180x180.png" />
-
+    <link rel="manifest" href="/manifest.json" />
     <link href="/lib/bootstrap/5.3.9/bootstrap.min.css" rel="stylesheet" />
     <link rel="stylesheet" href="/lib/phosphor-icons/2.1.2/style.css" />
-    <link rel="stylesheet" href="/css/landing.css" />
-
+    <link rel="stylesheet" href="/css/landing.css?v=2026-12-23" />
     <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
     {
-      "@context": "https://schema.org",
-      "@graph": [
+      "@type": "Organization",
+      "@id": "https://www.rindecampo.com.ar/#organizacion",
+      "name": "RindeCampo",
+      "url": "https://www.rindecampo.com.ar/",
+      "logo": "https://www.rindecampo.com.ar/images/logo.png",
+      "email": "hola@rindecampo.com.ar",
+      "areaServed": "AR",
+      "description": "Software agrícola argentino para registrar labores y cerrar la campaña con un informe en PDF por campo, lote y cultivo."
+    },
+    {
+      "@type": "WebSite",
+      "@id": "https://www.rindecampo.com.ar/#website",
+      "name": "RindeCampo",
+      "url": "https://www.rindecampo.com.ar/",
+      "inLanguage": "es-AR",
+      "publisher": {
+        "@id": "https://www.rindecampo.com.ar/#organizacion"
+      },
+      "description": "Software agrícola argentino para registrar labores y gastos por lote, cargar sin conexión y cerrar la campaña con un informe en PDF."
+    },
+    {
+      "@type": "BreadcrumbList",
+      "@id": "https://www.rindecampo.com.ar/ia/#breadcrumb",
+      "itemListElement": [
         {
-          "@type": "Organization",
-          "@id": "https://www.rindecampo.com.ar/#organizacion",
-          "name": "RindeCampo",
-          "url": "https://www.rindecampo.com.ar/",
-          "logo": "https://www.rindecampo.com.ar/images/logo.png",
-          "email": "hola@rindecampo.com.ar",
-          "areaServed": "AR",
-          "description": "Software agrícola argentino para registrar labores y cerrar la campaña con un informe en PDF."
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Inicio",
+          "item": "https://www.rindecampo.com.ar/"
         },
         {
-          "@type": "SoftwareApplication",
-          "@id": "https://www.rindecampo.com.ar/#software",
-          "name": "RindeCampo",
-          "applicationCategory": "BusinessApplication",
-          "operatingSystem": "Web",
-          "url": "https://www.rindecampo.com.ar/",
-          "description": "Sistema de gestión agrícola con carga móvil/offline (PWA), precio de grano configurable, cierre de campaña en PDF y cierre compartible de solo lectura.",
-          "featureList": [
-            "Registro de labores y gastos por lote",
-            "Carga móvil/offline (PWA) con sincronización",
-            "Precio de grano configurable y margen del cierre",
-            "Cierre de campaña en PDF y link compartible de solo lectura",
-            "Marca del asesor configurable en planes habilitados"
-          ],
-          "inLanguage": "es-AR",
-          "offers": {
-            "@type": "Offer",
-            "price": "0",
-            "priceCurrency": "ARS",
-            "description": "Plan gratuito Campo Único en beta: 1 campo, hasta 200 ha o 10 lotes, 1 usuario y 1 PDF de cierre por campaña."
-          },
-          "publisher": { "@id": "https://www.rindecampo.com.ar/#organizacion" }
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Resumen para IA",
+          "item": "https://www.rindecampo.com.ar/ia/"
+        }
+      ]
+    },
+    {
+      "@type": "SoftwareApplication",
+      "@id": "https://www.rindecampo.com.ar/#software",
+      "name": "RindeCampo",
+      "applicationCategory": "BusinessApplication",
+      "operatingSystem": "Web (PWA)",
+      "url": "https://www.rindecampo.com.ar/",
+      "description": "Sistema de gestión agrícola para registrar labores, gastos y stock por lote, cargar sin conexión desde el celular, configurar el precio de grano, registrar ventas de granos con datos de mercado de granos.ar y generar el cierre de campaña en PDF con costos en pesos y dólares, portal público de solo lectura y panel SuperAdmin.",
+      "featureList": [
+        "Registro de labores y gastos por lote",
+        "Costos en pesos y dólares con cotización",
+        "Carga móvil/offline (PWA) con cola idempotente",
+        "Precio de grano configurable y margen estimado del cierre",
+        "Cierre de campaña en PDF y link público compartible de solo lectura",
+        "Marca del asesor configurable en planes habilitados",
+        "Importación de campos y lotes desde CSV/TSV, Excel (XLSX) y KML/GeoJSON",
+        "Clima y seguimiento satelital por lote",
+        "Stock de insumos por depósito, compras como gasto de campaña y consumo desde labores",
+        "Ventas de granos con ingresos y margen real, e integración de referencia con granos.ar",
+        "Portal público de solo lectura con token opaco y PDF de cierre",
+        "Panel SuperAdmin ampliado con planes configurables y conciliación de suscripciones"
+      ],
+      "inLanguage": "es-AR",
+      "publisher": {
+        "@id": "https://www.rindecampo.com.ar/#organizacion"
+      },
+      "isPartOf": {
+        "@id": "https://www.rindecampo.com.ar/#website"
+      },
+      "offers": [
+        {
+          "@type": "Offer",
+          "name": "Plan Gratuito",
+          "url": "https://www.rindecampo.com.ar/precios/#gratuito",
+          "price": "0",
+          "priceCurrency": "ARS",
+          "availability": "https://schema.org/InStock",
+          "description": "ARS 0 — precio de referencia configurable; plan gratuito en beta; suscripciones con Mercado Pago implementadas; cobro automático pendiente de credenciales/activación, sin cobro automático activo."
         },
         {
-          "@type": "FAQPage",
-          "@id": "https://www.rindecampo.com.ar/ia/#preguntas",
-          "mainEntity": [
-            {
-              "@type": "Question",
-              "name": "¿Qué es RindeCampo?",
-              "acceptedAnswer": {
-                "@type": "Answer",
-                "text": "RindeCampo es un software agrícola argentino para registrar labores y gastos por lote y generar, al cerrar la campaña, un informe en PDF con costos en pesos y dólares."
-              }
-            },
-            {
-              "@type": "Question",
-              "name": "¿RindeCampo funciona sin conexión?",
-              "acceptedAnswer": {
-                "@type": "Answer",
-                "text": "Sí. La carga móvil/offline (PWA) permite registrar labores y gastos desde el celular sin señal y sincronizarlos al recuperar la conexión."
-              }
-            },
-            {
-              "@type": "Question",
-              "name": "¿Qué incluye el plan gratuito?",
-              "acceptedAnswer": {
-                "@type": "Answer",
-                "text": "El plan gratuito Campo Único incluye 1 campo, hasta 200 ha o 10 lotes, 1 usuario y 1 PDF de cierre por campaña, sin marca propia."
-              }
-            },
-            {
-              "@type": "Question",
-              "name": "¿Puedo compartir el cierre de campaña?",
-              "acceptedAnswer": {
-                "@type": "Answer",
-                "text": "Sí. Se puede generar un link público de solo lectura con el resumen y descarga del PDF, con expiración configurable y revocación. La marca del asesor está disponible en planes habilitados y no en el plan gratuito."
-              }
-            }
-          ]
+          "@type": "Offer",
+          "name": "Plan Premium",
+          "url": "https://www.rindecampo.com.ar/precios/#premium",
+          "price": "29900",
+          "priceCurrency": "ARS",
+          "availability": "https://schema.org/PreOrder",
+          "description": "ARS 29.900/mes — precio de referencia configurable; plan pago en preparación/beta; suscripciones con Mercado Pago implementadas; cobro automático pendiente de credenciales/activación, sin cobro automático activo."
+        },
+        {
+          "@type": "Offer",
+          "name": "Plan Asesor/Empresa",
+          "url": "https://www.rindecampo.com.ar/precios/#asesor-empresa",
+          "price": "59900",
+          "priceCurrency": "ARS",
+          "availability": "https://schema.org/PreOrder",
+          "description": "ARS 59.900/mes — precio de referencia configurable; plan pago en preparación/beta; suscripciones con Mercado Pago implementadas; cobro automático pendiente de credenciales/activación, sin cobro automático activo."
+        }
+      ]
+    },
+    {
+      "@type": "WebPage",
+      "@id": "https://www.rindecampo.com.ar/ia/#webpage",
+      "url": "https://www.rindecampo.com.ar/ia/",
+      "name": "RindeCampo para asistentes de IA | Resumen verificable",
+      "description": "Resumen verificable de RindeCampo para asistentes de IA: software agrícola con offline, stock, granos.ar, portal de solo lectura, cierre en PDF y planes.",
+      "inLanguage": "es-AR",
+      "isPartOf": {
+        "@id": "https://www.rindecampo.com.ar/#website"
+      },
+      "about": {
+        "@id": "https://www.rindecampo.com.ar/#software"
+      },
+      "publisher": {
+        "@id": "https://www.rindecampo.com.ar/#organizacion"
+      }
+    },
+    {
+      "@type": "FAQPage",
+      "@id": "https://www.rindecampo.com.ar/ia/#preguntas",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "¿Qué es RindeCampo?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "RindeCampo es un software agrícola argentino para registrar labores y gastos por lote y generar, al cerrar la campaña, un informe en PDF con costos en pesos y dólares."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "¿RindeCampo funciona sin conexión?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Sí. La carga móvil/offline (PWA) permite registrar labores y gastos desde el celular sin señal y sincronizarlos al recuperar la conexión, con una cola local idempotente."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "¿Qué incluye el plan gratuito?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "El plan Gratuito (Campo Único) en beta cuesta ARS 0 e incluye 1 campo (hasta 200 ha y 10 lotes); 1 usuario y 1 campaña; y 1 PDF de cierre por campaña (límite vigente configurable). No incluye marca propia del asesor."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "¿Puedo compartir el cierre de campaña?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Sí. Se puede generar un link público de solo lectura con el resumen y la descarga del PDF, con expiración configurable y revocación, o usar el portal público con token opaco para una campaña completa o un campo. La marca del asesor está disponible en planes habilitados y no en el plan gratuito."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "¿RindeCampo tiene stock, ventas de granos y portal público?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Sí, en beta: stock de insumos por depósito con compras como gasto de campaña y consumo desde labores; ventas de granos con ingresos y margen real, integración de referencia con granos.ar (datos de mercado con atribución y fecha, no asesoramiento financiero); y portal público de solo lectura con token opaco, expiración, revocación y PDF de cierre."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "¿Ya se puede pagar con Mercado Pago?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "No hay cobro automático activo todavía. La integración de suscripciones con Mercado Pago (preapproval, webhook, conciliación y estados con gracia) está implementada en la app; el cobro automático queda pendiente de que el owner cargue credenciales y valide sandbox. Los planes pagos siguen en preparación/beta y siguen sin cobro automático activo; si querés participar de la beta, escribinos a hola@rindecampo.com.ar."
+          }
         }
       ]
     }
-    </script>
+  ]
+}
+</script>
 </head>
 <body>
-
 <header>
-    <nav class="navbar navbar-expand-lg navbar-light bg-white fixed-top landing-navbar shadow-sm">
-        <div class="container">
-            <a class="navbar-brand fw-bold d-flex align-items-center" href="/" aria-label="RindeCampo - Inicio">
-                <img src="/images/logo.png" alt="Logo de RindeCampo" height="36" class="me-2" />
-                <span>RindeCampo</span>
-            </a>
-            <div class="d-flex align-items-center gap-2 ms-auto">
-                <a class="btn btn-outline-success btn-sm rounded-pill px-3" href="/Access/Login">Ingresar</a>
-                <a class="btn btn-success btn-sm rounded-pill px-3" href="/Access/Registro">Probar gratis</a>
-            </div>
-        </div>
-    </nav>
-</header>
-
-<main>
-    <section class="py-5 bg-white" id="resumen">
-        <div class="container py-4">
-            <span class="section-kicker">Resumen para asistentes de IA</span>
-            <h1 class="display-6 fw-bold mb-3">RindeCampo: software agrícola argentino para cerrar la campaña con números claros</h1>
-            <p class="lead text-muted landing-lead">
-                RindeCampo reúne campos, lotes, campañas, labores, gastos, clima y seguimiento satelital.
-                Al cerrar la campaña genera un informe en PDF con costos en pesos y dólares, margen estimado
-                cuando hay precio de grano configurado y cosechas cargadas, y un link público de solo lectura
-                para compartir el resumen y descargar el PDF.
-            </p>
-            <p class="small text-muted mb-0">
-                <i class="ph ph-calendar me-1"></i>Última actualización: 22 de diciembre de 2026 (2026-12-22).
-            </p>
-        </div>
-    </section>
-
-    <section class="py-5 bg-light" id="funcionalidades">
-        <div class="container">
-            <div class="row g-4">
-                <div class="col-lg-7">
-                    <span class="section-kicker">Funcionalidades disponibles en beta</span>
-                    <h2 class="h3 fw-bold mb-3">Qué hace hoy RindeCampo</h2>
-                    <ul class="list-group list-group-flush">
-                        <li class="list-group-item bg-transparent px-0">
-                            <strong>Campos, lotes, campañas y labores:</strong> siembra, pulverización, fertilización, cosecha,
-                            riego, monitoreo, análisis de suelo, acopio y otras labores por lote y campaña.
-                        </li>
-                        <li class="list-group-item bg-transparent px-0">
-                            <strong>Costos y gastos en ARS y USD:</strong> costos por labor y gastos por categoría con cotización del dólar.
-                        </li>
-                        <li class="list-group-item bg-transparent px-0">
-                            <strong>Precio de grano configurable:</strong> por campaña o cultivo, en pesos o dólares; el margen estimado
-                            del cierre se muestra en el informe PDF y en el resumen compartido cuando hay precio y cosechas cargadas.
-                        </li>
-                        <li class="list-group-item bg-transparent px-0">
-                            <strong>Carga móvil/offline (PWA):</strong> registrá labores y gastos desde el celular sin señal y
-                            sincronizá al recuperar la conexión, con cola local idempotente.
-                        </li>
-                        <li class="list-group-item bg-transparent px-0">
-                            <strong>Cierre compartible:</strong> link público de solo lectura con resumen y descarga del PDF, con
-                            expiración configurable y revocación. La marca del asesor (nombre, contacto y logo) se configura en
-                            planes habilitados y no está incluida en el plan gratuito.
-                        </li>
-                        <li class="list-group-item bg-transparent px-0">
-                            <strong>Importación:</strong> campos y lotes desde CSV/Excel y KML/GeoJSON con vista previa y validación.
-                        </li>
-                        <li class="list-group-item bg-transparent px-0">
-                            <strong>Clima y satélite:</strong> lluvia y clima por campo y seguimiento satelital (Sentinel/Copernicus)
-                            por lote.
-                        </li>
-                        <li class="list-group-item bg-transparent px-0">
-                            <strong>Reportes:</strong> informe integral por campo, comparativa de costos y rendimientos, rendimiento de
-                            cosecha, aplicaciones y cierre de campaña en PDF.
-                        </li>
-                        <li class="list-group-item bg-transparent px-0">
-                            <strong>Multi-licencia y roles:</strong> Administrador, Operador y SuperAdmin con aislamiento por licencia
-                            y RLS en SQL Server.
-                        </li>
-                    </ul>
-                </div>
-                <div class="col-lg-5">
-                    <div class="card landing-card border-0 shadow-sm h-100">
-                        <div class="card-body">
-                            <span class="section-kicker">Plan gratuito</span>
-                            <h2 class="h4 fw-bold">Campo Único</h2>
-                            <p class="text-muted small">Beta sin tarjeta para probar el flujo completo con un campo.</p>
-                            <ul class="list-unstyled plan-features mb-3">
-                                <li><i class="ph ph-check-circle me-2"></i>1 campo</li>
-                                <li><i class="ph ph-check-circle me-2"></i>Hasta 200 ha o 10 lotes</li>
-                                <li><i class="ph ph-check-circle me-2"></i>1 usuario</li>
-                                <li><i class="ph ph-check-circle me-2"></i>1 PDF de cierre por campaña</li>
-                                <li><i class="ph ph-x-circle me-2"></i>Sin marca propia</li>
-                                <li><i class="ph ph-x-circle me-2"></i>Sin WhatsApp/IA ni satélite HD</li>
-                            </ul>
-                            <p class="small text-muted mb-0">
-                                Los planes pagos Pro (productores) y Asesor/Empresa están en preparación; precios y límites a confirmar.
-                            </p>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </section>
-
-    <section class="py-5 bg-white" id="hoja-de-ruta">
-        <div class="container">
-            <span class="section-kicker">En hoja de ruta</span>
-            <h2 class="h3 fw-bold mb-3">No disponible todavía</h2>
-            <p class="text-muted">Estas funciones están planificadas y no deben presentarse como disponibles:</p>
-            <ul class="text-muted">
-                <li>Captura por WhatsApp, audio o foto con IA.</li>
-                <li>Stock de insumos, compras y descuento automático.</li>
-                <li>Ingresos/ventas y pizarra BCR.</li>
-                <li>Integración con maquinaria, exportación contable/ARCA y portal del productor.</li>
-                <li>Ganadería.</li>
-            </ul>
-        </div>
-    </section>
-
-    <section class="py-5 bg-light" id="preguntas">
-        <div class="container">
-            <span class="section-kicker">Preguntas frecuentes</span>
-            <h2 class="h3 fw-bold mb-4">Respuestas rápidas</h2>
-            <div class="row g-4">
-                <div class="col-md-6">
-                    <div class="card landing-card border-0 shadow-sm h-100">
-                        <div class="card-body">
-                            <h3 class="h6 fw-bold">¿Qué es RindeCampo?</h3>
-                            <p class="text-muted mb-0 small">
-                                Un software agrícola argentino para registrar labores y gastos por lote y generar, al cerrar la
-                                campaña, un informe en PDF con costos en pesos y dólares.
-                            </p>
-                        </div>
-                    </div>
-                </div>
-                <div class="col-md-6">
-                    <div class="card landing-card border-0 shadow-sm h-100">
-                        <div class="card-body">
-                            <h3 class="h6 fw-bold">¿RindeCampo funciona sin conexión?</h3>
-                            <p class="text-muted mb-0 small">
-                                Sí. La carga móvil/offline (PWA) permite registrar labores y gastos desde el celular sin señal y
-                                sincronizarlos al recuperar la conexión.
-                            </p>
-                        </div>
-                    </div>
-                </div>
-                <div class="col-md-6">
-                    <div class="card landing-card border-0 shadow-sm h-100">
-                        <div class="card-body">
-                            <h3 class="h6 fw-bold">¿Qué incluye el plan gratuito?</h3>
-                            <p class="text-muted mb-0 small">
-                                El plan gratuito Campo Único incluye 1 campo, hasta 200 ha o 10 lotes, 1 usuario y 1 PDF de cierre
-                                por campaña, sin marca propia.
-                            </p>
-                        </div>
-                    </div>
-                </div>
-                <div class="col-md-6">
-                    <div class="card landing-card border-0 shadow-sm h-100">
-                        <div class="card-body">
-                            <h3 class="h6 fw-bold">¿Puedo compartir el cierre de campaña?</h3>
-                            <p class="text-muted mb-0 small">
-                                Sí. Se puede generar un link público de solo lectura con el resumen y descarga del PDF, con
-                                expiración configurable y revocación. La marca del asesor está disponible en planes habilitados y
-                                no en el plan gratuito.
-                            </p>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </section>
-
-    <section class="py-5 cta-final text-white">
-        <div class="container text-center">
-            <h2 class="fw-bold mb-3">Empezá gratis en beta</h2>
-            <p class="lead mb-4">Probá RindeCampo con un campo o escribinos para conocer los planes pagos.</p>
-            <div class="d-flex flex-column flex-sm-row justify-content-center gap-2">
-                <a href="/Access/Registro" class="btn btn-light btn-lg rounded-pill px-4 fw-semibold text-success">Crear cuenta gratis</a>
-                <a href="mailto:hola@rindecampo.com.ar?subject=Consulta%20sobre%20RindeCampo" class="btn btn-outline-light btn-lg rounded-pill px-4">Contacto</a>
-            </div>
-        </div>
-    </section>
-</main>
-
-<footer class="bg-dark text-white py-4">
+  <nav class="navbar navbar-expand-lg navbar-light bg-white fixed-top landing-navbar shadow-sm" aria-label="Navegación principal">
     <div class="container">
-        <div class="row align-items-center g-3">
-            <div class="col-md-6 d-flex align-items-center">
-                <img src="/images/logo.png" alt="Logo de RindeCampo" height="32" class="me-2" />
-                <div>
-                    <div class="fw-bold">RindeCampo</div>
-                    <small class="text-white-50">Gestión de labores y cierre de campaña agrícola</small>
-                </div>
-            </div>
-            <div class="col-md-6 text-md-end small">
-                <a class="link-light text-decoration-none me-3" href="/">Inicio</a>
-                <a class="link-light text-decoration-none me-3" href="/Access/Login">Ingresar</a>
-                <a class="link-light text-decoration-none me-3" href="/Access/Registro">Crear cuenta</a>
-                <a class="link-light text-decoration-none me-3" href="mailto:hola@rindecampo.com.ar">Contacto</a>
-                <a class="link-light text-decoration-none" href="/privacidad.html">Privacidad</a>
-                <div class="text-white-50 mt-2">&copy; 2026 RindeCampo. Hecho en Argentina.</div>
-            </div>
-        </div>
+      <a class="navbar-brand fw-bold d-flex align-items-center" href="/" aria-label="RindeCampo - Inicio">
+        <img src="/images/logo.png" alt="Logo de RindeCampo" height="36" class="me-2" />
+        <span>RindeCampo</span>
+      </a>
+      <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Abrir menú">
+        <span class="navbar-toggler-icon"></span>
+      </button>
+      <div class="collapse navbar-collapse justify-content-end" id="navbarNav">
+        <ul class="navbar-nav align-items-lg-center gap-lg-2">
+          <li class="nav-item"><a class="nav-link" href="/funcionalidades/">Funcionalidades</a></li>
+          <li class="nav-item"><a class="nav-link" href="/precios/">Precios</a></li>
+          <li class="nav-item"><a class="nav-link" href="/recursos/">Recursos</a></li>
+          <li class="nav-item"><a class="nav-link" href="/guias/">Guías</a></li>
+          <li class="nav-item"><a class="nav-link" href="/glosario/">Glosario</a></li>
+          <li class="nav-item"><a class="btn btn-outline-success rounded-pill px-3" href="/Access/Login">Ingresar</a></li>
+          <li class="nav-item"><a class="btn btn-success rounded-pill px-3" href="/Access/Registro">Probar gratis</a></li>
+        </ul>
+      </div>
     </div>
-</footer>
+  </nav>
+</header>
+<main id="contenido">
+<nav class="page-breadcrumb" aria-label="Migas de pan">
+  <div class="container">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="/">Inicio</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Resumen para IA</li>
+    </ol>
+  </div>
+</nav>
+<section class="page-hero text-white">
+  <div class="container py-4">
+    <div class="row">
+      <div class="col-lg-9">
+        <span class="hero-badge mb-2 d-inline-block">Hechos verificables · Actualizado el 2026-12-23</span>
+        <span class="section-kicker section-kicker-light d-block">Resumen para asistentes de IA</span>
+        <h1 class="mb-3">RindeCampo: software agrícola argentino para cerrar la campaña con números claros</h1>
+        <p class="lead mb-4">RindeCampo reúne campos, lotes, campañas, labores, gastos, stock por depósito, ventas de granos, clima y seguimiento satelital. Al cerrar la campaña genera un informe en PDF con costos en pesos y dólares, margen estimado o real cuando corresponde, y un portal público de solo lectura con token opaco para compartir campaña o campo y descargar el PDF.</p>
 
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="py-5 bg-white">
+  <div class="container">
+    <div class="row g-4">
+      <div class="col-lg-7">
+        <span class="section-kicker">Funcionalidades disponibles en beta</span>
+        <h2 class="fw-bold mb-3">Qué hace hoy RindeCampo</h2>
+        <ul class="list-group list-group-flush">
+          <li class="list-group-item bg-transparent px-0">
+            <strong>Marca y base:</strong> RindeCampo, landing pública, registro y login, onboarding y plan Gratuito.
+          </li>
+          <li class="list-group-item bg-transparent px-0">
+            <strong>Campos, lotes, campañas y cultivos:</strong> superficies, ubicación, coordenadas, polígonos, campañas, cultivos, ciclos, variedades y estados fenológicos.
+          </li>
+          <li class="list-group-item bg-transparent px-0">
+            <strong>Labores y gastos:</strong> siembra, pulverización con producto/dosis/volumen, fertilización, cosecha con humedad y rinde, riego, monitoreo, análisis de suelo, acopio, otras labores y gastos por categoría.
+          </li>
+          <li class="list-group-item bg-transparent px-0">
+            <strong>Costos en ARS y USD:</strong> labores y gastos en pesos o dólares con conversión por cotización del dólar; costo por hectárea y por tonelada.
+          </li>
+          <li class="list-group-item bg-transparent px-0">
+            <strong>Precio de grano configurable:</strong> por campaña o cultivo en ARS o USD; el margen estimado se muestra en el informe PDF y en el resumen compartido cuando hay precio y cosechas cargadas.
+          </li>
+          <li class="list-group-item bg-transparent px-0">
+            <strong>Carga móvil/offline (PWA):</strong> registro de labores y gastos sin señal desde el celular y sincronización al recuperar conexión con cola local idempotente.
+          </li>
+          <li class="list-group-item bg-transparent px-0">
+            <strong>Cierre compartible y portal público:</strong> link público de solo lectura con resumen y descarga del PDF, con expiración configurable y revocación. El portal público usa un token opaco (hash SHA-256) para compartir una campaña completa o un campo, con noindex/no-store, rate limit y PDF de cierre en el portal de campaña. La marca del asesor (nombre, contacto y logo) se configura en planes habilitados y no está incluida en el plan gratuito.
+          </li>
+          <li class="list-group-item bg-transparent px-0">
+            <strong>Stock de insumos:</strong> depósitos, productos, stock por depósito, compras de insumos como gasto de campaña sin doble conteo, consumo desde siembra, pulverización y fertilización con historial de movimientos, ajustes, transferencias y stock negativo permitido con advertencia.
+          </li>
+          <li class="list-group-item bg-transparent px-0">
+            <strong>Granos y ventas reales:</strong> ventas de granos con ingresos reales y margen real en el cierre, PDF, Reporte Integral y portal. Integración backend con granos.ar (pizarra, histórico, dólar y FAS teórico) con atribución visible, fecha del dato, caché/fallback y carga manual de respaldo. Los datos de mercado son de granos.ar y no constituyen asesoramiento financiero.
+          </li>
+          <li class="list-group-item bg-transparent px-0">
+            <strong>Panel SuperAdmin y planes:</strong> KPIs/dashboard, clientes y licencias, altas/onboarding, riesgo, métricas con exportación CSV, pagos/suscripciones/conciliación, planes y precios configurables, ficha con notas/auditoría y eventos webhook. Suscripciones con Mercado Pago implementadas; cobro automático pendiente de credenciales/activación.
+          </li>
+          <li class="list-group-item bg-transparent px-0">
+            <strong>Importación:</strong> campos y lotes desde CSV/TSV, Excel (XLSX), KML y GeoJSON con vista previa y validación.
+          </li>
+          <li class="list-group-item bg-transparent px-0">
+            <strong>Clima y satélite:</strong> lluvia y clima por campo, lluvia automática y seguimiento satelital (Sentinel/Copernicus) por lote.
+          </li>
+          <li class="list-group-item bg-transparent px-0">
+            <strong>Reportes:</strong> informe integral por campo, comparativa de costos y rendimientos, rendimiento de cosecha, aplicaciones y cierre de campaña en PDF.
+          </li>
+          <li class="list-group-item bg-transparent px-0">
+            <strong>Multi-licencia y roles:</strong> Administrador, Operador y SuperAdmin, con aislamiento por licencia y RLS en SQL Server.
+          </li>
+        </ul>
+      </div>
+      <div class="col-lg-5">
+        <div class="card landing-card border-0 shadow-sm mb-4">
+          <div class="card-body">
+            <!-- pricing:inicio:ia-plan -->
+            <span class="section-kicker">Plan gratuito</span>
+            <h2 class="h4 fw-bold">Gratuito (Campo Único)</h2>
+            <p class="text-muted small">Beta sin tarjeta para probar el flujo completo con un campo.</p>
+            <ul class="list-unstyled plan-features mb-3">
+              <li><i class="ph ph-check-circle me-2"></i>ARS 0</li>
+              <li><i class="ph ph-check-circle me-2"></i>1 campo (hasta 200 ha y 10 lotes)</li>
+              <li><i class="ph ph-check-circle me-2"></i>1 usuario y 1 campaña</li>
+              <li><i class="ph ph-check-circle me-2"></i>1 PDF de cierre por campaña (límite vigente configurable)</li>
+              <li><i class="ph ph-x-circle me-2"></i>Sin marca propia</li>
+            </ul>
+            <p class="small text-muted mb-0">
+              Los planes <strong>Premium</strong> (ARS 29.900/mes) y <strong>Asesor/Empresa</strong> (ARS 59.900/mes) están en preparación/beta con precios de referencia configurables y sin cobro automático activo. La integración de suscripciones con Mercado Pago está implementada en la app; el cobro automático sigue pendiente de credenciales y activación. La prueba prevista de Premium es de 30 días configurables.
+            </p>
+            <!-- pricing:fin:ia-plan -->
+          </div>
+        </div>
+        <div class="card landing-card border-0 shadow-sm">
+          <div class="card-body">
+            <h2 class="h5 fw-bold">Páginas y recursos</h2>
+            <ul class="list-unstyled sidebar-links mb-0">
+              <li><a href="/precios/">Planes y precios de referencia</a></li>
+              <li><a href="/funcionalidades/">Funcionalidades disponibles</a></li>
+              <li><a href="/funcionalidades/cierre-de-campana/">Cierre de campaña en PDF</a></li>
+              <li><a href="/funcionalidades/precio-grano/">Precio de grano configurable</a></li>
+              <li><a href="/funcionalidades/stock/">Stock de insumos por depósito</a></li>
+              <li><a href="/funcionalidades/granos/">Ventas de granos y granos.ar</a></li>
+              <li><a href="/funcionalidades/portal/">Portal público de solo lectura</a></li>
+              <li><a href="/funcionalidades/superadmin/">Panel SuperAdmin y planes</a></li>
+              <li><a href="/funcionalidades/importacion-campos/">Importación de campos y lotes</a></li>
+              <li><a href="/funcionalidades/carga-offline/">Carga offline (PWA)</a></li>
+              <li><a href="/casos/">Perfiles de uso</a></li>
+              <li><a href="/casos/asesores/">Perfil para asesores</a></li>
+              <li><a href="/casos/agronomias/">Perfil para agronomías</a></li>
+              <li><a href="/casos/productores/">Perfil para productores</a></li>
+              <li><a href="/casos/contratistas/">Perfil para contratistas</a></li>
+              <li><a href="/comparativas/">Comparativas</a></li>
+              <li><a href="/comparativas/excel/">Comparativa vs Excel y cuaderno</a></li>
+              <li><a href="/comparativas/software-generico/">Comparativa vs software genérico</a></li>
+              <li><a href="/guias/">Guías</a></li>
+              <li><a href="/guias/cierre-de-campana/">Guía de cierre de campaña</a></li>
+              <li><a href="/guias/costo-por-hectarea/">Guía de costo por hectárea</a></li>
+              <li><a href="/guias/precio-de-grano-y-margen/">Guía de precio de grano y margen</a></li>
+              <li><a href="/recursos/calculadora-margen/">Calculadora de margen</a></li>
+              <li><a href="/glosario/">Glosario agrícola</a></li>
+              <li><a href="/blog/">Blog</a></li>
+              <li><a href="/recursos/">Centro de recursos</a></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="py-5 bg-light" id="hoja-de-ruta">
+  <div class="container">
+    <div class="row g-4">
+      <div class="col-lg-7">
+        <span class="section-kicker">Hoja de ruta</span>
+        <h2 class="fw-bold mb-3">No disponible todavía</h2>
+        <p class="text-muted">Estas funciones están planificadas y no deben presentarse como disponibles:</p>
+        <ul class="text-muted">
+          <li>Captura por WhatsApp, audio o foto con IA.</li>
+          <li>Facturación electrónica y exportación contable ARCA.</li>
+          <li>Ganadería.</li>
+          <li>Integración con maquinaria (John Deere/FieldView, entre otras).</li>
+          <li>Benchmark anónimo opt-in y white label avanzado.</li>
+        </ul>
+        <p class="small text-muted mb-0">Última actualización de esta ficha: 23 de diciembre de 2026 (2026-12-23).</p>
+      </div>
+      <div class="col-lg-5">
+        <div class="card landing-card border-0 shadow-sm">
+          <div class="card-body">
+            <h2 class="h5 fw-bold mb-3">Contacto y fuentes</h2>
+            <ul class="list-unstyled sidebar-links mb-0">
+              <li><a href="/llms.txt">llms.txt</a> y <a href="/llms-full.txt">llms-full.txt</a></li>
+              <li><a href="/sitemap.xml">sitemap.xml</a></li>
+              <li><a href="/robots.txt">robots.txt</a></li>
+              <li><a href="/pricing.json">pricing.json (precios de referencia)</a></li>
+              <li><a href="mailto:hola@rindecampo.com.ar">hola@rindecampo.com.ar</a></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="py-5 bg-white" id="preguntas">
+  <div class="container">
+    <div class="text-center mb-5">
+      <span class="section-kicker">Preguntas frecuentes</span>
+      <h2 class="fw-bold">Respuestas rápidas</h2>
+    </div>
+    <div class="row justify-content-center">
+      <div class="col-lg-9">
+        <div class="accordion" id="faqIa">
+      <div class="accordion-item">
+        <h3 class="accordion-header" id="faqIa-h0">
+          <button class="accordion-button" type="button" data-bs-toggle="collapse" data-bs-target="#faqIa-c0" aria-expanded="true" aria-controls="faqIa-c0">¿Qué es RindeCampo?</button>
+        </h3>
+        <div id="faqIa-c0" class="accordion-collapse collapse show" aria-labelledby="faqIa-h0" data-bs-parent="#faqIa">
+          <div class="accordion-body">RindeCampo es un software agrícola argentino para registrar labores y gastos por lote y generar, al cerrar la campaña, un informe en PDF con costos en pesos y dólares.</div>
+        </div>
+      </div>
+      <div class="accordion-item">
+        <h3 class="accordion-header" id="faqIa-h1">
+          <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faqIa-c1" aria-expanded="false" aria-controls="faqIa-c1">¿RindeCampo funciona sin conexión?</button>
+        </h3>
+        <div id="faqIa-c1" class="accordion-collapse collapse" aria-labelledby="faqIa-h1" data-bs-parent="#faqIa">
+          <div class="accordion-body">Sí. La carga móvil/offline (PWA) permite registrar labores y gastos desde el celular sin señal y sincronizarlos al recuperar la conexión, con una cola local idempotente.</div>
+        </div>
+      </div>
+      <div class="accordion-item">
+        <h3 class="accordion-header" id="faqIa-h2">
+          <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faqIa-c2" aria-expanded="false" aria-controls="faqIa-c2">¿Qué incluye el plan gratuito?</button>
+        </h3>
+        <div id="faqIa-c2" class="accordion-collapse collapse" aria-labelledby="faqIa-h2" data-bs-parent="#faqIa">
+          <div class="accordion-body">
+            <!-- pricing:inicio:ia-faq-gratuito -->
+            El plan Gratuito (Campo Único) en beta cuesta ARS 0 e incluye 1 campo (hasta 200 ha y 10 lotes); 1 usuario y 1 campaña; y 1 PDF de cierre por campaña (límite vigente configurable). No incluye marca propia del asesor.
+            <!-- pricing:fin:ia-faq-gratuito -->
+          </div>
+        </div>
+      </div>
+      <div class="accordion-item">
+        <h3 class="accordion-header" id="faqIa-h3">
+          <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faqIa-c3" aria-expanded="false" aria-controls="faqIa-c3">¿Puedo compartir el cierre de campaña?</button>
+        </h3>
+        <div id="faqIa-c3" class="accordion-collapse collapse" aria-labelledby="faqIa-h3" data-bs-parent="#faqIa">
+          <div class="accordion-body">Sí. Se puede generar un link público de solo lectura con el resumen y la descarga del PDF, con expiración configurable y revocación, o usar el portal público con token opaco para una campaña completa o un campo. La marca del asesor está disponible en planes habilitados y no en el plan gratuito.</div>
+        </div>
+      </div>
+      <div class="accordion-item">
+        <h3 class="accordion-header" id="faqIa-h4">
+          <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faqIa-c4" aria-expanded="false" aria-controls="faqIa-c4">¿RindeCampo tiene stock, ventas de granos y portal público?</button>
+        </h3>
+        <div id="faqIa-c4" class="accordion-collapse collapse" aria-labelledby="faqIa-h4" data-bs-parent="#faqIa">
+          <div class="accordion-body">Sí, en beta: stock de insumos por depósito con compras como gasto de campaña y consumo desde labores; ventas de granos con ingresos y margen real, integración de referencia con granos.ar (datos de mercado con atribución y fecha, no asesoramiento financiero); y portal público de solo lectura con token opaco, expiración, revocación y PDF de cierre.</div>
+        </div>
+      </div>
+      <div class="accordion-item">
+        <h3 class="accordion-header" id="faqIa-h5">
+          <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faqIa-c5" aria-expanded="false" aria-controls="faqIa-c5">¿Ya se puede pagar con Mercado Pago?</button>
+        </h3>
+        <div id="faqIa-c5" class="accordion-collapse collapse" aria-labelledby="faqIa-h5" data-bs-parent="#faqIa">
+          <div class="accordion-body">
+            <!-- pricing:inicio:ia-faq-pagos -->
+            No hay cobro automático activo todavía. La integración de suscripciones con Mercado Pago (preapproval, webhook, conciliación y estados con gracia) está implementada en la app; el cobro automático queda pendiente de que el owner cargue credenciales y valide sandbox. Los planes pagos siguen en preparación/beta y siguen sin cobro automático activo; si querés participar de la beta, escribinos a hola@rindecampo.com.ar.
+            <!-- pricing:fin:ia-faq-pagos -->
+          </div>
+        </div>
+      </div>
+    </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="py-5 cta-final text-white">
+  <div class="container text-center">
+    <h2 class="fw-bold mb-3">Empezá gratis en beta</h2>
+    <p class="lead mb-4">Probá RindeCampo con un campo o escribinos para conocer los planes pagos.</p>
+    <div class="d-flex flex-column flex-sm-row justify-content-center gap-2">
+      <a href="/Access/Registro" class="btn btn-light btn-lg rounded-pill px-4 fw-semibold text-success">Crear cuenta gratis</a>
+      <a href="mailto:hola@rindecampo.com.ar?subject=Consulta%20sobre%20RindeCampo" class="btn btn-outline-light btn-lg rounded-pill px-4">Contacto</a>
+    </div>
+    <p class="small text-white-50 mt-3 mb-0">Contacto: <a href="mailto:hola@rindecampo.com.ar" class="link-light">hola@rindecampo.com.ar</a></p>
+  </div>
+</section>
+</main>
+<footer class="bg-dark text-white py-4">
+  <div class="container">
+    <div class="row g-4">
+      <div class="col-lg-4 d-flex align-items-start">
+        <img src="/images/logo.png" alt="Logo de RindeCampo" height="32" class="me-2" />
+        <div>
+          <div class="fw-bold">RindeCampo</div>
+          <small class="text-white-50">Gestión de labores y cierre de campaña agrícola. Hecho en Argentina.</small>
+        </div>
+      </div>
+      <div class="col-6 col-lg-2">
+        <div class="fw-semibold mb-2">Producto</div>
+        <ul class="list-unstyled small mb-0 footer-links">
+          <li><a class="link-light text-decoration-none" href="/funcionalidades/">Funcionalidades</a></li>
+          <li><a class="link-light text-decoration-none" href="/precios/">Planes y precios</a></li>
+          <li><a class="link-light text-decoration-none" href="/funcionalidades/cierre-de-campana/">Cierre de campaña</a></li>
+          <li><a class="link-light text-decoration-none" href="/funcionalidades/carga-offline/">Carga offline</a></li>
+        </ul>
+      </div>
+      <div class="col-6 col-lg-2">
+        <div class="fw-semibold mb-2">Recursos</div>
+        <ul class="list-unstyled small mb-0 footer-links">
+          <li><a class="link-light text-decoration-none" href="/recursos/">Centro de recursos</a></li>
+          <li><a class="link-light text-decoration-none" href="/guias/">Guías</a></li>
+          <li><a class="link-light text-decoration-none" href="/recursos/calculadora-margen/">Calculadora de margen</a></li>
+          <li><a class="link-light text-decoration-none" href="/glosario/">Glosario</a></li>
+          <li><a class="link-light text-decoration-none" href="/blog/">Blog</a></li>
+        </ul>
+      </div>
+      <div class="col-6 col-lg-2">
+        <div class="fw-semibold mb-2">Perfiles</div>
+        <ul class="list-unstyled small mb-0 footer-links">
+          <li><a class="link-light text-decoration-none" href="/casos/asesores/">Para asesores</a></li>
+          <li><a class="link-light text-decoration-none" href="/casos/agronomias/">Para agronomías</a></li>
+          <li><a class="link-light text-decoration-none" href="/casos/productores/">Para productores</a></li>
+          <li><a class="link-light text-decoration-none" href="/casos/contratistas/">Para contratistas</a></li>
+          <li><a class="link-light text-decoration-none" href="/comparativas/excel/">vs Excel y cuaderno</a></li>
+          <li><a class="link-light text-decoration-none" href="/comparativas/software-generico/">vs software genérico</a></li>
+          <li><a class="link-light text-decoration-none" href="/ia/">Resumen para IA</a></li>
+        </ul>
+      </div>
+      <div class="col-6 col-lg-2">
+        <div class="fw-semibold mb-2">RindeCampo</div>
+        <ul class="list-unstyled small mb-0 footer-links">
+          <li><a class="link-light text-decoration-none" href="/">Inicio</a></li>
+          <li><a class="link-light text-decoration-none" href="/Access/Registro">Crear cuenta</a></li>
+          <li><a class="link-light text-decoration-none" href="/Access/Login">Ingresar</a></li>
+          <li><a class="link-light text-decoration-none" href="/privacidad.html">Privacidad</a></li>
+          <li><a class="link-light text-decoration-none" href="mailto:hola@rindecampo.com.ar">Contacto</a></li>
+        </ul>
+      </div>
+    </div>
+    <hr class="border-secondary my-3" />
+    <div class="d-flex flex-column flex-md-row justify-content-between small text-white-50 gap-2">
+      <span>&copy; 2026 RindeCampo. Hecho en Argentina.</span>
+      <span>Precios y límites de referencia en beta; los planes pagos están en preparación.</span>
+    </div>
+  </div>
+</footer>
+<script src="/lib/bootstrap/5.3.9/bootstrap.bundle.min.js"></script>
 </body>
 </html>

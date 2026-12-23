@@ -193,3 +193,189 @@ footer a:hover {
         font-size: 2.1rem;
     }
 }
+
+/* ============================================================
+   Páginas internas, recursos y componentes compartidos
+   ============================================================ */
+
+.page-hero {
+    padding: 3.25rem 0 2.5rem;
+    background:
+        radial-gradient(circle at 12% 18%, rgba(32, 201, 151, 0.32), transparent 45%),
+        radial-gradient(circle at 88% 82%, rgba(25, 135, 84, 0.5), transparent 50%),
+        linear-gradient(135deg, #0f5132 0%, #198754 58%, #20c997 100%);
+}
+
+.page-hero h1 {
+    font-size: clamp(2rem, 4vw, 2.75rem);
+    font-weight: 800;
+    line-height: 1.15;
+    letter-spacing: -0.01em;
+}
+
+.page-hero .lead {
+    max-width: 800px;
+    color: rgba(255, 255, 255, 0.92);
+}
+
+.section-kicker-light {
+    color: #d1fae5;
+}
+
+.page-breadcrumb {
+    padding: 0.65rem 0;
+    border-bottom: 1px solid #e9ecef;
+    background: #f8f9fa;
+}
+
+.page-breadcrumb .breadcrumb {
+    margin-bottom: 0;
+    font-size: 0.875rem;
+}
+
+.page-breadcrumb a {
+    color: var(--rc-primary-dark);
+    text-decoration: none;
+}
+
+.page-breadcrumb a:hover {
+    text-decoration: underline;
+}
+
+.prose h2 {
+    margin-top: 2rem;
+    margin-bottom: 1rem;
+    font-weight: 700;
+}
+
+.prose h3 {
+    margin-top: 1.5rem;
+    margin-bottom: 0.75rem;
+    font-weight: 700;
+}
+
+.prose p,
+.prose li {
+    color: #495057;
+}
+
+.prose a {
+    color: var(--rc-primary-dark);
+    font-weight: 600;
+}
+
+.sidebar-card {
+    border-radius: 1rem;
+    position: sticky;
+    top: 88px;
+}
+
+.sidebar-links li {
+    margin-bottom: 0.55rem;
+}
+
+.sidebar-links li:last-child {
+    margin-bottom: 0;
+}
+
+.sidebar-links a,
+.resource-list a {
+    color: var(--rc-primary-dark);
+    text-decoration: none;
+    font-weight: 600;
+}
+
+.sidebar-links a:hover,
+.resource-list a:hover {
+    text-decoration: underline;
+}
+
+.resource-list li {
+    margin-bottom: 0.55rem;
+}
+
+.footer-links li {
+    margin-bottom: 0.35rem;
+}
+
+.plan-table th,
+.plan-table td {
+    font-size: 0.92rem;
+}
+
+.comparison-table th,
+.comparison-table td {
+    font-size: 0.92rem;
+}
+
+.glossary-item {
+    padding: 1rem 0;
+    border-bottom: 1px solid #e9ecef;
+}
+
+.glossary-item:last-child {
+    border-bottom: 0;
+}
+
+.glossary-item p {
+    color: #495057;
+}
+
+/* Calculadora de margen */
+.calc-form {
+    padding: 1.5rem;
+    border: 1px solid #dee2e6;
+    border-radius: 1rem;
+    background: #ffffff;
+    box-shadow: 0 0.25rem 1rem rgba(15, 81, 50, 0.06);
+}
+
+.calc-results {
+    margin-top: 1.5rem;
+    padding: 1.5rem;
+    border: 1px solid #b7dfc9;
+    border-radius: 1rem;
+    background: var(--rc-primary-soft);
+}
+
+.calc-results[hidden],
+.calc-error[hidden] {
+    display: none !important;
+}
+
+.calc-grid dt {
+    margin-bottom: 0.15rem;
+    color: #495057;
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.calc-grid dd {
+    margin: 0;
+    color: var(--rc-ink);
+    font-size: 1.15rem;
+    font-weight: 700;
+}
+
+.calc-error {
+    margin-top: 1rem;
+    padding: 0.85rem 1rem;
+    border: 1px solid #f0b7b7;
+    border-radius: 0.75rem;
+    background: #fef2f2;
+    color: #842029;
+    font-size: 0.92rem;
+    font-weight: 600;
+}
+
+@media (max-width: 991.98px) {
+    .sidebar-card {
+        position: static;
+    }
+
+    .page-hero {
+        padding: 2.5rem 0 2rem;
+    }
+}

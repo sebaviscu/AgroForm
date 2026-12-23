@@ -1500,6 +1500,36 @@ namespace AgroForm.Business.Services
             costos.CostoPorHaARS = superficieTotal > 0 ? Math.Round(totalARS / superficieTotal, 2) : totalARS;
             costos.CostoPorHaUSD = superficieTotal > 0 ? Math.Round(totalUSD / superficieTotal, 2) : totalUSD;
 
+            // Ingresos reales por ventas de grano imputadas a los lotes del campo.
+            // Las ventas sin lote son de nivel campaña y no se imputan a cada campo
+            // (evita duplicar el ingreso entre reportes de campos distintos).
+            var idsCampanias = activosCiclos.Select(c => c.IdCampania).Distinct().ToList();
+            var idsLotes = lotes.Select(l => l.Id).ToList();
+            if (idsCampanias.Count > 0 && idsLotes.Count > 0)
+            {
+                var ventas = await _unitOfWork.Repository<VentaGrano>().Query()
+                    .AsNoTracking()
+                    .Where(v => !v.Anulada
+                        && idsCampanias.Contains(v.IdCampania)
+                        && v.IdLote.HasValue
+                        && idsLotes.Contains(v.IdLote.Value))
+                    .ToListAsync();
+                if (ventas.Count > 0)
+                {
+                    var ingresoRealARS = Math.Round(ventas.Sum(v => v.TotalARS), 2);
+                    var ingresoRealUSD = Math.Round(ventas.Sum(v => v.TotalUSD), 2);
+                    costos.VentasDisponibles = true;
+                    costos.CantidadVentas = ventas.Count;
+                    costos.ToneladasVendidas = Math.Round(ventas.Sum(v => v.CantidadToneladas), 2);
+                    costos.IngresoRealARS = ingresoRealARS;
+                    costos.IngresoRealUSD = ingresoRealUSD;
+                    costos.MargenRealARS = Math.Round(ingresoRealARS - totalARS, 2);
+                    costos.MargenRealUSD = Math.Round(ingresoRealUSD - totalUSD, 2);
+                    if (totalARS > 0)
+                        costos.RentabilidadReal = Math.Round((ingresoRealARS - totalARS) / totalARS * 100, 1);
+                }
+            }
+
             // Margen real: producción por campaña/cultivo valuada al precio de grano
             // configurado. Si falta precio para algún cultivo no se estima un margen.
             costos.MargenDisponible = false;

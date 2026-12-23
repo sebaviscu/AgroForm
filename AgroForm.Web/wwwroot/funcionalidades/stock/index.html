@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Stock de insumos por depósito | RindeCampo</title>
+    <meta name="description" content="Stock de insumos en RindeCampo: depósitos, productos, stock por depósito, compras como gasto de campaña sin doble conteo, consumo desde labores y movimientos." />
+    <meta name="robots" content="index, follow" />
+    <meta name="author" content="RindeCampo" />
+    <link rel="canonical" href="https://www.rindecampo.com.ar/funcionalidades/stock/" />
+    <meta property="og:locale" content="es_AR" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="RindeCampo" />
+    <meta property="og:title" content="Stock de insumos por depósito | RindeCampo" />
+    <meta property="og:description" content="Stock de insumos en RindeCampo: depósitos, productos, stock por depósito, compras como gasto de campaña sin doble conteo, consumo desde labores y movimientos." />
+    <meta property="og:url" content="https://www.rindecampo.com.ar/funcionalidades/stock/" />
+    <meta property="og:image" content="https://www.rindecampo.com.ar/images/logo.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Stock de insumos por depósito | RindeCampo" />
+    <meta name="twitter:description" content="Stock de insumos en RindeCampo: depósitos, productos, stock por depósito, compras como gasto de campaña sin doble conteo, consumo desde labores y movimientos." />
+    <meta name="twitter:image" content="https://www.rindecampo.com.ar/images/logo.png" />
+    <meta name="theme-color" content="#198754" />
+    <link rel="icon" href="/images/favicon.ico" type="image/x-icon" />
+    <link rel="apple-touch-icon" href="/images/android-launchericon-180x180.png" />
+    <link rel="manifest" href="/manifest.json" />
+    <link href="/lib/bootstrap/5.3.9/bootstrap.min.css" rel="stylesheet" />
+    <link rel="stylesheet" href="/lib/phosphor-icons/2.1.2/style.css" />
+    <link rel="stylesheet" href="/css/landing.css?v=2026-12-23" />
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "BreadcrumbList",
+      "@id": "https://www.rindecampo.com.ar/funcionalidades/stock/#breadcrumb",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Inicio",
+          "item": "https://www.rindecampo.com.ar/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Funcionalidades",
+          "item": "https://www.rindecampo.com.ar/funcionalidades/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "Stock",
+          "item": "https://www.rindecampo.com.ar/funcionalidades/stock/"
+        }
+      ]
+    },
+    {
+      "@type": "WebPage",
+      "@id": "https://www.rindecampo.com.ar/funcionalidades/stock/#webpage",
+      "url": "https://www.rindecampo.com.ar/funcionalidades/stock/",
+      "name": "Stock de insumos por depósito | RindeCampo",
+      "description": "Stock de insumos en RindeCampo: depósitos, productos, stock por depósito, compras como gasto de campaña sin doble conteo, consumo desde labores y movimientos.",
+      "inLanguage": "es-AR",
+      "isPartOf": {
+        "@id": "https://www.rindecampo.com.ar/#website"
+      },
+      "about": {
+        "@id": "https://www.rindecampo.com.ar/#software"
+      },
+      "publisher": {
+        "@id": "https://www.rindecampo.com.ar/#organizacion"
+      }
+    },
+    {
+      "@type": "FAQPage",
+      "@id": "https://www.rindecampo.com.ar/funcionalidades/stock/#preguntas",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "¿El stock negativo está permitido?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Sí. RindeCampo permite stock negativo con una advertencia para no bloquear la carga en campo; el historial de movimientos permite revisar y ajustar diferencias."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "¿Las compras de insumos se cuentan dos veces si además cargo un gasto?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "No. Las compras de insumos se registran como gasto de campaña y el consumo desde labores descuenta stock sin volver a sumar el mismo costo. RindeCampo está diseñado para evitar el doble conteo."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "¿Desde qué labores se puede consumir stock?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "El consumo de insumos se descuenta desde Siembra, Pulverización y Fertilización, con historial de movimientos por depósito y producto."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "¿Puedo transferir stock entre depósitos o hacer ajustes?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Sí. La funcionalidad incluye transferencias entre depósitos y ajustes de stock con registro en el historial de movimientos."
+          }
+        }
+      ]
+    }
+  ]
+}
+    </script>
+</head>
+<body>
+<header>
+  <nav class="navbar navbar-expand-lg navbar-light bg-white fixed-top landing-navbar shadow-sm" aria-label="Navegación principal">
+    <div class="container">
+      <a class="navbar-brand fw-bold d-flex align-items-center" href="/" aria-label="RindeCampo - Inicio">
+        <img src="/images/logo.png" alt="Logo de RindeCampo" height="36" class="me-2" />
+        <span>RindeCampo</span>
+      </a>
+      <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Abrir menú">
+        <span class="navbar-toggler-icon"></span>
+      </button>
+      <div class="collapse navbar-collapse justify-content-end" id="navbarNav">
+        <ul class="navbar-nav align-items-lg-center gap-lg-2">
+          <li class="nav-item"><a class="nav-link" href="/funcionalidades/">Funcionalidades</a></li>
+          <li class="nav-item"><a class="nav-link" href="/precios/">Precios</a></li>
+          <li class="nav-item"><a class="nav-link" href="/recursos/">Recursos</a></li>
+          <li class="nav-item"><a class="nav-link" href="/guias/">Guías</a></li>
+          <li class="nav-item"><a class="nav-link" href="/glosario/">Glosario</a></li>
+          <li class="nav-item"><a class="btn btn-outline-success rounded-pill px-3" href="/Access/Login">Ingresar</a></li>
+          <li class="nav-item"><a class="btn btn-success rounded-pill px-3" href="/Access/Registro">Probar gratis</a></li>
+        </ul>
+      </div>
+    </div>
+  </nav>
+</header>
+<main id="contenido">
+<nav class="page-breadcrumb" aria-label="Migas de pan">
+  <div class="container">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="/">Inicio</a></li>
+        <li class="breadcrumb-item"><a href="/funcionalidades/">Funcionalidades</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Stock</li>
+    </ol>
+  </div>
+</nav>
+<section class="page-hero text-white">
+  <div class="container py-4">
+    <div class="row">
+      <div class="col-lg-9">
+        <span class="hero-badge mb-2 d-inline-block">Funcionalidad disponible en beta</span>
+        <span class="section-kicker section-kicker-light d-block">Stock e insumos</span>
+        <h1 class="mb-3">Stock de insumos por depósito, compras y consumo desde labores</h1>
+        <p class="lead mb-4">Controlá existencias por depósito sin duplicar gastos: registrá compras de insumos como gasto de campaña y descontá stock al cargar siembra, pulverización o fertilización.</p>
+        <div class="d-flex flex-column flex-sm-row flex-wrap gap-2"><a href="/Access/Registro" class="btn btn-light btn-lg rounded-pill px-4 fw-semibold text-success">Crear cuenta gratis</a>
+          <a href="mailto:hola@rindecampo.com.ar?subject=Consulta%20sobre%20RindeCampo" class="btn btn-outline-light btn-lg rounded-pill px-4">Contacto</a></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="py-5 bg-white">
+  <div class="container">
+    <div class="row g-4">
+      <div class="col-lg-8 prose">
+        <span class="section-kicker">Cómo funciona</span>
+        <h2 class="fw-bold">Insumos ordenados por depósito y movimiento</h2>
+        <p>
+          El stock de RindeCampo está pensado para el trabajo de campo: cargar la compra de un insumo como gasto de campaña,
+          consumirlo desde la labor correspondiente y revisar el historial de movimientos por depósito.
+        </p>
+        <h3>Qué incluye</h3>
+        <ul>
+          <li><strong>Depósitos y productos:</strong> alta de depósitos y productos con su stock por depósito.</li>
+          <li><strong>Compras de insumos:</strong> se registran como gasto de campaña sin doble conteo con el consumo.</li>
+          <li><strong>Consumo desde labores:</strong> descuento de stock desde Siembra, Pulverización y Fertilización con producto y dosis.</li>
+          <li><strong>Historial de movimientos:</strong> compras, consumos, ajustes y transferencias trazables.</li>
+          <li><strong>Ajustes y transferencias:</strong> correcciones de inventario y traslados entre depósitos.</li>
+          <li><strong>Stock negativo permitido:</strong> si hace falta cargar una labor antes de recibir la compra, se permite stock negativo con una advertencia visible.</li>
+        </ul>
+        <h3>Compras y gasto de campaña sin doble conteo</h3>
+        <p>
+          Cuando comprás un insumo, la compra se contabiliza como gasto de campaña. Al consumir ese insumo desde una labor,
+          RindeCampo descuenta stock y conserva el historial, sin sumar dos veces el mismo costo al cierre.
+        </p>
+        <h3>Qué tener en cuenta</h3>
+        <ul>
+          <li>La carga de compras y movimientos requiere conexión; la carga offline está orientada a labores y gastos de campo.</li>
+          <li>Revisá la advertencia de stock negativo antes de cerrar la campaña.</li>
+          <li>Los ajustes quedan registrados en el historial de movimientos para auditoría.</li>
+        </ul>
+        <p class="mb-0">
+          Relacionado: <a href="/funcionalidades/cierre-de-campana/">cierre de campaña en PDF</a>,
+          <a href="/funcionalidades/importacion-campos/">importación de campos y lotes</a> y
+          <a href="/guias/costo-por-hectarea/">guía de costo por hectárea</a>.
+        </p>
+      </div>
+      <div class="col-lg-4">
+        <div class="card sidebar-card border-0 shadow-sm">
+          <div class="card-body">
+            <h2 class="h5 fw-bold mb-3">Funciones relacionadas</h2>
+            <ul class="list-unstyled mb-0 sidebar-links">
+              <li><a href="/funcionalidades/cierre-de-campana/"><i class="ph ph-file-pdf me-1"></i>Cierre de campaña en PDF</a></li>
+              <li><a href="/funcionalidades/granos/"><i class="ph ph-chart-line-up me-1"></i>Ventas de granos y granos.ar</a></li>
+              <li><a href="/funcionalidades/portal/"><i class="ph ph-link me-1"></i>Portal público de solo lectura</a></li>
+              <li><a href="/funcionalidades/superadmin/"><i class="ph ph-gear-six me-1"></i>Panel SuperAdmin y planes</a></li>
+              <li><a href="/precios/"><i class="ph ph-tag me-1"></i>Planes y precios de referencia</a></li>
+              <li><a href="/guias/costo-por-hectarea/"><i class="ph ph-book-open me-1"></i>Guía de costo por hectárea</a></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="py-5 bg-light" id="preguntas">
+  <div class="container">
+    <div class="text-center mb-5">
+      <span class="section-kicker">Preguntas frecuentes</span>
+      <h2 class="fw-bold">Preguntas frecuentes</h2>
+    </div>
+    <div class="row justify-content-center">
+      <div class="col-lg-9">
+        <div class="accordion" id="faqStock">
+      <div class="accordion-item">
+        <h3 class="accordion-header" id="faqStock-h0">
+          <button class="accordion-button" type="button" data-bs-toggle="collapse" data-bs-target="#faqStock-c0" aria-expanded="true" aria-controls="faqStock-c0">¿El stock negativo está permitido?</button>
+        </h3>
+        <div id="faqStock-c0" class="accordion-collapse collapse show" aria-labelledby="faqStock-h0" data-bs-parent="#faqStock">
+          <div class="accordion-body">Sí. RindeCampo permite stock negativo con una advertencia para no bloquear la carga en campo; el historial de movimientos permite revisar y ajustar diferencias.</div>
+        </div>
+      </div>
+      <div class="accordion-item">
+        <h3 class="accordion-header" id="faqStock-h1">
+          <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faqStock-c1" aria-expanded="false" aria-controls="faqStock-c1">¿Las compras de insumos se cuentan dos veces si además cargo un gasto?</button>
+        </h3>
+        <div id="faqStock-c1" class="accordion-collapse collapse" aria-labelledby="faqStock-h1" data-bs-parent="#faqStock">
+          <div class="accordion-body">No. Las compras de insumos se registran como gasto de campaña y el consumo desde labores descuenta stock sin volver a sumar el mismo costo. RindeCampo está diseñado para evitar el doble conteo.</div>
+        </div>
+      </div>
+      <div class="accordion-item">
+        <h3 class="accordion-header" id="faqStock-h2">
+          <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faqStock-c2" aria-expanded="false" aria-controls="faqStock-c2">¿Desde qué labores se puede consumir stock?</button>
+        </h3>
+        <div id="faqStock-c2" class="accordion-collapse collapse" aria-labelledby="faqStock-h2" data-bs-parent="#faqStock">
+          <div class="accordion-body">El consumo de insumos se descuenta desde Siembra, Pulverización y Fertilización, con historial de movimientos por depósito y producto.</div>
+        </div>
+      </div>
+      <div class="accordion-item">
+        <h3 class="accordion-header" id="faqStock-h3">
+          <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faqStock-c3" aria-expanded="false" aria-controls="faqStock-c3">¿Puedo transferir stock entre depósitos o hacer ajustes?</button>
+        </h3>
+        <div id="faqStock-c3" class="accordion-collapse collapse" aria-labelledby="faqStock-h3" data-bs-parent="#faqStock">
+          <div class="accordion-body">Sí. La funcionalidad incluye transferencias entre depósitos y ajustes de stock con registro en el historial de movimientos.</div>
+        </div>
+      </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="py-5 cta-final text-white">
+  <div class="container text-center">
+    <h2 class="fw-bold mb-3">Ordená tus insumos en RindeCampo</h2>
+    <p class="lead mb-4">Creá tu cuenta gratis en beta y empezá a registrar depósitos, compras y consumo desde labores.</p>
+    <div class="d-flex flex-column flex-sm-row justify-content-center gap-2">
+      <a href="/Access/Registro" class="btn btn-light btn-lg rounded-pill px-4 fw-semibold text-success">Crear cuenta gratis</a>
+      <a href="mailto:hola@rindecampo.com.ar?subject=Consulta%20sobre%20RindeCampo" class="btn btn-outline-light btn-lg rounded-pill px-4">Contacto</a>
+    </div>
+  </div>
+</section>
+</main>
+<footer class="bg-dark text-white py-4">
+  <div class="container">
+    <div class="row g-4">
+      <div class="col-lg-4 d-flex align-items-start">
+        <img src="/images/logo.png" alt="Logo de RindeCampo" height="32" class="me-2" />
+        <div>
+          <div class="fw-bold">RindeCampo</div>
+          <small class="text-white-50">Gestión de labores y cierre de campaña agrícola. Hecho en Argentina.</small>
+        </div>
+      </div>
+      <div class="col-6 col-lg-2">
+        <div class="fw-semibold mb-2">Producto</div>
+        <ul class="list-unstyled small mb-0 footer-links">
+          <li><a class="link-light text-decoration-none" href="/funcionalidades/">Funcionalidades</a></li>
+          <li><a class="link-light text-decoration-none" href="/precios/">Planes y precios</a></li>
+          <li><a class="link-light text-decoration-none" href="/funcionalidades/cierre-de-campana/">Cierre de campaña</a></li>
+          <li><a class="link-light text-decoration-none" href="/funcionalidades/carga-offline/">Carga offline</a></li>
+        </ul>
+      </div>
+      <div class="col-6 col-lg-2">
+        <div class="fw-semibold mb-2">Recursos</div>
+        <ul class="list-unstyled small mb-0 footer-links">
+          <li><a class="link-light text-decoration-none" href="/recursos/">Centro de recursos</a></li>
+          <li><a class="link-light text-decoration-none" href="/guias/">Guías</a></li>
+          <li><a class="link-light text-decoration-none" href="/recursos/calculadora-margen/">Calculadora de margen</a></li>
+          <li><a class="link-light text-decoration-none" href="/glosario/">Glosario</a></li>
+          <li><a class="link-light text-decoration-none" href="/blog/">Blog</a></li>
+        </ul>
+      </div>
+      <div class="col-6 col-lg-2">
+        <div class="fw-semibold mb-2">Perfiles</div>
+        <ul class="list-unstyled small mb-0 footer-links">
+          <li><a class="link-light text-decoration-none" href="/casos/">Perfiles de uso</a></li>
+          <li><a class="link-light text-decoration-none" href="/casos/asesores/">Para asesores</a></li>
+          <li><a class="link-light text-decoration-none" href="/casos/agronomias/">Para agronomías</a></li>
+          <li><a class="link-light text-decoration-none" href="/casos/productores/">Para productores</a></li>
+          <li><a class="link-light text-decoration-none" href="/casos/contratistas/">Para contratistas</a></li>
+          <li><a class="link-light text-decoration-none" href="/comparativas/">Comparativas</a></li>
+          <li><a class="link-light text-decoration-none" href="/comparativas/excel/">vs Excel y cuaderno</a></li>
+          <li><a class="link-light text-decoration-none" href="/comparativas/software-generico/">vs software genérico</a></li>
+          <li><a class="link-light text-decoration-none" href="/ia/">Resumen para IA</a></li>
+        </ul>
+      </div>
+      <div class="col-6 col-lg-2">
+        <div class="fw-semibold mb-2">RindeCampo</div>
+        <ul class="list-unstyled small mb-0 footer-links">
+          <li><a class="link-light text-decoration-none" href="/">Inicio</a></li>
+          <li><a class="link-light text-decoration-none" href="/Access/Registro">Crear cuenta</a></li>
+          <li><a class="link-light text-decoration-none" href="/Access/Login">Ingresar</a></li>
+          <li><a class="link-light text-decoration-none" href="/privacidad.html">Privacidad</a></li>
+          <li><a class="link-light text-decoration-none" href="mailto:hola@rindecampo.com.ar">Contacto</a></li>
+        </ul>
+      </div>
+    </div>
+    <hr class="border-secondary my-3" />
+    <div class="d-flex flex-column flex-md-row justify-content-between small text-white-50 gap-2">
+      <span>&copy; 2026 RindeCampo. Hecho en Argentina.</span>
+      <span>Precios y límites de referencia en beta; los planes pagos están en preparación.</span>
+    </div>
+  </div>
+</footer>
+<script src="/lib/bootstrap/5.3.9/bootstrap.bundle.min.js"></script>
+</body>
+</html>

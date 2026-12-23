@@ -177,11 +177,10 @@ describe('onboarding: parcial _Onboarding.cshtml', () => {
     assert.match(fuenteParcial, /maxPdfPorCampania/);
     assert.match(fuenteParcial, /PDF de cierre por campaña/);
     assert.match(fuenteParcial, /sin marca propia/);
-    assert.match(
-      fuenteParcial,
-      /href="mailto:hola@rindecampo\.com\.ar\?subject=Quiero%20pasar%20a%20RindeCampo%20Pro"/
-    );
-    assert.match(fuenteParcial, /Próximamente planes pagos\./);
+    assert.match(fuenteParcial, /href="\/Plan\/MiPlan"/);
+    assert.match(fuenteParcial, /href="\/Plan\/MiPlan"/);
+    assert.match(fuenteParcial, /Ver planes y suscripciones/);
+    assert.match(fuenteParcial, /Gestion.*plan y el estado de la suscripci.*n desde la app\./);
 
     const usos = [
       ['CamposActuales', 'MaxCampos'],

@@ -166,6 +166,60 @@
             </div>
         }
 
+        @if (Model.VentasDisponibles)
+        {
+            <div class="card border-0 shadow-sm mb-4">
+                <div class="card-body">
+                    <h2 class="h5 mb-1">Ingresos reales por ventas</h2>
+                    <p class="small text-muted mb-3">
+                        @Model.CantidadVentas venta(s) registradas · @Model.ToneladasVendidas.ToString("N1") Tn vendidas
+                    </p>
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <div class="small text-muted mb-1">Ingreso real ARS</div>
+                            <div class="fw-bold">
+                                @(Model.IngresoRealARS.HasValue
+                                    ? "$" + Model.IngresoRealARS.Value.ToString("N0")
+                                    : "—")
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="small text-muted mb-1">Ingreso real USD</div>
+                            <div class="fw-bold">
+                                @(Model.IngresoRealUSD.HasValue
+                                    ? "US$" + Model.IngresoRealUSD.Value.ToString("N2")
+                                    : "—")
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="small text-muted mb-1">Margen real ARS</div>
+                            <div class="fw-bold">
+                                @(Model.MargenRealARS.HasValue
+                                    ? "$" + Model.MargenRealARS.Value.ToString("N0")
+                                    : "—")
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="small text-muted mb-1">Margen real USD</div>
+                            <div class="fw-bold">
+                                @(Model.MargenRealUSD.HasValue
+                                    ? "US$" + Model.MargenRealUSD.Value.ToString("N2")
+                                    : "—")
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="small text-muted mb-1">Rentabilidad real</div>
+                            <div class="fw-bold">
+                                @(Model.RentabilidadReal.HasValue
+                                    ? $"{Model.RentabilidadReal.Value:N1} %"
+                                    : "No calculada (costo cero)")
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+
         @if (Model.Cultivos != null && Model.Cultivos.Any())
         {
             <div class="card border-0 shadow-sm mb-4">

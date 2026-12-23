@@ -1,20 +1,21 @@
 using AgroForm.Business.Contracts;
 using AgroForm.Data.DBContext;
 using AgroForm.Model;
+using AgroForm.Model.Tenancy;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
 namespace AgroForm.Business.Services
 {
     /// <summary>
-    /// Límites server-side del Plan Gratuito "Campo Único": 1 campo, hasta 200 ha
-    /// o 10 lotes, 1 usuario y un PDF de cierre por campaña. La restricción se
-    /// aplica sólo a licencias con <c>EsPlanGratuito = true</c>; las licencias
-    /// creadas por administración o inexistentes no se asumen gratuitas (el
-    /// write guard, los query filters y RLS siguen siendo la barrera de tenancy).
+    /// Límites server-side de planes comerciales. Los límites se leen del
+    /// catálogo global PlanLicencia cuando la licencia tiene IdPlan; las
+    /// licencias legacy sin plan usan EsPlanGratuito como fallback (Plan
+    /// Gratuito "Campo Único": 1 campo, hasta 200 ha, 10 lotes, 1 usuario,
+    /// 1 campaña y 1 PDF de cierre por campaña). Las licencias creadas por
+    /// administración o inexistentes sin marca gratuita no tienen estos topes.
     /// Todas las consultas parten de los repositorios con query filters y se
-    /// acotan explícitamente a la licencia activa para seguir siendo seguras
-    /// incluso dentro de un scope de sistema.
+    /// acotan explícitamente a la licencia activa.
     /// </summary>
     public class PlanLicenciaService : IPlanLicenciaService
     {
@@ -24,6 +25,7 @@ namespace AgroForm.Business.Services
         public static readonly decimal MaxHectareas = 200m;
         public const int MaxUsuarios = 1;
         public const int MaxPdfPorCampania = 1;
+        public const int MaxCampanias = 1;
 
         public const string CodigoLimitePlan = "PLAN_LIMIT";
         public const string CodigoSinLicencia = "NO_LICENSE";
@@ -41,6 +43,8 @@ namespace AgroForm.Business.Services
             "El Plan Gratuito permite 1 usuario. Actualizá tu plan para agregar más.";
         private const string MensajeLimitePdf =
             "El Plan Gratuito permite un PDF de cierre por campaña. Actualizá tu plan para generar más.";
+        private const string MensajeLimiteCampania =
+            "El Plan Gratuito permite 1 campaña. Actualizá tu plan para agregar más.";
         private const string MensajeCampaniaInexistente =
             "La campaña no existe o no pertenece a su licencia.";
         private const string MensajeSuperficieCampoInvalida =
@@ -54,15 +58,18 @@ namespace AgroForm.Business.Services
         private readonly IUnitOfWork _unitOfWork;
         private readonly ILogger<PlanLicenciaService> _logger;
         private readonly IUserContext _userContext;
+        private readonly ITenantScopeAccessor? _tenantAccessor;
 
         public PlanLicenciaService(
             IUnitOfWork unitOfWork,
             ILogger<PlanLicenciaService> logger,
-            IUserContext userContext)
+            IUserContext userContext,
+            ITenantScopeAccessor? tenantAccessor = null)
         {
             _unitOfWork = unitOfWork;
             _logger = logger;
             _userContext = userContext;
+            _tenantAccessor = tenantAccessor;
         }
 
         public Task<OperationResult> ValidarCreacionCampoAsync(Campo campo)
@@ -76,7 +83,7 @@ namespace AgroForm.Business.Services
 
             return await EjecutarValidacionAsync(
                 nameof(ValidarCreacionCamposAsync),
-                idLicencia => ValidarCreacionCamposInternoAsync(idLicencia, campos));
+                (limites, idLicencia) => ValidarCreacionCamposInternoAsync(limites, idLicencia, campos));
         }
 
         public async Task<OperationResult> ValidarActualizacionCampoAsync(Campo campo)
@@ -87,7 +94,7 @@ namespace AgroForm.Business.Services
 
             return await EjecutarValidacionAsync(
                 nameof(ValidarActualizacionCampoAsync),
-                idLicencia => ValidarActualizacionCampoInternoAsync(idLicencia, campo));
+                (limites, idLicencia) => ValidarActualizacionCampoInternoAsync(limites, idLicencia, campo));
         }
 
         public async Task<OperationResult> ValidarActualizacionCamposAsync(IReadOnlyCollection<Campo> campos)
@@ -98,7 +105,7 @@ namespace AgroForm.Business.Services
 
             return await EjecutarValidacionAsync(
                 nameof(ValidarActualizacionCamposAsync),
-                idLicencia => ValidarActualizacionCamposInternoAsync(idLicencia, campos));
+                (limites, idLicencia) => ValidarActualizacionCamposInternoAsync(limites, idLicencia, campos));
         }
 
         public Task<OperationResult> ValidarCreacionLoteAsync(Lote lote)
@@ -112,7 +119,7 @@ namespace AgroForm.Business.Services
 
             return await EjecutarValidacionAsync(
                 nameof(ValidarCreacionLotesAsync),
-                idLicencia => ValidarCreacionLotesInternoAsync(idLicencia, lotes));
+                (limites, idLicencia) => ValidarCreacionLotesInternoAsync(limites, idLicencia, lotes));
         }
 
         public async Task<OperationResult> ValidarActualizacionLoteAsync(Lote lote)
@@ -123,7 +130,7 @@ namespace AgroForm.Business.Services
 
             return await EjecutarValidacionAsync(
                 nameof(ValidarActualizacionLoteAsync),
-                idLicencia => ValidarActualizacionLoteInternoAsync(idLicencia, lote));
+                (limites, idLicencia) => ValidarActualizacionLoteInternoAsync(limites, idLicencia, lote));
         }
 
         public async Task<OperationResult> ValidarActualizacionLotesAsync(IReadOnlyCollection<Lote> lotes)
@@ -134,7 +141,7 @@ namespace AgroForm.Business.Services
 
             return await EjecutarValidacionAsync(
                 nameof(ValidarActualizacionLotesAsync),
-                idLicencia => ValidarActualizacionLotesInternoAsync(idLicencia, lotes));
+                (limites, idLicencia) => ValidarActualizacionLotesInternoAsync(limites, idLicencia, lotes));
         }
 
         public Task<OperationResult> ValidarCreacionUsuarioAsync(Usuario usuario)
@@ -150,7 +157,23 @@ namespace AgroForm.Business.Services
 
             return EjecutarValidacionAsync(
                 nameof(ValidarCreacionUsuariosAsync),
-                idLicencia => ValidarCreacionUsuariosInternoAsync(idLicencia, usuarios));
+                (limites, idLicencia) => ValidarCreacionUsuariosInternoAsync(limites, idLicencia, usuarios));
+        }
+
+        public Task<OperationResult> ValidarCreacionCampaniaAsync(Campania campania)
+            => ValidarCreacionCampaniasAsync(new[] { campania });
+
+        public Task<OperationResult> ValidarCreacionCampaniasAsync(IReadOnlyCollection<Campania> campanias)
+        {
+            if (campanias == null || campanias.Any(c => c == null))
+            {
+                return Task.FromResult(OperationResult.Failure(
+                    "La lista de campañas contiene un elemento inválido.", "VALIDATION_ERROR"));
+            }
+
+            return EjecutarValidacionAsync(
+                nameof(ValidarCreacionCampaniasAsync),
+                (limites, idLicencia) => ValidarCreacionCampaniasInternoAsync(limites, idLicencia, campanias));
         }
 
         public async Task<OperationResult> ValidarCamposDeLotesAsync(IReadOnlyCollection<Lote> lotes)
@@ -211,7 +234,8 @@ namespace AgroForm.Business.Services
                 var licencia = await _unitOfWork.Repository<Licencia>().Query()
                     .AsNoTracking()
                     .FirstOrDefaultAsync(l => l.Id == idLicencia.Value);
-                if (licencia?.EsPlanGratuito != true)
+                var limites = await ObtenerLimitesAsync(licencia);
+                if (!limites.MaxPdfPorCampania.HasValue)
                     return OperationResult.SuccessResult();
 
                 // El modelo uno a uno y el índice único UX_ReporteCierreCampania_IdCampania
@@ -219,7 +243,7 @@ namespace AgroForm.Business.Services
                 // Esta comprobación defensiva rechaza datos duplicados históricos.
                 var reportes = await _unitOfWork.Repository<ReporteCierreCampania>().Query()
                     .CountAsync(r => r.IdLicencia == idLicencia.Value && r.IdCampania == idCampania);
-                if (reportes > MaxPdfPorCampania)
+                if (reportes > limites.MaxPdfPorCampania.Value)
                     return OperationResult.Failure(MensajeLimitePdf, CodigoLimitePlan);
 
                 return OperationResult.SuccessResult();
@@ -242,6 +266,7 @@ namespace AgroForm.Business.Services
                 var licencia = await _unitOfWork.Repository<Licencia>().Query()
                     .AsNoTracking()
                     .FirstOrDefaultAsync(l => l.Id == idLicencia.Value);
+                var limites = await ObtenerLimitesAsync(licencia);
 
                 var superficiesLotes = await _unitOfWork.Repository<Lote>().Query()
                     .Where(l => l.IdLicencia == idLicencia.Value)
@@ -250,18 +275,26 @@ namespace AgroForm.Business.Services
 
                 var dto = new PlanLicenciaDto
                 {
-                    EsPlanGratuito = licencia?.EsPlanGratuito == true,
-                    MaxCampos = MaxCampos,
-                    MaxLotes = MaxLotes,
-                    MaxHectareas = MaxHectareas,
-                    MaxUsuarios = MaxUsuarios,
-                    MaxPdfPorCampania = MaxPdfPorCampania,
+                    EsPlanGratuito = limites.EsPlanGratuito,
+                    PlanCodigo = limites.PlanCodigo,
+                    PlanNombre = limites.PlanNombre,
+                    PrecioMensual = limites.PrecioMensual,
+                    PeriodicidadMeses = limites.PeriodicidadMeses,
+                    PermiteMarcaAsesor = limites.PermiteMarcaAsesor,
+                    MaxCampos = limites.MaxCampos ?? 0,
+                    MaxLotes = limites.MaxLotes ?? 0,
+                    MaxHectareas = limites.MaxHectareas ?? 0m,
+                    MaxUsuarios = limites.MaxUsuarios ?? 0,
+                    MaxCampanias = limites.MaxCampanias ?? 0,
+                    MaxPdfPorCampania = limites.MaxPdfPorCampania ?? 0,
                     CamposActuales = await _unitOfWork.Repository<Campo>().Query()
                         .CountAsync(c => c.IdLicencia == idLicencia.Value),
                     LotesActuales = superficiesLotes.Count,
                     HectareasActuales = superficiesLotes.Sum(s => s ?? 0m),
                     UsuariosActuales = await _unitOfWork.Repository<Usuario>().Query()
-                        .CountAsync(u => u.IdLicencia == idLicencia.Value)
+                        .CountAsync(u => u.IdLicencia == idLicencia.Value),
+                    CampaniasActuales = await _unitOfWork.Repository<Campania>().Query()
+                        .CountAsync(c => c.IdLicencia == idLicencia.Value)
                 };
 
                 return OperationResult<PlanLicenciaDto>.SuccessResult(dto);
@@ -273,9 +306,290 @@ namespace AgroForm.Business.Services
             }
         }
 
+        public async Task<OperationResult<List<PlanLicencia>>> GetAllPlanesAsync()
+        {
+            try
+            {
+                var planes = await _unitOfWork.Repository<PlanLicencia>().Query()
+                    .AsNoTracking()
+                    .OrderBy(p => p.Orden)
+                    .ThenBy(p => p.Nombre)
+                    .ToListAsync();
+                return OperationResult<List<PlanLicencia>>.SuccessResult(planes);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error al obtener los planes comerciales");
+                return OperationResult<List<PlanLicencia>>.Failure("No se pudieron obtener los planes.", "DATABASE_ERROR");
+            }
+        }
+
+        public async Task<OperationResult<PlanLicencia>> GetPlanByIdAsync(int id)
+        {
+            try
+            {
+                var plan = await _unitOfWork.Repository<PlanLicencia>().Query()
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(p => p.Id == id);
+                return plan == null
+                    ? OperationResult<PlanLicencia>.Failure("El plan no existe.", "NOT_FOUND")
+                    : OperationResult<PlanLicencia>.SuccessResult(plan);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error al obtener el plan {Id}", id);
+                return OperationResult<PlanLicencia>.Failure("No se pudo obtener el plan.", "DATABASE_ERROR");
+            }
+        }
+
+        public async Task<OperationResult<PlanLicencia>> CreatePlanAsync(PlanLicencia plan)
+        {
+            if (plan == null)
+                return OperationResult<PlanLicencia>.Failure("Los datos del plan son inválidos.", "VALIDATION_ERROR");
+            try
+            {
+                using var scope = _userContext.IsSuperAdmin ? _tenantAccessor?.BeginSystemScope("alta de plan") : null;
+                var repo = _unitOfWork.Repository<PlanLicencia>();
+                var codigo = (plan.Codigo ?? string.Empty).Trim();
+                var nombre = (plan.Nombre ?? string.Empty).Trim();
+                if (codigo.Length == 0 || nombre.Length == 0)
+                    return OperationResult<PlanLicencia>.Failure("El código y el nombre del plan son obligatorios.", "VALIDATION_ERROR");
+                if (plan.PrecioMensual < 0)
+                    return OperationResult<PlanLicencia>.Failure("El precio del plan no puede ser negativo.", "VALIDATION_ERROR");
+                if (await repo.Query().AnyAsync(p => p.Codigo == codigo))
+                    return OperationResult<PlanLicencia>.Failure("Ya existe un plan con ese código.", "VALIDATION_ERROR");
+
+                plan.Id = 0;
+                plan.Codigo = codigo;
+                plan.Nombre = nombre;
+                plan.PeriodicidadMeses = plan.PeriodicidadMeses <= 0 ? 1 : plan.PeriodicidadMeses;
+                plan.DiasPrueba = plan.DiasPrueba < 0 ? 0 : plan.DiasPrueba;
+                plan.RegistrationDate = TimeHelper.GetArgentinaTime();
+                plan.RegistrationUser = _userContext.UserName;
+                await repo.AddAsync(plan);
+                await AgregarAuditoriaPlanAsync(
+                    null,
+                    "Plan creado",
+                    $"Código {plan.Codigo}; nombre {plan.Nombre}; precio {plan.PrecioMensual}; periodicidad {plan.PeriodicidadMeses} mes(es).",
+                    plan.RegistrationDate.Value);
+                await _unitOfWork.SaveAsync();
+                return OperationResult<PlanLicencia>.SuccessResult(plan);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error al crear el plan comercial");
+                return OperationResult<PlanLicencia>.Failure("No se pudo crear el plan.", "DATABASE_ERROR");
+            }
+        }
+
+        public async Task<OperationResult<PlanLicencia>> UpdatePlanAsync(PlanLicencia plan)
+        {
+            if (plan == null)
+                return OperationResult<PlanLicencia>.Failure("Los datos del plan son inválidos.", "VALIDATION_ERROR");
+            try
+            {
+                using var scope = _userContext.IsSuperAdmin ? _tenantAccessor?.BeginSystemScope("edición de plan") : null;
+                var repo = _unitOfWork.Repository<PlanLicencia>();
+                var original = await repo.Query().FirstOrDefaultAsync(p => p.Id == plan.Id);
+                if (original == null)
+                    return OperationResult<PlanLicencia>.Failure("El plan no existe.", "NOT_FOUND");
+
+                var nombre = (plan.Nombre ?? string.Empty).Trim();
+                if (nombre.Length == 0)
+                    return OperationResult<PlanLicencia>.Failure("El nombre del plan es obligatorio.", "VALIDATION_ERROR");
+                if (plan.PrecioMensual < 0)
+                    return OperationResult<PlanLicencia>.Failure("El precio del plan no puede ser negativo.", "VALIDATION_ERROR");
+
+                original.Nombre = nombre;
+                original.Descripcion = plan.Descripcion;
+                original.PrecioMensual = plan.PrecioMensual;
+                original.PeriodicidadMeses = plan.PeriodicidadMeses <= 0 ? 1 : plan.PeriodicidadMeses;
+                original.DiasPrueba = plan.DiasPrueba < 0 ? 0 : plan.DiasPrueba;
+                original.MaxCampos = plan.MaxCampos;
+                original.MaxHectareas = plan.MaxHectareas;
+                original.MaxLotes = plan.MaxLotes;
+                original.MaxUsuarios = plan.MaxUsuarios;
+                original.MaxCampanias = plan.MaxCampanias;
+                original.MaxPdfPorCampania = plan.MaxPdfPorCampania;
+                original.PermiteMarcaAsesor = plan.PermiteMarcaAsesor;
+                original.Activo = plan.Activo;
+                original.Orden = plan.Orden;
+                original.MercadoPagoPreapprovalPlanId = plan.MercadoPagoPreapprovalPlanId;
+                original.ModificationDate = TimeHelper.GetArgentinaTime();
+                original.ModificationUser = _userContext.UserName;
+
+                await AgregarAuditoriaPlanAsync(
+                    null,
+                    "Plan actualizado",
+                    $"Plan {original.Id} ({original.Codigo}): precio {original.PrecioMensual}; límites campos={original.MaxCampos}, ha={original.MaxHectareas}, lotes={original.MaxLotes}, usuarios={original.MaxUsuarios}, campañas={original.MaxCampanias}, pdf={original.MaxPdfPorCampania}, marca={original.PermiteMarcaAsesor}, activo={original.Activo}.",
+                    original.ModificationDate.Value);
+                await _unitOfWork.SaveAsync();
+                return OperationResult<PlanLicencia>.SuccessResult(original);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error al actualizar el plan {Id}", plan.Id);
+                return OperationResult<PlanLicencia>.Failure("No se pudo actualizar el plan.", "DATABASE_ERROR");
+            }
+        }
+
+        public async Task<OperationResult> DeactivatePlanAsync(int id)
+        {
+            try
+            {
+                using var scope = _userContext.IsSuperAdmin ? _tenantAccessor?.BeginSystemScope("baja lógica de plan") : null;
+                var repo = _unitOfWork.Repository<PlanLicencia>();
+                var plan = await repo.Query().FirstOrDefaultAsync(p => p.Id == id);
+                if (plan == null)
+                    return OperationResult.Failure("El plan no existe.", "NOT_FOUND");
+                if (string.Equals(plan.Codigo, PlanLicencia.CodigoGratuito, StringComparison.OrdinalIgnoreCase))
+                    return OperationResult.Failure("El plan Gratuito no se puede desactivar.", "VALIDATION_ERROR");
+
+                plan.Activo = false;
+                plan.ModificationDate = TimeHelper.GetArgentinaTime();
+                plan.ModificationUser = _userContext.UserName;
+                await AgregarAuditoriaPlanAsync(
+                    null,
+                    "Plan desactivado",
+                    $"Plan {plan.Id} ({plan.Codigo}) desactivado.",
+                    plan.ModificationDate.Value);
+                await _unitOfWork.SaveAsync();
+                return OperationResult.SuccessResult();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error al desactivar el plan {Id}", id);
+                return OperationResult.Failure("No se pudo desactivar el plan.", "DATABASE_ERROR");
+            }
+        }
+
+        public async Task<OperationResult> CambiarPlanLicenciaAsync(int idLicencia, int idPlan)
+        {
+            try
+            {
+                using var scope = _userContext.IsSuperAdmin ? _tenantAccessor?.BeginSystemScope("cambio de plan de licencia") : null;
+                var plan = await _unitOfWork.Repository<PlanLicencia>().Query()
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(p => p.Id == idPlan && p.Activo);
+                if (plan == null)
+                    return OperationResult.Failure("El plan no existe o está inactivo.", "NOT_FOUND");
+
+                var licencia = await _unitOfWork.Repository<Licencia>().Query()
+                    .FirstOrDefaultAsync(l => l.Id == idLicencia);
+                if (licencia == null)
+                    return OperationResult.Failure("La licencia no existe.", "NOT_FOUND");
+
+                licencia.IdPlan = plan.Id;
+                licencia.EsPlanGratuito = string.Equals(plan.Codigo, PlanLicencia.CodigoGratuito, StringComparison.OrdinalIgnoreCase);
+                var ahora = TimeHelper.GetArgentinaTime();
+                if (licencia.EsPrueba && !licencia.FechaFinPrueba.HasValue && plan.DiasPrueba > 0)
+                    licencia.FechaFinPrueba = ahora.AddDays(plan.DiasPrueba);
+                licencia.ModificationDate = ahora;
+                licencia.ModificationUser = _userContext.UserName;
+                await AgregarAuditoriaPlanAsync(
+                    licencia.Id,
+                    "Plan de licencia cambiado",
+                    $"Licencia {licencia.Id} asignada al plan {plan.Id} ({plan.Codigo}).",
+                    ahora);
+                await _unitOfWork.SaveAsync();
+                return OperationResult.SuccessResult();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error al cambiar la licencia {IdLicencia} al plan {IdPlan}", idLicencia, idPlan);
+                return OperationResult.Failure("No se pudo cambiar el plan de la licencia.", "DATABASE_ERROR");
+            }
+        }
+
+        public async Task<OperationResult<PlanLicencia>> ObtenerPlanLicenciaAsync(int idLicencia)
+        {
+            try
+            {
+                var licencia = await _unitOfWork.Repository<Licencia>().Query()
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(l => l.Id == idLicencia);
+                if (licencia?.IdPlan == null)
+                    return OperationResult<PlanLicencia>.Failure("La licencia no tiene plan asignado.", "NOT_FOUND");
+                return await GetPlanByIdAsync(licencia.IdPlan.Value);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error al obtener el plan de la licencia {IdLicencia}", idLicencia);
+                return OperationResult<PlanLicencia>.Failure("No se pudo obtener el plan de la licencia.", "DATABASE_ERROR");
+            }
+        }
+
+        private async Task AgregarAuditoriaPlanAsync(
+            int? idLicenciaAfectada,
+            string accion,
+            string detalle,
+            DateTime fecha)
+        {
+            await _unitOfWork.Repository<AuditoriaAdmin>().AddAsync(new AuditoriaAdmin
+            {
+                IdLicenciaAfectada = idLicenciaAfectada,
+                Accion = accion,
+                Detalle = detalle,
+                Usuario = string.IsNullOrWhiteSpace(_userContext.UserName) ? "sistema" : _userContext.UserName,
+                Fecha = fecha
+            });
+        }
+
+        private async Task<PlanLimites> ObtenerLimitesAsync(Licencia? licencia)
+        {
+            if (licencia == null)
+                return PlanLimites.SinLimites();
+
+            if (licencia.IdPlan.HasValue)
+            {
+                var plan = await _unitOfWork.Repository<PlanLicencia>().Query()
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(p => p.Id == licencia.IdPlan.Value);
+                if (plan != null)
+                {
+                    return new PlanLimites
+                    {
+                        EsPlanGratuito = string.Equals(plan.Codigo, PlanLicencia.CodigoGratuito, StringComparison.OrdinalIgnoreCase),
+                        PlanCodigo = plan.Codigo,
+                        PlanNombre = plan.Nombre,
+                        PrecioMensual = plan.PrecioMensual,
+                        PeriodicidadMeses = plan.PeriodicidadMeses,
+                        PermiteMarcaAsesor = plan.PermiteMarcaAsesor,
+                        MaxCampos = plan.MaxCampos,
+                        MaxHectareas = plan.MaxHectareas,
+                        MaxLotes = plan.MaxLotes,
+                        MaxUsuarios = plan.MaxUsuarios,
+                        MaxCampanias = plan.MaxCampanias,
+                        MaxPdfPorCampania = plan.MaxPdfPorCampania
+                    };
+                }
+            }
+
+            if (licencia.EsPlanGratuito)
+            {
+                return new PlanLimites
+                {
+                    EsPlanGratuito = true,
+                    PlanCodigo = PlanLicencia.CodigoGratuito,
+                    PlanNombre = "Gratuito",
+                    PrecioMensual = 0,
+                    PeriodicidadMeses = 1,
+                    PermiteMarcaAsesor = false,
+                    MaxCampos = MaxCampos,
+                    MaxHectareas = MaxHectareas,
+                    MaxLotes = MaxLotes,
+                    MaxUsuarios = MaxUsuarios,
+                    MaxCampanias = MaxCampanias,
+                    MaxPdfPorCampania = MaxPdfPorCampania
+                };
+            }
+
+            return PlanLimites.SinLimites();
+        }
+
         private async Task<OperationResult> EjecutarValidacionAsync(
             string operacion,
-            Func<int, Task<OperationResult>> validar)
+            Func<PlanLimites, int, Task<OperationResult>> validar)
         {
             try
             {
@@ -286,10 +600,11 @@ namespace AgroForm.Business.Services
                 var licencia = await _unitOfWork.Repository<Licencia>().Query()
                     .AsNoTracking()
                     .FirstOrDefaultAsync(l => l.Id == idLicencia.Value);
-                if (licencia?.EsPlanGratuito != true)
+                var limites = await ObtenerLimitesAsync(licencia);
+                if (!limites.TieneLimites)
                     return OperationResult.SuccessResult();
 
-                return await validar(idLicencia.Value);
+                return await validar(limites, idLicencia.Value);
             }
             catch (Exception ex)
             {
@@ -299,24 +614,32 @@ namespace AgroForm.Business.Services
         }
 
         private async Task<OperationResult> ValidarCreacionCamposInternoAsync(
+            PlanLimites limites,
             int idLicencia,
             IReadOnlyCollection<Campo> campos)
         {
-            var existentes = await _unitOfWork.Repository<Campo>().Query()
-                .CountAsync(c => c.IdLicencia == idLicencia);
-            if (existentes + campos.Count > MaxCampos)
-                return OperationResult.Failure(MensajeLimiteCampo, CodigoLimitePlan);
-
-            foreach (var campo in campos)
+            if (limites.MaxCampos.HasValue)
             {
-                if (campo.SuperficieHectareas > MaxHectareas)
-                    return OperationResult.Failure(MensajeLimiteSuperficieCampo, CodigoLimitePlan);
+                var existentes = await _unitOfWork.Repository<Campo>().Query()
+                    .CountAsync(c => c.IdLicencia == idLicencia);
+                if (existentes + campos.Count > limites.MaxCampos.Value)
+                    return OperationResult.Failure(MensajeLimiteCampo, CodigoLimitePlan);
+            }
+
+            if (limites.MaxHectareas.HasValue)
+            {
+                foreach (var campo in campos)
+                {
+                    if (campo.SuperficieHectareas.HasValue && campo.SuperficieHectareas.Value > limites.MaxHectareas.Value)
+                        return OperationResult.Failure(MensajeLimiteSuperficieCampo, CodigoLimitePlan);
+                }
             }
 
             return OperationResult.SuccessResult();
         }
 
         private async Task<OperationResult> ValidarActualizacionCampoInternoAsync(
+            PlanLimites limites,
             int idLicencia,
             Campo campo)
         {
@@ -325,36 +648,49 @@ namespace AgroForm.Business.Services
             if (!existe)
                 return OperationResult.SuccessResult();
 
-            if (campo.SuperficieHectareas > MaxHectareas)
+            if (limites.MaxHectareas.HasValue
+                && campo.SuperficieHectareas.HasValue
+                && campo.SuperficieHectareas.Value > limites.MaxHectareas.Value)
                 return OperationResult.Failure(MensajeLimiteSuperficieCampo, CodigoLimitePlan);
 
-            var otros = await _unitOfWork.Repository<Campo>().Query()
-                .CountAsync(c => c.IdLicencia == idLicencia && c.Id != campo.Id);
-            if (otros >= MaxCampos)
-                return OperationResult.Failure(MensajeLimiteCampo, CodigoLimitePlan);
+            if (limites.MaxCampos.HasValue)
+            {
+                var otros = await _unitOfWork.Repository<Campo>().Query()
+                    .CountAsync(c => c.IdLicencia == idLicencia && c.Id != campo.Id);
+                if (otros >= limites.MaxCampos.Value)
+                    return OperationResult.Failure(MensajeLimiteCampo, CodigoLimitePlan);
+            }
 
             return OperationResult.SuccessResult();
         }
 
         private async Task<OperationResult> ValidarActualizacionCamposInternoAsync(
+            PlanLimites limites,
             int idLicencia,
             IReadOnlyCollection<Campo> campos)
         {
-            var existentes = await _unitOfWork.Repository<Campo>().Query()
-                .CountAsync(c => c.IdLicencia == idLicencia);
-            if (existentes > MaxCampos)
-                return OperationResult.Failure(MensajeLimiteCampo, CodigoLimitePlan);
-
-            foreach (var campo in campos)
+            if (limites.MaxCampos.HasValue)
             {
-                if (campo.SuperficieHectareas > MaxHectareas)
-                    return OperationResult.Failure(MensajeLimiteSuperficieCampo, CodigoLimitePlan);
+                var existentes = await _unitOfWork.Repository<Campo>().Query()
+                    .CountAsync(c => c.IdLicencia == idLicencia);
+                if (existentes > limites.MaxCampos.Value)
+                    return OperationResult.Failure(MensajeLimiteCampo, CodigoLimitePlan);
+            }
+
+            if (limites.MaxHectareas.HasValue)
+            {
+                foreach (var campo in campos)
+                {
+                    if (campo.SuperficieHectareas.HasValue && campo.SuperficieHectareas.Value > limites.MaxHectareas.Value)
+                        return OperationResult.Failure(MensajeLimiteSuperficieCampo, CodigoLimitePlan);
+                }
             }
 
             return OperationResult.SuccessResult();
         }
 
         private async Task<OperationResult> ValidarCreacionLotesInternoAsync(
+            PlanLimites limites,
             int idLicencia,
             IReadOnlyCollection<Lote> lotes)
         {
@@ -363,18 +699,23 @@ namespace AgroForm.Business.Services
                 .Select(l => l.SuperficieHectareas)
                 .ToListAsync();
 
-            if (superficiesExistentes.Count + lotes.Count > MaxLotes)
+            if (limites.MaxLotes.HasValue
+                && superficiesExistentes.Count + lotes.Count > limites.MaxLotes.Value)
                 return OperationResult.Failure(MensajeLimiteLotes, CodigoLimitePlan);
 
-            var superficieTotal = superficiesExistentes.Sum(s => s ?? 0m)
-                + lotes.Sum(l => l.SuperficieHectareas ?? 0m);
-            if (superficieTotal > MaxHectareas)
-                return OperationResult.Failure(MensajeLimiteSuperficieLotes, CodigoLimitePlan);
+            if (limites.MaxHectareas.HasValue)
+            {
+                var superficieTotal = superficiesExistentes.Sum(s => s ?? 0m)
+                    + lotes.Sum(l => l.SuperficieHectareas ?? 0m);
+                if (superficieTotal > limites.MaxHectareas.Value)
+                    return OperationResult.Failure(MensajeLimiteSuperficieLotes, CodigoLimitePlan);
+            }
 
             return OperationResult.SuccessResult();
         }
 
         private async Task<OperationResult> ValidarActualizacionLoteInternoAsync(
+            PlanLimites limites,
             int idLicencia,
             Lote lote)
         {
@@ -388,18 +729,23 @@ namespace AgroForm.Business.Services
                 .Select(l => l.SuperficieHectareas)
                 .ToListAsync();
 
-            if (superficiesOtros.Count + 1 > MaxLotes)
+            if (limites.MaxLotes.HasValue
+                && superficiesOtros.Count + 1 > limites.MaxLotes.Value)
                 return OperationResult.Failure(MensajeLimiteLotes, CodigoLimitePlan);
 
-            var superficieTotal = superficiesOtros.Sum(s => s ?? 0m)
-                + (lote.SuperficieHectareas ?? 0m);
-            if (superficieTotal > MaxHectareas)
-                return OperationResult.Failure(MensajeLimiteSuperficieLotes, CodigoLimitePlan);
+            if (limites.MaxHectareas.HasValue)
+            {
+                var superficieTotal = superficiesOtros.Sum(s => s ?? 0m)
+                    + (lote.SuperficieHectareas ?? 0m);
+                if (superficieTotal > limites.MaxHectareas.Value)
+                    return OperationResult.Failure(MensajeLimiteSuperficieLotes, CodigoLimitePlan);
+            }
 
             return OperationResult.SuccessResult();
         }
 
         private async Task<OperationResult> ValidarActualizacionLotesInternoAsync(
+            PlanLimites limites,
             int idLicencia,
             IReadOnlyCollection<Lote> lotes)
         {
@@ -408,7 +754,7 @@ namespace AgroForm.Business.Services
                 .Select(l => new { l.Id, l.SuperficieHectareas })
                 .ToListAsync();
 
-            if (existentes.Count > MaxLotes)
+            if (limites.MaxLotes.HasValue && existentes.Count > limites.MaxLotes.Value)
                 return OperationResult.Failure(MensajeLimiteLotes, CodigoLimitePlan);
 
             var idsActualizados = lotes.Select(l => l.Id).Distinct().ToList();
@@ -419,29 +765,52 @@ namespace AgroForm.Business.Services
             if (idsExistentes.Count == 0)
                 return OperationResult.SuccessResult();
 
-            var superficieOtros = existentes
-                .Where(e => !idsExistentes.Contains(e.Id))
-                .Sum(e => e.SuperficieHectareas ?? 0m);
-            var superficieActualizada = lotes
-                .Where(l => idsExistentes.Contains(l.Id))
-                .GroupBy(l => l.Id)
-                .Sum(g => g.Last().SuperficieHectareas ?? 0m);
-            if (superficieOtros + superficieActualizada > MaxHectareas)
-                return OperationResult.Failure(MensajeLimiteSuperficieLotes, CodigoLimitePlan);
+            if (limites.MaxHectareas.HasValue)
+            {
+                var superficieOtros = existentes
+                    .Where(e => !idsExistentes.Contains(e.Id))
+                    .Sum(e => e.SuperficieHectareas ?? 0m);
+                var superficieActualizada = lotes
+                    .Where(l => idsExistentes.Contains(l.Id))
+                    .GroupBy(l => l.Id)
+                    .Sum(g => g.Last().SuperficieHectareas ?? 0m);
+                if (superficieOtros + superficieActualizada > limites.MaxHectareas.Value)
+                    return OperationResult.Failure(MensajeLimiteSuperficieLotes, CodigoLimitePlan);
+            }
 
             return OperationResult.SuccessResult();
         }
 
         private async Task<OperationResult> ValidarCreacionUsuariosInternoAsync(
+            PlanLimites limites,
             int idLicencia,
             IReadOnlyCollection<Usuario> usuarios)
         {
+            if (!limites.MaxUsuarios.HasValue)
+                return OperationResult.SuccessResult();
+
             // Se cuentan todos los usuarios de la licencia (activos o inactivos):
             // desactivar un usuario no habilita crear otro en el Plan Gratuito.
             var existentes = await _unitOfWork.Repository<Usuario>().Query()
                 .CountAsync(u => u.IdLicencia == idLicencia);
-            if (existentes + usuarios.Count > MaxUsuarios)
+            if (existentes + usuarios.Count > limites.MaxUsuarios.Value)
                 return OperationResult.Failure(MensajeLimiteUsuario, CodigoLimitePlan);
+
+            return OperationResult.SuccessResult();
+        }
+
+        private async Task<OperationResult> ValidarCreacionCampaniasInternoAsync(
+            PlanLimites limites,
+            int idLicencia,
+            IReadOnlyCollection<Campania> campanias)
+        {
+            if (!limites.MaxCampanias.HasValue)
+                return OperationResult.SuccessResult();
+
+            var existentes = await _unitOfWork.Repository<Campania>().Query()
+                .CountAsync(c => c.IdLicencia == idLicencia);
+            if (existentes + campanias.Count > limites.MaxCampanias.Value)
+                return OperationResult.Failure(MensajeLimiteCampania, CodigoLimitePlan);
 
             return OperationResult.SuccessResult();
         }
@@ -474,6 +843,32 @@ namespace AgroForm.Business.Services
             }
 
             return OperationResult.SuccessResult();
+        }
+
+        private sealed class PlanLimites
+        {
+            public bool EsPlanGratuito { get; init; }
+            public string? PlanCodigo { get; init; }
+            public string? PlanNombre { get; init; }
+            public decimal PrecioMensual { get; init; }
+            public int PeriodicidadMeses { get; init; } = 1;
+            public bool PermiteMarcaAsesor { get; init; }
+            public int? MaxCampos { get; init; }
+            public decimal? MaxHectareas { get; init; }
+            public int? MaxLotes { get; init; }
+            public int? MaxUsuarios { get; init; }
+            public int? MaxCampanias { get; init; }
+            public int? MaxPdfPorCampania { get; init; }
+
+            public bool TieneLimites =>
+                MaxCampos.HasValue
+                || MaxHectareas.HasValue
+                || MaxLotes.HasValue
+                || MaxUsuarios.HasValue
+                || MaxCampanias.HasValue
+                || MaxPdfPorCampania.HasValue;
+
+            public static PlanLimites SinLimites() => new();
         }
     }
 }

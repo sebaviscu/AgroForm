@@ -47,6 +47,10 @@ namespace AgroForm.Data.DBContext
         public DbSet<TokenUsuario> TokensUsuario { get; set; }
         public DbSet<EmailEnviado> EmailsEnviados { get; set; }
         public DbSet<PagoLicencia> PagoLicencias { get; set; }
+        public DbSet<PlanLicencia> PlanesLicencia { get; set; }
+        public DbSet<SuscripcionMercadoPago> SuscripcionesMercadoPago { get; set; }
+        public DbSet<PagoSuscripcion> PagosSuscripcion { get; set; }
+        public DbSet<EventoWebhookMercadoPago> EventosWebhookMercadoPago { get; set; }
         public DbSet<Campo> Campos { get; set; }
         public DbSet<Lote> Lotes { get; set; }
         public DbSet<Campania> Campanias { get; set; }
@@ -77,6 +81,25 @@ namespace AgroForm.Data.DBContext
         public DbSet<OperacionIdempotente> OperacionesIdempotentes { get; set; }
         public DbSet<MarcaAsesor> MarcasAsesor { get; set; }
         public DbSet<ReporteCompartido> ReportesCompartidos { get; set; }
+
+        // Stock, depósitos, productos, compras y movimientos (Ola 2)
+        public DbSet<Deposito> Depositos { get; set; }
+        public DbSet<Producto> Productos { get; set; }
+        public DbSet<StockProductoDeposito> StocksProductoDeposito { get; set; }
+        public DbSet<MovimientoStock> MovimientosStock { get; set; }
+        public DbSet<CompraProducto> ComprasProducto { get; set; }
+        public DbSet<CompraProductoDetalle> ComprasProductoDetalle { get; set; }
+
+        // Granos: ventas/ingresos y caché de precios de mercado (Ola 3)
+        public DbSet<VentaGrano> VentasGrano { get; set; }
+        public DbSet<PrecioMercadoGrano> PreciosMercadoGrano { get; set; }
+
+        // Portal público de solo lectura (Ola 4)
+        public DbSet<EnlacePortalPublico> EnlacesPortalPublico { get; set; }
+
+        // Consola SuperAdmin: notas internas y auditoría de acciones
+        public DbSet<NotaLicencia> NotasLicencia { get; set; }
+        public DbSet<AuditoriaAdmin> AuditoriasAdmin { get; set; }
 
         // Satelital
         public DbSet<IndiceSatelital> IndicesSatelitales { get; set; }
@@ -382,6 +405,7 @@ namespace AgroForm.Data.DBContext
                 entity.Property(e => e.SuperficieHa).HasColumnType("decimal(18,4)");
                 entity.Property(e => e.Densidad).HasColumnType("decimal(10,2)");
                 entity.Property(e => e.DensidadSemillaKgHa).HasColumnType("decimal(18,4)");
+                entity.Property(e => e.CantidadProductoStock).HasColumnType("decimal(18,4)");
 
                 // FK Unidades
                 entity.HasOne(e => e.UnidadSuperficie)
@@ -530,6 +554,7 @@ namespace AgroForm.Data.DBContext
 
                 entity.Property(e => e.Cantidad).HasColumnType("decimal(10,2)");
                 entity.Property(e => e.CantidadKgHa).HasColumnType("decimal(18,4)");
+                entity.Property(e => e.CantidadProductoStock).HasColumnType("decimal(18,4)");
                 entity.Property(e => e.Dosis).HasColumnType("decimal(10,2)");
                 entity.Property(e => e.DosisKgHa).HasColumnType("decimal(18,4)");
 
@@ -611,6 +636,7 @@ namespace AgroForm.Data.DBContext
 
                 entity.Property(e => e.Volumen).HasColumnType("decimal(10,2)");
                 entity.Property(e => e.Dosis).HasColumnType("decimal(10,2)");
+                entity.Property(e => e.CantidadProductoStock).HasColumnType("decimal(18,4)");
 
                 // FK Unidades
                 entity.HasOne(e => e.UnidadVolumen)
@@ -1040,7 +1066,112 @@ namespace AgroForm.Data.DBContext
             {
                 entity.ToTable("Licencias");
                 entity.HasKey(e => e.Id);
+                entity.Property(e => e.RazonSocial).HasMaxLength(200);
+                entity.Property(e => e.NombreContacto).HasMaxLength(150);
+                entity.Property(e => e.NumeroContacto).HasMaxLength(50);
 
+                entity.HasOne(e => e.Plan)
+                    .WithMany()
+                    .HasForeignKey(e => e.IdPlan)
+                    .OnDelete(DeleteBehavior.SetNull);
+            });
+
+            modelBuilder.Entity<PlanLicencia>(entity =>
+            {
+                entity.ToTable("PlanesLicencia");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Codigo).IsRequired().HasMaxLength(40);
+                entity.Property(e => e.Nombre).IsRequired().HasMaxLength(100);
+                entity.Property(e => e.Descripcion).HasMaxLength(500);
+                entity.Property(e => e.PrecioMensual).HasColumnType("decimal(18,2)");
+                entity.Property(e => e.MaxHectareas).HasColumnType("decimal(10,2)");
+                entity.Property(e => e.MercadoPagoPreapprovalPlanId).HasMaxLength(100);
+
+                entity.HasIndex(e => e.Codigo)
+                    .IsUnique()
+                    .HasDatabaseName("UX_PlanesLicencia_Codigo");
+            });
+
+            modelBuilder.Entity<SuscripcionMercadoPago>(entity =>
+            {
+                entity.ToTable("SuscripcionesMercadoPago");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.PreapprovalId).IsRequired().HasMaxLength(100);
+                entity.Property(e => e.PreapprovalPlanId).HasMaxLength(100);
+                entity.Property(e => e.ExternalReference).IsRequired().HasMaxLength(150);
+                entity.Property(e => e.Estado).IsRequired().HasMaxLength(30);
+                entity.Property(e => e.Monto).HasColumnType("decimal(18,2)");
+                entity.Property(e => e.Moneda).IsRequired().HasMaxLength(3);
+                entity.Property(e => e.PayerEmail).HasMaxLength(256);
+                entity.Property(e => e.Motivo).HasMaxLength(300);
+
+                entity.HasIndex(e => e.PreapprovalId)
+                    .IsUnique()
+                    .HasDatabaseName("UX_SuscripcionesMercadoPago_PreapprovalId");
+                entity.HasIndex(e => e.ExternalReference)
+                    .IsUnique()
+                    .HasDatabaseName("UX_SuscripcionesMercadoPago_ExternalReference");
+                entity.HasIndex(e => e.IdLicencia)
+                    .HasDatabaseName("IX_SuscripcionesMercadoPago_IdLicencia");
+                entity.HasIndex(e => new { e.IdLicencia, e.Estado })
+                    .HasDatabaseName("IX_SuscripcionesMercadoPago_IdLicencia_Estado");
+
+                entity.HasOne(e => e.Plan)
+                    .WithMany()
+                    .HasForeignKey(e => e.IdPlan)
+                    .OnDelete(DeleteBehavior.SetNull);
+
+                entity.HasOne<Licencia>()
+                    .WithMany()
+                    .HasForeignKey(e => e.IdLicencia)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<PagoSuscripcion>(entity =>
+            {
+                entity.ToTable("PagosSuscripcion");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.PreapprovalId).HasMaxLength(100);
+                entity.Property(e => e.MpPaymentId).IsRequired().HasMaxLength(100);
+                entity.Property(e => e.ExternalReference).HasMaxLength(150);
+                entity.Property(e => e.Estado).IsRequired().HasMaxLength(30);
+                entity.Property(e => e.Importe).HasColumnType("decimal(18,2)");
+                entity.Property(e => e.Neto).HasColumnType("decimal(18,2)");
+                entity.Property(e => e.Comision).HasColumnType("decimal(18,2)");
+                entity.Property(e => e.Moneda).IsRequired().HasMaxLength(3);
+                entity.Property(e => e.Motivo).HasMaxLength(300);
+
+                entity.HasIndex(e => e.MpPaymentId)
+                    .IsUnique()
+                    .HasDatabaseName("UX_PagosSuscripcion_MpPaymentId");
+                entity.HasIndex(e => e.IdLicencia)
+                    .HasDatabaseName("IX_PagosSuscripcion_IdLicencia");
+                entity.HasIndex(e => e.IdSuscripcion)
+                    .HasDatabaseName("IX_PagosSuscripcion_IdSuscripcion");
+
+                entity.HasOne(e => e.Suscripcion)
+                    .WithMany()
+                    .HasForeignKey(e => e.IdSuscripcion)
+                    .OnDelete(DeleteBehavior.NoAction);
+
+                entity.HasOne<Licencia>()
+                    .WithMany()
+                    .HasForeignKey(e => e.IdLicencia)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<EventoWebhookMercadoPago>(entity =>
+            {
+                entity.ToTable("EventosWebhookMercadoPago");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.EventKey).IsRequired().HasMaxLength(128);
+                entity.Property(e => e.Tipo).IsRequired().HasMaxLength(60);
+                entity.Property(e => e.ResourceId).HasMaxLength(100);
+                entity.Property(e => e.Error).HasMaxLength(500);
+
+                entity.HasIndex(e => e.EventKey)
+                    .IsUnique()
+                    .HasDatabaseName("UX_EventosWebhookMercadoPago_EventKey");
             });
 
             modelBuilder.Entity<Moneda>(entity =>
@@ -1400,6 +1531,311 @@ namespace AgroForm.Data.DBContext
                 entity.Property(e => e.Costo).HasPrecision(18, 4);
                 entity.Property(e => e.CostoARS).HasPrecision(18, 4);
                 entity.Property(e => e.CostoUSD).HasPrecision(18, 4);
+            });
+
+            modelBuilder.Entity<Deposito>(entity =>
+            {
+                entity.ToTable("Depositos");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Nombre).IsRequired().HasMaxLength(150);
+                entity.Property(e => e.Direccion).HasMaxLength(250);
+                entity.Property(e => e.Observacion).HasMaxLength(500);
+                entity.Property(e => e.Activo).HasDefaultValue(true);
+                entity.HasIndex(e => e.IdLicencia).HasDatabaseName("IX_Depositos_IdLicencia");
+
+                entity.HasOne<Licencia>()
+                    .WithMany()
+                    .HasForeignKey(e => e.IdLicencia)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<Producto>(entity =>
+            {
+                entity.ToTable("Productos");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Nombre).IsRequired().HasMaxLength(150);
+                entity.Property(e => e.Tipo).HasConversion<int>().HasColumnType("int");
+                entity.Property(e => e.StockMinimo).HasColumnType("decimal(18,4)");
+                entity.Property(e => e.CostoReferencia).HasColumnType("decimal(18,4)");
+                entity.Property(e => e.Observacion).HasMaxLength(500);
+                entity.Property(e => e.Activo).HasDefaultValue(true);
+                entity.HasIndex(e => e.IdLicencia).HasDatabaseName("IX_Productos_IdLicencia");
+
+                entity.HasOne<Licencia>()
+                    .WithMany()
+                    .HasForeignKey(e => e.IdLicencia)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasOne(e => e.UnidadMedida)
+                    .WithMany()
+                    .HasForeignKey(e => e.IdUnidadMedida)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(e => e.Catalogo)
+                    .WithMany()
+                    .HasForeignKey(e => e.IdCatalogo)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<StockProductoDeposito>(entity =>
+            {
+                entity.ToTable("StockProductoDeposito");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Cantidad).HasColumnType("decimal(18,4)");
+                entity.HasIndex(e => e.IdLicencia).HasDatabaseName("IX_StockProductoDeposito_IdLicencia");
+                entity.HasIndex(e => new { e.IdLicencia, e.IdProducto, e.IdDeposito })
+                    .IsUnique()
+                    .HasDatabaseName("UX_StockProductoDeposito_IdLicencia_IdProducto_IdDeposito");
+                entity.HasIndex(e => e.IdProducto).HasDatabaseName("IX_StockProductoDeposito_IdProducto");
+                entity.HasIndex(e => e.IdDeposito).HasDatabaseName("IX_StockProductoDeposito_IdDeposito");
+
+                entity.HasOne<Licencia>()
+                    .WithMany()
+                    .HasForeignKey(e => e.IdLicencia)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasOne(e => e.Producto)
+                    .WithMany()
+                    .HasForeignKey(e => e.IdProducto)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(e => e.Deposito)
+                    .WithMany()
+                    .HasForeignKey(e => e.IdDeposito)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<MovimientoStock>(entity =>
+            {
+                entity.ToTable("MovimientosStock");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Tipo).HasConversion<int>().HasColumnType("int");
+                entity.Property(e => e.Cantidad).HasColumnType("decimal(18,4)");
+                entity.Property(e => e.CostoUnitario).HasColumnType("decimal(18,4)");
+                entity.Property(e => e.CostoTotal).HasColumnType("decimal(18,4)");
+                entity.Property(e => e.Fecha).HasColumnType("date");
+                entity.Property(e => e.Observacion).HasMaxLength(500);
+                entity.HasIndex(e => e.IdLicencia).HasDatabaseName("IX_MovimientosStock_IdLicencia");
+                entity.HasIndex(e => new { e.IdLicencia, e.IdCampania }).HasDatabaseName("IX_MovimientosStock_IdLicencia_IdCampania");
+                entity.HasIndex(e => new { e.IdProducto, e.IdDeposito }).HasDatabaseName("IX_MovimientosStock_IdProducto_IdDeposito");
+                entity.HasIndex(e => e.IdLabor).HasDatabaseName("IX_MovimientosStock_IdLabor");
+
+                entity.HasOne<Licencia>()
+                    .WithMany()
+                    .HasForeignKey(e => e.IdLicencia)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasOne(e => e.Producto)
+                    .WithMany()
+                    .HasForeignKey(e => e.IdProducto)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(e => e.Deposito)
+                    .WithMany()
+                    .HasForeignKey(e => e.IdDeposito)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(e => e.Moneda)
+                    .WithMany()
+                    .HasForeignKey(e => e.IdMoneda)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(e => e.Campania)
+                    .WithMany()
+                    .HasForeignKey(e => e.IdCampania)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<CompraProducto>(entity =>
+            {
+                entity.ToTable("ComprasProducto");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Fecha).HasColumnType("date");
+                entity.Property(e => e.Proveedor).HasMaxLength(200);
+                entity.Property(e => e.NumeroComprobante).HasMaxLength(100);
+                entity.Property(e => e.Observacion).HasMaxLength(500);
+                entity.Property(e => e.Total).HasColumnType("decimal(18,4)");
+                entity.Property(e => e.TotalARS).HasColumnType("decimal(18,4)");
+                entity.Property(e => e.TotalUSD).HasColumnType("decimal(18,4)");
+                entity.HasIndex(e => e.IdLicencia).HasDatabaseName("IX_ComprasProducto_IdLicencia");
+                entity.HasIndex(e => new { e.IdLicencia, e.IdCampania }).HasDatabaseName("IX_ComprasProducto_IdLicencia_IdCampania");
+                entity.HasIndex(e => e.IdGasto).HasDatabaseName("IX_ComprasProducto_IdGasto");
+
+                entity.HasOne<Licencia>()
+                    .WithMany()
+                    .HasForeignKey(e => e.IdLicencia)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasOne(e => e.Deposito)
+                    .WithMany()
+                    .HasForeignKey(e => e.IdDeposito)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(e => e.Moneda)
+                    .WithMany()
+                    .HasForeignKey(e => e.IdMoneda)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(e => e.Campania)
+                    .WithMany()
+                    .HasForeignKey(e => e.IdCampania)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(e => e.Gasto)
+                    .WithMany()
+                    .HasForeignKey(e => e.IdGasto)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasMany(e => e.Detalles)
+                    .WithOne(d => d.CompraProducto)
+                    .HasForeignKey(d => d.IdCompraProducto)
+                    .OnDelete(DeleteBehavior.NoAction);
+            });
+
+            modelBuilder.Entity<CompraProductoDetalle>(entity =>
+            {
+                entity.ToTable("CompraProductoDetalle");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Cantidad).HasColumnType("decimal(18,4)");
+                entity.Property(e => e.PrecioUnitario).HasColumnType("decimal(18,4)");
+                entity.Property(e => e.Subtotal).HasColumnType("decimal(18,4)");
+                entity.HasIndex(e => e.IdLicencia).HasDatabaseName("IX_CompraProductoDetalle_IdLicencia");
+                entity.HasIndex(e => e.IdCompraProducto).HasDatabaseName("IX_CompraProductoDetalle_IdCompraProducto");
+                entity.HasIndex(e => e.IdProducto).HasDatabaseName("IX_CompraProductoDetalle_IdProducto");
+
+                entity.HasOne<Licencia>()
+                    .WithMany()
+                    .HasForeignKey(e => e.IdLicencia)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasOne(e => e.Producto)
+                    .WithMany()
+                    .HasForeignKey(e => e.IdProducto)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<VentaGrano>(entity =>
+            {
+                entity.ToTable("VentasGrano");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Fecha).HasColumnType("date");
+                entity.Property(e => e.Unidad).HasConversion<int>().HasColumnType("int");
+                entity.Property(e => e.Cantidad).HasColumnType("decimal(18,4)");
+                entity.Property(e => e.CantidadToneladas).HasColumnType("decimal(18,4)");
+                entity.Property(e => e.PrecioTonelada).HasColumnType("decimal(18,4)");
+                entity.Property(e => e.TipoCambio).HasColumnType("decimal(18,4)");
+                entity.Property(e => e.PrecioToneladaARS).HasColumnType("decimal(18,4)");
+                entity.Property(e => e.PrecioToneladaUSD).HasColumnType("decimal(18,4)");
+                entity.Property(e => e.TotalARS).HasColumnType("decimal(18,2)");
+                entity.Property(e => e.TotalUSD).HasColumnType("decimal(18,2)");
+                entity.Property(e => e.Comprador).HasMaxLength(200);
+                entity.Property(e => e.Observacion).HasMaxLength(500);
+                entity.Property(e => e.MotivoAnulacion).HasMaxLength(300);
+                entity.HasIndex(e => e.IdLicencia).HasDatabaseName("IX_VentasGrano_IdLicencia");
+                entity.HasIndex(e => new { e.IdLicencia, e.IdCampania }).HasDatabaseName("IX_VentasGrano_IdLicencia_IdCampania");
+                entity.HasIndex(e => e.IdCultivo).HasDatabaseName("IX_VentasGrano_IdCultivo");
+                entity.HasIndex(e => e.IdLote).HasDatabaseName("IX_VentasGrano_IdLote");
+
+                entity.HasOne<Licencia>()
+                    .WithMany()
+                    .HasForeignKey(e => e.IdLicencia)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasOne(e => e.Campania)
+                    .WithMany()
+                    .HasForeignKey(e => e.IdCampania)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(e => e.Cultivo)
+                    .WithMany()
+                    .HasForeignKey(e => e.IdCultivo)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(e => e.Lote)
+                    .WithMany()
+                    .HasForeignKey(e => e.IdLote)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(e => e.Moneda)
+                    .WithMany()
+                    .HasForeignKey(e => e.IdMoneda)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<PrecioMercadoGrano>(entity =>
+            {
+                entity.ToTable("PreciosMercadoGrano");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Fecha).HasColumnType("date");
+                entity.Property(e => e.Cultivo).IsRequired().HasMaxLength(50);
+                entity.Property(e => e.Plaza).IsRequired().HasMaxLength(50);
+                entity.Property(e => e.Fuente).IsRequired().HasMaxLength(50);
+                entity.Property(e => e.FuentePrecios).HasMaxLength(150);
+                entity.Property(e => e.PrecioARS).HasColumnType("decimal(18,4)");
+                entity.Property(e => e.PrecioUSD).HasColumnType("decimal(18,4)");
+                entity.Property(e => e.VariacionPct).HasColumnType("decimal(18,4)");
+                entity.Property(e => e.TipoCambio).HasColumnType("decimal(18,4)");
+                entity.HasIndex(e => new { e.Fecha, e.Cultivo, e.Plaza, e.Fuente })
+                    .IsUnique()
+                    .HasDatabaseName("UX_PreciosMercadoGrano_Fecha_Cultivo_Plaza_Fuente");
+                entity.HasIndex(e => new { e.Cultivo, e.Plaza })
+                    .HasDatabaseName("IX_PreciosMercadoGrano_Cultivo_Plaza");
+            });
+
+            modelBuilder.Entity<EnlacePortalPublico>(entity =>
+            {
+                entity.ToTable("EnlacesPortalPublico");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.TokenHash).IsRequired().HasMaxLength(64);
+                entity.Property(e => e.FechaCreacion).HasColumnType("datetime");
+                entity.Property(e => e.FechaExpiracion).HasColumnType("datetime");
+                entity.Property(e => e.FechaRevocacion).HasColumnType("datetime");
+                entity.Property(e => e.UltimoAcceso).HasColumnType("datetime");
+                entity.HasIndex(e => e.TokenHash)
+                    .IsUnique()
+                    .HasDatabaseName("UX_EnlacesPortalPublico_TokenHash");
+                entity.HasIndex(e => e.IdLicencia).HasDatabaseName("IX_EnlacesPortalPublico_IdLicencia");
+                entity.HasIndex(e => new { e.IdLicencia, e.IdCampania }).HasDatabaseName("IX_EnlacesPortalPublico_IdLicencia_IdCampania");
+
+                entity.HasOne<Licencia>()
+                    .WithMany()
+                    .HasForeignKey(e => e.IdLicencia)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasOne(e => e.Campania)
+                    .WithMany()
+                    .HasForeignKey(e => e.IdCampania)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(e => e.Campo)
+                    .WithMany()
+                    .HasForeignKey(e => e.IdCampo)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<NotaLicencia>(entity =>
+            {
+                entity.ToTable("NotasLicencia");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Contenido).IsRequired().HasMaxLength(2000);
+                entity.HasIndex(e => e.IdLicencia).HasDatabaseName("IX_NotasLicencia_IdLicencia");
+
+                entity.HasOne<Licencia>()
+                    .WithMany()
+                    .HasForeignKey(e => e.IdLicencia)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<AuditoriaAdmin>(entity =>
+            {
+                entity.ToTable("AuditoriaAdmin");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Accion).IsRequired().HasMaxLength(100);
+                entity.Property(e => e.Detalle).HasMaxLength(2000);
+                entity.Property(e => e.Usuario).HasMaxLength(150);
+                entity.Property(e => e.Fecha).HasColumnType("datetime");
+                entity.HasIndex(e => e.IdLicenciaAfectada).HasDatabaseName("IX_AuditoriaAdmin_IdLicenciaAfectada");
+                entity.HasIndex(e => e.Fecha).HasDatabaseName("IX_AuditoriaAdmin_Fecha");
             });
 
             ConfigurarFiltrosDeTenant(modelBuilder);

@@ -53,6 +53,12 @@
                 <p class="text-muted mb-0">Gestione las licencias y catálogos del sistema</p>
             </div>
             <div class="d-flex align-items-center gap-2">
+                <a href="/SuperAdminPanel/Index" class="btn btn-outline-success">
+                    <i class="ph ph-shield-star me-2"></i>Panel SuperAdmin
+                </a>
+                <a href="/Plan/Index" class="btn btn-outline-warning">
+                    <i class="ph ph-crown me-2"></i>Planes y precios
+                </a>
                 <a href="/MailsEnviados/Index" class="btn btn-outline-primary">
                     <i class="ph ph-envelope-simple me-2"></i>Mails enviados
                 </a>
@@ -238,6 +244,15 @@
                                         <option value="1">Premium</option>
                                     </select>
                                     <div class="invalid-feedback">Por favor seleccione el tipo de licencia.</div>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label for="planLicencia" class="form-label">Plan comercial</label>
+                                    <select class="form-select" id="planLicencia" name="IdPlan">
+                                        <option value="">Sin plan (legacy)</option>
+                                    </select>
+                                    <div class="form-text">Define los límites y el cobro. Se puede cambiar luego desde Planes.</div>
                                 </div>
                             </div>
                         </div>

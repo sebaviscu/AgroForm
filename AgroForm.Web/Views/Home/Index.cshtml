@@ -8,6 +8,8 @@
 <link rel="stylesheet" href="~/css/onboarding.css" asp-append-version="true" />
 
 <div class="container-fluid">
+    @await Html.PartialAsync("_AvisoSuscripcion", Model.AvisosSuscripcion)
+
     @if (Model.Onboarding != null)
     {
         @await Html.PartialAsync("_Onboarding", Model.Onboarding)

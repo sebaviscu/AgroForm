@@ -13,6 +13,7 @@ namespace AgroForm.Web.Models
         public bool EsPrueba { get; set; }
         public DateTime? FechaFinPrueba { get; set; }
         public bool Activo { get; set; }
+        public int? IdPlan { get; set; }
 
         // Propiedades de Usuario (solo para creación)
         public UsuarioCreacionVM? Usuario { get; set; }

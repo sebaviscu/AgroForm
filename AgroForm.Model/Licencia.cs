@@ -29,6 +29,15 @@ namespace AgroForm.Model
         [NonUpdatable]
         public bool EsPlanGratuito { get; set; }
 
+        /// <summary>
+        /// Plan comercial asignado. Null en licencias legacy creadas antes del
+        /// catálogo de planes; en ese caso se usa EsPlanGratuito como fallback.
+        /// Se modifica solo mediante el servicio de planes/SuperAdmin.
+        /// </summary>
+        [NonUpdatable]
+        public int? IdPlan { get; set; }
+        public PlanLicencia? Plan { get; set; }
+
         public ICollection<PagoLicencia>? PagoLicencias { get; set; }
     }
 

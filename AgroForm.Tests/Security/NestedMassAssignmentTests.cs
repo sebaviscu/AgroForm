@@ -25,11 +25,6 @@ namespace AgroForm.Tests.Security
     {
         private static readonly DateTime FechaPayload = new(2001, 2, 3);
 
-        public NestedMassAssignmentTests()
-        {
-            MapsterConfig.Configure();
-        }
-
         private static void Configurar(Controller controller)
         {
             var httpContext = new DefaultHttpContext();

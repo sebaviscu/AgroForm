@@ -303,21 +303,54 @@ namespace AgroForm.Business.Services
                 margenTable.AddCell(CrearCeldaResumen(rentabilidad, "Rentabilidad"));
 
                 document.Add(margenTable);
-                return;
+            }
+            else
+            {
+                var mensaje = string.IsNullOrWhiteSpace(reporte.MensajeMargen)
+                    ? "Sin precio configurado para calcular el margen."
+                    : reporte.MensajeMargen!;
+
+                var aviso = new Paragraph($"Margen no disponible: {mensaje}")
+                    .SetFont(PdfFontFactory.CreateFont(StandardFonts.HELVETICA))
+                    .SetFontSize(9)
+                    .SetFontColor(_colorSecundario)
+                    .SetBackgroundColor(_colorFondo)
+                    .SetPadding(8)
+                    .SetMarginBottom(10);
+                document.Add(aviso);
             }
 
-            var mensaje = string.IsNullOrWhiteSpace(reporte.MensajeMargen)
-                ? "Sin precio configurado para calcular el margen."
-                : reporte.MensajeMargen!;
+            if (reporte.CantidadVentas > 0 && reporte.IngresoRealARS.HasValue)
+            {
+                var rentabilidadReal = reporte.RentabilidadReal.HasValue
+                    ? $"{reporte.RentabilidadReal.Value:N1}%"
+                    : "No calculada (costo cero)";
 
-            var aviso = new Paragraph($"Margen no disponible: {mensaje}")
-                .SetFont(PdfFontFactory.CreateFont(StandardFonts.HELVETICA))
-                .SetFontSize(9)
-                .SetFontColor(_colorSecundario)
-                .SetBackgroundColor(_colorFondo)
-                .SetPadding(8)
-                .SetMarginBottom(10);
-            document.Add(aviso);
+                document.Add(CrearTituloSeccion("INGRESOS REALES POR VENTAS DE GRANO"));
+                var realTable = new Table(4)
+                    .SetWidth(UnitValue.CreatePercentValue(100))
+                    .SetMarginBottom(6)
+                    .SetBackgroundColor(_colorFondo)
+                    .SetPadding(10);
+
+                realTable.AddCell(CrearCeldaResumen(
+                    $"${reporte.IngresoRealARS.GetValueOrDefault():N0}", "Ingreso real ARS"));
+                realTable.AddCell(CrearCeldaResumen(
+                    $"US${reporte.IngresoRealUSD.GetValueOrDefault():N2}", "Ingreso real USD"));
+                realTable.AddCell(CrearCeldaResumen(
+                    $"${reporte.MargenRealARS.GetValueOrDefault():N0}", "Margen real ARS"));
+                realTable.AddCell(CrearCeldaResumen(
+                    $"US${reporte.MargenRealUSD.GetValueOrDefault():N2}", "Margen real USD"));
+                document.Add(realTable);
+
+                var detalleVentas = new Paragraph(
+                    $"Ventas registradas: {reporte.CantidadVentas} · Toneladas vendidas: {reporte.ToneladasVendidas:N2} · Rentabilidad real: {rentabilidadReal}")
+                    .SetFont(PdfFontFactory.CreateFont(StandardFonts.HELVETICA))
+                    .SetFontSize(9)
+                    .SetFontColor(_colorSecundario)
+                    .SetMarginBottom(10);
+                document.Add(detalleVentas);
+            }
         }
 
         private void AgregarDistribucionCostos(Document document, ReporteCierreCampania reporte)

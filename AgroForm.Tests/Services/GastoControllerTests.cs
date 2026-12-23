@@ -27,7 +27,6 @@ namespace AgroForm.Tests.Services
 
         public GastoControllerTests()
         {
-            MapsterConfig.Configure();
             _controller = new GastoController(
                 Mock.Of<ILogger<GastoController>>(),
                 _service.Object,

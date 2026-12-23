@@ -48,7 +48,8 @@ namespace AgroForm.Model
 
         public enum TipoNotificacion
         {
-            LluviaAutomatica = 1
+            LluviaAutomatica = 1,
+            Suscripcion = 2
         }
 
         public enum TipoActividadEnum
@@ -117,7 +118,8 @@ namespace AgroForm.Model
             Combustible,
             Mantenimiento,
             Impuestos,
-            Otros
+            Otros,
+            Insumos
         }
 
         public enum TipoAcopio

@@ -28,16 +28,6 @@ namespace AgroForm.Tests.Services
 
         private static readonly JsonSerializerOptions JsonWeb = new(JsonSerializerDefaults.Web);
 
-        static PrecioGranoControllerTests()
-        {
-            // Se registra solo el mapeo de esta entidad para no reconfigurar
-            // globalmente Mapster mientras otros tests lo usan en paralelo.
-            Mapster.TypeAdapterConfig<PrecioGrano, PrecioGranoVM>.NewConfig()
-                .Map(dest => dest.EsDolar, src => src.IdMoneda == (int)Monedas.DolarOficial)
-                .Map(dest => dest.CultivoNombre, src => src.Cultivo != null ? src.Cultivo.Nombre : null)
-                .Map(dest => dest.CampaniaNombre, src => src.Campania != null ? src.Campania.Nombre : null);
-        }
-
         public PrecioGranoControllerTests()
         {
             _controller = new PrecioGranoController(_logger.Object, _service.Object, _monedaService.Object);
@@ -203,8 +193,6 @@ namespace AgroForm.Tests.Services
         [Fact]
         public void MapsterConfig_PrecioGrano_MapeaNombresYMoneda()
         {
-            MapsterConfig.Configure();
-
             var conDatos = new PrecioGrano
             {
                 IdMoneda = (int)Monedas.DolarOficial,

@@ -842,6 +842,27 @@ namespace AgroForm.Tests.Services
                 EsPlanGratuito = esPlanGratuito
             });
 
+        private async Task SembrarPlanFlexibleAsync(int maxCampanias = 1)
+        {
+            await AddTestDataAsync(new PlanLicencia
+            {
+                Id = 1,
+                Codigo = "GratuitoFlex",
+                Nombre = "Gratuito flexible test",
+                Activo = true,
+                MaxCampos = 1,
+                MaxHectareas = 200,
+                MaxLotes = 10,
+                MaxUsuarios = 1,
+                MaxCampanias = maxCampanias,
+                MaxPdfPorCampania = 1
+            });
+            var licencia = await DbContext.Licencias.FirstAsync(l => l.Id == 1);
+            licencia.IdPlan = 1;
+            await DbContext.SaveChangesAsync();
+            DbContext.ChangeTracker.Clear();
+        }
+
         private static List<Lote> CrearLotesAnidados(int cantidad, decimal? superficie = null)
             => Enumerable.Range(1, cantidad)
                 .Select(i => new Lote
@@ -929,6 +950,7 @@ namespace AgroForm.Tests.Services
         public async Task CreateAsync_PlanGratuitoConsideraLotesExistentesDeLaLicencia_RechazaYNoPersiste()
         {
             await SembrarLicenciaAsync();
+            await SembrarPlanFlexibleAsync(maxCampanias: 2);
             await AddTestDataAsync(new Campo { Id = 1, Nombre = "Campo", IdLicencia = 1 });
             await AddTestDataAsync(new Campania
             {
@@ -962,6 +984,7 @@ namespace AgroForm.Tests.Services
         public async Task CreateAsync_PlanGratuitoConsideraLotesExistentesParaElTopeDeCantidad_RechazaYNoPersiste()
         {
             await SembrarLicenciaAsync();
+            await SembrarPlanFlexibleAsync(maxCampanias: 2);
             await AddTestDataAsync(new Campo { Id = 1, Nombre = "Campo", IdLicencia = 1 });
             await AddTestDataAsync(new Campania
             {
@@ -1120,6 +1143,7 @@ namespace AgroForm.Tests.Services
         public async Task CreateRangeAsync_PlanGratuitoConLotesAnidadosValidos_Permite()
         {
             await SembrarLicenciaAsync();
+            await SembrarPlanFlexibleAsync(maxCampanias: 2);
             await AddTestDataAsync(new Campo { Id = 1, Nombre = "Campo", IdLicencia = 1 });
             var campanias = new List<Campania>
             {

@@ -70,7 +70,14 @@ namespace AgroForm.Tests.Services
             decimal? rentabilidadProyectada = null,
             bool precioConfigurado = false,
             bool margenDisponible = false,
-            string? mensajeMargen = null)
+            string? mensajeMargen = null,
+            int cantidadVentas = 0,
+            decimal toneladasVendidas = 0m,
+            decimal? ingresoRealARS = null,
+            decimal? ingresoRealUSD = null,
+            decimal? margenRealARS = null,
+            decimal? margenRealUSD = null,
+            decimal? rentabilidadReal = null)
         {
             var ahora = TimeHelper.GetArgentinaTime();
             var reporte = new ReporteCierreCampania
@@ -99,6 +106,13 @@ namespace AgroForm.Tests.Services
                 PrecioConfigurado = precioConfigurado,
                 MargenDisponible = margenDisponible,
                 MensajeMargen = mensajeMargen,
+                CantidadVentas = cantidadVentas,
+                ToneladasVendidas = toneladasVendidas,
+                IngresoRealARS = ingresoRealARS,
+                IngresoRealUSD = ingresoRealUSD,
+                MargenRealARS = margenRealARS,
+                MargenRealUSD = margenRealUSD,
+                RentabilidadReal = rentabilidadReal,
                 ResumenPorCultivoJson = cultivosJson ?? "[]",
                 ResumenPorCampoJson = camposJson ?? "[]",
                 ResumenPorLoteJson = "[]",
@@ -166,8 +180,25 @@ namespace AgroForm.Tests.Services
             decimal? rentabilidadProyectada = null,
             bool precioConfigurado = false,
             bool margenDisponible = false,
-            string? mensajeMargen = null)
+            string? mensajeMargen = null,
+            int cantidadVentas = 0,
+            decimal toneladasVendidas = 0m,
+            decimal? ingresoRealARS = null,
+            decimal? ingresoRealUSD = null,
+            decimal? margenRealARS = null,
+            decimal? margenRealUSD = null,
+            decimal? rentabilidadReal = null)
         {
+            if (!await DbContext.Licencias.AnyAsync(l => l.Id == idLicencia))
+            {
+                await AddTestDataAsync(new Licencia
+                {
+                    Id = idLicencia,
+                    RazonSocial = $"Licencia {idLicencia}",
+                    Activo = true,
+                    EsPlanGratuito = false
+                });
+            }
             await SembrarCampaniaAsync(idCampania, idLicencia, nombreCampania);
             await SembrarReporteAsync(
                 idLicencia + 10,
@@ -181,7 +212,14 @@ namespace AgroForm.Tests.Services
                 rentabilidadProyectada,
                 precioConfigurado,
                 margenDisponible,
-                mensajeMargen);
+                mensajeMargen,
+                cantidadVentas,
+                toneladasVendidas,
+                ingresoRealARS,
+                ingresoRealUSD,
+                margenRealARS,
+                margenRealUSD,
+                rentabilidadReal);
             if (conMarca)
                 await SembrarMarcaAsync(idLicencia, "Asesor Agro", logo, logoContentType);
             await SembrarEnlaceAsync(1, idLicencia, idCampania, token);
@@ -594,7 +632,14 @@ namespace AgroForm.Tests.Services
                 margenBrutoUSD: 789.01m,
                 rentabilidadProyectada: 12.3m,
                 precioConfigurado: true,
-                margenDisponible: true);
+                margenDisponible: true,
+                cantidadVentas: 2,
+                toneladasVendidas: 25.5m,
+                ingresoRealARS: 500000m,
+                ingresoRealUSD: 500m,
+                margenRealARS: 490000m,
+                margenRealUSD: 490m,
+                rentabilidadReal: 15.5m);
             await SembrarCampaniaAsync(5, 2, "Campaña ajena");
             await SembrarReporteAsync(50, 2, 5, "Campaña ajena", "[]", "[]");
             await SembrarMarcaAsync(2, "Asesor Ajeno", PngValido, "image/png");
@@ -625,6 +670,14 @@ namespace AgroForm.Tests.Services
             Assert.True(dto.PrecioConfigurado);
             Assert.True(dto.MargenDisponible);
             Assert.Null(dto.MensajeMargen);
+            Assert.True(dto.VentasDisponibles);
+            Assert.Equal(2, dto.CantidadVentas);
+            Assert.Equal(25.5m, dto.ToneladasVendidas);
+            Assert.Equal(500000m, dto.IngresoRealARS);
+            Assert.Equal(500m, dto.IngresoRealUSD);
+            Assert.Equal(490000m, dto.MargenRealARS);
+            Assert.Equal(490m, dto.MargenRealUSD);
+            Assert.Equal(15.5m, dto.RentabilidadReal);
             Assert.Equal("Asesor Agro", dto.Marca.NombreComercial);
             Assert.Equal("asesor@test.local", dto.Marca.EmailContacto);
             Assert.Equal("+54 11 5555-1234", dto.Marca.TelefonoContacto);
@@ -664,19 +717,41 @@ namespace AgroForm.Tests.Services
         }
 
         [Fact]
+        public async Task ObtenerParaVerAsync_MarcaSegunPlanConfigurable()
+        {
+            await AddTestDataAsync(new PlanLicencia { Id = 1, Codigo = "Gratuito", Nombre = "Gratuito", PermiteMarcaAsesor = false });
+            await AddTestDataAsync(new PlanLicencia { Id = 2, Codigo = "Premium", Nombre = "Premium", PermiteMarcaAsesor = true });
+            await AddTestDataAsync(new Licencia { Id = 1, RazonSocial = "Plan permite", Activo = true, IdPlan = 2, EsPlanGratuito = false });
+            await AddTestDataAsync(new Licencia { Id = 2, RazonSocial = "Plan no permite", Activo = true, IdPlan = 1, EsPlanGratuito = false });
+            await AddTestDataAsync(new Licencia { Id = 3, RazonSocial = "Plan inexistente", Activo = true, IdPlan = 999, EsPlanGratuito = false });
+            await AddTestDataAsync(new Licencia { Id = 4, RazonSocial = "Legacy gratis", Activo = true, IdPlan = null, EsPlanGratuito = true });
+
+            for (var id = 1; id <= 4; id++)
+            {
+                await SembrarCampaniaAsync(id, id, $"Campaña {id}");
+                await SembrarReporteAsync(id + 10, id, id, $"Campaña {id}");
+                await SembrarMarcaAsync(id, $"Marca {id}");
+                await SembrarEnlaceAsync(id, id, id, $"token-plan-{id}");
+            }
+            var servicio = CrearServicio();
+
+            Assert.Equal("Marca 1", (await servicio.ObtenerParaVerAsync("token-plan-1")).Data!.Marca.NombreComercial);
+            Assert.Null((await servicio.ObtenerParaVerAsync("token-plan-2")).Data!.Marca.NombreComercial);
+            Assert.Null((await servicio.ObtenerParaVerAsync("token-plan-3")).Data!.Marca.NombreComercial);
+            Assert.Null((await servicio.ObtenerParaVerAsync("token-plan-4")).Data!.Marca.NombreComercial);
+        }
+
+        [Fact]
         public async Task ObtenerParaVerAsync_LicenciaPlanGratuito_IgnoraMarcaConfigurada()
         {
             await SembrarEscenarioPublicoAsync(
                 conMarca: true,
                 logo: PngValido,
                 logoContentType: "image/png");
-            await AddTestDataAsync(new Licencia
-            {
-                Id = 1,
-                RazonSocial = "Plan Gratuito",
-                Activo = true,
-                EsPlanGratuito = true
-            });
+            var licencia = await DbContext.Licencias.SingleAsync(l => l.Id == 1);
+            licencia.RazonSocial = "Plan Gratuito";
+            licencia.EsPlanGratuito = true;
+            await DbContext.SaveChangesAsync();
 
             MarcaAsesor? marcaCapturada = new MarcaAsesor();
             var pdfMock = new Mock<IPdfService>();
@@ -846,3 +921,4 @@ namespace AgroForm.Tests.Services
         }
     }
 }
+

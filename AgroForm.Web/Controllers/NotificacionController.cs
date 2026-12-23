@@ -157,6 +157,17 @@ namespace AgroForm.Web.Controllers
             }
         }
 
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> MarcarLeidaSuscripcion(int id)
+        {
+            if (!TienePermisoNotificaciones())
+                return StatusCode(StatusCodes.Status403Forbidden);
+
+            await _service.MarcarLeidaSuscripcionAsync(id);
+            return RedirectToAction("Index", "Home");
+        }
+
         private bool TienePermisoNotificaciones()
         {
             var user = User;

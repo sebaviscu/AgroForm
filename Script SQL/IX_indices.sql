@@ -347,3 +347,101 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_OperacionesIdempotent
     CREATE INDEX IX_OperacionesIdempotentes_IdLicencia ON dbo.OperacionesIdempotentes(IdLicencia);
 GO
 
+-- Ola 2: stock, depósitos, productos, movimientos y compras
+IF OBJECT_ID(N'dbo.Depositos', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Depositos_IdLicencia' AND object_id = OBJECT_ID(N'dbo.Depositos'))
+    CREATE INDEX IX_Depositos_IdLicencia ON dbo.Depositos(IdLicencia);
+GO
+IF OBJECT_ID(N'dbo.Depositos', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_Depositos_IdLicencia_Predeterminado' AND object_id = OBJECT_ID(N'dbo.Depositos'))
+    CREATE UNIQUE INDEX UX_Depositos_IdLicencia_Predeterminado ON dbo.Depositos(IdLicencia) WHERE EsPredeterminado = 1;
+GO
+IF OBJECT_ID(N'dbo.Productos', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Productos_IdLicencia' AND object_id = OBJECT_ID(N'dbo.Productos'))
+    CREATE INDEX IX_Productos_IdLicencia ON dbo.Productos(IdLicencia);
+GO
+IF OBJECT_ID(N'dbo.Productos', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Productos_IdUnidadMedida' AND object_id = OBJECT_ID(N'dbo.Productos'))
+    CREATE INDEX IX_Productos_IdUnidadMedida ON dbo.Productos(IdUnidadMedida);
+GO
+IF OBJECT_ID(N'dbo.Productos', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Productos_IdCatalogo' AND object_id = OBJECT_ID(N'dbo.Productos'))
+    CREATE INDEX IX_Productos_IdCatalogo ON dbo.Productos(IdCatalogo);
+GO
+IF OBJECT_ID(N'dbo.StockProductoDeposito', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_StockProductoDeposito_IdLicencia_IdProducto_IdDeposito' AND object_id = OBJECT_ID(N'dbo.StockProductoDeposito'))
+    CREATE UNIQUE INDEX UX_StockProductoDeposito_IdLicencia_IdProducto_IdDeposito ON dbo.StockProductoDeposito(IdLicencia, IdProducto, IdDeposito);
+GO
+IF OBJECT_ID(N'dbo.StockProductoDeposito', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_StockProductoDeposito_IdLicencia' AND object_id = OBJECT_ID(N'dbo.StockProductoDeposito'))
+    CREATE INDEX IX_StockProductoDeposito_IdLicencia ON dbo.StockProductoDeposito(IdLicencia);
+GO
+IF OBJECT_ID(N'dbo.StockProductoDeposito', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_StockProductoDeposito_IdProducto' AND object_id = OBJECT_ID(N'dbo.StockProductoDeposito'))
+    CREATE INDEX IX_StockProductoDeposito_IdProducto ON dbo.StockProductoDeposito(IdProducto);
+GO
+IF OBJECT_ID(N'dbo.StockProductoDeposito', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_StockProductoDeposito_IdDeposito' AND object_id = OBJECT_ID(N'dbo.StockProductoDeposito'))
+    CREATE INDEX IX_StockProductoDeposito_IdDeposito ON dbo.StockProductoDeposito(IdDeposito);
+GO
+IF OBJECT_ID(N'dbo.MovimientosStock', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_MovimientosStock_IdLicencia' AND object_id = OBJECT_ID(N'dbo.MovimientosStock'))
+    CREATE INDEX IX_MovimientosStock_IdLicencia ON dbo.MovimientosStock(IdLicencia);
+GO
+IF OBJECT_ID(N'dbo.MovimientosStock', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_MovimientosStock_IdLicencia_IdCampania' AND object_id = OBJECT_ID(N'dbo.MovimientosStock'))
+    CREATE INDEX IX_MovimientosStock_IdLicencia_IdCampania ON dbo.MovimientosStock(IdLicencia, IdCampania);
+GO
+IF OBJECT_ID(N'dbo.MovimientosStock', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_MovimientosStock_IdProducto_IdDeposito' AND object_id = OBJECT_ID(N'dbo.MovimientosStock'))
+    CREATE INDEX IX_MovimientosStock_IdProducto_IdDeposito ON dbo.MovimientosStock(IdProducto, IdDeposito);
+GO
+IF OBJECT_ID(N'dbo.MovimientosStock', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_MovimientosStock_IdLabor' AND object_id = OBJECT_ID(N'dbo.MovimientosStock'))
+    CREATE INDEX IX_MovimientosStock_IdLabor ON dbo.MovimientosStock(IdLabor);
+GO
+IF OBJECT_ID(N'dbo.ComprasProducto', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_ComprasProducto_IdLicencia' AND object_id = OBJECT_ID(N'dbo.ComprasProducto'))
+    CREATE INDEX IX_ComprasProducto_IdLicencia ON dbo.ComprasProducto(IdLicencia);
+GO
+IF OBJECT_ID(N'dbo.ComprasProducto', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_ComprasProducto_IdLicencia_IdCampania' AND object_id = OBJECT_ID(N'dbo.ComprasProducto'))
+    CREATE INDEX IX_ComprasProducto_IdLicencia_IdCampania ON dbo.ComprasProducto(IdLicencia, IdCampania);
+GO
+IF OBJECT_ID(N'dbo.ComprasProducto', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_ComprasProducto_IdGasto' AND object_id = OBJECT_ID(N'dbo.ComprasProducto'))
+    CREATE INDEX IX_ComprasProducto_IdGasto ON dbo.ComprasProducto(IdGasto);
+GO
+IF OBJECT_ID(N'dbo.CompraProductoDetalle', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_CompraProductoDetalle_IdLicencia' AND object_id = OBJECT_ID(N'dbo.CompraProductoDetalle'))
+    CREATE INDEX IX_CompraProductoDetalle_IdLicencia ON dbo.CompraProductoDetalle(IdLicencia);
+GO
+IF OBJECT_ID(N'dbo.CompraProductoDetalle', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_CompraProductoDetalle_IdCompraProducto' AND object_id = OBJECT_ID(N'dbo.CompraProductoDetalle'))
+    CREATE INDEX IX_CompraProductoDetalle_IdCompraProducto ON dbo.CompraProductoDetalle(IdCompraProducto);
+GO
+IF OBJECT_ID(N'dbo.CompraProductoDetalle', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_CompraProductoDetalle_IdProducto' AND object_id = OBJECT_ID(N'dbo.CompraProductoDetalle'))
+    CREATE INDEX IX_CompraProductoDetalle_IdProducto ON dbo.CompraProductoDetalle(IdProducto);
+GO
+
+
+-- Ola 3/4: granos, portal público y consola SuperAdmin
+IF OBJECT_ID(N'dbo.PreciosMercadoGrano', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_PreciosMercadoGrano_Fecha_Cultivo_Plaza_Fuente' AND object_id = OBJECT_ID(N'dbo.PreciosMercadoGrano'))
+    CREATE UNIQUE INDEX UX_PreciosMercadoGrano_Fecha_Cultivo_Plaza_Fuente ON dbo.PreciosMercadoGrano(Fecha, Cultivo, Plaza, Fuente);
+GO
+IF OBJECT_ID(N'dbo.PreciosMercadoGrano', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_PreciosMercadoGrano_Cultivo_Plaza' AND object_id = OBJECT_ID(N'dbo.PreciosMercadoGrano'))
+    CREATE INDEX IX_PreciosMercadoGrano_Cultivo_Plaza ON dbo.PreciosMercadoGrano(Cultivo, Plaza);
+GO
+IF OBJECT_ID(N'dbo.VentasGrano', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_VentasGrano_IdLicencia' AND object_id = OBJECT_ID(N'dbo.VentasGrano'))
+    CREATE INDEX IX_VentasGrano_IdLicencia ON dbo.VentasGrano(IdLicencia);
+GO
+IF OBJECT_ID(N'dbo.VentasGrano', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_VentasGrano_IdLicencia_IdCampania' AND object_id = OBJECT_ID(N'dbo.VentasGrano'))
+    CREATE INDEX IX_VentasGrano_IdLicencia_IdCampania ON dbo.VentasGrano(IdLicencia, IdCampania);
+GO
+IF OBJECT_ID(N'dbo.VentasGrano', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_VentasGrano_IdCultivo' AND object_id = OBJECT_ID(N'dbo.VentasGrano'))
+    CREATE INDEX IX_VentasGrano_IdCultivo ON dbo.VentasGrano(IdCultivo);
+GO
+IF OBJECT_ID(N'dbo.VentasGrano', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_VentasGrano_IdLote' AND object_id = OBJECT_ID(N'dbo.VentasGrano'))
+    CREATE INDEX IX_VentasGrano_IdLote ON dbo.VentasGrano(IdLote);
+GO
+IF OBJECT_ID(N'dbo.EnlacesPortalPublico', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_EnlacesPortalPublico_TokenHash' AND object_id = OBJECT_ID(N'dbo.EnlacesPortalPublico'))
+    CREATE UNIQUE INDEX UX_EnlacesPortalPublico_TokenHash ON dbo.EnlacesPortalPublico(TokenHash);
+GO
+IF OBJECT_ID(N'dbo.EnlacesPortalPublico', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_EnlacesPortalPublico_IdLicencia' AND object_id = OBJECT_ID(N'dbo.EnlacesPortalPublico'))
+    CREATE INDEX IX_EnlacesPortalPublico_IdLicencia ON dbo.EnlacesPortalPublico(IdLicencia);
+GO
+IF OBJECT_ID(N'dbo.EnlacesPortalPublico', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_EnlacesPortalPublico_IdLicencia_IdCampania' AND object_id = OBJECT_ID(N'dbo.EnlacesPortalPublico'))
+    CREATE INDEX IX_EnlacesPortalPublico_IdLicencia_IdCampania ON dbo.EnlacesPortalPublico(IdLicencia, IdCampania);
+GO
+IF OBJECT_ID(N'dbo.NotasLicencia', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_NotasLicencia_IdLicencia' AND object_id = OBJECT_ID(N'dbo.NotasLicencia'))
+    CREATE INDEX IX_NotasLicencia_IdLicencia ON dbo.NotasLicencia(IdLicencia);
+GO
+IF OBJECT_ID(N'dbo.AuditoriaAdmin', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_AuditoriaAdmin_IdLicenciaAfectada' AND object_id = OBJECT_ID(N'dbo.AuditoriaAdmin'))
+    CREATE INDEX IX_AuditoriaAdmin_IdLicenciaAfectada ON dbo.AuditoriaAdmin(IdLicenciaAfectada);
+GO
+IF OBJECT_ID(N'dbo.AuditoriaAdmin', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_AuditoriaAdmin_Fecha' AND object_id = OBJECT_ID(N'dbo.AuditoriaAdmin'))
+    CREATE INDEX IX_AuditoriaAdmin_Fecha ON dbo.AuditoriaAdmin(Fecha);
+GO
+

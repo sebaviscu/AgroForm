@@ -211,6 +211,14 @@ namespace AgroForm.Business.Services
                 MargenBrutoARS = reporte.MargenBrutoARS,
                 MargenBrutoUSD = reporte.MargenBrutoUSD,
                 RentabilidadProyectada = reporte.RentabilidadProyectada,
+                VentasDisponibles = reporte.CantidadVentas > 0,
+                ToneladasVendidas = reporte.ToneladasVendidas,
+                CantidadVentas = reporte.CantidadVentas,
+                IngresoRealARS = reporte.IngresoRealARS,
+                IngresoRealUSD = reporte.IngresoRealUSD,
+                MargenRealARS = reporte.MargenRealARS,
+                MargenRealUSD = reporte.MargenRealUSD,
+                RentabilidadReal = reporte.RentabilidadReal,
                 PrecioConfigurado = reporte.PrecioConfigurado,
                 MargenDisponible = reporte.MargenDisponible,
                 MensajeMargen = reporte.MensajeMargen,
@@ -226,6 +234,14 @@ namespace AgroForm.Business.Services
                 return OperationResult<byte[]>.Failure(acceso.ErrorMessage, acceso.ErrorCode);
 
             return await _pdfService.GenerarPdfCierreCampaniaAsync(acceso.Data!.Reporte, acceso.Data.Marca);
+        }
+
+        private async Task<MarcaAsesor?> ResolverMarcaPermitidaAsync(Licencia? licencia, MarcaAsesor? marca)
+        {
+            if (marca == null)
+                return null;
+
+            return await PlanCapacidades.PermiteMarcaAsesorAsync(_unitOfWork, licencia) ? marca : null;
         }
 
         private async Task<OperationResult<AccesoPublico>> ObtenerAccesoAsync(string? token)
@@ -265,8 +281,10 @@ namespace AgroForm.Business.Services
                     var marcaEncontrada = await _unitOfWork.Repository<MarcaAsesor>().Query().AsNoTracking()
                         .FirstOrDefaultAsync(m => m.IdLicencia == idLicencia);
 
-                    // La marca propia (Pro/Asesor) no se aplica a licencias del Plan Gratuito.
-                    marca = licencia?.EsPlanGratuito == true ? null : marcaEncontrada;
+                    // La marca del asesor solo se aplica si el plan de la
+                    // licencia la habilita. Licencias legacy sin plan usan
+                    // EsPlanGratuito como fallback; licencia inexistente falla cerrado.
+                    marca = await ResolverMarcaPermitidaAsync(licencia, marcaEncontrada);
                 }
 
                 return OperationResult<AccesoPublico>.SuccessResult(

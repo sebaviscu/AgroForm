@@ -17,11 +17,13 @@ namespace AgroForm.Web.Utilities
         public const string Satelite = "satelite";
         public const string SateliteHealth = "satelite-health";
         public const string Automatizacion = "automation";
+        public const string Portal = "portal";
 
         public const int ReportesPermitLimit = 120;
         public const int SatelitePermitLimit = 600;
         public const int SateliteHealthPermitLimit = 10;
         public const int AutomatizacionPermitLimit = 120;
+        public const int PortalPermitLimit = 60;
         public const string ApiKeyHeader = "x-api-key";
 
         public static RateLimitPartition<string> PartitionReportes(HttpContext context) =>
@@ -51,8 +53,18 @@ namespace AgroForm.Web.Utilities
                 SateliteHealthPermitLimit,
                 TimeSpan.FromMinutes(1));
 
-        public static RateLimitPartition<string> PartitionAutomatizacion(HttpContext context)
+        public static RateLimitPartition<string> PartitionPortal(HttpContext context)
         {
+            var ip = context.Connection.RemoteIpAddress?.ToString() ?? "anon";
+            var token = context.Request.RouteValues["token"]?.ToString() ?? string.Empty;
+            var tokenKey = string.IsNullOrEmpty(token) ? "sin-token" : ApiKeyComparer.Fingerprint(token);
+            return CrearVentanaFija(
+                "portal:" + ip + ":" + tokenKey,
+                PortalPermitLimit,
+                TimeSpan.FromMinutes(1));
+        }
+
+        public static RateLimitPartition<string> PartitionAutomatizacion(HttpContext context)        {
             var expected = context.RequestServices?
                 .GetService<IConfiguration>()?["Automation:ApiKey"];
             var provided = context.Request.Headers[ApiKeyHeader].ToString();

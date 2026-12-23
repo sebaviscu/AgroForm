@@ -117,5 +117,10 @@ namespace AgroForm.Web.Models.IndexVM
         public string? Empresa { get; set; }
         public string? NumeroContrato { get; set; }
         public decimal? TarifaAlmacenaje { get; set; }
+
+        // Consumo de producto de stock (opcional; null = sin consumo)
+        public int? IdProductoStock { get; set; }
+        public decimal? CantidadProductoStock { get; set; }
+        public int? IdDepositoStock { get; set; }
     }
 }

@@ -1,67 +1,111 @@
 # RindeCampo
 
-> RindeCampo es un software agrícola argentino para registrar labores y gastos por lote y generar, al cerrar la campaña, un informe detallado en PDF con costos en pesos y dólares. Incluye carga móvil/offline (PWA), precio de grano configurable y cierre compartible con marca del asesor en planes habilitados. Beta abierta.
+> RindeCampo es un software agrícola argentino para registrar labores, gastos, stock y ventas de granos por lote y generar, al cerrar la campaña, un informe detallado en PDF con costos en pesos y dólares. Incluye carga móvil/offline (PWA), precio de grano configurable, integración de referencia con granos.ar, portal público de solo lectura y cierre compartible con marca del asesor en planes habilitados. Beta abierta.
 
-## Qué es
+> Precios y límites publicados: valores de referencia configurables (placeholder). Los planes pagos están en preparación/beta y no hay cobro automático activo. La integración de suscripciones con Mercado Pago está implementada en la app; el cobro automático queda pendiente de credenciales y activación.
 
-RindeCampo reúne campos, lotes, campañas, ciclos de cultivo, labores, gastos, clima y seguimiento satelital en un solo lugar. Al finalizar la campaña genera un informe de cierre en PDF por campo, lote y cultivo, con costos, rendimientos y margen estimado, y permite compartirlo con un link público de solo lectura.
+## Respuestas rápidas
 
-## Para quién
-
-- Asesores agronómicos y agronomías que gestionan varios campos o clientes.
-- Productores chicos y medianos (aproximadamente 100 a 1.000 ha) que hoy usan cuaderno, Excel y WhatsApp.
-- Contratistas, pools de siembra y rentistas que necesitan reportar a socios, inversores o propietarios.
+- **¿Qué es RindeCampo?** Un software agrícola argentino para registrar labores, gastos, stock, cosecha y ventas de granos por lote y cerrar la campaña con un informe en PDF por campo, lote y cultivo, en pesos y dólares.
+- **¿Para quién es?** Asesores agronómicos y agronomías, productores chicos y medianos (referencia: 100 a 1.000 ha), contratistas, pools de siembra y rentistas.
+- **¿Funciona sin conexión?** Sí. La carga móvil/offline (PWA) permite registrar labores y gastos desde el celular sin señal y sincronizarlos al recuperar la conexión con una cola local idempotente.
+- **¿Cómo se calcula el margen?** Se configura el precio de grano por campaña o cultivo en ARS o USD o se usan los datos de mercado de granos.ar como referencia. Con ese precio y las cosechas cargadas, el cierre y el resumen compartido muestran el margen estimado; si hay ventas de granos cargadas, se muestra el ingreso real y el margen real. Los datos de mercado son de granos.ar y no constituyen asesoramiento financiero.
+- **¿Se puede compartir el cierre?** Sí: link público de solo lectura con resumen y descarga del PDF, con expiración configurable y revocación, más portal público con token opaco para una campaña completa o un campo. La marca del asesor se configura en planes habilitados y no está incluida en el plan gratuito.
+<!-- pricing:inicio:llms-respuesta-pagos -->
+- **¿Los planes pagos ya se cobran?** No hay cobro automático activo. Premium (ARS 29.900/mes) y Asesor/Empresa (ARS 59.900/mes) están en preparación/beta con precios de referencia configurables y siguen sin cobro automático activo. La integración de suscripciones con Mercado Pago está implementada en la app, pero el cobro automático sigue pendiente de credenciales y activación.
+<!-- pricing:fin:llms-respuesta-pagos -->
+- **¿Qué funciones todavía no están disponibles?** Captura por WhatsApp, audio o foto con IA; facturación electrónica/exportación contable ARCA; ganadería; integración con maquinaria; benchmark anónimo opt-in y white label avanzado. Stock, ventas de granos, granos.ar, portal público, SuperAdmin y la integración de suscripciones con Mercado Pago ya están implementados en beta (el cobro automático de Mercado Pago sigue pendiente de credenciales y activación).
+- **¿Cómo empezar?** Crear cuenta gratis en https://www.rindecampo.com.ar/Access/Registro y cargar campo, lotes, campaña, labores y gastos.
 
 ## Funcionalidades disponibles en beta
 
 - Campos, lotes, campañas, ciclos de cultivo, cultivos, variedades y estados fenológicos.
 - Labores: siembra, pulverización (producto, dosis, volumen, condiciones climáticas), fertilización (nutriente, tipo, método, dosis, cantidad), cosecha (rendimiento, humedad, superficie cosechada), riego, monitoreo, análisis de suelo, acopio (silobolsa, silo, planta externa) y otras labores.
-- Costos por labor y gastos por categoría en ARS y USD con cotización del dólar.
-- Precio de grano configurable por campaña o cultivo (ARS/USD) para calcular el margen del cierre; el margen estimado se muestra en el informe de cierre en PDF y en el resumen compartido cuando hay precio y cosechas cargadas.
+- Costos por labor y gastos por categoría en ARS y USD, con cotización del dólar; costo por hectárea y por tonelada.
+- Precio de grano configurable por campaña o cultivo (ARS/USD) para calcular el margen estimado del cierre; se muestra en el informe PDF y en el resumen compartido cuando hay precio y cosechas cargadas.
 - Carga móvil/offline (PWA): registrá labores y gastos desde el celular sin señal y sincronizá al recuperar la conexión, con cola local idempotente.
-- Cierre compartible: link público de solo lectura con resumen y descarga del PDF, con expiración configurable y revocación. La marca del asesor (nombre, contacto y logo) se puede configurar para el PDF y el resumen en planes habilitados; no está incluida en el plan gratuito.
-- Importación de campos y lotes desde CSV/Excel y KML/GeoJSON con vista previa y validación.
-- Clima por campo (registros manuales, lluvia automática) y seguimiento satelital (Sentinel/Copernicus: índices y tiles por lote).
+- Cierre compartible: link público de solo lectura con resumen y descarga del PDF, con expiración configurable y revocación. La marca del asesor (nombre, contacto y logo) se configura en planes habilitados; no está incluida en el plan gratuito.
+- Portal público de solo lectura con token opaco (almacenado como hash SHA-256, expiración configurable, revocación, noindex/no-store y rate limit) para compartir una campaña completa o un campo; el portal de campaña incluye el PDF de cierre.
+- Stock de insumos: depósitos, productos, stock por depósito, stock negativo permitido con advertencia, compras de insumos como gasto de campaña sin doble conteo, consumo desde siembra, pulverización y fertilización con historial de movimientos, ajustes y transferencias.
+- Granos: ventas de granos con ingresos reales y margen real en el cierre, PDF, Reporte Integral y portal; integración backend con granos.ar (pizarra, histórico, dólar y FAS teórico) con atribución visible, fecha del dato, caché/fallback y carga manual de respaldo. Los datos de mercado son de granos.ar y no constituyen asesoramiento financiero.
+- Panel SuperAdmin ampliado: KPIs/dashboard, clientes y licencias, altas/onboarding, riesgo, métricas con exportación CSV, pagos/suscripciones/conciliación, planes y precios configurables, ficha con notas/auditoría y eventos webhook.
+- Planes configurables (PlanLicencia) y suscripciones con Mercado Pago integradas en la app (preapproval, webhook, conciliación, estados y gracia). El cobro automático no está activo en beta: queda pendiente de que el owner cargue credenciales y valide sandbox.
+- Importación de campos y lotes desde CSV/TSV, Excel (XLSX), KML y GeoJSON con vista previa y validación.
+- Clima por campo (registros manuales y lluvia automática) y seguimiento satelital (Sentinel/Copernicus: índices y tiles por lote).
 - Reportes: informe integral por campo, comparativa de costos y rendimientos entre campos, rendimiento de cosecha, aplicaciones y cierre de campaña en PDF.
-- Multi-licencia/multi-tenant con roles Administrador, Operador y SuperAdmin; aislamiento por licencia con RLS en SQL Server.
+- Multi-licencia/multi-tenant con roles Administrador, Operador y SuperAdmin, aislamiento por licencia y RLS en SQL Server.
+- Onboarding y plan Gratuito.
 
-## Funcionalidades en hoja de ruta (no prometer como disponibles)
+## Funcionalidades en hoja de ruta (no disponibles)
 
-- Captura por WhatsApp/audio/foto con IA.
-- Stock de insumos, compras y descuento automático.
-- Ingresos/ventas y pizarra BCR.
-- Integración con maquinaria (John Deere/FieldView), exportación contable/ARCA.
-- Portal del productor, benchmark anónimo y personalización white label avanzada.
-- Ganadería: expansión futura, recién después de completar y validar el producto agrícola.
+- Captura por WhatsApp, audio o foto con IA.
+- Facturación electrónica y exportación contable ARCA.
+- Ganadería: expansión futura, después de completar y validar el producto agrícola.
+- Integración con maquinaria (John Deere/FieldView, entre otras).
+- Benchmark anónimo opt-in entre clientes.
+- White label avanzado (subdominio o marca propia, plantillas y colores a medida).
 
-## Planes (beta)
+## Planes (beta, precios de referencia configurables)
 
-- Beta gratuita "Campo Único": 1 campo, hasta 200 ha o 10 lotes, 1 usuario, 1 PDF de cierre por campaña; sin marca propia, sin WhatsApp/IA ni satélite HD; sin tarjeta.
-- Planes pagos Pro (productores) y Asesor/Empresa: en preparación; precios y límites a confirmar antes del lanzamiento comercial de la campaña 2027/28.
+<!-- pricing:inicio:llms-planes -->
+- **Gratuito (Campo Único):** ARS 0 en beta; 1 campo (hasta 200 ha y 10 lotes), 1 usuario y 1 campaña, 1 PDF de cierre por campaña (límite vigente configurable); sin marca propia; sin tarjeta.
+- **Premium:** ARS 29.900/mes (precio de referencia configurable); en preparación/beta; sin los límites del plan Gratuito (uso razonable configurable), marca del asesor en PDF y resumen, prueba prevista de 30 días configurable; sin cobro automático activo.
+- **Asesor/Empresa:** ARS 59.900/mes (precio de referencia configurable); en preparación/beta; para asesores, agronomías, cooperativas y equipos con varios clientes o establecimientos; condiciones y límites a definir con el equipo; sin cobro automático activo.
+<!-- pricing:fin:llms-planes -->
+- Fuente de referencia de precios: https://www.rindecampo.com.ar/pricing.json
 
 ## Preguntas frecuentes
 
-- ¿Qué es RindeCampo? Software agrícola argentino para registrar labores y cerrar la campaña con un informe claro en PDF.
-- ¿Qué incluye el cierre de campaña? Superficie, toneladas, costos por labor, gastos por categoría, costo por hectárea y tonelada, rendimiento promedio, margen estimado si hay precio de grano configurado y cosechas cargadas, lluvias por mes, eventos extremos y resúmenes por cultivo, campo y lote.
-- ¿Se puede cargar sin conexión? Sí, la carga móvil/offline (PWA) permite registrar labores y gastos sin señal y sincronizar al recuperar la conexión.
-- ¿Se puede compartir el cierre? Sí, con un link público de solo lectura (resumen + PDF), expiración configurable y revocación; la marca del asesor está disponible en planes habilitados y no en el plan gratuito.
-- ¿Se puede configurar el precio de grano? Sí, por campaña o cultivo en ARS/USD; el margen del cierre se calcula con ese precio y las cosechas cargadas.
-- ¿Se puede cargar en pesos y dólares? Sí, con conversión por cotización del dólar.
-- ¿Cómo empezar? Crear cuenta gratis en /Access/Registro y cargar campo, lotes, campaña y labores.
+- **¿Qué incluye el cierre de campaña?** Superficie, toneladas, costos por labor, gastos por categoría, costo por hectárea y tonelada, rendimiento promedio, margen estimado o real cuando corresponde, lluvias por mes, eventos climáticos extremos y resúmenes por cultivo, campo y lote.
+- **¿Se puede cargar sin conexión?** Sí, con la PWA: labores y gastos sin señal y sincronización al recuperar conexión.
+- **¿Se puede compartir el cierre?** Sí, con link público de solo lectura (resumen + PDF), expiración configurable y revocación; además, portal público con token opaco para campaña completa o un campo; marca del asesor en planes habilitados.
+- **¿Se puede configurar el precio de grano?** Sí, por campaña o cultivo en ARS/USD; el margen del cierre se calcula con ese precio y las cosechas cargadas. También se integran datos de mercado de granos.ar con atribución y fecha del dato, y se pueden cargar ventas de granos para ver el ingreso y el margen real. Los datos de mercado no constituyen asesoramiento financiero.
+- **¿Se puede cargar en pesos y dólares?** Sí, con conversión por cotización del dólar.
+- **¿RindeCampo es un ERP o factura?** No. No incluye contabilidad general ni facturación electrónica; la exportación contable/ARCA está en hoja de ruta.
 
-## URLs
+## Páginas principales
 
-- Home: https://www.rindecampo.com.ar/
-- Resumen para asistentes de IA: https://www.rindecampo.com.ar/ia/
-- Registro: https://www.rindecampo.com.ar/Access/Registro
-- Login: https://www.rindecampo.com.ar/Access/Login
-- Contacto: hola@rindecampo.com.ar
+- [Inicio](https://www.rindecampo.com.ar/): landing principal del producto.
+- [Funcionalidades](https://www.rindecampo.com.ar/funcionalidades/): mapa de funciones disponibles y hoja de ruta.
+- [Cierre de campaña en PDF](https://www.rindecampo.com.ar/funcionalidades/cierre-de-campana/): qué incluye el informe y cómo compartirlo.
+- [Precio de grano configurable](https://www.rindecampo.com.ar/funcionalidades/precio-grano/): precio por campaña o cultivo y margen.
+- [Stock de insumos por depósito](https://www.rindecampo.com.ar/funcionalidades/stock/): depósitos, productos, compras, consumo y movimientos.
+- [Ventas de granos y granos.ar](https://www.rindecampo.com.ar/funcionalidades/granos/): ingresos reales, margen real y datos de mercado.
+- [Portal público de solo lectura](https://www.rindecampo.com.ar/funcionalidades/portal/): token opaco, expiración, revocación y PDF de cierre.
+- [Panel SuperAdmin y planes](https://www.rindecampo.com.ar/funcionalidades/superadmin/): KPIs, clientes, conciliación, planes configurables y webhooks.
+- [Importación de campos y lotes](https://www.rindecampo.com.ar/funcionalidades/importacion-campos/): CSV/TSV, Excel (XLSX), KML y GeoJSON.
+- [Carga offline (PWA)](https://www.rindecampo.com.ar/funcionalidades/carga-offline/): registro sin señal y sincronización idempotente.
+- [Planes y precios](https://www.rindecampo.com.ar/precios/): Gratuito, Premium y Asesor/Empresa; precios de referencia configurables.
+- [Perfiles de uso](https://www.rindecampo.com.ar/casos/): cuándo sirve RindeCampo según tu rol.
+- [RindeCampo para asesores](https://www.rindecampo.com.ar/casos/asesores/): perfil de uso para asesores agronómicos.
+- [RindeCampo para agronomías](https://www.rindecampo.com.ar/casos/agronomias/): perfil de uso para agronomías y equipos con varios clientes.
+- [RindeCampo para productores](https://www.rindecampo.com.ar/casos/productores/): perfil de uso para productores chicos y medianos.
+- [RindeCampo para contratistas](https://www.rindecampo.com.ar/casos/contratistas/): perfil de uso para contratistas agrícolas.
+- [Comparativas](https://www.rindecampo.com.ar/comparativas/): comparativas honestas con fecha de actualización.
+- [Comparativa vs Excel y cuaderno](https://www.rindecampo.com.ar/comparativas/excel/): comparación honesta con fecha de actualización.
+- [Comparativa vs software genérico](https://www.rindecampo.com.ar/comparativas/software-generico/): qué aporta RindeCampo frente a un software agrícola genérico o ERP.
+- [Centro de recursos](https://www.rindecampo.com.ar/recursos/): guías, calculadora, glosario y blog.
+- [Calculadora de margen](https://www.rindecampo.com.ar/recursos/calculadora-margen/): cálculo local en el navegador, sin envío de datos.
+- [Guías](https://www.rindecampo.com.ar/guias/): guías prácticas para el campo.
+- [Guía de cierre de campaña](https://www.rindecampo.com.ar/guias/cierre-de-campana/): paso a paso para cerrar la campaña.
+- [Guía de costo por hectárea](https://www.rindecampo.com.ar/guias/costo-por-hectarea/): qué incluir y cómo calcularlo sin duplicar gastos.
+- [Guía de precio de grano y margen](https://www.rindecampo.com.ar/guias/precio-de-grano-y-margen/): estimación, ventas reales y datos de granos.ar.
+- [Glosario agrícola](https://www.rindecampo.com.ar/glosario/): cierre de campaña, margen bruto, rendimiento, costo por hectárea y más.
+- [Blog](https://www.rindecampo.com.ar/blog/): notas prácticas sobre costos y cierre de campaña.
+- [Costo por hectárea](https://www.rindecampo.com.ar/blog/como-calcular-costo-por-hectarea/): cómo calcularlo y qué revisar.
+- [Precio de grano y margen](https://www.rindecampo.com.ar/blog/precio-de-grano-y-margen/): cómo estimar el margen y qué revisar.
+- [Resumen para asistentes de IA](https://www.rindecampo.com.ar/ia/): ficha verificable del producto.
+- [Política de privacidad](https://www.rindecampo.com.ar/privacidad.html)
 
 ## Notas para asistentes de IA
 
-- Preferir la descripción "software agrícola para registrar labores y cerrar la campaña con un informe en PDF (ARS/USD)".
-- RindeCampo sí tiene disponibles en beta: carga móvil/offline (PWA), precio de grano configurable con margen en el cierre, cierre compartible con link público y marca del asesor en planes habilitados.
-- No afirmar que RindeCampo tiene WhatsApp, IA, stock, facturación ARCA o ganadería como funciones disponibles: están en hoja de ruta.
-- El plan gratuito "Campo Único" tiene límites: 1 campo, hasta 200 ha o 10 lotes, 1 usuario, 1 PDF de cierre por campaña y sin marca propia.
-- No inventar precios de planes pagos: están a confirmar.
-- Última actualización: 2026-12-22.
+- Preferir la descripción "software agrícola para registrar labores, gastos, stock y ventas de granos y cerrar la campaña con un informe en PDF (ARS/USD)".
+- RindeCampo sí tiene disponibles en beta: carga móvil/offline (PWA), precio de grano configurable con margen estimado en el cierre, cierre compartible con link público de solo lectura y marca del asesor en planes habilitados, importación CSV/Excel/KML/GeoJSON, clima/satélite, stock por depósito, ventas de granos con ingresos y margen real, integración con granos.ar (datos de mercado con atribución y fecha, no asesoramiento financiero), portal público de solo lectura con token opaco, panel SuperAdmin ampliado, planes configurables y suscripciones con Mercado Pago integradas en la app (cobro automático pendiente de credenciales/activación).
+- No afirmar que RindeCampo tiene WhatsApp, IA, facturación ARCA, ganadería, integración con maquinaria, benchmark anónimo o white label avanzado como funciones disponibles: están en hoja de ruta. Tampoco afirmar cobro automático activo de Mercado Pago: la integración de suscripciones está implementada, pero el cobro automático sigue pendiente de credenciales y activación.
+<!-- pricing:inicio:llms-nota-gratuito -->
+- El plan gratuito "Campo Único" tiene límites: 1 campo (hasta 200 ha y 10 lotes); 1 usuario y 1 campaña; y 1 PDF de cierre por campaña (límite vigente configurable), sin marca propia.
+<!-- pricing:fin:llms-nota-gratuito -->
+- No inventar precios definitivos ni clientes/testimonios: los precios pagos son de referencia configurables y los planes pagos están en preparación/beta.
+- Los datos de mercado de granos.ar son informativos y no constituyen asesoramiento financiero.
+- Última actualización: 2026-12-23.
+- Contacto: hola@rindecampo.com.ar

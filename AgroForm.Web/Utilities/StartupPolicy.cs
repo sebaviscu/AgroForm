@@ -19,7 +19,24 @@ namespace AgroForm.Web.Utilities
                || path.StartsWithSegments("/Access")
                || path.StartsWithSegments("/MailsEnviados")
                || path.StartsWithSegments("/ApiKey")
-               || path.StartsWithSegments("/Simulacion");
+               || path.StartsWithSegments("/Suscripcion")
+               || path.StartsWithSegments("/Portal")
+               || path.StartsWithSegments("/SuperAdminPanel")
+               || path.StartsWithSegments("/Simulacion")
+               || EsRutaConsolaPlanes(path);
+
+        /// <summary>
+        /// Consola de catálogo de planes para SuperAdmin sin licencia. No abre
+        /// /Plan/MiPlan (requiere licencia activa).
+        /// </summary>
+        private static bool EsRutaConsolaPlanes(PathString path)
+            => path.StartsWithSegments("/Plan/Index")
+               || path.StartsWithSegments("/Plan/GetAll")
+               || path.StartsWithSegments("/Plan/GetById")
+               || path.StartsWithSegments("/Plan/Create")
+               || path.StartsWithSegments("/Plan/Update")
+               || path.StartsWithSegments("/Plan/Deactivate")
+               || path.StartsWithSegments("/Plan/CambiarPlan");
 
         /// <summary>
         /// En producción la URL pública usada en links e imágenes de mails debe ser

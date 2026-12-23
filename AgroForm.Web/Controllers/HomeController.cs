@@ -16,19 +16,22 @@ public class HomeController : Controller
     private readonly IActividadService _actividadService;
     private readonly IGastoService _gastoService;
     private readonly IOnboardingService _onboardingService;
+    private readonly INotificacionService? _notificacionService;
 
     public HomeController(
         ILogger<HomeController> logger,
         IMonedaService monedaService,
         IActividadService actividadService,
         IGastoService gastoService,
-        IOnboardingService onboardingService)
+        IOnboardingService onboardingService,
+        INotificacionService? notificacionService = null)
     {
         _logger = logger;
         _monedaService = monedaService;
         _actividadService = actividadService;
         _gastoService = gastoService;
         _onboardingService = onboardingService;
+        _notificacionService = notificacionService;
     }
 
     public async Task<IActionResult> Index()
@@ -69,6 +72,13 @@ public class HomeController : Controller
         var onboardingResult = await _onboardingService.ObtenerOnboardingAsync();
         if (onboardingResult.Success && onboardingResult.Data != null)
             vm.Onboarding = onboardingResult.Data.Adapt<OnboardingVM>();
+
+        if (_notificacionService != null)
+        {
+            var avisosResult = await _notificacionService.GetAvisosSuscripcionAsync();
+            if (avisosResult.Success && avisosResult.Data != null)
+                vm.AvisosSuscripcion = avisosResult.Data;
+        }
 
         return View(vm);
     }

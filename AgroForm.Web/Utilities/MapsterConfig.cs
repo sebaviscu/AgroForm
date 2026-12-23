@@ -38,6 +38,13 @@ namespace AgroForm.Web.Utilities
                 .Map(dest => dest.CultivoNombre, src => src.Cultivo != null ? src.Cultivo.Nombre : null)
                 .Map(dest => dest.CampaniaNombre, src => src.Campania != null ? src.Campania.Nombre : null);
 
+            // Mapeo para VentaGrano -> VentaGranoVM (nombres de cultivo/lote y moneda)
+            TypeAdapterConfig<VentaGrano, VentaGranoVM>.NewConfig()
+                .Map(dest => dest.EsDolar, src => src.IdMoneda == (int)AgroForm.Model.EnumClass.Monedas.DolarOficial)
+                .Map(dest => dest.CultivoNombre, src => src.Cultivo != null ? src.Cultivo.Nombre : null)
+                .Map(dest => dest.LoteNombre, src => src.Lote != null ? src.Lote.Nombre : null)
+                .Map(dest => dest.MonedaCodigo, src => src.Moneda != null ? src.Moneda.Codigo : null);
+
             // Mapeo para Gasto -> GastoDto (requiere conversión de DateOnly a DateTime)
             TypeAdapterConfig<Gasto, GastoDto>.NewConfig()
                 .Map(dest => dest.Fecha, src => src.Fecha.ToDateTime(TimeOnly.MinValue))

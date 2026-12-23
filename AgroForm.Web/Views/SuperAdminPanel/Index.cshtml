@@ -1,0 +1,770 @@
+@{
+    ViewData["Title"] = "Panel SuperAdmin";
+}
+
+<div class="container-fluid">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+        <div>
+            <h1 class="h3 fw-bold mb-1">
+                <i class="ph ph-shield-star text-success me-2"></i>Panel SuperAdmin
+            </h1>
+            <p class="text-muted mb-0">Operación del SaaS: licencias, suscripciones, cobros, métricas y soporte.</p>
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <button type="button" class="btn btn-outline-secondary" id="btnRefrescarPanel">
+                <i class="ph ph-arrow-clockwise me-1"></i>Refrescar
+            </button>
+            <a href="/Plan/Index" class="btn btn-outline-warning">
+                <i class="ph ph-crown me-1"></i>Planes y precios
+            </a>
+            <a href="/MailsEnviados/Index" class="btn btn-outline-primary">
+                <i class="ph ph-envelope-simple me-1"></i>Mails enviados
+            </a>
+            <a href="/Administrador/Index" class="btn btn-outline-secondary">
+                <i class="ph ph-gear me-1"></i>Licencias y catálogos
+            </a>
+        </div>
+    </div>
+
+    <div id="superAdminAlerta" class="alert d-none" role="alert"></div>
+
+    <div class="card shadow-sm">
+        <div class="card-header">
+            <ul class="nav nav-tabs card-header-tabs" id="superAdminTabs" role="tablist">
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link active" id="tabResumen" data-bs-toggle="tab" data-bs-target="#paneResumen"
+                            type="button" role="tab" aria-controls="paneResumen" aria-selected="true">
+                        <i class="ph ph-gauge me-1"></i>Resumen
+                    </button>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link" id="tabClientes" data-bs-toggle="tab" data-bs-target="#paneClientes"
+                            type="button" role="tab" aria-controls="paneClientes" aria-selected="false">
+                        <i class="ph ph-users me-1"></i>Clientes
+                    </button>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link" id="tabNuevas" data-bs-toggle="tab" data-bs-target="#paneNuevas"
+                            type="button" role="tab" aria-controls="paneNuevas" aria-selected="false">
+                        <i class="ph ph-user-plus me-1"></i>Nuevas
+                    </button>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link" id="tabRiesgo" data-bs-toggle="tab" data-bs-target="#paneRiesgo"
+                            type="button" role="tab" aria-controls="paneRiesgo" aria-selected="false">
+                        <i class="ph ph-warning me-1"></i>Riesgo
+                    </button>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link" id="tabMetricas" data-bs-toggle="tab" data-bs-target="#paneMetricas"
+                            type="button" role="tab" aria-controls="paneMetricas" aria-selected="false">
+                        <i class="ph ph-chart-line-up me-1"></i>Métricas
+                    </button>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link" id="tabPagos" data-bs-toggle="tab" data-bs-target="#panePagos"
+                            type="button" role="tab" aria-controls="panePagos" aria-selected="false">
+                        <i class="ph ph-credit-card me-1"></i>Pagos online
+                    </button>
+                </li>
+            </ul>
+        </div>
+
+        <div class="card-body">
+            <div class="tab-content" id="superAdminTabsContent">
+
+                <!-- Resumen / Dashboard -->
+                <div class="tab-pane fade show active" id="paneResumen" role="tabpanel" aria-labelledby="tabResumen">
+                    <h2 class="h5 mb-3"><i class="ph ph-gauge me-1"></i>KPIs generales</h2>
+                    <div class="row row-cols-2 row-cols-md-3 row-cols-xl-4 g-3 mb-4">
+                        <div class="col">
+                            <div class="card h-100 border-0 shadow-sm">
+                                <div class="card-body py-3">
+                                    <div class="small text-muted text-uppercase fw-semibold">Licencias activas</div>
+                                    <div class="fs-4 fw-bold text-success" id="kpiLicenciasActivas">—</div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col">
+                            <div class="card h-100 border-0 shadow-sm">
+                                <div class="card-body py-3">
+                                    <div class="small text-muted text-uppercase fw-semibold">Licencias gratuitas</div>
+                                    <div class="fs-4 fw-bold" id="kpiLicenciasGratuitas">—</div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col">
+                            <div class="card h-100 border-0 shadow-sm">
+                                <div class="card-body py-3">
+                                    <div class="small text-muted text-uppercase fw-semibold">Licencias Premium</div>
+                                    <div class="fs-4 fw-bold text-primary" id="kpiLicenciasPremium">—</div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col">
+                            <div class="card h-100 border-0 shadow-sm">
+                                <div class="card-body py-3">
+                                    <div class="small text-muted text-uppercase fw-semibold">Asesor/Empresa</div>
+                                    <div class="fs-4 fw-bold text-primary" id="kpiLicenciasAsesorEmpresa">—</div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col">
+                            <div class="card h-100 border-0 shadow-sm">
+                                <div class="card-body py-3">
+                                    <div class="small text-muted text-uppercase fw-semibold">Pruebas por vencer</div>
+                                    <div class="fs-4 fw-bold text-warning" id="kpiPruebasPorVencer">—</div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col">
+                            <div class="card h-100 border-0 shadow-sm">
+                                <div class="card-body py-3">
+                                    <div class="small text-muted text-uppercase fw-semibold">Licencias suspendidas</div>
+                                    <div class="fs-4 fw-bold text-danger" id="kpiLicenciasSuspendidas">—</div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col">
+                            <div class="card h-100 border-0 shadow-sm">
+                                <div class="card-body py-3">
+                                    <div class="small text-muted text-uppercase fw-semibold">Suscripciones activas</div>
+                                    <div class="fs-4 fw-bold text-success" id="kpiSuscripcionesActivas">—</div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col">
+                            <div class="card h-100 border-0 shadow-sm">
+                                <div class="card-body py-3">
+                                    <div class="small text-muted text-uppercase fw-semibold">Suscripciones en gracia</div>
+                                    <div class="fs-4 fw-bold text-warning" id="kpiSuscripcionesEnGracia">—</div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col">
+                            <div class="card h-100 border-0 shadow-sm">
+                                <div class="card-body py-3">
+                                    <div class="small text-muted text-uppercase fw-semibold">Suscripciones canceladas</div>
+                                    <div class="fs-4 fw-bold text-danger" id="kpiSuscripcionesCanceladas">—</div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col">
+                            <div class="card h-100 border-0 shadow-sm">
+                                <div class="card-body py-3">
+                                    <div class="small text-muted text-uppercase fw-semibold">Pagos a conciliar</div>
+                                    <div class="fs-4 fw-bold text-warning" id="kpiPagosAConciliar">—</div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col">
+                            <div class="card h-100 border-0 shadow-sm">
+                                <div class="card-body py-3">
+                                    <div class="small text-muted text-uppercase fw-semibold">Altas recientes (30 días)</div>
+                                    <div class="fs-4 fw-bold" id="kpiAltasRecientes">—</div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col">
+                            <div class="card h-100 border-0 shadow-sm">
+                                <div class="card-body py-3">
+                                    <div class="small text-muted text-uppercase fw-semibold">Ingresos del mes (ARS)</div>
+                                    <div class="fs-4 fw-bold text-success" id="kpiIngresosMesARS">—</div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col">
+                            <div class="card h-100 border-0 shadow-sm">
+                                <div class="card-body py-3">
+                                    <div class="small text-muted text-uppercase fw-semibold">MRR (ARS)</div>
+                                    <div class="fs-4 fw-bold text-success" id="kpiMRR">—</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <h2 class="h6 mb-2">Uso promedio por plan</h2>
+                    <div class="table-responsive">
+                        <table id="tblUsoPorPlan" class="table table-sm table-striped table-hover align-middle w-100">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Plan</th>
+                                    <th class="text-end">Licencias</th>
+                                    <th class="text-end">Prom. campos</th>
+                                    <th class="text-end">Prom. ha</th>
+                                    <th class="text-end">Prom. lotes</th>
+                                    <th class="text-end">Prom. usuarios</th>
+                                    <th class="text-end">Prom. campañas</th>
+                                </tr>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Clientes / Licencias -->
+                <div class="tab-pane fade" id="paneClientes" role="tabpanel" aria-labelledby="tabClientes">
+                    <form id="filtrosClientes" class="card bg-light border-0 mb-3" novalidate>
+                        <div class="card-body">
+                            <div class="row g-2 align-items-end">
+                                <div class="col-12 col-sm-6 col-lg-2">
+                                    <label for="filtroClienteEstado" class="form-label small mb-1">Estado</label>
+                                    <select class="form-select form-select-sm" id="filtroClienteEstado">
+                                        <option value="">Todos</option>
+                                        <option value="activas">Activas</option>
+                                        <option value="suspendidas">Suspendidas</option>
+                                    </select>
+                                </div>
+                                <div class="col-12 col-sm-6 col-lg-2">
+                                    <label for="filtroClientePlan" class="form-label small mb-1">Plan</label>
+                                    <select class="form-select form-select-sm" id="filtroClientePlan">
+                                        <option value="">Todos</option>
+                                        <option value="Gratuito">Gratuito</option>
+                                        <option value="Premium">Premium</option>
+                                        <option value="AsesorEmpresa">Asesor/Empresa</option>
+                                    </select>
+                                </div>
+                                <div class="col-12 col-sm-6 col-lg-2">
+                                    <label for="filtroClienteRiesgo" class="form-label small mb-1">Riesgo</label>
+                                    <select class="form-select form-select-sm" id="filtroClienteRiesgo">
+                                        <option value="">Todos</option>
+                                        <option value="Alto">Alto</option>
+                                        <option value="Medio">Medio</option>
+                                        <option value="Bajo">Bajo</option>
+                                    </select>
+                                </div>
+                                <div class="col-12 col-sm-6 col-lg-4">
+                                    <label for="filtroClienteTexto" class="form-label small mb-1">Texto</label>
+                                    <input type="text" class="form-control form-control-sm" id="filtroClienteTexto"
+                                           maxlength="200" placeholder="Razón social, contacto o teléfono" />
+                                </div>
+                                <div class="col-12 col-lg-2 d-flex gap-2">
+                                    <button type="submit" class="btn btn-sm btn-primary" id="btnFiltrarClientes">
+                                        <i class="ph ph-funnel me-1"></i>Filtrar
+                                    </button>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" id="btnLimpiarClientes">
+                                        <i class="ph ph-arrow-counter-clockwise"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </form>
+
+                    <div class="table-responsive">
+                        <table id="tblClientes" class="table table-sm table-striped table-hover align-middle w-100">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Razón social</th>
+                                    <th>Plan</th>
+                                    <th>Estado</th>
+                                    <th>Prueba / Vencimiento</th>
+                                    <th>Suscripción</th>
+                                    <th>Uso</th>
+                                    <th>Riesgo</th>
+                                    <th class="text-center" style="min-width: 260px;">Acciones</th>
+                                </tr>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Nuevas / Onboarding -->
+                <div class="tab-pane fade" id="paneNuevas" role="tabpanel" aria-labelledby="tabNuevas">
+                    <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+                        <div class="row row-cols-2 g-3 flex-grow-1">
+                            <div class="col">
+                                <div class="card border-0 shadow-sm">
+                                    <div class="card-body py-3">
+                                        <div class="small text-muted text-uppercase fw-semibold">Altas del período</div>
+                                        <div class="fs-4 fw-bold" id="kpiNuevasTotal">—</div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col">
+                                <div class="card border-0 shadow-sm">
+                                    <div class="card-body py-3">
+                                        <div class="small text-muted text-uppercase fw-semibold">Activación promedio</div>
+                                        <div class="fs-4 fw-bold text-success" id="kpiNuevasActivacionPromedio">—</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div>
+                            <label for="nuevasDias" class="form-label small mb-1">Período</label>
+                            <select class="form-select form-select-sm" id="nuevasDias">
+                                <option value="30" selected>Últimos 30 días</option>
+                                <option value="60">Últimos 60 días</option>
+                                <option value="90">Últimos 90 días</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="table-responsive">
+                        <table id="tblNuevas" class="table table-sm table-striped table-hover align-middle w-100">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Razón social</th>
+                                    <th>Fecha alta</th>
+                                    <th>Plan</th>
+                                    <th>Etapa actual</th>
+                                    <th>Progreso</th>
+                                    <th class="text-center">Activación</th>
+                                </tr>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Riesgo / Morosos -->
+                <div class="tab-pane fade" id="paneRiesgo" role="tabpanel" aria-labelledby="tabRiesgo">
+                    <div class="table-responsive">
+                        <table id="tblRiesgo" class="table table-sm table-striped table-hover align-middle w-100">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Razón social</th>
+                                    <th>Plan</th>
+                                    <th>Nivel</th>
+                                    <th>Motivo</th>
+                                    <th>Prueba</th>
+                                    <th>Próximo pago</th>
+                                    <th>Gracia hasta</th>
+                                    <th>Suscripción</th>
+                                    <th class="text-center">Notas</th>
+                                    <th class="text-center">Acciones</th>
+                                </tr>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Métricas -->
+                <div class="tab-pane fade" id="paneMetricas" role="tabpanel" aria-labelledby="tabMetricas">
+                    <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+                        <div>
+                            <label for="metricasMeses" class="form-label small mb-1">Rango</label>
+                            <select class="form-select form-select-sm" id="metricasMeses">
+                                <option value="6">Últimos 6 meses</option>
+                                <option value="12" selected>Últimos 12 meses</option>
+                                <option value="24">Últimos 24 meses</option>
+                            </select>
+                        </div>
+                        <div class="d-flex gap-2">
+                            <a href="/SuperAdminPanel/ExportarMetricas?meses=12" class="btn btn-sm btn-outline-success"
+                               id="btnExportarMetricas" download>
+                                <i class="ph ph-file-csv me-1"></i>Exportar CSV
+                            </a>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" id="btnRefrescarMetricas">
+                                <i class="ph ph-arrow-clockwise me-1"></i>Actualizar
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="card border-0 shadow-sm mb-3">
+                        <div class="card-body">
+                            <h2 class="h6 mb-3"><i class="ph ph-chart-bar me-1"></i>Cobrado ARS por mes</h2>
+                            <div id="graficoMetricas" class="d-flex flex-column gap-2" aria-label="Cobrado ARS por mes"></div>
+                            <div id="graficoMetricasVacio" class="text-muted small">Sin cobros registrados en el período.</div>
+                        </div>
+                    </div>
+
+                    <div class="table-responsive">
+                        <table id="tblMetricas" class="table table-sm table-striped table-hover align-middle w-100">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Período</th>
+                                    <th class="text-end">Altas</th>
+                                    <th class="text-end">Bajas</th>
+                                    <th class="text-end">Activos</th>
+                                    <th class="text-end">Cobrado ARS</th>
+                                    <th class="text-end">Pagos</th>
+                                    <th class="text-end">Ticket promedio</th>
+                                    <th class="text-end">Churn</th>
+                                </tr>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Pagos online / conciliación -->
+                <div class="tab-pane fade" id="panePagos" role="tabpanel" aria-labelledby="tabPagos">
+                    <div id="pagosAlerta" class="alert d-none" role="alert"></div>
+
+                    <div class="card border-0 shadow-sm mb-4">
+                        <div class="card-body">
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                                <div>
+                                    <h2 class="h6 mb-1"><i class="ph ph-arrows-clockwise me-1"></i>Suscripciones de Mercado Pago</h2>
+                                    <p class="text-muted small mb-0">Suscripciones registradas por licencia y su estado actual.</p>
+                                </div>
+                            </div>
+                            <form id="filtrosSuscripciones" class="row g-2 align-items-end mb-3" novalidate>
+                                <div class="col-6 col-md-2">
+                                    <label for="filtroSuscripcionIdLicencia" class="form-label small mb-1">ID licencia</label>
+                                    <input type="number" min="1" step="1" class="form-control form-control-sm"
+                                           id="filtroSuscripcionIdLicencia" />
+                                </div>
+                                <div class="col-6 col-md-2">
+                                    <label for="filtroSuscripcionEstado" class="form-label small mb-1">Estado</label>
+                                    <select class="form-select form-select-sm" id="filtroSuscripcionEstado">
+                                        <option value="">Todas</option>
+                                        <option value="authorized">Authorized</option>
+                                        <option value="pending">Pending</option>
+                                        <option value="paused">Paused</option>
+                                        <option value="cancelled">Cancelled</option>
+                                        <option value="expired">Expired</option>
+                                    </select>
+                                </div>
+                                <div class="col-12 col-md-4">
+                                    <label for="filtroSuscripcionTexto" class="form-label small mb-1">Texto</label>
+                                    <input type="text" class="form-control form-control-sm" id="filtroSuscripcionTexto"
+                                           maxlength="200" placeholder="Preapproval, referencia o email" />
+                                </div>
+                                <div class="col-12 col-md-4 d-flex gap-2">
+                                    <button type="submit" class="btn btn-sm btn-primary" id="btnFiltrarSuscripciones">
+                                        <i class="ph ph-funnel me-1"></i>Filtrar
+                                    </button>
+                                </div>
+                            </form>
+                            <div class="table-responsive">
+                                <table id="tblSuscripciones" class="table table-sm table-striped table-hover align-middle w-100">
+                                    <thead class="table-light">
+                                        <tr>
+                                            <th>ID</th>
+                                            <th>Licencia</th>
+                                            <th>Plan</th>
+                                            <th>Suscripción MP</th>
+                                            <th>Estado</th>
+                                            <th class="text-end">Monto</th>
+                                            <th>Próximo pago</th>
+                                            <th>Gracia hasta</th>
+                                            <th>Período</th>
+                                            <th class="text-center">Acciones</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody></tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="card border-0 shadow-sm mb-4">
+                        <div class="card-body">
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                                <div>
+                                    <h2 class="h6 mb-1"><i class="ph ph-credit-card me-1"></i>Pagos online y conciliación</h2>
+                                    <p class="text-muted small mb-0">Pagos aprobados, pendientes y rechazados. Reconciliá manualmente contra Mercado Pago si es necesario.</p>
+                                </div>
+                                <button type="button" class="btn btn-sm btn-outline-primary" id="btnAbrirConciliarManual">
+                                    <i class="ph ph-magnifying-glass me-1"></i>Conciliar manual
+                                </button>
+                            </div>
+                            <form id="filtrosPagos" class="row g-2 align-items-end mb-3" novalidate>
+                                <div class="col-6 col-md-2">
+                                    <label for="filtroPagoIdLicencia" class="form-label small mb-1">ID licencia</label>
+                                    <input type="number" min="1" step="1" class="form-control form-control-sm"
+                                           id="filtroPagoIdLicencia" />
+                                </div>
+                                <div class="col-6 col-md-2">
+                                    <label for="filtroPagoEstado" class="form-label small mb-1">Estado</label>
+                                    <select class="form-select form-select-sm" id="filtroPagoEstado">
+                                        <option value="">Todos</option>
+                                        <option value="approved">Approved</option>
+                                        <option value="pending">Pending</option>
+                                        <option value="rejected">Rejected</option>
+                                        <option value="cancelled">Cancelled</option>
+                                        <option value="refunded">Refunded</option>
+                                    </select>
+                                </div>
+                                <div class="col-12 col-md-4">
+                                    <label for="filtroPagoTexto" class="form-label small mb-1">Texto</label>
+                                    <input type="text" class="form-control form-control-sm" id="filtroPagoTexto"
+                                           maxlength="200" placeholder="Pago MP, preapproval, referencia o motivo" />
+                                </div>
+                                <div class="col-12 col-md-4 d-flex gap-2">
+                                    <button type="submit" class="btn btn-sm btn-primary" id="btnFiltrarPagos">
+                                        <i class="ph ph-funnel me-1"></i>Filtrar
+                                    </button>
+                                </div>
+                            </form>
+                            <div class="table-responsive">
+                                <table id="tblPagos" class="table table-sm table-striped table-hover align-middle w-100">
+                                    <thead class="table-light">
+                                        <tr>
+                                            <th>ID</th>
+                                            <th>Licencia</th>
+                                            <th>Suscripción</th>
+                                            <th>Pago MP</th>
+                                            <th>Estado</th>
+                                            <th class="text-end">Importe</th>
+                                            <th class="text-end">Neto</th>
+                                            <th class="text-end">Comisión</th>
+                                            <th>Fecha pago</th>
+                                            <th>Período</th>
+                                            <th>Referencia</th>
+                                            <th class="text-center">Acciones</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody></tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="card border-0 shadow-sm">
+                        <div class="card-body">
+                            <h2 class="h6 mb-1"><i class="ph ph-webhooks-logo me-1"></i>Eventos de webhook</h2>
+                            <p class="text-muted small mb-3">Trazabilidad de notificaciones recibidas de Mercado Pago y su procesamiento.</p>
+                            <form id="filtrosEventos" class="row g-2 align-items-end mb-3" novalidate>
+                                <div class="col-6 col-md-3">
+                                    <label for="filtroEventoEstado" class="form-label small mb-1">Estado</label>
+                                    <select class="form-select form-select-sm" id="filtroEventoEstado">
+                                        <option value="">Todos</option>
+                                        <option value="procesados">Procesados</option>
+                                        <option value="pendientes">Pendientes</option>
+                                        <option value="error">Con error</option>
+                                    </select>
+                                </div>
+                                <div class="col-12 col-md-5">
+                                    <label for="filtroEventoTexto" class="form-label small mb-1">Texto</label>
+                                    <input type="text" class="form-control form-control-sm" id="filtroEventoTexto"
+                                           maxlength="200" placeholder="Tipo, recurso o error" />
+                                </div>
+                                <div class="col-12 col-md-4 d-flex gap-2">
+                                    <button type="submit" class="btn btn-sm btn-primary" id="btnFiltrarEventos">
+                                        <i class="ph ph-funnel me-1"></i>Filtrar
+                                    </button>
+                                </div>
+                            </form>
+                            <div class="table-responsive">
+                                <table id="tblEventosWebhook" class="table table-sm table-striped table-hover align-middle w-100">
+                                    <thead class="table-light">
+                                        <tr>
+                                            <th>ID</th>
+                                            <th>Tipo</th>
+                                            <th>Recurso</th>
+                                            <th>Estado</th>
+                                            <th>Error</th>
+                                            <th>Recepción</th>
+                                            <th>Procesamiento</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody></tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Ficha de licencia -->
+<div class="modal fade" id="modalFicha" tabindex="-1" aria-labelledby="modalFichaLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="modalFichaLabel">
+                    <i class="ph ph-identification-card me-2"></i>Ficha de licencia
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                <div id="fichaAlerta" class="alert alert-danger d-none" role="alert"></div>
+
+                <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+                    <div>
+                        <h6 class="mb-1" id="fichaRazonSocial">—</h6>
+                        <div class="small text-muted" id="fichaFechaAlta"></div>
+                    </div>
+                    <span class="badge bg-secondary" id="fichaEstado">—</span>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-12 col-md-4">
+                        <div class="border rounded p-2 h-100">
+                            <div class="small text-muted text-uppercase fw-semibold">Contacto</div>
+                            <div id="fichaContacto">—</div>
+                            <div class="small text-muted" id="fichaTelefono"></div>
+                        </div>
+                    </div>
+                    <div class="col-12 col-md-4">
+                        <div class="border rounded p-2 h-100">
+                            <div class="small text-muted text-uppercase fw-semibold">Plan</div>
+                            <div id="fichaPlan">—</div>
+                        </div>
+                    </div>
+                    <div class="col-12 col-md-4">
+                        <div class="border rounded p-2 h-100">
+                            <div class="small text-muted text-uppercase fw-semibold">Suscripción</div>
+                            <div id="fichaEstadoSuscripcion">—</div>
+                            <div class="small text-muted" id="fichaProximoPago"></div>
+                            <div class="small text-muted" id="fichaGraciaHasta"></div>
+                        </div>
+                    </div>
+                    <div class="col-12 col-md-4">
+                        <div class="border rounded p-2 h-100">
+                            <div class="small text-muted text-uppercase fw-semibold">Prueba</div>
+                            <div id="fichaPrueba">—</div>
+                        </div>
+                    </div>
+                    <div class="col-12 col-md-4">
+                        <div class="border rounded p-2 h-100">
+                            <div class="small text-muted text-uppercase fw-semibold">Riesgo</div>
+                            <div><span id="fichaRiesgo">—</span> <span class="small text-muted" id="fichaMotivoRiesgo"></span></div>
+                        </div>
+                    </div>
+                    <div class="col-12 col-md-4">
+                        <div class="border rounded p-2 h-100">
+                            <div class="small text-muted text-uppercase fw-semibold">Uso actual</div>
+                            <div class="small">
+                                Campos: <span id="fichaCampos">—</span> ·
+                                Ha: <span id="fichaHectareas">—</span> ·
+                                Lotes: <span id="fichaLotes">—</span> ·
+                                Usuarios: <span id="fichaUsuarios">—</span> ·
+                                Campañas: <span id="fichaCampanias">—</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="d-flex flex-wrap gap-2 mb-4">
+                    <button type="button" class="btn btn-sm btn-outline-warning" id="btnFichaExtenderPrueba">
+                        <i class="ph ph-timer me-1"></i>Extender prueba
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-primary" id="btnFichaCambiarPlan">
+                        <i class="ph ph-crown me-1"></i>Cambiar plan
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-danger" id="btnFichaSuspender">
+                        <i class="ph ph-prohibit me-1"></i>Suspender licencia
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-success d-none" id="btnFichaReactivar">
+                        <i class="ph ph-play-circle me-1"></i>Reactivar licencia
+                    </button>
+                </div>
+
+                <h6 class="mb-2"><i class="ph ph-credit-card me-1"></i>Pagos recientes</h6>
+                <div class="table-responsive mb-4">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Pago MP</th>
+                                <th>Estado</th>
+                                <th class="text-end">Importe</th>
+                                <th>Fecha pago</th>
+                                <th>Período</th>
+                            </tr>
+                        </thead>
+                        <tbody id="fichaPagosBody"></tbody>
+                    </table>
+                    <div class="small text-muted py-2 d-none" id="fichaPagosVacio">Sin pagos registrados.</div>
+                </div>
+
+                <h6 class="mb-2"><i class="ph ph-note-pencil me-1"></i>Notas internas</h6>
+                <div id="fichaNotasLista" class="mb-2"></div>
+                <div class="small text-muted mb-3 d-none" id="fichaNotasVacia">Sin notas internas.</div>
+                <form id="formNotaFicha" class="mb-4" novalidate>
+                    <label for="fichaNotaContenido" class="form-label">Nueva nota interna</label>
+                    <textarea class="form-control" id="fichaNotaContenido" rows="2" maxlength="2000"
+                              placeholder="Detalle de contacto, gestión o soporte"></textarea>
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-2">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="fichaNotaImportante" />
+                            <label class="form-check-label" for="fichaNotaImportante">Marcar como importante</label>
+                        </div>
+                        <button type="submit" class="btn btn-sm btn-primary" id="btnGuardarNotaFicha">
+                            <i class="ph ph-plus-circle me-1"></i>Agregar nota
+                        </button>
+                    </div>
+                </form>
+
+                <h6 class="mb-2"><i class="ph ph-clock-counter-clockwise me-1"></i>Auditoría de acciones</h6>
+                <div id="fichaAuditoriaLista"></div>
+                <div class="small text-muted mb-2 d-none" id="fichaAuditoriaVacia">Sin acciones registradas.</div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Cambiar plan -->
+<div class="modal fade" id="modalCambiarPlan" tabindex="-1" aria-labelledby="modalCambiarPlanLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form id="formCambiarPlan" novalidate>
+                <input type="hidden" id="cambiarPlanIdLicencia" value="" />
+                <div class="modal-header">
+                    <h5 class="modal-title" id="modalCambiarPlanLabel">
+                        <i class="ph ph-crown me-2"></i>Cambiar plan de la licencia
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="small text-muted" id="cambiarPlanTexto"></p>
+                    <label for="cambiarPlanSelect" class="form-label">Plan</label>
+                    <select class="form-select" id="cambiarPlanSelect" required>
+                        <option value="">Cargando planes...</option>
+                    </select>
+                    <div class="form-text">El cambio de plan queda auditado. Los límites del plan se aplican según el catálogo vigente.</div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-primary" id="btnConfirmarCambiarPlan">Cambiar plan</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Reconciliar pago -->
+<div class="modal fade" id="modalReconciliar" tabindex="-1" aria-labelledby="modalReconciliarLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form id="formReconciliar" novalidate>
+                <div class="modal-header">
+                    <h5 class="modal-title" id="modalReconciliarLabel">
+                        <i class="ph ph-arrows-clockwise me-2"></i>Conciliar / verificar en Mercado Pago
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="small text-muted">
+                        Ingresá al menos uno de los identificadores para consultar y conciliar el estado con Mercado Pago.
+                    </p>
+                    <div class="mb-3">
+                        <label for="reconciliarIdSuscripcion" class="form-label">ID suscripción local</label>
+                        <input type="number" min="1" step="1" class="form-control" id="reconciliarIdSuscripcion" />
+                    </div>
+                    <div class="mb-3">
+                        <label for="reconciliarPreapprovalId" class="form-label">Preapproval ID</label>
+                        <input type="text" class="form-control" id="reconciliarPreapprovalId" maxlength="100" />
+                    </div>
+                    <div class="mb-3">
+                        <label for="reconciliarMpPaymentId" class="form-label">MP Payment ID</label>
+                        <input type="text" class="form-control" id="reconciliarMpPaymentId" maxlength="100" />
+                    </div>
+                    <div class="mb-0">
+                        <label for="reconciliarExternalReference" class="form-label">External reference</label>
+                        <input type="text" class="form-control" id="reconciliarExternalReference" maxlength="200" />
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-primary" id="btnConfirmarReconciliar">
+                        <i class="ph ph-magnifying-glass me-1"></i>Conciliar
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/views/superAdminPanel.js" asp-append-version="true"></script>
+}

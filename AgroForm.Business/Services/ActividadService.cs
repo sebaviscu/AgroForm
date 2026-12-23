@@ -7,6 +7,7 @@ using AgroForm.Model.Configuracion;
 using AgroForm.Business.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Logging;
 using System.Security.Claims;
 using static AgroForm.Model.EnumClass;
@@ -19,15 +20,17 @@ namespace AgroForm.Business.Services
         private readonly ILogger<ActividadService> _logger;
         private readonly IUserContext _userContext;
         private readonly AppDbContext _dbContext;
+        private readonly IStockService _stockService;
         private readonly IDictionary<TipoActividadEnum, object> _reposPorTipo;
         private readonly IDictionary<Type, object> _reposPorTipoClr;
 
-        public ActividadService(ILogger<ActividadService> logger, IUserContext userContext, IUnitOfWork unitOfWork, AppDbContext dbContext)
+        public ActividadService(ILogger<ActividadService> logger, IUserContext userContext, IUnitOfWork unitOfWork, AppDbContext dbContext, IStockService stockService)
         {
             _unitOfWork = unitOfWork;
             _logger = logger;
             _userContext = userContext;
             _dbContext = dbContext;
+            _stockService = stockService;
 
             var repoAnalisis = unitOfWork.Repository<AnalisisSuelo>();
             var repoCosecha = unitOfWork.Repository<Cosecha>();
@@ -496,6 +499,10 @@ namespace AgroForm.Business.Services
                     break;
             }
 
+            var validacionConsumo = await _stockService.ValidarConsumoLaborAsync(actividad);
+            if (!validacionConsumo.Success)
+                return validacionConsumo.ErrorMessage;
+
             return null;
         }
 
@@ -511,9 +518,14 @@ namespace AgroForm.Business.Services
 
         public async Task<OperationResult<bool>> SaveActividadAsync(List<ILabor> actividades)
         {
-            foreach (var actividad in actividades)
+            IDbContextTransaction? transaccion = null;
+            try
             {
-                try
+                transaccion = _dbContext.Database.IsRelational() && _dbContext.Database.CurrentTransaction == null
+                    ? await _dbContext.Database.BeginTransactionAsync()
+                    : null;
+
+                foreach (var actividad in actividades)
                 {
                     var errorReferencia = await ValidarReferenciasLaborAsync(actividad);
                     if (errorReferencia != null)
@@ -531,16 +543,37 @@ namespace AgroForm.Business.Services
                     dynamic repo = repoObj;
                     await repo.AddAsync((dynamic)actividad);
                 }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "Error guardando actividad tipo {Tipo}", actividad.GetType().Name);
-                    return OperationResult<bool>.Failure(
-                        "Ocurrió un problema al guardar la actividad.", "DATABASE_ERROR");
-                }
-            }
-            await _unitOfWork.SaveAsync();
-            return OperationResult<bool>.SuccessResult(true);
 
+                await _unitOfWork.SaveAsync();
+
+                foreach (var actividad in actividades)
+                {
+                    var sincronizacion = await _stockService.SincronizarConsumoLaborAsync(actividad);
+                    if (!sincronizacion.Success)
+                    {
+                        return OperationResult<bool>.Failure(
+                            sincronizacion.ErrorMessage, sincronizacion.ErrorCode);
+                    }
+                }
+
+                await _unitOfWork.SaveAsync();
+
+                if (transaccion != null)
+                    await transaccion.CommitAsync();
+
+                return OperationResult<bool>.SuccessResult(true);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error guardando actividades");
+                return OperationResult<bool>.Failure(
+                    "Ocurrió un problema al guardar la actividad.", "DATABASE_ERROR");
+            }
+            finally
+            {
+                if (transaccion != null)
+                    await transaccion.DisposeAsync();
+            }
         }
 
         public async Task<object> GetLaboresByAsync(int idActividad, TipoActividadEnum idTipoActividad)
@@ -667,20 +700,40 @@ namespace AgroForm.Business.Services
         {
             if (!_reposPorTipo.TryGetValue(idTipoActividad, out var repoObj)) return;
 
+            IDbContextTransaction? transaccion = null;
             try
             {
+                transaccion = _dbContext.Database.IsRelational() && _dbContext.Database.CurrentTransaction == null
+                    ? await _dbContext.Database.BeginTransactionAsync()
+                    : null;
+
                 dynamic repo = repoObj;
-                await repo.DeleteByIdAsync(idActividad);
+                if (!await repo.DeleteByIdAsync(idActividad))
+                    return;
+
+                var reversion = await _stockService.RevertirConsumoLaborAsync(idActividad, (int)idTipoActividad);
+                if (!reversion.Success)
+                    throw new InvalidOperationException(reversion.ErrorMessage);
+
                 await _unitOfWork.SaveAsync();
+
+                if (transaccion != null)
+                    await transaccion.CommitAsync();
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al borrar la entidad con ID {IdActividad}", idActividad);
             }
+            finally
+            {
+                if (transaccion != null)
+                    await transaccion.DisposeAsync();
+            }
         }
 
         public async Task<OperationResult<ILabor>> UpdateActividadAsync(ILabor actividad)
         {
+            IDbContextTransaction? transaccion = null;
             try
             {
                 if (actividad == null || actividad.Id <= 0)
@@ -711,6 +764,17 @@ namespace AgroForm.Business.Services
                         "NOT_FOUND");
                 }
 
+                var stockValidation = await _stockService.ValidarConsumoLaborAsync(actividad);
+                if (!stockValidation.Success)
+                {
+                    return OperationResult<ILabor>.Failure(
+                        stockValidation.ErrorMessage, stockValidation.ErrorCode);
+                }
+
+                transaccion = _dbContext.Database.IsRelational() && _dbContext.Database.CurrentTransaction == null
+                    ? await _dbContext.Database.BeginTransactionAsync()
+                    : null;
+
                 CopiarPropiedadesEditables(existente, actividad);
 
                 var errorReferencia = await ValidarReferenciasLaborAsync(existente);
@@ -727,7 +791,17 @@ namespace AgroForm.Business.Services
                         "NOT_FOUND");
                 }
 
+                var sincronizacion = await _stockService.SincronizarConsumoLaborAsync(existente);
+                if (!sincronizacion.Success)
+                {
+                    return OperationResult<ILabor>.Failure(
+                        sincronizacion.ErrorMessage, sincronizacion.ErrorCode);
+                }
+
                 await _unitOfWork.SaveAsync();
+
+                if (transaccion != null)
+                    await transaccion.CommitAsync();
 
                 return OperationResult<ILabor>.SuccessResult(existente);
             }
@@ -735,6 +809,11 @@ namespace AgroForm.Business.Services
             {
                 _logger.LogError(ex, "Error editar actividad tipo {Tipo}", actividad.GetType().Name);
                 return OperationResult<ILabor>.Failure($"Ocurrió un problema al actualizar el registro.", "DATABASE_ERROR");
+            }
+            finally
+            {
+                if (transaccion != null)
+                    await transaccion.DisposeAsync();
             }
         }
 

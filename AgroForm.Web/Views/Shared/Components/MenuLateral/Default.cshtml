@@ -2,6 +2,7 @@
     var rolCargaOffline = User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value;
     var puedeCargaOffline = rolCargaOffline == ((int)AgroForm.Model.EnumClass.Roles.Administrador).ToString()
         || rolCargaOffline == ((int)AgroForm.Model.EnumClass.Roles.SuperAdmin).ToString();
+    var esSuperAdmin = rolCargaOffline == ((int)AgroForm.Model.EnumClass.Roles.SuperAdmin).ToString();
 }
 <style>
     #sidebar {
@@ -123,6 +124,16 @@
                         </a>
                     </li>
                     <li>
+                        <a href="/VentaGrano/Index" class="sidebar-subitem">
+                            Ventas de grano
+                        </a>
+                    </li>
+                    <li>
+                        <a href="/PrecioMercado/Index" class="sidebar-subitem">
+                            Precios de mercado
+                        </a>
+                    </li>
+                    <li>
                         <a href="/Importacion/Index" class="sidebar-subitem">
                             Importar campos y lotes
                         </a>
@@ -172,6 +183,27 @@
                             Licencia
                         </a>
                     </li>
+                    @if (puedeCargaOffline)
+                    {
+                        <li>
+                            <a href="/Plan/MiPlan" class="sidebar-subitem">
+                                Mi plan
+                            </a>
+                        </li>
+                        <li>
+                            <a href="/Portal/Index" class="sidebar-subitem">
+                                Portal público
+                            </a>
+                        </li>
+                    }
+                    @if (esSuperAdmin)
+                    {
+                        <li>
+                            <a href="/SuperAdminPanel/Index" class="sidebar-subitem">
+                                Panel SuperAdmin
+                            </a>
+                        </li>
+                    }
                     <!-- <li>
                         <a href="/Usuario/Index" class="sidebar-subitem">
                             Usuarios
@@ -179,6 +211,38 @@
                     </li> -->
                 </ul>
             </li>
+            @if (puedeCargaOffline)
+            {
+                <li>
+                    <a href="#stockSubmenu" data-bs-toggle="collapse" aria-expanded="false"
+                       class="sidebar-link dropdown-toggle">
+                        <i class="ph ph-package me-3"></i>
+                        <span>Stock e insumos</span>
+                    </a>
+                    <ul class="collapse list-unstyled" id="stockSubmenu">
+                        <li>
+                            <a href="/Deposito/Index" class="sidebar-subitem">
+                                Depósitos
+                            </a>
+                        </li>
+                        <li>
+                            <a href="/Producto/Index" class="sidebar-subitem">
+                                Productos
+                            </a>
+                        </li>
+                        <li>
+                            <a href="/CompraProducto/Index" class="sidebar-subitem">
+                                Compras
+                            </a>
+                        </li>
+                        <li>
+                            <a href="/MovimientoStock/Index" class="sidebar-subitem">
+                                Movimientos de stock
+                            </a>
+                        </li>
+                    </ul>
+                </li>
+            }
             <li>
                 <a href="#reportesSubmenu" data-bs-toggle="collapse" aria-expanded="false"
                    class="sidebar-link dropdown-toggle">

@@ -24,6 +24,189 @@ function ocultarModalBootstrap(idModal) {
     }
 }
 
+// ===== Helpers puros de consumo de stock (testeables en Node) =====
+
+function parsearNumeroConsumoStock(valor) {
+    if (typeof valor === 'number') return isFinite(valor) ? valor : null;
+    if (valor === null || valor === undefined) return null;
+    var texto = String(valor).trim();
+    if (!texto) return null;
+    if (texto.indexOf(',') !== -1) {
+        if (/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(texto)) {
+            texto = texto.replace(/\./g, '');
+        }
+        texto = texto.replace(',', '.');
+    }
+    if (!/^-?\d+(\.\d+)?$/.test(texto)) return null;
+    var numero = Number(texto);
+    return isFinite(numero) ? numero : null;
+}
+
+function formatearCantidadConsumoStock(valor) {
+    var numero = parsearNumeroConsumoStock(valor);
+    if (numero === null) return '-';
+    var redondeado = Math.round(Math.abs(numero) * 100) / 100;
+    var partes = redondeado.toFixed(2).split('.');
+    var entero = partes[0].replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    var signo = numero < 0 && redondeado !== 0 ? '-' : '';
+    return signo + entero + ',' + partes[1];
+}
+
+function esTipoConConsumoStock(tipoActividadNombre) {
+    return tipoActividadNombre === 'Siembra'
+        || tipoActividadNombre === 'Fertilizado'
+        || tipoActividadNombre === 'Pulverizacion';
+}
+
+function construirConsumoStock(productoId, cantidad, depositoId) {
+    var productoTexto = productoId === null || productoId === undefined ? '' : String(productoId).trim();
+    var cantidadTexto = cantidad === null || cantidad === undefined ? '' : String(cantidad).trim();
+    var depositoTexto = depositoId === null || depositoId === undefined ? '' : String(depositoId).trim();
+
+    if (!productoTexto) {
+        if (cantidadTexto !== '') {
+            return {
+                valido: false,
+                error: 'Seleccioná un producto de stock o quitá la cantidad a consumir.',
+                IdProductoStock: null,
+                CantidadProductoStock: null,
+                IdDepositoStock: null
+            };
+        }
+        return {
+            valido: true,
+            error: '',
+            IdProductoStock: null,
+            CantidadProductoStock: null,
+            IdDepositoStock: null
+        };
+    }
+
+    if (!/^\d+$/.test(productoTexto)) {
+        return {
+            valido: false,
+            error: 'Seleccioná un producto de stock válido.',
+            IdProductoStock: null,
+            CantidadProductoStock: null,
+            IdDepositoStock: null
+        };
+    }
+
+    var idProducto = parseInt(productoTexto, 10);
+    if (!(idProducto > 0)) {
+        return {
+            valido: false,
+            error: 'Seleccioná un producto de stock válido.',
+            IdProductoStock: null,
+            CantidadProductoStock: null,
+            IdDepositoStock: null
+        };
+    }
+
+    var cantidadNumero = parsearNumeroConsumoStock(cantidadTexto);
+    if (cantidadNumero === null || cantidadNumero <= 0) {
+        return {
+            valido: false,
+            error: 'La cantidad a consumir debe ser mayor a cero.',
+            IdProductoStock: null,
+            CantidadProductoStock: null,
+            IdDepositoStock: null
+        };
+    }
+
+    var idDeposito = null;
+    if (depositoTexto) {
+        if (!/^\d+$/.test(depositoTexto)) {
+            return {
+                valido: false,
+                error: 'Seleccioná un depósito válido.',
+                IdProductoStock: null,
+                CantidadProductoStock: null,
+                IdDepositoStock: null
+            };
+        }
+        idDeposito = parseInt(depositoTexto, 10);
+        if (!(idDeposito > 0)) {
+            return {
+                valido: false,
+                error: 'Seleccioná un depósito válido.',
+                IdProductoStock: null,
+                CantidadProductoStock: null,
+                IdDepositoStock: null
+            };
+        }
+    }
+
+    // El stock insuficiente o negativo nunca bloquea el guardado: solo se
+    // informa en el indicador visual.
+    return {
+        valido: true,
+        error: '',
+        IdProductoStock: idProducto,
+        CantidadProductoStock: cantidadNumero,
+        IdDepositoStock: idDeposito
+    };
+}
+
+function evaluarStockConsumo(stockActual, cantidadConsumo) {
+    var actual = parsearNumeroConsumoStock(stockActual);
+    if (actual === null) actual = 0;
+    var cantidad = parsearNumeroConsumoStock(cantidadConsumo);
+    var cantidadValida = cantidad !== null && cantidad > 0 ? cantidad : null;
+    var resultante = cantidadValida !== null ? actual - cantidadValida : actual;
+    var actualNegativo = actual < 0;
+    var dejaraNegativo = cantidadValida !== null && resultante < 0;
+    var mostrarNegativo = actualNegativo || dejaraNegativo;
+    var mensajeAdvertencia = '';
+    if (dejaraNegativo) {
+        mensajeAdvertencia = 'El stock quedará negativo';
+    } else if (actualNegativo) {
+        mensajeAdvertencia = 'El stock actual es negativo';
+    }
+    return {
+        stockActual: actual,
+        cantidad: cantidadValida,
+        stockResultante: resultante,
+        actualNegativo: actualNegativo,
+        dejaraNegativo: dejaraNegativo,
+        mostrarNegativo: mostrarNegativo,
+        mensajeAdvertencia: mensajeAdvertencia,
+        etiquetaBadge: mostrarNegativo ? 'Stock negativo' : 'Stock actual',
+        bloquea: false
+    };
+}
+
+function extraerStockConsumo(filas, idProducto, idDeposito) {
+    if (!Array.isArray(filas)) return { encontrado: false, cantidad: 0 };
+    var total = 0;
+    var encontrado = false;
+    var productoBuscado = idProducto === null || idProducto === undefined || idProducto === '' ? null : String(idProducto);
+    var depositoBuscado = idDeposito === null || idDeposito === undefined || idDeposito === '' ? null : String(idDeposito);
+    filas.forEach(function (fila) {
+        if (!fila) return;
+        if (productoBuscado !== null && String(fila.idProducto) !== productoBuscado) return;
+        if (depositoBuscado !== null && String(fila.idDeposito) !== depositoBuscado) return;
+        var cantidad = parsearNumeroConsumoStock(fila.cantidad);
+        if (cantidad === null) return;
+        total += cantidad;
+        encontrado = true;
+    });
+    return { encontrado: encontrado, cantidad: encontrado ? total : 0 };
+}
+
+function obtenerDepositoPredeterminadoId(depositos) {
+    if (!Array.isArray(depositos) || depositos.length === 0) return null;
+    for (var i = 0; i < depositos.length; i++) {
+        var deposito = depositos[i];
+        if (deposito && deposito.esPredeterminado) {
+            var id = parseInt(deposito.id, 10);
+            if (id > 0 && String(id) === String(deposito.id)) return id;
+        }
+    }
+    var primero = parseInt(depositos[0] && depositos[0].id, 10);
+    return primero > 0 && String(primero) === String(depositos[0].id) ? primero : null;
+}
+
 $(document).ready(function () {
     var form = $('#formActividadRapida');
     var cantidadInput = $('#cantidad');
@@ -31,6 +214,18 @@ $(document).ready(function () {
     var loteSelect = $('#IdLote');
     var tipoActividadSelect = $('#tipoidActividad');
     var camposEspecificosContainer = $('#camposEspecificos');
+
+    var consumoStock = {
+        productos: [],
+        depositos: [],
+        cargando: false,
+        cargado: false,
+        depositoPredeterminadoId: null,
+        stockActual: null,
+        consultaClave: null,
+        consultaSeq: 0,
+        epoch: 0
+    };
 
     // Mapeo de tipos de actividad a sus templates
     var tipoActividadTemplates = {
@@ -56,9 +251,11 @@ $(document).ready(function () {
 
             $('.form-select', camposEspecificosContainer).each(function () {
                 const element = this;
-                // Los selects de cultivo se manejan manualmente con cargarCultivos(),
-                // no deben tener Choices.js porque interfiere con la recarga de opciones
-                if (element.id === 'idCultivo' || element.id === 'idCultivoCosecha' || element.id === 'idCultivoAcopio') return;
+                // Los selects de cultivo y de consumo de stock se manejan manualmente
+                // (carga por AJAX), no deben tener Choices.js porque interfiere con la
+                // recarga de opciones y con la selección en edición.
+                if (element.id === 'idCultivo' || element.id === 'idCultivoCosecha' || element.id === 'idCultivoAcopio'
+                    || element.id === 'idProductoStock' || element.id === 'idDepositoStock') return;
                 if (element._choicesInstance) {
                     element._choicesInstance.destroy();
                 }
@@ -72,6 +269,10 @@ $(document).ready(function () {
                 });
                 element._choicesInstance = instance;
             });
+
+            if (esTipoConConsumoStock(tipoActividadNombre)) {
+                reiniciarIndicadorStockConsumo();
+            }
 
             // Si hay un ciclo seleccionado con cultivo, auto-completar en Siembra o Cosecha
             autoCompletarCultivoDesdeCiclo(tipoActividadNombre);
@@ -173,6 +374,346 @@ $(document).ready(function () {
         });
     }
 
+    // ===== Consumo de stock opcional (Siembra / Fertilizado / Pulverización) =====
+
+    function obtenerSelectStock(idElemento) {
+        return camposEspecificosContainer.find('#' + idElemento);
+    }
+
+    function obtenerProductoStockSeleccionado() {
+        var $select = obtenerSelectStock('idProductoStock');
+        if (!$select.length) return '';
+        return String($select.val() || '').trim();
+    }
+
+    function obtenerDepositoStockSeleccionado() {
+        var $select = obtenerSelectStock('idDepositoStock');
+        if (!$select.length) return '';
+        return String($select.val() || '').trim();
+    }
+
+    function obtenerCantidadStockIngresada() {
+        var $input = obtenerSelectStock('cantidadProductoStock');
+        if (!$input.length) return '';
+        return String($input.val() || '').trim();
+    }
+
+    function tieneOpcionSelect($select, valor) {
+        var buscado = String(valor);
+        var existe = false;
+        $select.find('option').each(function () {
+            if (String($(this).val()) === buscado) {
+                existe = true;
+            }
+        });
+        return existe;
+    }
+
+    function poblarSelectProductoStock() {
+        var $select = obtenerSelectStock('idProductoStock');
+        if (!$select.length) return;
+        var seleccionado = $select.val();
+        $select.empty();
+        $select.append($('<option>', {
+            value: '',
+            text: 'Sin consumo de stock'
+        }));
+        $.each(consumoStock.productos, function (indice, producto) {
+            if (!producto || producto.id === null || producto.id === undefined) return;
+            var etiqueta = String(producto.nombre || '').trim();
+            if (producto.unidadMedidaNombre) {
+                etiqueta += ' (' + producto.unidadMedidaNombre + ')';
+            }
+            $select.append($('<option>', {
+                value: String(producto.id),
+                text: etiqueta
+            }));
+        });
+        if (seleccionado && tieneOpcionSelect($select, seleccionado)) {
+            $select.val(String(seleccionado));
+        } else {
+            $select.val('');
+        }
+    }
+
+    function poblarSelectDepositoStock() {
+        var $select = obtenerSelectStock('idDepositoStock');
+        if (!$select.length) return;
+        var seleccionado = $select.val();
+        $select.empty();
+        $select.append($('<option>', {
+            value: '',
+            text: 'Depósito predeterminado'
+        }));
+        $.each(consumoStock.depositos, function (indice, deposito) {
+            if (!deposito || deposito.id === null || deposito.id === undefined) return;
+            var etiqueta = String(deposito.nombre || '').trim();
+            if (deposito.esPredeterminado) {
+                etiqueta += ' (predeterminado)';
+            }
+            $select.append($('<option>', {
+                value: String(deposito.id),
+                text: etiqueta
+            }));
+        });
+        if (seleccionado && tieneOpcionSelect($select, seleccionado)) {
+            $select.val(String(seleccionado));
+        } else {
+            $select.val('');
+        }
+    }
+
+    function poblarSelectsConsumoStock() {
+        poblarSelectProductoStock();
+        poblarSelectDepositoStock();
+    }
+
+    function cargarCatalogosConsumoStock() {
+        if (!obtenerSelectStock('idProductoStock').length && !obtenerSelectStock('idDepositoStock').length) {
+            return;
+        }
+        if (consumoStock.cargado) {
+            poblarSelectsConsumoStock();
+            actualizarIndicadorStockConsumo();
+            return;
+        }
+        if (consumoStock.cargando) return;
+
+        consumoStock.cargando = true;
+        var epoch = consumoStock.epoch;
+        var pendientes = 2;
+        var productosOk = false;
+        var depositosOk = false;
+
+        function finalizar() {
+            if (epoch !== consumoStock.epoch) return;
+            pendientes -= 1;
+            if (pendientes > 0) return;
+            consumoStock.cargando = false;
+            consumoStock.cargado = productosOk && depositosOk;
+            poblarSelectsConsumoStock();
+            actualizarIndicadorStockConsumo();
+        }
+
+        $.ajax({
+            url: '/Producto/GetActivos',
+            type: 'GET',
+            dataType: 'json',
+            success: function (response) {
+                if (epoch !== consumoStock.epoch) return;
+                if (response && response.success && Array.isArray(response.listObject)) {
+                    consumoStock.productos = response.listObject;
+                    productosOk = true;
+                }
+            },
+            error: function () {
+                console.error('Error cargando productos para consumo de stock');
+            },
+            complete: finalizar
+        });
+
+        $.ajax({
+            url: '/Deposito/GetActivos',
+            type: 'GET',
+            dataType: 'json',
+            success: function (response) {
+                if (epoch !== consumoStock.epoch) return;
+                if (response && response.success && Array.isArray(response.listObject)) {
+                    consumoStock.depositos = response.listObject;
+                    consumoStock.depositoPredeterminadoId = obtenerDepositoPredeterminadoId(response.listObject);
+                    depositosOk = true;
+                }
+            },
+            error: function () {
+                console.error('Error cargando depósitos para consumo de stock');
+            },
+            complete: finalizar
+        });
+    }
+
+    function obtenerClaveStockConsumo(productoId, idDepositoConsulta) {
+        return String(productoId) + '|' + String(idDepositoConsulta || '');
+    }
+
+    function obtenerIdDepositoConsultaStock(depositoSeleccionado) {
+        if (depositoSeleccionado) return String(depositoSeleccionado);
+        if (consumoStock.depositoPredeterminadoId) return String(consumoStock.depositoPredeterminadoId);
+        return '';
+    }
+
+    function reiniciarIndicadorStockConsumo() {
+        consumoStock.consultaSeq += 1;
+        consumoStock.consultaClave = null;
+        consumoStock.stockActual = null;
+        var $indicador = camposEspecificosContainer.find('#stockIndicadorConsumo');
+        if ($indicador.length) {
+            $indicador.addClass('d-none').removeClass('alert-warning alert-danger').addClass('alert-light');
+            camposEspecificosContainer.find('#stockIndicadorBadge').addClass('d-none').text('');
+            camposEspecificosContainer.find('#stockIndicadorTexto').text('');
+            camposEspecificosContainer.find('#stockAdvertenciaConsumo').addClass('d-none').text('');
+        }
+    }
+
+    function mostrarIndicadorStockCargando() {
+        var $indicador = camposEspecificosContainer.find('#stockIndicadorConsumo');
+        if (!$indicador.length) return;
+        $indicador.removeClass('d-none alert-warning alert-danger').addClass('alert-light');
+        camposEspecificosContainer.find('#stockIndicadorBadge').addClass('d-none').text('');
+        camposEspecificosContainer.find('#stockIndicadorTexto').text('Consultando stock actual...');
+        camposEspecificosContainer.find('#stockAdvertenciaConsumo').addClass('d-none').text('');
+    }
+
+    function actualizarIndicadorStockConsumo() {
+        var $indicador = camposEspecificosContainer.find('#stockIndicadorConsumo');
+        if (!$indicador.length) return;
+
+        var productoId = obtenerProductoStockSeleccionado();
+        if (!productoId) {
+            reiniciarIndicadorStockConsumo();
+            return;
+        }
+
+        var depositoSeleccionado = obtenerDepositoStockSeleccionado();
+        var idDepositoConsulta = obtenerIdDepositoConsultaStock(depositoSeleccionado);
+        var clave = obtenerClaveStockConsumo(productoId, idDepositoConsulta);
+
+        if (consumoStock.stockActual && consumoStock.stockActual.clave === clave) {
+            renderizarIndicadorStockConsumo();
+            return;
+        }
+        if (consumoStock.consultaClave === clave) {
+            return;
+        }
+
+        var secuencia = ++consumoStock.consultaSeq;
+        consumoStock.consultaClave = clave;
+        consumoStock.stockActual = null;
+        mostrarIndicadorStockCargando();
+
+        var parametros = { idProducto: productoId };
+        if (idDepositoConsulta) {
+            parametros.idDeposito = idDepositoConsulta;
+        }
+
+        $.ajax({
+            url: '/MovimientoStock/GetStock',
+            type: 'GET',
+            dataType: 'json',
+            data: parametros,
+            success: function (response) {
+                if (secuencia !== consumoStock.consultaSeq) return;
+                consumoStock.consultaClave = null;
+                if (response && response.success) {
+                    var stock = extraerStockConsumo(response.listObject, productoId, idDepositoConsulta);
+                    consumoStock.stockActual = { clave: clave, cantidad: stock.cantidad, error: '' };
+                } else {
+                    consumoStock.stockActual = {
+                        clave: clave,
+                        cantidad: 0,
+                        error: (response && response.message) || 'No se pudo consultar el stock actual.'
+                    };
+                }
+                renderizarIndicadorStockConsumo();
+            },
+            error: function () {
+                if (secuencia !== consumoStock.consultaSeq) return;
+                consumoStock.consultaClave = null;
+                consumoStock.stockActual = {
+                    clave: clave,
+                    cantidad: 0,
+                    error: 'No se pudo consultar el stock actual.'
+                };
+                renderizarIndicadorStockConsumo();
+            }
+        });
+    }
+
+    function renderizarIndicadorStockConsumo() {
+        var $indicador = camposEspecificosContainer.find('#stockIndicadorConsumo');
+        if (!$indicador.length) return;
+
+        var productoId = obtenerProductoStockSeleccionado();
+        if (!productoId) {
+            reiniciarIndicadorStockConsumo();
+            return;
+        }
+
+        var depositoSeleccionado = obtenerDepositoStockSeleccionado();
+        var idDepositoConsulta = obtenerIdDepositoConsultaStock(depositoSeleccionado);
+        var clave = obtenerClaveStockConsumo(productoId, idDepositoConsulta);
+        var stock = consumoStock.stockActual;
+        if (!stock || stock.clave !== clave) {
+            mostrarIndicadorStockCargando();
+            return;
+        }
+
+        var $badge = camposEspecificosContainer.find('#stockIndicadorBadge');
+        var $texto = camposEspecificosContainer.find('#stockIndicadorTexto');
+        var $advertencia = camposEspecificosContainer.find('#stockAdvertenciaConsumo');
+
+        if (stock.error) {
+            $indicador.removeClass('d-none alert-light alert-danger').addClass('alert-warning');
+            $badge.addClass('d-none').text('');
+            $texto.text(stock.error);
+            $advertencia.addClass('d-none').text('');
+            return;
+        }
+
+        var evaluacion = evaluarStockConsumo(stock.cantidad, obtenerCantidadStockIngresada());
+        $badge
+            .removeClass('d-none bg-secondary bg-danger')
+            .addClass(evaluacion.mostrarNegativo ? 'bg-danger' : 'bg-secondary')
+            .text(evaluacion.etiquetaBadge);
+
+        var texto = 'Stock actual: ' + formatearCantidadConsumoStock(evaluacion.stockActual);
+        if (evaluacion.cantidad !== null) {
+            texto += ' · Consumo: ' + formatearCantidadConsumoStock(evaluacion.cantidad) +
+                ' · Resultante: ' + formatearCantidadConsumoStock(evaluacion.stockResultante);
+        }
+        $texto.text(texto);
+
+        if (evaluacion.mensajeAdvertencia) {
+            $advertencia.removeClass('d-none').text(evaluacion.mensajeAdvertencia);
+            $indicador.removeClass('d-none alert-light alert-danger').addClass('alert-warning');
+        } else {
+            $advertencia.addClass('d-none').text('');
+            $indicador.removeClass('d-none alert-warning alert-danger').addClass('alert-light');
+        }
+    }
+
+    function reiniciarEstadoConsumoStock() {
+        consumoStock.epoch += 1;
+        consumoStock.productos = [];
+        consumoStock.depositos = [];
+        consumoStock.cargando = false;
+        consumoStock.cargado = false;
+        consumoStock.depositoPredeterminadoId = null;
+        consumoStock.consultaClave = null;
+        consumoStock.stockActual = null;
+        consumoStock.consultaSeq += 1;
+    }
+
+    // El indicador nunca bloquea el guardado: solo refleja el stock actual y
+    // advierte si queda negativo.
+    camposEspecificosContainer.on('change.consumoStock', '#idProductoStock', function () {
+        var productoId = String($(this).val() || '').trim();
+        if (!productoId) {
+            camposEspecificosContainer.find('#cantidadProductoStock').val('').removeClass('is-invalid');
+        }
+        actualizarIndicadorStockConsumo();
+    });
+
+    camposEspecificosContainer.on('change.consumoStock', '#idDepositoStock', function () {
+        actualizarIndicadorStockConsumo();
+    });
+
+    camposEspecificosContainer.on('input.consumoStock change.consumoStock', '#cantidadProductoStock', function () {
+        if (String($(this).val() || '').trim() !== '') {
+            $(this).removeClass('is-invalid');
+        }
+        actualizarIndicadorStockConsumo();
+    });
+
     // FUNCIÓN: Configurar límites basados en superficie sembrada para Cosecha y Acopio
     function configurarLimitesPorSuperficieSembrada(tipoActividadNombre) {
         const selectedValue = loteChoicesInstance.getValue(true);
@@ -249,6 +790,7 @@ $(document).ready(function () {
             case 'Siembra':
                 cargarSwitchMoneda("switchMonedaCostoSiembra", "labelMonedaCostoSiembra");
                 cargarCultivos('Siembra');
+                cargarCatalogosConsumoStock();
                 break;
             case 'Cosecha':
                 cargarSwitchMoneda("switchMonedaCostoCosecha", "labelMonedaCostoCosecha");
@@ -259,9 +801,11 @@ $(document).ready(function () {
                 break;
             case 'Fertilizado':
                 cargarSwitchMoneda("switchMonedaCostoFertilizado", "labelMonedaCostoFertilizado");
+                cargarCatalogosConsumoStock();
                 break;
             case 'Pulverizacion':
                 cargarSwitchMoneda("switchMonedaCostoPulverizacion", "labelMonedaCostoPulverizacion");
+                cargarCatalogosConsumoStock();
                 break;
             case 'Monitoreo':
                 cargarEstadosFenologicos();
@@ -819,6 +1363,25 @@ $(document).ready(function () {
                 }
                 break;
         }
+
+        if (esTipoConConsumoStock(tipoActividadNombre)) {
+            var validacionConsumo = construirConsumoStock(
+                obtenerProductoStockSeleccionado(),
+                obtenerCantidadStockIngresada(),
+                obtenerDepositoStockSeleccionado()
+            );
+            var $cantidadStock = camposEspecificosContainer.find('#cantidadProductoStock');
+            if (!validacionConsumo.valido) {
+                $cantidadStock.addClass('is-invalid');
+                if (!errorMessage) {
+                    errorMessage = validacionConsumo.error;
+                }
+                isValid = false;
+            } else {
+                $cantidadStock.removeClass('is-invalid');
+            }
+        }
+
         if (!isValid)
             mostrarMensaje(errorMessage,'error');
         return isValid;
@@ -829,6 +1392,7 @@ $(document).ready(function () {
         camposEspecificosContainer.empty();
         $('#nuevoCicloInline').addClass('d-none');
         $('#observacionesContainer').addClass('d-none');
+        reiniciarEstadoConsumoStock();
     });
 
     $('#modalActividadRapida').on('hidden.bs.modal', function () {
@@ -839,6 +1403,7 @@ $(document).ready(function () {
         camposEspecificosContainer.empty();
         cicloSeleccionadoCultivoId = null;
         $('#observacionesContainer').addClass('d-none');
+        reiniciarEstadoConsumoStock();
 
         // Limpiar estado de validación
         $('#fecha').removeClass('is-invalid');
@@ -925,6 +1490,11 @@ $(document).ready(function () {
 
     function obtenerDatosEspecificos(tipoActividadNombre) {
         var datos = {};
+        var consumo = construirConsumoStock(
+            obtenerProductoStockSeleccionado(),
+            obtenerCantidadStockIngresada(),
+            obtenerDepositoStockSeleccionado()
+        );
         switch (tipoActividadNombre) {
             case 2: // Siembra
                 datos = {
@@ -935,7 +1505,10 @@ $(document).ready(function () {
                     Costo: parseFloat($('#costoSiembra').val()) || 0,
                     IdCultivo: parseInt($('#idCultivo').val()),
                     IdMetodoSiembra: parseInt($('#idMetodoSiembra').val()),
-                    EsDolar: $('#switchMonedaCostoSiembra').is(':checked')
+                    EsDolar: $('#switchMonedaCostoSiembra').is(':checked'),
+                    IdProductoStock: consumo.IdProductoStock,
+                    CantidadProductoStock: consumo.CantidadProductoStock,
+                    IdDepositoStock: consumo.IdDepositoStock
                 };
                 break;
             case 5: // Riego
@@ -959,7 +1532,10 @@ $(document).ready(function () {
                     IdNutriente: parseInt($('#idNutriente').val()),
                     IdTipoFertilizante: parseInt($('#idTipoFertilizante').val()),
                     IdMetodoAplicacion: parseInt($('#idMetodoAplicacion').val()),
-                    EsDolar: $('#switchMonedaCostoFertilizacion').is(':checked')
+                    EsDolar: $('#switchMonedaCostoFertilizacion').is(':checked'),
+                    IdProductoStock: consumo.IdProductoStock,
+                    CantidadProductoStock: consumo.CantidadProductoStock,
+                    IdDepositoStock: consumo.IdDepositoStock
                 };
                 break;
             case 3: // Pulverizacion
@@ -971,7 +1547,10 @@ $(document).ready(function () {
                     CondicionesClimaticas: $('#condicionesClimaticas').val() || '',
                     IdProductoAgroquimico: parseInt($('#idProductoAgroquimico').val()),
                     Costo: parseFloat($('#costoPulverizacionTotal').val()) || 0,
-                    EsDolar: $('#switchMonedaCostoPulverizacion').is(':checked')
+                    EsDolar: $('#switchMonedaCostoPulverizacion').is(':checked'),
+                    IdProductoStock: consumo.IdProductoStock,
+                    CantidadProductoStock: consumo.CantidadProductoStock,
+                    IdDepositoStock: consumo.IdDepositoStock
                 };
                 break;
             case 6: // Monitoreo

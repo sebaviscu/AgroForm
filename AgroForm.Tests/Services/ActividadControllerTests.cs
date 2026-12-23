@@ -801,6 +801,68 @@ namespace AgroForm.Tests.Services
         }
 
         [Fact]
+        public async Task CrearLabor_PulverizacionYFertilizacion_MapeaCamposDeConsumoDeStock()
+        {
+            ConfigurarCampania();
+            ConfigurarLote(new Lote { Id = 1, Nombre = "Lote 1", IdLicencia = 1, IdCampania = 1 });
+            _monedaService.Setup(s => s.ObtenerTipoCambioActualAsync())
+                .ReturnsAsync(new Moneda { Id = 2, Nombre = "Dólar", TipoCambioReferencia = 1000m });
+            _cicloService.Setup(s => s.ObtenerCicloActivoAsync(1, It.IsAny<EpocaSiembra?>()))
+                .ReturnsAsync(OperationResult<CicloCultivo?>.SuccessResult(new CicloCultivo
+                {
+                    Id = 10, IdLote = 1, IdCultivo = 1, IdLicencia = 1, IdCampania = 1
+                }));
+            List<ILabor>? guardadas = null;
+            _actividadService.Setup(s => s.SaveActividadAsync(It.IsAny<List<ILabor>>()))
+                .Callback<List<ILabor>>(l => guardadas = l)
+                .ReturnsAsync(OperationResult<bool>.SuccessResult(true));
+
+            var vmPulverizacion = CrearVmConClave();
+            vmPulverizacion.TipoIdActividad = (int)TipoActividadEnum.Pulverizacion;
+            vmPulverizacion.DatosEspecificos = new DatosEspecificosVM
+            {
+                IdProductoStock = 7,
+                CantidadProductoStock = 3,
+                IdDepositoStock = 2,
+                CondicionesClimaticas = "Buenas"
+            };
+            Assert.IsType<OkObjectResult>(await _controller.CrearLabor(vmPulverizacion));
+            var pulverizacion = Assert.IsType<Pulverizacion>(guardadas!.Single());
+            Assert.Equal(7, pulverizacion.IdProductoStock);
+            Assert.Equal(3m, pulverizacion.CantidadProductoStock);
+            Assert.Equal(2, pulverizacion.IdDepositoStock);
+
+            var vmFertilizacion = CrearVmConClave();
+            vmFertilizacion.TipoIdActividad = (int)TipoActividadEnum.Fertilizado;
+            vmFertilizacion.DatosEspecificos = new DatosEspecificosVM
+            {
+                IdProductoStock = 8,
+                CantidadProductoStock = 4,
+                IdDepositoStock = 3
+            };
+            Assert.IsType<OkObjectResult>(await _controller.CrearLabor(vmFertilizacion));
+            var fertilizacion = Assert.IsType<Fertilizacion>(guardadas!.Single());
+            Assert.Equal(8, fertilizacion.IdProductoStock);
+            Assert.Equal(4m, fertilizacion.CantidadProductoStock);
+            Assert.Equal(3, fertilizacion.IdDepositoStock);
+
+            var vmSiembra = CrearVmConClave();
+            vmSiembra.TipoIdActividad = (int)TipoActividadEnum.Siembra;
+            vmSiembra.DatosEspecificos = new DatosEspecificosVM
+            {
+                IdCultivo = 1,
+                IdProductoStock = 9,
+                CantidadProductoStock = 5,
+                IdDepositoStock = 4
+            };
+            Assert.IsType<OkObjectResult>(await _controller.CrearLabor(vmSiembra));
+            var siembra = Assert.IsType<Siembra>(guardadas!.Single());
+            Assert.Equal(9, siembra.IdProductoStock);
+            Assert.Equal(5m, siembra.CantidadProductoStock);
+            Assert.Equal(4, siembra.IdDepositoStock);
+        }
+
+        [Fact]
         public async Task CrearLabor_ServicioLanzaExcepcion_Devuelve500()
         {
             ConfigurarCampania();

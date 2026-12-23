@@ -369,6 +369,32 @@ namespace AgroForm.Tests.Security
         }
 
         [Fact]
+        public async Task Sesion_EvaluaVigenciaDeSuscripcionAntesDeValidarLicencia()
+        {
+            var usuarioService = new Mock<IUsuarioService>();
+            usuarioService.Setup(s => s.GetByIdAsync(1))
+                .ReturnsAsync(OperationResult<Usuario>.SuccessResult(UsuarioValido()));
+            var licenciaService = new Mock<ILicenciaService>();
+            licenciaService.Setup(s => s.GetByIdAsync(1))
+                .ReturnsAsync(OperationResult<Licencia>.SuccessResult(new Licencia { Id = 1, Activo = true }));
+            var vigencia = new Mock<ISuscripcionVigenciaService>();
+            vigencia.Setup(v => v.EvaluarLicenciaAsync(1, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(false);
+
+            var valido = await UtilidadService.ValidarSesionAsync(
+                CrearPrincipal(),
+                usuarioService.Object,
+                licenciaService.Object,
+                new TenantScopeAccessor(),
+                new MemoryCache(new MemoryCacheOptions()),
+                NullLogger.Instance,
+                suscripcionVigenciaService: vigencia.Object);
+
+            Assert.True(valido);
+            vigencia.Verify(v => v.EvaluarLicenciaAsync(1, It.IsAny<CancellationToken>()), Times.Once);
+        }
+
+        [Fact]
         public async Task Sesion_Valida_SeCacheaYNoConsultaLaBaseEnCadaRequest()
         {
             var cache = new MemoryCache(new MemoryCacheOptions());

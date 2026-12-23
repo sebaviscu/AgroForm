@@ -1,10 +1,14 @@
 using Microsoft.EntityFrameworkCore;
 using AgroForm.Business.Services;
 using AgroForm.Business.Contracts;
+using AgroForm.Data.DBContext;
+using AgroForm.Data.Repository;
 using AgroForm.Model;
 using AgroForm.Model.Actividades;
 using AgroForm.Web.Models;
 using Mapster;
+using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
 using Xunit;
 using static AgroForm.Model.EnumClass;
 
@@ -18,6 +22,18 @@ namespace AgroForm.Tests.Services
         {
             _licenciaService = GetService<ILicenciaService>();
         }
+
+        private static PlanLicencia Plan(int id, string codigo, bool activo = true)
+            => new()
+            {
+                Id = id,
+                Codigo = codigo,
+                Nombre = codigo,
+                Activo = activo,
+                PrecioMensual = codigo == PlanLicencia.CodigoGratuito ? 0 : 29900,
+                PeriodicidadMeses = 1,
+                DiasPrueba = 30
+            };
 
         [Fact]
         public async Task GetAllAsync_DebeRetornarTodasLasLicencias()
@@ -233,6 +249,46 @@ namespace AgroForm.Tests.Services
             // Assert
             Assert.False(result.Success);
             Assert.Equal("NOT_FOUND", result.ErrorCode);
+        }
+
+        [Fact]
+        public async Task UpdateAsync_CambiaPlan_ValidaActivoAplicaPruebaYAudita()
+        {
+            await AddTestDataAsync(Plan(1, PlanLicencia.CodigoGratuito, activo: true));
+            await AddTestDataAsync(Plan(2, PlanLicencia.CodigoPremium, activo: true));
+            await AddTestDataAsync(new PlanLicencia
+            {
+                Id = 3, Codigo = "Inactivo", Nombre = "Inactivo", Activo = false, PeriodicidadMeses = 1
+            });
+            await AddTestDataAsync(new Licencia
+            {
+                Id = 1, RazonSocial = "Licencia plan", Activo = true, EsPrueba = true,
+                EsPlanGratuito = true, IdPlan = 1
+            });
+
+            var invalido = await _licenciaService.UpdateAsync(new Licencia
+            {
+                Id = 1, RazonSocial = "Licencia plan", Activo = true, IdPlan = 3
+            });
+            Assert.False(invalido.Success);
+            Assert.Equal("VALIDATION_ERROR", invalido.ErrorCode);
+
+            var result = await _licenciaService.UpdateAsync(new Licencia
+            {
+                Id = 1, RazonSocial = "Licencia plan editada", Activo = true, EsPrueba = true, IdPlan = 2
+            });
+
+            Assert.True(result.Success, result.ErrorMessage);
+            Assert.Equal(2, result.Data!.IdPlan);
+            Assert.False(result.Data.EsPlanGratuito);
+            Assert.NotNull(result.Data.FechaFinPrueba);
+            DbContext.ChangeTracker.Clear();
+            var guardada = await DbContext.Licencias.AsNoTracking().SingleAsync(l => l.Id == 1);
+            Assert.Equal(2, guardada.IdPlan);
+            Assert.Equal("Licencia plan editada", guardada.RazonSocial);
+            var auditoria = await DbContext.AuditoriasAdmin.AsNoTracking().SingleAsync();
+            Assert.Equal("Plan de licencia cambiado", auditoria.Accion);
+            Assert.Equal(1, auditoria.IdLicenciaAfectada);
         }
 
         [Fact]
@@ -554,6 +610,116 @@ namespace AgroForm.Tests.Services
 
             Assert.False(result.Success);
             Assert.Equal("NOT_FOUND", result.ErrorCode);
+        }
+
+        private LicenciaService CrearServicioConUnitOfWork(IUnitOfWork unitOfWork)
+            => new(
+                unitOfWork,
+                NullLogger<ServiceBase<Licencia>>.Instance,
+                GetService<IUserContext>(),
+                TenantAccessor);
+
+        [Fact]
+        public async Task UpdateAsync_ErrorAlConsultarLicencia_DevuelveDatabaseError()
+        {
+            var uow = new RepositorioLicenciaFallaUnitOfWork(GetService<IUnitOfWork>());
+            var service = CrearServicioConUnitOfWork(uow);
+
+            var result = await service.UpdateAsync(new Licencia
+            {
+                Id = 1, RazonSocial = "Licencia caída", Activo = true, IdPlan = 2
+            });
+
+            Assert.False(result.Success);
+            Assert.Equal("DATABASE_ERROR", result.ErrorCode);
+        }
+
+        [Fact]
+        public async Task UpdateAsync_CambiaPlanConUsuarioVacio_UsaUsuarioSistema()
+        {
+            await AddTestDataAsync(Plan(1, PlanLicencia.CodigoGratuito, activo: true));
+            await AddTestDataAsync(Plan(2, PlanLicencia.CodigoPremium, activo: true));
+            await AddTestDataAsync(new Licencia
+            {
+                Id = 1, RazonSocial = "Sin usuario", Activo = true, IdPlan = 1
+            });
+            var userContext = new Mock<IUserContext>();
+            userContext.SetupGet(u => u.UserName).Returns(string.Empty);
+            userContext.SetupGet(u => u.IsSuperAdmin).Returns(false);
+            userContext.SetupGet(u => u.IdLicencia).Returns(1);
+            var service = new LicenciaService(
+                GetService<IUnitOfWork>(),
+                NullLogger<ServiceBase<Licencia>>.Instance,
+                userContext.Object,
+                TenantAccessor);
+
+            var result = await service.UpdateAsync(new Licencia
+            {
+                Id = 1, RazonSocial = "Sin usuario editada", Activo = true, IdPlan = 2
+            });
+
+            Assert.True(result.Success, result.ErrorMessage);
+            var auditoria = await DbContext.AuditoriasAdmin.AsNoTracking().SingleAsync();
+            Assert.Equal("Plan de licencia cambiado", auditoria.Accion);
+            Assert.Equal("sistema", auditoria.Usuario);
+        }
+
+        [Fact]
+        public async Task UpdateAsync_ErrorAlGuardarAuditoriaDeCambioDePlan_DevuelveDatabaseError()
+        {
+            await AddTestDataAsync(Plan(1, PlanLicencia.CodigoGratuito, activo: true));
+            await AddTestDataAsync(Plan(2, PlanLicencia.CodigoPremium, activo: true));
+            await AddTestDataAsync(new Licencia
+            {
+                Id = 1, RazonSocial = "Licencia auditoría", Activo = true, IdPlan = 1
+            });
+            var uow = new SegundoSaveFallaUnitOfWork(GetService<IUnitOfWork>());
+            var service = CrearServicioConUnitOfWork(uow);
+
+            var result = await service.UpdateAsync(new Licencia
+            {
+                Id = 1, RazonSocial = "Licencia auditoría editada", Activo = true, IdPlan = 2
+            });
+
+            Assert.False(result.Success);
+            Assert.Equal("DATABASE_ERROR", result.ErrorCode);
+        }
+
+        private sealed class RepositorioLicenciaFallaUnitOfWork : IUnitOfWork
+        {
+            private readonly IUnitOfWork _inner;
+            private int _llamadasLicencia;
+            public RepositorioLicenciaFallaUnitOfWork(IUnitOfWork inner) => _inner = inner;
+            public DbContext Context => _inner.Context;
+            public IGenericRepository<T> Repository<T>() where T : class
+            {
+                if (typeof(T) == typeof(Licencia))
+                {
+                    _llamadasLicencia++;
+                    // La primera llamada es la del constructor de ServiceBase;
+                    // la segunda es la consulta dentro de UpdateAsync.
+                    if (_llamadasLicencia >= 2)
+                        throw new InvalidOperationException("Repositorio de licencias caído.");
+                }
+                return _inner.Repository<T>();
+            }
+            public Task<int> SaveAsync() => _inner.SaveAsync();
+        }
+
+        private sealed class SegundoSaveFallaUnitOfWork : IUnitOfWork
+        {
+            private readonly IUnitOfWork _inner;
+            private int _saves;
+            public SegundoSaveFallaUnitOfWork(IUnitOfWork inner) => _inner = inner;
+            public DbContext Context => _inner.Context;
+            public IGenericRepository<T> Repository<T>() where T : class => _inner.Repository<T>();
+            public Task<int> SaveAsync()
+            {
+                _saves++;
+                if (_saves >= 2)
+                    throw new InvalidOperationException("Fallo al guardar auditoría.");
+                return _inner.SaveAsync();
+            }
         }
     }
 }

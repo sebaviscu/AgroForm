@@ -461,5 +461,106 @@ namespace AgroForm.Tests.Services
             Assert.Equal(50m * 300m - 100m, costos.MargenEstimadoUSD);
             Assert.Equal(1499900.0m, costos.RentabilidadProyectada);
         }
+
+        private async Task AgregarVentaAsync(
+            int id,
+            int idCampania,
+            int idCultivo,
+            int? idLote,
+            decimal toneladas,
+            decimal totalArs,
+            decimal totalUsd,
+            bool anulada = false,
+            int idLicencia = 1)
+        {
+            await AddTestDataAsync(new VentaGrano
+            {
+                Id = id,
+                IdLicencia = idLicencia,
+                IdCampania = idCampania,
+                IdCultivo = idCultivo,
+                IdLote = idLote,
+                Fecha = DateOnly.FromDateTime(TimeHelper.GetArgentinaTime()),
+                Cantidad = toneladas,
+                Unidad = UnidadVentaGrano.Tonelada,
+                CantidadToneladas = toneladas,
+                PrecioTonelada = toneladas > 0 ? totalArs / toneladas : 0m,
+                PrecioToneladaARS = toneladas > 0 ? totalArs / toneladas : 0m,
+                PrecioToneladaUSD = toneladas > 0 ? totalUsd / toneladas : 0m,
+                TotalARS = totalArs,
+                TotalUSD = totalUsd,
+                IdMoneda = (int)Monedas.Peso,
+                Anulada = anulada
+            });
+        }
+
+        [Fact]
+        public async Task GetReporteCampoIntegralAsync_ConVentasReales_CalculaIngresoYMargenReal()
+        {
+            await SembrarBaseAsync();
+            await AgregarLoteConCosechaAsync(
+                idLote: 1, superficieLote: 10m, idCiclo: 1, idCultivo: 1, idCosecha: 1,
+                rendimiento: 5m, superficieCosechada: 10m, costoArs: 1000m, costoUsd: 100m);
+            await AgregarVentaAsync(1, 1, 1, idLote: 1, toneladas: 10m, totalArs: 2_500_000m, totalUsd: 2500m);
+            await AgregarVentaAsync(2, 1, 1, idLote: null, toneladas: 5m, totalArs: 1_000_000m, totalUsd: 1000m);
+            await AgregarVentaAsync(3, 1, 1, idLote: 1, toneladas: 99m, totalArs: 9_000_000m, totalUsd: 9000m, anulada: true);
+            await AgregarVentaAsync(4, 2, 1, idLote: null, toneladas: 1m, totalArs: 500_000m, totalUsd: 500m);
+
+            var result = await _reportService.GetReporteCampoIntegralAsync(1, 1);
+
+            Assert.True(result.Success, result.ErrorMessage);
+            var costos = result.Data.CostosRentabilidad;
+            Assert.True(costos.VentasDisponibles);
+            Assert.Equal(1, costos.CantidadVentas);
+            Assert.Equal(10m, costos.ToneladasVendidas);
+            Assert.Equal(2_500_000m, costos.IngresoRealARS);
+            Assert.Equal(2500m, costos.IngresoRealUSD);
+            Assert.Equal(2_500_000m - 1000m, costos.MargenRealARS);
+            Assert.Equal(2500m - 100m, costos.MargenRealUSD);
+            Assert.Equal(Math.Round((2_500_000m - 1000m) / 1000m * 100m, 1), costos.RentabilidadReal);
+            // Sin PrecioGrano configurado el margen estimado no se inventa, pero el real sí está.
+            Assert.False(costos.MargenDisponible);
+            Assert.Null(costos.MargenEstimadoARS);
+        }
+
+        [Fact]
+        public async Task GetReporteCampoIntegralAsync_SoloVentasSinLote_NoImputaIngresoAlCampo()
+        {
+            await SembrarBaseAsync();
+            await AgregarLoteConCosechaAsync(
+                idLote: 1, superficieLote: 10m, idCiclo: 1, idCultivo: 1, idCosecha: 1,
+                rendimiento: 5m, superficieCosechada: 10m, costoArs: 1000m, costoUsd: 100m);
+            await AgregarVentaAsync(1, 1, 1, idLote: null, toneladas: 10m, totalArs: 2_000_000m, totalUsd: 2000m);
+
+            var result = await _reportService.GetReporteCampoIntegralAsync(1, 1);
+
+            Assert.True(result.Success, result.ErrorMessage);
+            var costos = result.Data.CostosRentabilidad;
+            Assert.False(costos.VentasDisponibles);
+            Assert.Equal(0, costos.CantidadVentas);
+            Assert.Null(costos.IngresoRealARS);
+            Assert.Null(costos.MargenRealARS);
+            Assert.Null(costos.RentabilidadReal);
+        }
+
+        [Fact]
+        public async Task GetReporteCampoIntegralAsync_ConVentasRealesYCostoCero_NoCalculaRentabilidadReal()
+        {
+            await SembrarBaseAsync();
+            await AgregarLoteConCosechaAsync(
+                idLote: 1, superficieLote: 10m, idCiclo: 1, idCultivo: 1, idCosecha: 1,
+                rendimiento: 5m, superficieCosechada: 10m, costoArs: 0m, costoUsd: 0m);
+            await AgregarVentaAsync(1, 1, 1, idLote: 1, toneladas: 10m, totalArs: 1_000_000m, totalUsd: 1000m);
+
+            var result = await _reportService.GetReporteCampoIntegralAsync(1, 1);
+
+            Assert.True(result.Success, result.ErrorMessage);
+            var costos = result.Data.CostosRentabilidad;
+            Assert.True(costos.VentasDisponibles);
+            Assert.Equal(1_000_000m, costos.IngresoRealARS);
+            Assert.Equal(1_000_000m, costos.MargenRealARS);
+            Assert.Equal(1000m, costos.MargenRealUSD);
+            Assert.Null(costos.RentabilidadReal);
+        }
     }
 }

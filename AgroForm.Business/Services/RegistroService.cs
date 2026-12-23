@@ -117,6 +117,9 @@ namespace AgroForm.Business.Services
                         : null;
 
                     // 1. Licencia gratuita sin vencimiento por ahora.
+                    var planGratuito = await _unitOfWork.Repository<PlanLicencia>().Query()
+                        .AsNoTracking()
+                        .FirstOrDefaultAsync(p => p.Codigo == PlanLicencia.CodigoGratuito && p.Activo);
                     licencia = new Licencia
                     {
                         RazonSocial = razonSocial,
@@ -127,6 +130,7 @@ namespace AgroForm.Business.Services
                         EsPrueba = false,
                         FechaFinPrueba = null,
                         EsPlanGratuito = true,
+                        IdPlan = planGratuito?.Id,
                         RegistrationDate = now,
                         RegistrationUser = UsuarioAuditoria
                     };

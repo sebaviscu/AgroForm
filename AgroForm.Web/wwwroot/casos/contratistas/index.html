@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>RindeCampo para contratistas agrícolas | Beta</title>
+    <meta name="description" content="Para contratistas que trabajan por lote y por cliente: labores, costos en ARS y USD, carga offline, stock de insumos, cierre en PDF y link de solo lectura." />
+    <meta name="robots" content="index, follow" />
+    <meta name="author" content="RindeCampo" />
+    <link rel="canonical" href="https://www.rindecampo.com.ar/casos/contratistas/" />
+    <meta property="og:locale" content="es_AR" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="RindeCampo" />
+    <meta property="og:title" content="RindeCampo para contratistas agrícolas | Beta" />
+    <meta property="og:description" content="Para contratistas que trabajan por lote y por cliente: labores, costos en ARS y USD, carga offline, stock de insumos, cierre en PDF y link de solo lectura." />
+    <meta property="og:url" content="https://www.rindecampo.com.ar/casos/contratistas/" />
+    <meta property="og:image" content="https://www.rindecampo.com.ar/images/logo.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="RindeCampo para contratistas agrícolas | Beta" />
+    <meta name="twitter:description" content="Para contratistas que trabajan por lote y por cliente: labores, costos en ARS y USD, carga offline, stock de insumos, cierre en PDF y link de solo lectura." />
+    <meta name="twitter:image" content="https://www.rindecampo.com.ar/images/logo.png" />
+    <meta name="theme-color" content="#198754" />
+    <link rel="icon" href="/images/favicon.ico" type="image/x-icon" />
+    <link rel="apple-touch-icon" href="/images/android-launchericon-180x180.png" />
+    <link rel="manifest" href="/manifest.json" />
+    <link href="/lib/bootstrap/5.3.9/bootstrap.min.css" rel="stylesheet" />
+    <link rel="stylesheet" href="/lib/phosphor-icons/2.1.2/style.css" />
+    <link rel="stylesheet" href="/css/landing.css?v=2026-12-23" />
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "BreadcrumbList",
+      "@id": "https://www.rindecampo.com.ar/casos/contratistas/#breadcrumb",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Inicio",
+          "item": "https://www.rindecampo.com.ar/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Casos",
+          "item": "https://www.rindecampo.com.ar/casos/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "Contratistas",
+          "item": "https://www.rindecampo.com.ar/casos/contratistas/"
+        }
+      ]
+    },
+    {
+      "@type": "WebPage",
+      "@id": "https://www.rindecampo.com.ar/casos/contratistas/#webpage",
+      "url": "https://www.rindecampo.com.ar/casos/contratistas/",
+      "name": "RindeCampo para contratistas agrícolas | Beta",
+      "description": "Para contratistas que trabajan por lote y por cliente: labores, costos en ARS y USD, carga offline, stock de insumos, cierre en PDF y link de solo lectura.",
+      "inLanguage": "es-AR",
+      "isPartOf": {
+        "@id": "https://www.rindecampo.com.ar/#website"
+      },
+      "about": {
+        "@id": "https://www.rindecampo.com.ar/#software"
+      },
+      "publisher": {
+        "@id": "https://www.rindecampo.com.ar/#organizacion"
+      }
+    },
+    {
+      "@type": "FAQPage",
+      "@id": "https://www.rindecampo.com.ar/casos/contratistas/#preguntas",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "¿Sirve para contratistas que trabajan para varios productores?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Sí. RindeCampo es multi-licencia y organiza campos, lotes, campañas y labores por cliente, con aislamiento de datos por licencia. El plan Asesor/Empresa está pensado para equipos que gestionan varios clientes o establecimientos."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "¿Puedo cargar labores en el lote sin señal?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Sí. La carga móvil/offline (PWA) permite registrar labores y gastos sin conexión y sincronizarlos al recuperar señal con una cola local idempotente."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "¿Cómo comparto el cierre con el productor?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Podés descargar el PDF y generar un link público de solo lectura o un portal público con token opaco para una campaña completa o un campo, con expiración configurable y revocación."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "¿El plan Premium ya se cobra automáticamente?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "No. La integración de suscripciones con Mercado Pago está implementada en la app, pero el cobro automático todavía no está activo: queda pendiente de que el owner cargue credenciales y valide sandbox. Los planes pagos siguen en preparación/beta con precios de referencia configurables."
+          }
+        }
+      ]
+    }
+  ]
+}
+    </script>
+</head>
+<body>
+<header>
+  <nav class="navbar navbar-expand-lg navbar-light bg-white fixed-top landing-navbar shadow-sm" aria-label="Navegación principal">
+    <div class="container">
+      <a class="navbar-brand fw-bold d-flex align-items-center" href="/" aria-label="RindeCampo - Inicio">
+        <img src="/images/logo.png" alt="Logo de RindeCampo" height="36" class="me-2" />
+        <span>RindeCampo</span>
+      </a>
+      <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Abrir menú">
+        <span class="navbar-toggler-icon"></span>
+      </button>
+      <div class="collapse navbar-collapse justify-content-end" id="navbarNav">
+        <ul class="navbar-nav align-items-lg-center gap-lg-2">
+          <li class="nav-item"><a class="nav-link" href="/funcionalidades/">Funcionalidades</a></li>
+          <li class="nav-item"><a class="nav-link" href="/precios/">Precios</a></li>
+          <li class="nav-item"><a class="nav-link" href="/recursos/">Recursos</a></li>
+          <li class="nav-item"><a class="nav-link" href="/guias/">Guías</a></li>
+          <li class="nav-item"><a class="nav-link" href="/glosario/">Glosario</a></li>
+          <li class="nav-item"><a class="btn btn-outline-success rounded-pill px-3" href="/Access/Login">Ingresar</a></li>
+          <li class="nav-item"><a class="btn btn-success rounded-pill px-3" href="/Access/Registro">Probar gratis</a></li>
+        </ul>
+      </div>
+    </div>
+  </nav>
+</header>
+<main id="contenido">
+<nav class="page-breadcrumb" aria-label="Migas de pan">
+  <div class="container">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="/">Inicio</a></li>
+        <li class="breadcrumb-item"><a href="/casos/">Casos</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Contratistas</li>
+    </ol>
+  </div>
+</nav>
+<section class="page-hero text-white">
+  <div class="container py-4">
+    <div class="row">
+      <div class="col-lg-9">
+        <span class="hero-badge mb-2 d-inline-block">Beta abierta · Sin testimonios inventados</span>
+        <span class="section-kicker section-kicker-light d-block">Perfil de uso · Contratistas</span>
+        <h1 class="mb-3">RindeCampo para contratistas que trabajan por lote y por cliente</h1>
+        <p class="lead mb-4">Ordená las labores de cada cliente por lote y campaña, cargá desde el campo sin señal y cerrá con un informe claro para compartir.</p>
+        <div class="d-flex flex-column flex-sm-row flex-wrap gap-2"><a href="/Access/Registro" class="btn btn-light btn-lg rounded-pill px-4 fw-semibold text-success">Crear cuenta gratis</a>
+          <a href="mailto:hola@rindecampo.com.ar?subject=Consulta%20sobre%20RindeCampo" class="btn btn-outline-light btn-lg rounded-pill px-4">Contacto</a></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="py-5 bg-white">
+  <div class="container">
+    <div class="row g-4">
+      <div class="col-lg-8 prose">
+        <span class="section-kicker">El día a día del contratista</span>
+        <h2 class="fw-bold">Cada cliente y cada lote, con su propio registro</h2>
+        <p>
+          Un contratista trabaja con varios productores, campos y lotes en pocas semanas. Si las labores quedan repartidas
+          entre cuadernos, planillas y mensajes, armar el cierre de cada cliente lleva más tiempo que el trabajo en el lote.
+          RindeCampo concentra labores, gastos, insumos y cosecha por lote y campaña.
+        </p>
+        <h3>Qué podés hacer hoy en beta</h3>
+        <ul>
+          <li>Registrar siembra, pulverización, fertilización, cosecha y otras labores por lote y campaña, con costos en ARS y USD.</li>
+          <li>Cargar labores y gastos desde el celular sin señal con la <a href="/funcionalidades/carga-offline/">PWA offline</a> y cola idempotente.</li>
+          <li>Controlar insumos con <a href="/funcionalidades/stock/">stock por depósito</a>: compras como gasto de campaña sin doble conteo, consumo desde siembra, pulverización y fertilización, ajustes y transferencias.</li>
+          <li>Generar el <a href="/funcionalidades/cierre-de-campana/">cierre de campaña en PDF</a> y compartirlo con link público de solo lectura o con el <a href="/funcionalidades/portal/">portal público con token opaco</a>.</li>
+          <li>Importar campos y lotes desde CSV, Excel, KML o GeoJSON y ver clima y seguimiento satelital por lote.</li>
+          <li>Usar la marca del asesor en informes y resúmenes en los planes habilitados.</li>
+        </ul>
+        <h3>Planes de referencia y Mercado Pago</h3>
+        <p>
+          El plan Gratuito en beta permite probar el flujo con un campo y tiene límites vigentes publicados en
+          <a href="/precios/">planes y precios</a>. Los planes Premium y Asesor/Empresa están en preparación/beta con precios
+          de referencia configurables. La integración de suscripciones con Mercado Pago está implementada en la app, pero el
+          cobro automático todavía no está activo: queda pendiente de credenciales y validación sandbox.
+        </p>
+        <h3>Qué todavía no está disponible</h3>
+        <ul>
+          <li>Captura por WhatsApp, audio o foto con IA.</li>
+          <li>Facturación electrónica/exportación contable ARCA.</li>
+          <li>Ganadería, integración con maquinaria, benchmark anónimo opt-in y white label avanzado.</li>
+        </ul>
+        <div class="alert alert-light border mt-4" role="note">
+          <strong>Sin casos de éxito inventados.</strong> RindeCampo está en beta y todavía no publicamos testimonios ni
+          clientes. Este perfil describe para quién está pensado el producto y qué se puede hacer hoy.
+        </div>
+      </div>
+      <div class="col-lg-4">
+        <div class="card sidebar-card border-0 shadow-sm">
+          <div class="card-body">
+            <h2 class="h5 fw-bold mb-3">Recursos para contratistas</h2>
+            <ul class="list-unstyled mb-0 sidebar-links">
+              <li><a href="/funcionalidades/stock/"><i class="ph ph-package me-1"></i>Stock de insumos por depósito</a></li>
+              <li><a href="/funcionalidades/carga-offline/"><i class="ph ph-wifi-slash me-1"></i>Carga offline en el lote</a></li>
+              <li><a href="/funcionalidades/portal/"><i class="ph ph-link me-1"></i>Portal público de solo lectura</a></li>
+              <li><a href="/funcionalidades/cierre-de-campana/"><i class="ph ph-file-pdf me-1"></i>Cierre de campaña en PDF</a></li>
+              <li><a href="/precios/"><i class="ph ph-tag me-1"></i>Planes y precios de referencia</a></li>
+              <li><a href="/casos/"><i class="ph ph-users-three me-1"></i>Todos los perfiles</a></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="py-5 bg-light" id="preguntas">
+  <div class="container">
+    <div class="text-center mb-5">
+      <span class="section-kicker">Preguntas frecuentes</span>
+      <h2 class="fw-bold">Preguntas frecuentes</h2>
+    </div>
+    <div class="row justify-content-center">
+      <div class="col-lg-9">
+        <div class="accordion" id="faqContratistas">
+      <div class="accordion-item">
+        <h3 class="accordion-header" id="faqContratistas-h0">
+          <button class="accordion-button" type="button" data-bs-toggle="collapse" data-bs-target="#faqContratistas-c0" aria-expanded="true" aria-controls="faqContratistas-c0">¿Sirve para contratistas que trabajan para varios productores?</button>
+        </h3>
+        <div id="faqContratistas-c0" class="accordion-collapse collapse show" aria-labelledby="faqContratistas-h0" data-bs-parent="#faqContratistas">
+          <div class="accordion-body">Sí. RindeCampo es multi-licencia y organiza campos, lotes, campañas y labores por cliente, con aislamiento de datos por licencia. El plan Asesor/Empresa está pensado para equipos que gestionan varios clientes o establecimientos.</div>
+        </div>
+      </div>
+      <div class="accordion-item">
+        <h3 class="accordion-header" id="faqContratistas-h1">
+          <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faqContratistas-c1" aria-expanded="false" aria-controls="faqContratistas-c1">¿Puedo cargar labores en el lote sin señal?</button>
+        </h3>
+        <div id="faqContratistas-c1" class="accordion-collapse collapse" aria-labelledby="faqContratistas-h1" data-bs-parent="#faqContratistas">
+          <div class="accordion-body">Sí. La carga móvil/offline (PWA) permite registrar labores y gastos sin conexión y sincronizarlos al recuperar señal con una cola local idempotente.</div>
+        </div>
+      </div>
+      <div class="accordion-item">
+        <h3 class="accordion-header" id="faqContratistas-h2">
+          <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faqContratistas-c2" aria-expanded="false" aria-controls="faqContratistas-c2">¿Cómo comparto el cierre con el productor?</button>
+        </h3>
+        <div id="faqContratistas-c2" class="accordion-collapse collapse" aria-labelledby="faqContratistas-h2" data-bs-parent="#faqContratistas">
+          <div class="accordion-body">Podés descargar el PDF y generar un link público de solo lectura o un portal público con token opaco para una campaña completa o un campo, con expiración configurable y revocación.</div>
+        </div>
+      </div>
+      <div class="accordion-item">
+        <h3 class="accordion-header" id="faqContratistas-h3">
+          <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faqContratistas-c3" aria-expanded="false" aria-controls="faqContratistas-c3">¿El plan Premium ya se cobra automáticamente?</button>
+        </h3>
+        <div id="faqContratistas-c3" class="accordion-collapse collapse" aria-labelledby="faqContratistas-h3" data-bs-parent="#faqContratistas">
+          <div class="accordion-body">No. La integración de suscripciones con Mercado Pago está implementada en la app, pero el cobro automático todavía no está activo: queda pendiente de que el owner cargue credenciales y valide sandbox. Los planes pagos siguen en preparación/beta con precios de referencia configurables.</div>
+        </div>
+      </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="py-5 cta-final text-white">
+  <div class="container text-center">
+    <h2 class="fw-bold mb-3">Probá RindeCampo con las labores de tu próximo cliente</h2>
+    <p class="lead mb-4">Creá una cuenta gratis en beta o escribinos para coordinar una prueba.</p>
+    <div class="d-flex flex-column flex-sm-row justify-content-center gap-2">
+      <a href="/Access/Registro" class="btn btn-light btn-lg rounded-pill px-4 fw-semibold text-success">Crear cuenta gratis</a>
+      <a href="mailto:hola@rindecampo.com.ar?subject=Consulta%20sobre%20RindeCampo" class="btn btn-outline-light btn-lg rounded-pill px-4">Contacto</a>
+    </div>
+  </div>
+</section>
+</main>
+<footer class="bg-dark text-white py-4">
+  <div class="container">
+    <div class="row g-4">
+      <div class="col-lg-4 d-flex align-items-start">
+        <img src="/images/logo.png" alt="Logo de RindeCampo" height="32" class="me-2" />
+        <div>
+          <div class="fw-bold">RindeCampo</div>
+          <small class="text-white-50">Gestión de labores y cierre de campaña agrícola. Hecho en Argentina.</small>
+        </div>
+      </div>
+      <div class="col-6 col-lg-2">
+        <div class="fw-semibold mb-2">Producto</div>
+        <ul class="list-unstyled small mb-0 footer-links">
+          <li><a class="link-light text-decoration-none" href="/funcionalidades/">Funcionalidades</a></li>
+          <li><a class="link-light text-decoration-none" href="/precios/">Planes y precios</a></li>
+          <li><a class="link-light text-decoration-none" href="/funcionalidades/cierre-de-campana/">Cierre de campaña</a></li>
+          <li><a class="link-light text-decoration-none" href="/funcionalidades/carga-offline/">Carga offline</a></li>
+        </ul>
+      </div>
+      <div class="col-6 col-lg-2">
+        <div class="fw-semibold mb-2">Recursos</div>
+        <ul class="list-unstyled small mb-0 footer-links">
+          <li><a class="link-light text-decoration-none" href="/recursos/">Centro de recursos</a></li>
+          <li><a class="link-light text-decoration-none" href="/guias/">Guías</a></li>
+          <li><a class="link-light text-decoration-none" href="/recursos/calculadora-margen/">Calculadora de margen</a></li>
+          <li><a class="link-light text-decoration-none" href="/glosario/">Glosario</a></li>
+          <li><a class="link-light text-decoration-none" href="/blog/">Blog</a></li>
+        </ul>
+      </div>
+      <div class="col-6 col-lg-2">
+        <div class="fw-semibold mb-2">Perfiles</div>
+        <ul class="list-unstyled small mb-0 footer-links">
+          <li><a class="link-light text-decoration-none" href="/casos/">Perfiles de uso</a></li>
+          <li><a class="link-light text-decoration-none" href="/casos/asesores/">Para asesores</a></li>
+          <li><a class="link-light text-decoration-none" href="/casos/agronomias/">Para agronomías</a></li>
+          <li><a class="link-light text-decoration-none" href="/casos/productores/">Para productores</a></li>
+          <li><a class="link-light text-decoration-none" href="/casos/contratistas/">Para contratistas</a></li>
+          <li><a class="link-light text-decoration-none" href="/comparativas/">Comparativas</a></li>
+          <li><a class="link-light text-decoration-none" href="/comparativas/excel/">vs Excel y cuaderno</a></li>
+          <li><a class="link-light text-decoration-none" href="/comparativas/software-generico/">vs software genérico</a></li>
+          <li><a class="link-light text-decoration-none" href="/ia/">Resumen para IA</a></li>
+        </ul>
+      </div>
+      <div class="col-6 col-lg-2">
+        <div class="fw-semibold mb-2">RindeCampo</div>
+        <ul class="list-unstyled small mb-0 footer-links">
+          <li><a class="link-light text-decoration-none" href="/">Inicio</a></li>
+          <li><a class="link-light text-decoration-none" href="/Access/Registro">Crear cuenta</a></li>
+          <li><a class="link-light text-decoration-none" href="/Access/Login">Ingresar</a></li>
+          <li><a class="link-light text-decoration-none" href="/privacidad.html">Privacidad</a></li>
+          <li><a class="link-light text-decoration-none" href="mailto:hola@rindecampo.com.ar">Contacto</a></li>
+        </ul>
+      </div>
+    </div>
+    <hr class="border-secondary my-3" />
+    <div class="d-flex flex-column flex-md-row justify-content-between small text-white-50 gap-2">
+      <span>&copy; 2026 RindeCampo. Hecho en Argentina.</span>
+      <span>Precios y límites de referencia en beta; los planes pagos están en preparación.</span>
+    </div>
+  </div>
+</footer>
+<script src="/lib/bootstrap/5.3.9/bootstrap.bundle.min.js"></script>
+</body>
+</html>

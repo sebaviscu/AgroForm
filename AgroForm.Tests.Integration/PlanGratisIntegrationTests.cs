@@ -70,7 +70,7 @@ public sealed class PlanGratisIntegrationTests
         return mock.Object;
     }
 
-    private static async Task<int> CrearLicenciaGratuitaAsync(string connectionString, string razonSocial)
+    private static async Task<int> CrearLicenciaGratuitaAsync(string connectionString, string razonSocial, bool esPlanGratuito = true)
     {
         await using var connection = new SqlConnection(connectionString);
         await connection.OpenAsync();
@@ -79,9 +79,10 @@ public sealed class PlanGratisIntegrationTests
 EXEC sys.sp_set_session_context @key = N'EsSistema', @value = 1, @read_only = 0;
 INSERT INTO dbo.Licencias (RazonSocial, Activo, TipoLicencia, EsPlanGratuito)
 OUTPUT INSERTED.Id
-VALUES (@RazonSocial, 1, 0, 1);
+VALUES (@RazonSocial, 1, 0, @EsPlanGratuito);
 """;
         command.Parameters.AddWithValue("@RazonSocial", razonSocial);
+        command.Parameters.AddWithValue("@EsPlanGratuito", esPlanGratuito);
         return Convert.ToInt32(await command.ExecuteScalarAsync());
     }
 
@@ -259,7 +260,7 @@ VALUES (@IdLicencia, @Estado, @Nombre, GETDATE(), @FechaFin);
                 });
                 Assert.False(campaniaExcedida.Success);
                 Assert.Equal("PLAN_LIMIT", campaniaExcedida.ErrorCode);
-                Assert.Contains("200 ha", campaniaExcedida.ErrorMessage);
+                Assert.Contains("1 campa\u00f1a", campaniaExcedida.ErrorMessage);
                 Assert.Equal(1, await context.Campanias.CountAsync(c => c.IdLicencia == idLicencia));
                 Assert.Equal(1, await context.Lotes.CountAsync(l => l.IdLicencia == idLicencia));
 
@@ -313,9 +314,9 @@ VALUES (@IdLicencia, @Estado, @Nombre, GETDATE(), @FechaFin);
                         new() { Nombre = $"Lote anidado {sufijo}", SuperficieHectareas = 50, IdCampo = campo1.Data!.Id }
                     }
                 });
-                Assert.True(campaniaAnidada.Success, campaniaAnidada.ErrorMessage);
-                var loteAnidado = Assert.Single(campaniaAnidada.Data!.Lotes);
-                Assert.Equal(campaniaAnidada.Data.Id, loteAnidado.IdCampania);
+                Assert.False(campaniaAnidada.Success);
+                Assert.Equal("PLAN_LIMIT", campaniaAnidada.ErrorCode);
+                Assert.Contains("1 campa\u00f1a", campaniaAnidada.ErrorMessage);
 
                 // Cierre/PDF: un único reporte por campaña (regenerar reemplaza) y
                 // campaña de otra licencia rechazada de forma controlada.
@@ -887,7 +888,7 @@ VALUES (@IdLicencia, @Estado, @Nombre, GETDATE(), @FechaFin);
         MapsterConfig.Configure();
         var sufijo = Guid.NewGuid().ToString("N")[..8];
         var idLicencia = await CrearLicenciaGratuitaAsync(
-            _fixture.AdminConnectionString, $"IT Nav Campo {sufijo}");
+            _fixture.AdminConnectionString, $"IT Nav Campo {sufijo}", esPlanGratuito: false);
         var idCampania = await CrearCampaniaAsync(
             _fixture.AdminConnectionString, idLicencia, $"Campaña nav {sufijo}");
         var idCampo = await CrearCampoAdminAsync(

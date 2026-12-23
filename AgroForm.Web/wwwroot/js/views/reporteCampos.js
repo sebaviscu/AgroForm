@@ -970,6 +970,68 @@ function renderizarCostos(costos) {
     var mensajeMargen = costos.mensajeMargen
         ? `<div class="alert alert-info small mt-3 mb-0" role="alert"><i class="ph ph-info me-1"></i>${escapeHtml(costos.mensajeMargen)}</div>`
         : '';
+
+    var ventasDisponibles = costos.ventasDisponibles === true;
+    var htmlVentasReales = '';
+    if (ventasDisponibles) {
+        var cantidadVentas = formatNum(costos.cantidadVentas != null ? costos.cantidadVentas : 0, 0);
+        var toneladasVendidas = formatNum(costos.toneladasVendidas != null ? costos.toneladasVendidas : 0, 2);
+        var ingresoRealARS = costos.ingresoRealARS != null ? formatMoney(costos.ingresoRealARS) : 'No calculable';
+        var ingresoRealUSD = costos.ingresoRealUSD != null ? formatMoneyUSD(costos.ingresoRealUSD) : 'No calculable';
+        var margenRealARS = costos.margenRealARS != null ? formatMoney(costos.margenRealARS) : 'No calculable';
+        var margenRealUSD = costos.margenRealUSD != null ? formatMoneyUSD(costos.margenRealUSD) : 'No calculable';
+        var rentabilidadReal = costos.rentabilidadReal != null
+            ? escapeHtml(formatNum(costos.rentabilidadReal, 1)) + '%'
+            : 'No calculable';
+        htmlVentasReales = `
+            <h6 class="fw-semibold mt-4 mb-3"><i class="ph ph-receipt me-1"></i> Ingresos reales por ventas</h6>
+            <div class="row g-3 mb-4">
+                <div class="col-md-3 col-6">
+                    <div class="card bg-success bg-opacity-10 border-success border-opacity-25 text-center h-100">
+                        <div class="card-body">
+                            <small class="text-muted">Ventas registradas</small>
+                            <h4 class="fw-bold text-success">${escapeHtml(cantidadVentas)}</h4>
+                            <small class="text-muted">Toneladas vendidas: ${escapeHtml(toneladasVendidas)} tn</small>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-3 col-6">
+                    <div class="card bg-primary bg-opacity-10 border-primary border-opacity-25 text-center h-100">
+                        <div class="card-body">
+                            <small class="text-muted">Ingreso real ARS</small>
+                            <h4 class="fw-bold text-primary">${escapeHtml(ingresoRealARS)}</h4>
+                            <small class="text-muted">Ingreso real USD: ${escapeHtml(ingresoRealUSD)}</small>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-3 col-6">
+                    <div class="card bg-info bg-opacity-10 border-info border-opacity-25 text-center h-100">
+                        <div class="card-body">
+                            <small class="text-muted">Margen real ARS</small>
+                            <h4 class="fw-bold text-info">${escapeHtml(margenRealARS)}</h4>
+                            <small class="text-muted">Margen real USD: ${escapeHtml(margenRealUSD)}</small>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-3 col-6">
+                    <div class="card bg-warning bg-opacity-10 border-warning border-opacity-25 text-center h-100">
+                        <div class="card-body">
+                            <small class="text-muted">Rentabilidad real</small>
+                            <h4 class="fw-bold text-warning">${rentabilidadReal}</h4>
+                            <small class="text-muted">Sobre costos reales</small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `;
+    } else {
+        htmlVentasReales = `
+            <div class="alert alert-secondary small mt-3 mb-4" role="status">
+                <i class="ph ph-receipt me-1"></i> Sin ventas registradas: no hay ingresos reales ni margen real para mostrar.
+            </div>
+        `;
+    }
+
     var html = `
         <div class="row g-3 mb-4">
             <div class="col-md-3 col-6">
@@ -1010,6 +1072,7 @@ function renderizarCostos(costos) {
             </div>
         </div>
         ${mensajeMargen}
+        ${htmlVentasReales}
         <div class="row">
             <div class="col-md-6">
                 <h6 class="fw-semibold mb-3">Desglose de Costos (ARS)</h6>

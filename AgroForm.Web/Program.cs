@@ -5,6 +5,8 @@ using AgroForm.Web.Utilities;
 using AgroForm.Model;
 using AgroForm.Model.Tenancy;
 using AgroForm.Business.Contracts;
+using AgroForm.Business.Externos.GranosAr;
+using AgroForm.Business.Externos.MercadoPago;
 using AgroForm.Business.Services;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -173,7 +175,8 @@ public class Program
                                     validationServices.GetRequiredService<ILicenciaService>(),
                                     services.GetRequiredService<ITenantScopeAccessor>(),
                                     services.GetRequiredService<IMemoryCache>(),
-                                    logger);
+                                    logger,
+                                    suscripcionVigenciaService: validationServices.GetRequiredService<ISuscripcionVigenciaService>());
                             }
                             catch (Exception ex)
                             {
@@ -338,6 +341,19 @@ public class Program
                 options.AddPolicy(RateLimitPolicies.Satelite, RateLimitPolicies.PartitionSatelite);
                 options.AddPolicy(RateLimitPolicies.SateliteHealth, RateLimitPolicies.PartitionSateliteHealth);
                 options.AddPolicy(RateLimitPolicies.Automatizacion, RateLimitPolicies.PartitionAutomatizacion);
+                options.AddPolicy(RateLimitPolicies.Portal, RateLimitPolicies.PartitionPortal);
+
+                // Webhook público de Mercado Pago: límite por IP complementado
+                // por la firma HMAC obligatoria y la idempotencia por EventKey.
+                options.AddPolicy("webhook", context =>
+                    RateLimitPartition.GetFixedWindowLimiter(
+                        context.Connection.RemoteIpAddress?.ToString() ?? "anon",
+                        _ => new FixedWindowRateLimiterOptions
+                        {
+                            PermitLimit = 120,
+                            Window = TimeSpan.FromMinutes(1),
+                            QueueLimit = 0
+                        }));
             });
 
             // Servicios de aplicación
@@ -345,9 +361,44 @@ public class Program
             builder.Services.AddMapster();
             MapsterConfig.Configure();
             builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
+            builder.Services.AddHostedService<SuscripcionVigenciaBackgroundService>();
             builder.Services.AddScoped<IUserContext, UserContext>();
             builder.Services.AddTransient(typeof(IGenericRepository<>), typeof(GenericRepository<>));
             builder.Services.AddApplicationServices();
+
+            // Cliente HTTP de Mercado Pago Suscripciones (typed HttpClient; la
+            // clase no termina en Service para no colisionar con la convención).
+            var mercadoPagoBaseUrl = builder.Configuration["MercadoPago:BaseUrl"];
+            var mercadoPagoTimeout = 15;
+            if (int.TryParse(builder.Configuration["MercadoPago:TimeoutSeconds"], out var timeoutMercadoPago)
+                && timeoutMercadoPago > 0)
+                mercadoPagoTimeout = timeoutMercadoPago;
+
+            builder.Services.AddHttpClient<IMercadoPagoSuscripcionClient, MercadoPagoSuscripcionClient>(client =>
+            {
+                client.BaseAddress = new Uri(
+                    string.IsNullOrWhiteSpace(mercadoPagoBaseUrl)
+                        ? "https://api.mercadopago.com"
+                        : mercadoPagoBaseUrl.Trim().TrimEnd('/'));
+                client.Timeout = TimeSpan.FromSeconds(mercadoPagoTimeout);
+            });
+
+            // Cliente HTTP de la API pública de granos.ar (typed HttpClient; se
+            // consulta sólo desde el backend y se cachea en PrecioMercadoService).
+            var granosArBaseUrl = builder.Configuration["GranosAr:BaseUrl"];
+            var granosArTimeout = 10;
+            if (int.TryParse(builder.Configuration["GranosAr:TimeoutSeconds"], out var timeoutGranosAr)
+                && timeoutGranosAr > 0)
+                granosArTimeout = timeoutGranosAr;
+
+            builder.Services.AddHttpClient<IGranosArClient, GranosArClient>(client =>
+            {
+                client.BaseAddress = new Uri(
+                    string.IsNullOrWhiteSpace(granosArBaseUrl)
+                        ? "https://granosar.lfcaucino.workers.dev/api/v1/"
+                        : granosArBaseUrl.Trim().TrimEnd('/') + "/");
+                client.Timeout = TimeSpan.FromSeconds(granosArTimeout);
+            });
 
             // ==========================================
             // Configuración de Copernicus Data Space Ecosystem (FASE 0)

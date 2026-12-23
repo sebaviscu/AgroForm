@@ -51,6 +51,43 @@ namespace AgroForm.Business.Utilities
                 auditoriaReferencia: referencia);
         }
 
+        public async Task EnviarAvisoSuscripcionAsync(string emailDestino, string nombre, string asunto,
+            string mensaje, string? referencia = null)
+        {
+            var html = AvisoSuscripcionBody(nombre, asunto, mensaje, LogoUrlEmail());
+
+            await SendEmailAsync(
+                origen: "Suscripción",
+                recipientEmails: new[] { emailDestino },
+                subject: string.IsNullOrWhiteSpace(asunto) ? "Aviso de tu suscripción en RindeCampo" : asunto.Trim(),
+                body: html,
+                marca: MarcaConfigurada(),
+                auditoriaTipo: TipoEmail.AvisoSuscripcion,
+                auditoriaReferencia: referencia);
+        }
+
+        public static string AvisoSuscripcionBody(string? nombre, string? asunto, string? mensaje, string logoUrl)
+        {
+            var saludo = string.IsNullOrWhiteSpace(nombre)
+                ? "Hola"
+                : $"Hola {WebUtility.HtmlEncode(nombre)}";
+            var titulo = WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(asunto) ? "Aviso de tu suscripción" : asunto.Trim());
+            var cuerpo = WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(mensaje) ? string.Empty : mensaje.Trim());
+
+            var contenido = $$"""
+                <div style="background-color:#198754;border-radius:10px;padding:24px;text-align:center;color:#ffffff;">
+                    <div style="font-size:22px;font-weight:bold;">{{titulo}}</div>
+                    <div style="font-size:14px;color:#e8f5ec;margin-top:6px;">RindeCampo</div>
+                </div>
+
+                <p style="margin:24px 0 0;">{{saludo}}:</p>
+                <p style="margin:12px 0 0;">{{cuerpo}}</p>
+                <p style="margin:16px 0 0;font-size:13px;color:#6c757d;">Podés revisar el estado de tu plan desde la aplicación, en Plan y suscripción.</p>
+                """;
+
+            return LayoutEmail(contenido, logoUrl);
+        }
+
         private async Task SendEmailAsync(string origen, IEnumerable<string> recipientEmails, string subject,
             string body, string marca, string auditoriaTipo, string? auditoriaReferencia)
         {

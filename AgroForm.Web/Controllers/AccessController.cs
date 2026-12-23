@@ -24,6 +24,7 @@ namespace AgroForm.Web.Controllers
         private readonly IUserContext _userContext;
         private readonly IWebHostEnvironment _env;
         private readonly IMemoryCache _cache;
+        private readonly ISuscripcionVigenciaService? _suscripcionVigenciaService;
 
         // Lockout por cuenta: 3 intentos fallidos bloquean 15 minutos. Vive en
         // IMemoryCache (no en la sesión) para que borrar la cookie o cambiar de
@@ -41,7 +42,8 @@ namespace AgroForm.Web.Controllers
             ILicenciaService licenciaService,
             IUserContext userContext,
             IWebHostEnvironment env,
-            IMemoryCache cache)
+            IMemoryCache cache,
+            ISuscripcionVigenciaService? suscripcionVigenciaService = null)
         {
             _logger = logger;
             _userService = userService;
@@ -50,6 +52,7 @@ namespace AgroForm.Web.Controllers
             _userContext = userContext;
             _env = env;
             _cache = cache;
+            _suscripcionVigenciaService = suscripcionVigenciaService;
         }
 
         protected async Task<UserAuth> ValidarAutorizacion(Roles[]? rolesPermitidos = null)
@@ -270,6 +273,9 @@ namespace AgroForm.Web.Controllers
                     ViewBag.Error = "Usuario sin licencia asignada. Contacte al administrador.";
                     return View();
                 }
+
+                if (_suscripcionVigenciaService != null)
+                    await _suscripcionVigenciaService.EvaluarLicenciaAsync(user.IdLicencia.Value);
 
                 var licenciaResult = await _licenciaService.GetByIdAsync(user.IdLicencia.Value);
                 if (!licenciaResult.Success || !licenciaResult.Data.Activo)

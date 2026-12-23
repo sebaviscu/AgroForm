@@ -12,5 +12,13 @@ namespace AgroForm.Business.Contracts
         /// </summary>
         Task EnviarActivacionCuentaAsync(string emailDestino, string nombre, string urlActivacion,
             int horasVigencia, string? referencia = null);
+
+        /// <summary>
+        /// Envía un aviso transaccional de suscripción (gracia, vencimiento o
+        /// suspensión) al administrador de la licencia. Queda auditado en
+        /// EmailEnviado como AvisoSuscripcion.
+        /// </summary>
+        Task EnviarAvisoSuscripcionAsync(string emailDestino, string nombre, string asunto,
+            string mensaje, string? referencia = null);
     }
 }

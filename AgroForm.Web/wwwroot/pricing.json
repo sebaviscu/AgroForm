@@ -1,0 +1,95 @@
+{
+  "schema": "rindecampo-pricing-v1",
+  "updatedAt": "2026-12-23",
+  "currency": "ARS",
+  "locale": "es-AR",
+  "status": "beta-referencia",
+  "note": "Precios y límites de referencia configurables (placeholder). No constituyen una oferta comercial definitiva. La integración de suscripciones con Mercado Pago está implementada en la app; el cobro automático sigue en preparación y pendiente de que el owner cargue credenciales y valide sandbox.",
+  "billing": {
+    "automaticChargingActive": false,
+    "status": "integración de suscripciones implementada; cobro automático pendiente de credenciales/activación (en preparación)",
+    "trialDays": 30,
+    "trialNote": "Prueba de Premium configurable por plan (valor inicial: 30 días). La integración de suscripciones con Mercado Pago está implementada en la app; el cobro automático se habilitará cuando el owner cargue credenciales y valide sandbox."
+  },
+  "plans": [
+    {
+      "id": "gratuito",
+      "name": "Gratuito",
+      "shortName": "Campo Único",
+      "monthlyPrice": 0,
+      "currency": "ARS",
+      "priceDisplay": "ARS 0",
+      "status": "beta",
+      "billingActive": false,
+      "description": "Plan gratuito en beta para probar el flujo completo con un campo.",
+      "limits": {
+        "campos": 1,
+        "hectareasPorCampo": 200,
+        "lotes": 10,
+        "usuarios": 1,
+        "campanias": 1,
+        "pdfCierrePorCampania": 1,
+        "marcaAsesor": false
+      },
+      "features": [
+        "1 campo (hasta 200 ha y 10 lotes)",
+        "1 usuario y 1 campaña",
+        "Labores, gastos, cosecha y cierre en PDF",
+        "1 PDF de cierre por campaña (límite vigente configurable)",
+        "Carga offline (PWA) en beta",
+        "Sin marca propia del asesor"
+      ]
+    },
+    {
+      "id": "premium",
+      "name": "Premium",
+      "monthlyPrice": 29900,
+      "currency": "ARS",
+      "priceDisplay": "ARS 29.900/mes",
+      "status": "en preparación/beta (suscripciones implementadas; cobro automático pendiente)",
+      "billingActive": false,
+      "trialDays": 30,
+      "description": "Para productores que quieren gestionar más campos y usar la marca del asesor. Precio de referencia configurable.",
+      "limits": {
+        "campos": null,
+        "hectareasPorCampo": null,
+        "lotes": null,
+        "usuarios": null,
+        "campanias": null,
+        "pdfCierrePorCampania": null,
+        "marcaAsesor": true
+      },
+      "features": [
+        "Sin los límites del plan Gratuito (uso razonable configurable)",
+        "Marca del asesor en PDF y resumen compartido",
+        "Cierre compartible con link de solo lectura",
+        "Prueba de 30 días configurable (en preparación)"
+      ]
+    },
+    {
+      "id": "asesor-empresa",
+      "name": "Asesor/Empresa",
+      "monthlyPrice": 59900,
+      "currency": "ARS",
+      "priceDisplay": "ARS 59.900/mes",
+      "status": "en preparación/beta (suscripciones implementadas; cobro automático pendiente)",
+      "billingActive": false,
+      "description": "Para asesores, agronomías y equipos que gestionan varios clientes o establecimientos. Precio de referencia configurable.",
+      "limits": {
+        "campos": null,
+        "hectareasPorCampo": null,
+        "lotes": null,
+        "usuarios": null,
+        "campanias": null,
+        "pdfCierrePorCampania": null,
+        "marcaAsesor": true
+      },
+      "features": [
+        "Gestión multi-cliente y multi-licencia",
+        "Marca del asesor en informes y resúmenes",
+        "Acompañamiento y onboarding asistido",
+        "Condiciones y límites a definir con el equipo"
+      ]
+    }
+  ]
+}

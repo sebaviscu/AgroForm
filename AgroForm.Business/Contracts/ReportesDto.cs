@@ -257,6 +257,16 @@ namespace AgroForm.Business.Contracts
         public decimal? MargenEstimadoUSD { get; set; }
         public decimal? RentabilidadProyectada { get; set; }
 
+        // Ingresos reales por ventas de grano (sin anuladas)
+        public bool VentasDisponibles { get; set; }
+        public decimal ToneladasVendidas { get; set; }
+        public int CantidadVentas { get; set; }
+        public decimal? IngresoRealARS { get; set; }
+        public decimal? IngresoRealUSD { get; set; }
+        public decimal? MargenRealARS { get; set; }
+        public decimal? MargenRealUSD { get; set; }
+        public decimal? RentabilidadReal { get; set; }
+
         /// <summary>
         /// Indica si existe precio de grano configurado para todos los cultivos
         /// con cosecha del reporte.

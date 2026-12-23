@@ -53,7 +53,8 @@ namespace AgroForm.Tests.Integration
                 NullLogger<ActividadService>.Instance,
                 userContext.Object,
                 new UnitOfWork(context),
-                context);
+                context,
+                Mock.Of<IStockService>());
 
             var result = await service.GetLaboresByAsync();
 
@@ -92,7 +93,8 @@ namespace AgroForm.Tests.Integration
                 NullLogger<ActividadService>.Instance,
                 userContext.Object,
                 new UnitOfWork(context),
-                context);
+                context,
+                Mock.Of<IStockService>());
 
             var result = await service.GetLaboresByAsync(idLote: 999);
 

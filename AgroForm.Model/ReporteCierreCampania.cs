@@ -43,6 +43,15 @@ namespace AgroForm.Model
         public bool MargenDisponible { get; set; }
         public string? MensajeMargen { get; set; }
 
+        // Ingresos reales por ventas de grano de la campaña (sin anuladas)
+        public decimal ToneladasVendidas { get; set; }
+        public int CantidadVentas { get; set; }
+        public decimal? IngresoRealARS { get; set; }
+        public decimal? IngresoRealUSD { get; set; }
+        public decimal? MargenRealARS { get; set; }
+        public decimal? MargenRealUSD { get; set; }
+        public decimal? RentabilidadReal { get; set; }
+
 
         // Cantidad de labores por tipo
         public decimal AnalisisSueloArs { get; set; }

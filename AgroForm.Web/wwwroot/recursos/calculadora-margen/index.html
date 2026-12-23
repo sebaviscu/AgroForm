@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Calculadora de margen y costo por hectárea | RindeCampo</title>
+    <meta name="description" content="Calculadora gratuita para estimar producción, ingreso, costo por hectárea y margen agrícola. Cálculo local en tu navegador, sin enviar datos." />
+    <meta name="robots" content="index, follow" />
+    <meta name="author" content="RindeCampo" />
+    <link rel="canonical" href="https://www.rindecampo.com.ar/recursos/calculadora-margen/" />
+    <meta property="og:locale" content="es_AR" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="RindeCampo" />
+    <meta property="og:title" content="Calculadora de margen y costo por hectárea | RindeCampo" />
+    <meta property="og:description" content="Calculadora gratuita para estimar producción, ingreso, costo por hectárea y margen agrícola. Cálculo local en tu navegador, sin enviar datos." />
+    <meta property="og:url" content="https://www.rindecampo.com.ar/recursos/calculadora-margen/" />
+    <meta property="og:image" content="https://www.rindecampo.com.ar/images/logo.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Calculadora de margen y costo por hectárea | RindeCampo" />
+    <meta name="twitter:description" content="Calculadora gratuita para estimar producción, ingreso, costo por hectárea y margen agrícola. Cálculo local en tu navegador, sin enviar datos." />
+    <meta name="twitter:image" content="https://www.rindecampo.com.ar/images/logo.png" />
+    <meta name="theme-color" content="#198754" />
+    <link rel="icon" href="/images/favicon.ico" type="image/x-icon" />
+    <link rel="apple-touch-icon" href="/images/android-launchericon-180x180.png" />
+    <link rel="manifest" href="/manifest.json" />
+    <link href="/lib/bootstrap/5.3.9/bootstrap.min.css" rel="stylesheet" />
+    <link rel="stylesheet" href="/lib/phosphor-icons/2.1.2/style.css" />
+    <link rel="stylesheet" href="/css/landing.css?v=2026-12-23" />
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "BreadcrumbList",
+      "@id": "https://www.rindecampo.com.ar/recursos/calculadora-margen/#breadcrumb",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Inicio",
+          "item": "https://www.rindecampo.com.ar/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Recursos",
+          "item": "https://www.rindecampo.com.ar/recursos/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "Calculadora de margen",
+          "item": "https://www.rindecampo.com.ar/recursos/calculadora-margen/"
+        }
+      ]
+    },
+    {
+      "@type": "WebPage",
+      "@id": "https://www.rindecampo.com.ar/recursos/calculadora-margen/#webpage",
+      "url": "https://www.rindecampo.com.ar/recursos/calculadora-margen/",
+      "name": "Calculadora de margen y costo por hectárea | RindeCampo",
+      "description": "Calculadora gratuita para estimar producción, ingreso, costo por hectárea y margen agrícola. Cálculo local en tu navegador, sin enviar datos.",
+      "inLanguage": "es-AR",
+      "isPartOf": {
+        "@id": "https://www.rindecampo.com.ar/#website"
+      },
+      "about": {
+        "@id": "https://www.rindecampo.com.ar/#software"
+      },
+      "publisher": {
+        "@id": "https://www.rindecampo.com.ar/#organizacion"
+      }
+    },
+    {
+      "@type": "FAQPage",
+      "@id": "https://www.rindecampo.com.ar/recursos/calculadora-margen/#preguntas",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "¿Los datos que cargo en la calculadora se envían a algún servidor?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "No. La calculadora funciona íntegramente en tu navegador con JavaScript local. Los valores que ingresás no se envían a RindeCampo ni a terceros."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "¿Qué fórmula usa la calculadora?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Multiplica superficie por rinde para obtener la producción estimada; multiplica producción por precio de grano para el ingreso; y resta el costo total al ingreso para obtener el margen. También calcula costo por hectárea, costo por tonelada y porcentaje de margen sobre ingreso."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "¿La calculadora incluye impuestos, fletes o comercialización?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "No. Es una estimación orientativa con los valores que cargás. No incluye automáticamente impuestos, retenciones, fletes, comercialización, costos financieros ni inflación."
+          }
+        }
+      ]
+    }
+  ]
+}
+    </script>
+</head>
+<body>
+<header>
+  <nav class="navbar navbar-expand-lg navbar-light bg-white fixed-top landing-navbar shadow-sm" aria-label="Navegación principal">
+    <div class="container">
+      <a class="navbar-brand fw-bold d-flex align-items-center" href="/" aria-label="RindeCampo - Inicio">
+        <img src="/images/logo.png" alt="Logo de RindeCampo" height="36" class="me-2" />
+        <span>RindeCampo</span>
+      </a>
+      <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Abrir menú">
+        <span class="navbar-toggler-icon"></span>
+      </button>
+      <div class="collapse navbar-collapse justify-content-end" id="navbarNav">
+        <ul class="navbar-nav align-items-lg-center gap-lg-2">
+          <li class="nav-item"><a class="nav-link" href="/funcionalidades/">Funcionalidades</a></li>
+          <li class="nav-item"><a class="nav-link" href="/precios/">Precios</a></li>
+          <li class="nav-item"><a class="nav-link" href="/recursos/">Recursos</a></li>
+          <li class="nav-item"><a class="nav-link" href="/guias/">Guías</a></li>
+          <li class="nav-item"><a class="nav-link" href="/glosario/">Glosario</a></li>
+          <li class="nav-item"><a class="btn btn-outline-success rounded-pill px-3" href="/Access/Login">Ingresar</a></li>
+          <li class="nav-item"><a class="btn btn-success rounded-pill px-3" href="/Access/Registro">Probar gratis</a></li>
+        </ul>
+      </div>
+    </div>
+  </nav>
+</header>
+<main id="contenido">
+<nav class="page-breadcrumb" aria-label="Migas de pan">
+  <div class="container">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="/">Inicio</a></li>
+        <li class="breadcrumb-item"><a href="/recursos/">Recursos</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Calculadora de margen</li>
+    </ol>
+  </div>
+</nav>
+<section class="page-hero text-white">
+  <div class="container py-4">
+    <div class="row">
+      <div class="col-lg-9">
+        <span class="hero-badge mb-2 d-inline-block">Cálculo local · Sin envío de datos</span>
+        <span class="section-kicker section-kicker-light d-block">Herramienta gratuita</span>
+        <h1 class="mb-3">Calculadora de margen y costo por hectárea</h1>
+        <p class="lead mb-4">Hacé una estimación rápida de producción, ingreso, costo por hectárea y margen con tus propios números. Todo se calcula en tu navegador.</p>
+        <div class="d-flex flex-column flex-sm-row flex-wrap gap-2"><a href="#calculadora" class="btn btn-light btn-lg rounded-pill px-4 fw-semibold text-success">Ir a la calculadora</a>
+          <a href="/guias/cierre-de-campana/" class="btn btn-outline-light btn-lg rounded-pill px-4">Leer la guía de cierre</a></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="py-5 bg-white" id="calculadora">
+  <div class="container">
+    <div class="row g-4">
+      <div class="col-lg-7">
+        <span class="section-kicker">Estimación rápida</span>
+        <h2 class="fw-bold mb-3">Cargá tus datos</h2>
+        <form id="calculadoraMargenForm" class="calc-form" novalidate>
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label" for="calcSuperficie">Superficie (ha)</label>
+              <input class="form-control" id="calcSuperficie" name="superficie" type="text" inputmode="decimal" placeholder="Ej.: 100" autocomplete="off" required />
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="calcRinde">Rinde estimado (tn/ha)</label>
+              <input class="form-control" id="calcRinde" name="rinde" type="text" inputmode="decimal" placeholder="Ej.: 4,2" autocomplete="off" required />
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="calcPrecio">Precio de grano ($/tn)</label>
+              <input class="form-control" id="calcPrecio" name="precio" type="text" inputmode="decimal" placeholder="Ej.: 350000" autocomplete="off" required />
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="calcCosto">Costo total ($)</label>
+              <input class="form-control" id="calcCosto" name="costo" type="text" inputmode="decimal" placeholder="Ej.: 120000000" autocomplete="off" required />
+            </div>
+          </div>
+          <p class="form-text mt-3">Usá coma para decimales (ej.: 3,5) y punto para miles (ej.: 1.200.000). Los importes se expresan en la misma moneda que el precio de grano.</p>
+          <div class="d-flex flex-column flex-sm-row gap-2">
+            <button type="submit" class="btn btn-success rounded-pill px-4 fw-semibold">Calcular margen</button>
+            <button type="reset" class="btn btn-outline-secondary rounded-pill px-4">Limpiar</button>
+          </div>
+          <div id="calcError" class="calc-error" role="alert" hidden></div>
+        </form>
+        <div id="calcResults" class="calc-results" aria-live="polite" hidden>
+          <h3 class="h5 fw-bold mb-3">Resultados estimados</h3>
+          <dl class="row g-3 mb-0 calc-grid">
+            <div class="col-sm-6 col-lg-4">
+              <dt>Producción estimada</dt>
+              <dd><span id="calcProduccion">—</span> tn</dd>
+            </div>
+            <div class="col-sm-6 col-lg-4">
+              <dt>Ingreso estimado</dt>
+              <dd><span id="calcIngreso">—</span></dd>
+            </div>
+            <div class="col-sm-6 col-lg-4">
+              <dt>Costo por hectárea</dt>
+              <dd><span id="calcCostoHa">—</span></dd>
+            </div>
+            <div class="col-sm-6 col-lg-4">
+              <dt>Costo por tonelada</dt>
+              <dd><span id="calcCostoTn">—</span></dd>
+            </div>
+            <div class="col-sm-6 col-lg-4">
+              <dt>Margen estimado</dt>
+              <dd><span id="calcMargen">—</span></dd>
+            </div>
+            <div class="col-sm-6 col-lg-4">
+              <dt>Margen por hectárea</dt>
+              <dd><span id="calcMargenHa">—</span></dd>
+            </div>
+            <div class="col-sm-6 col-lg-4">
+              <dt>Margen sobre ingreso</dt>
+              <dd><span id="calcMargenPct">—</span> %</dd>
+            </div>
+          </dl>
+          <p class="small text-muted mt-3 mb-0">Estimación orientativa con los datos ingresados. No incluye impuestos, retenciones, fletes, comercialización ni costos financieros no cargados.</p>
+        </div>
+        <noscript>
+          <div class="alert alert-warning mt-3" role="note">La calculadora necesita JavaScript local habilitado en tu navegador. No envía datos a ningún servidor.</div>
+        </noscript>
+      </div>
+      <div class="col-lg-5">
+        <div class="card landing-card border-0 shadow-sm mb-4">
+          <div class="card-body">
+            <h2 class="h5 fw-bold mb-3">Cómo se calcula</h2>
+            <ul class="small text-muted mb-0">
+              <li><strong>Producción (tn)</strong> = superficie (ha) × rinde (tn/ha).</li>
+              <li><strong>Ingreso estimado</strong> = producción × precio de grano.</li>
+              <li><strong>Costo por hectárea</strong> = costo total ÷ superficie.</li>
+              <li><strong>Costo por tonelada</strong> = costo total ÷ producción.</li>
+              <li><strong>Margen estimado</strong> = ingreso − costo total.</li>
+              <li><strong>Margen por hectárea</strong> = margen ÷ superficie.</li>
+              <li><strong>Margen sobre ingreso</strong> = margen ÷ ingreso × 100.</li>
+            </ul>
+          </div>
+        </div>
+        <div class="card sidebar-card border-0 shadow-sm">
+  <div class="card-body">
+    <h2 class="h5 fw-bold mb-3">Para seguir leyendo</h2>
+    <ul class="list-unstyled mb-0 sidebar-links">
+      <li><a href="/guias/cierre-de-campana/"><i class="ph ph-book-open me-1"></i>Guía de cierre de campaña</a></li>
+      <li><a href="/blog/como-calcular-costo-por-hectarea/"><i class="ph ph-article me-1"></i>Cómo calcular el costo por hectárea</a></li>
+      <li><a href="/blog/precio-de-grano-y-margen/"><i class="ph ph-article me-1"></i>Precio de grano y margen estimado</a></li>
+      <li><a href="/funcionalidades/precio-grano/"><i class="ph ph-currency-circle-dollar me-1"></i>Precio de grano en RindeCampo</a></li>
+      <li><a href="/glosario/"><i class="ph ph-book-bookmark me-1"></i>Glosario agrícola</a></li>
+    </ul>
+  </div>
+</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="py-5 bg-light">
+  <div class="container">
+    <div class="row justify-content-center">
+      <div class="col-lg-9 prose">
+        <h2 class="fw-bold">Qué tener en cuenta antes de decidir</h2>
+        <p>
+          El margen estimado sirve para ordenar la conversación, no para reemplazar un análisis financiero completo.
+          Revisá que el costo total incluya todas las labores, insumos y gastos que correspondan, que el rinde sea
+          realista y que el precio de grano esté en la misma moneda que los costos.
+        </p>
+        <p class="mb-0">
+          Si querés guardar el cálculo junto con tus labores y cosechas, RindeCampo permite configurar el precio de
+          grano por campaña o cultivo y muestra el margen en el <a href="/funcionalidades/cierre-de-campana/">cierre de
+          campaña</a>. También podés probar la <a href="/Access/Registro">beta gratuita</a>.
+        </p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="py-5 bg-white" id="preguntas">
+  <div class="container">
+    <div class="text-center mb-5">
+      <span class="section-kicker">Preguntas frecuentes</span>
+      <h2 class="fw-bold">Sobre la calculadora</h2>
+    </div>
+    <div class="row justify-content-center">
+      <div class="col-lg-9">
+        <div class="accordion" id="faqCalculadora">
+      <div class="accordion-item">
+        <h3 class="accordion-header" id="faqCalculadora-h0">
+          <button class="accordion-button" type="button" data-bs-toggle="collapse" data-bs-target="#faqCalculadora-c0" aria-expanded="true" aria-controls="faqCalculadora-c0">¿Los datos que cargo en la calculadora se envían a algún servidor?</button>
+        </h3>
+        <div id="faqCalculadora-c0" class="accordion-collapse collapse show" aria-labelledby="faqCalculadora-h0" data-bs-parent="#faqCalculadora">
+          <div class="accordion-body">No. La calculadora funciona íntegramente en tu navegador con JavaScript local. Los valores que ingresás no se envían a RindeCampo ni a terceros.</div>
+        </div>
+      </div>
+      <div class="accordion-item">
+        <h3 class="accordion-header" id="faqCalculadora-h1">
+          <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faqCalculadora-c1" aria-expanded="false" aria-controls="faqCalculadora-c1">¿Qué fórmula usa la calculadora?</button>
+        </h3>
+        <div id="faqCalculadora-c1" class="accordion-collapse collapse" aria-labelledby="faqCalculadora-h1" data-bs-parent="#faqCalculadora">
+          <div class="accordion-body">Multiplica superficie por rinde para obtener la producción estimada; multiplica producción por precio de grano para el ingreso; y resta el costo total al ingreso para obtener el margen. También calcula costo por hectárea, costo por tonelada y porcentaje de margen sobre ingreso.</div>
+        </div>
+      </div>
+      <div class="accordion-item">
+        <h3 class="accordion-header" id="faqCalculadora-h2">
+          <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faqCalculadora-c2" aria-expanded="false" aria-controls="faqCalculadora-c2">¿La calculadora incluye impuestos, fletes o comercialización?</button>
+        </h3>
+        <div id="faqCalculadora-c2" class="accordion-collapse collapse" aria-labelledby="faqCalculadora-h2" data-bs-parent="#faqCalculadora">
+          <div class="accordion-body">No. Es una estimación orientativa con los valores que cargás. No incluye automáticamente impuestos, retenciones, fletes, comercialización, costos financieros ni inflación.</div>
+        </div>
+      </div>
+    </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="py-5 cta-final text-white">
+  <div class="container text-center">
+    <h2 class="fw-bold mb-3">Guardá tus números en RindeCampo</h2>
+    <p class="lead mb-4">Creá tu cuenta gratis en beta y llevá labores, gastos y margen al cierre de campaña.</p>
+    <div class="d-flex flex-column flex-sm-row justify-content-center gap-2">
+      <a href="/Access/Registro" class="btn btn-light btn-lg rounded-pill px-4 fw-semibold text-success">Crear cuenta gratis</a>
+      <a href="mailto:hola@rindecampo.com.ar?subject=Consulta%20sobre%20RindeCampo" class="btn btn-outline-light btn-lg rounded-pill px-4">Contacto</a>
+    </div>
+    
+  </div>
+</section>
+</main>
+<footer class="bg-dark text-white py-4">
+  <div class="container">
+    <div class="row g-4">
+      <div class="col-lg-4 d-flex align-items-start">
+        <img src="/images/logo.png" alt="Logo de RindeCampo" height="32" class="me-2" />
+        <div>
+          <div class="fw-bold">RindeCampo</div>
+          <small class="text-white-50">Gestión de labores y cierre de campaña agrícola. Hecho en Argentina.</small>
+        </div>
+      </div>
+      <div class="col-6 col-lg-2">
+        <div class="fw-semibold mb-2">Producto</div>
+        <ul class="list-unstyled small mb-0 footer-links">
+          <li><a class="link-light text-decoration-none" href="/funcionalidades/">Funcionalidades</a></li>
+          <li><a class="link-light text-decoration-none" href="/precios/">Planes y precios</a></li>
+          <li><a class="link-light text-decoration-none" href="/funcionalidades/cierre-de-campana/">Cierre de campaña</a></li>
+          <li><a class="link-light text-decoration-none" href="/funcionalidades/carga-offline/">Carga offline</a></li>
+        </ul>
+      </div>
+      <div class="col-6 col-lg-2">
+        <div class="fw-semibold mb-2">Recursos</div>
+        <ul class="list-unstyled small mb-0 footer-links">
+          <li><a class="link-light text-decoration-none" href="/recursos/">Centro de recursos</a></li>
+          <li><a class="link-light text-decoration-none" href="/guias/">Guías</a></li>
+          <li><a class="link-light text-decoration-none" href="/recursos/calculadora-margen/">Calculadora de margen</a></li>
+          <li><a class="link-light text-decoration-none" href="/glosario/">Glosario</a></li>
+          <li><a class="link-light text-decoration-none" href="/blog/">Blog</a></li>
+        </ul>
+      </div>
+      <div class="col-6 col-lg-2">
+        <div class="fw-semibold mb-2">Perfiles</div>
+        <ul class="list-unstyled small mb-0 footer-links">
+          <li><a class="link-light text-decoration-none" href="/casos/asesores/">Para asesores</a></li>
+          <li><a class="link-light text-decoration-none" href="/casos/productores/">Para productores</a></li>
+          <li><a class="link-light text-decoration-none" href="/comparativas/excel/">vs Excel y cuaderno</a></li>
+          <li><a class="link-light text-decoration-none" href="/ia/">Resumen para IA</a></li>
+        </ul>
+      </div>
+      <div class="col-6 col-lg-2">
+        <div class="fw-semibold mb-2">RindeCampo</div>
+        <ul class="list-unstyled small mb-0 footer-links">
+          <li><a class="link-light text-decoration-none" href="/">Inicio</a></li>
+          <li><a class="link-light text-decoration-none" href="/Access/Registro">Crear cuenta</a></li>
+          <li><a class="link-light text-decoration-none" href="/Access/Login">Ingresar</a></li>
+          <li><a class="link-light text-decoration-none" href="/privacidad.html">Privacidad</a></li>
+          <li><a class="link-light text-decoration-none" href="mailto:hola@rindecampo.com.ar">Contacto</a></li>
+        </ul>
+      </div>
+    </div>
+    <hr class="border-secondary my-3" />
+    <div class="d-flex flex-column flex-md-row justify-content-between small text-white-50 gap-2">
+      <span>&copy; 2026 RindeCampo. Hecho en Argentina.</span>
+      <span>Precios y límites de referencia en beta; los planes pagos están en preparación.</span>
+    </div>
+  </div>
+</footer>
+<script src="/lib/bootstrap/5.3.9/bootstrap.bundle.min.js"></script>
+<script src="/js/public/calculadora-margen.js?v=2026-12-23" defer></script>
+</body>
+</html>

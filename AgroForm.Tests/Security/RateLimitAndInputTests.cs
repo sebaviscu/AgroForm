@@ -195,6 +195,20 @@ namespace AgroForm.Tests.Security
                 lease.Dispose();
         }
 
+        [Fact]
+        public void RateLimitPolicies_PortalParticionaPorIpYTokenSinExponerToken()
+        {
+            var conToken = new DefaultHttpContext();
+            conToken.Connection.RemoteIpAddress = IPAddress.Parse("10.2.3.4");
+            conToken.Request.RouteValues["token"] = "token-super-secreto";
+            var particion = RateLimitPolicies.PartitionPortal(conToken);
+            Assert.StartsWith("portal:10.2.3.4:", particion.PartitionKey);
+            Assert.DoesNotContain("token-super-secreto", particion.PartitionKey);
+
+            var sinDatos = new DefaultHttpContext();
+            Assert.Equal("portal:anon:sin-token", RateLimitPolicies.PartitionPortal(sinDatos).PartitionKey);
+        }
+
         private static DefaultHttpContext CrearContextoConConfig(string? apiKey)
         {
             var valores = new Dictionary<string, string?>();

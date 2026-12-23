@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Carga offline desde el celular (PWA) | RindeCampo</title>
+    <meta name="description" content="Registrá labores y gastos sin señal con la PWA de RindeCampo y sincronizá al recuperar conexión con cola local idempotente. Disponible en beta." />
+    <meta name="robots" content="index, follow" />
+    <meta name="author" content="RindeCampo" />
+    <link rel="canonical" href="https://www.rindecampo.com.ar/funcionalidades/carga-offline/" />
+    <meta property="og:locale" content="es_AR" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="RindeCampo" />
+    <meta property="og:title" content="Carga offline desde el celular (PWA) | RindeCampo" />
+    <meta property="og:description" content="Registrá labores y gastos sin señal con la PWA de RindeCampo y sincronizá al recuperar conexión con cola local idempotente. Disponible en beta." />
+    <meta property="og:url" content="https://www.rindecampo.com.ar/funcionalidades/carga-offline/" />
+    <meta property="og:image" content="https://www.rindecampo.com.ar/images/logo.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Carga offline desde el celular (PWA) | RindeCampo" />
+    <meta name="twitter:description" content="Registrá labores y gastos sin señal con la PWA de RindeCampo y sincronizá al recuperar conexión con cola local idempotente. Disponible en beta." />
+    <meta name="twitter:image" content="https://www.rindecampo.com.ar/images/logo.png" />
+    <meta name="theme-color" content="#198754" />
+    <link rel="icon" href="/images/favicon.ico" type="image/x-icon" />
+    <link rel="apple-touch-icon" href="/images/android-launchericon-180x180.png" />
+    <link rel="manifest" href="/manifest.json" />
+    <link href="/lib/bootstrap/5.3.9/bootstrap.min.css" rel="stylesheet" />
+    <link rel="stylesheet" href="/lib/phosphor-icons/2.1.2/style.css" />
+    <link rel="stylesheet" href="/css/landing.css?v=2026-12-23" />
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "BreadcrumbList",
+      "@id": "https://www.rindecampo.com.ar/funcionalidades/carga-offline/#breadcrumb",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Inicio",
+          "item": "https://www.rindecampo.com.ar/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Funcionalidades",
+          "item": "https://www.rindecampo.com.ar/funcionalidades/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "Carga offline",
+          "item": "https://www.rindecampo.com.ar/funcionalidades/carga-offline/"
+        }
+      ]
+    },
+    {
+      "@type": "WebPage",
+      "@id": "https://www.rindecampo.com.ar/funcionalidades/carga-offline/#webpage",
+      "url": "https://www.rindecampo.com.ar/funcionalidades/carga-offline/",
+      "name": "Carga offline desde el celular (PWA) | RindeCampo",
+      "description": "Registrá labores y gastos sin señal con la PWA de RindeCampo y sincronizá al recuperar conexión con cola local idempotente. Disponible en beta.",
+      "inLanguage": "es-AR",
+      "isPartOf": {
+        "@id": "https://www.rindecampo.com.ar/#website"
+      },
+      "about": {
+        "@id": "https://www.rindecampo.com.ar/#software"
+      },
+      "publisher": {
+        "@id": "https://www.rindecampo.com.ar/#organizacion"
+      }
+    },
+    {
+      "@type": "FAQPage",
+      "@id": "https://www.rindecampo.com.ar/funcionalidades/carga-offline/#preguntas",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "¿RindeCampo funciona sin conexión?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Sí. La carga móvil/offline (PWA) permite registrar labores y gastos desde el celular sin señal y sincronizarlos al recuperar la conexión."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "¿Tengo que instalar una app nativa?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "No. RindeCampo se usa como PWA desde el navegador del celular. No es una app nativa de tienda y no requiere descargar un instalador."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "¿Qué pasa si se corta la señal mientras cargo?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "La operación queda en una cola local en tu dispositivo y se sincroniza cuando vuelve la conexión. La cola es idempotente para evitar duplicados al reintentar."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "¿Puedo cargar cualquier tipo de labor sin conexión?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "La carga offline está pensada para labores y gastos de la campaña. Antes de usarla en una operación crítica, verificá en tu cuenta que la pantalla de carga offline esté habilitada para tu rol."
+          }
+        }
+      ]
+    }
+  ]
+}
+    </script>
+</head>
+<body>
+<header>
+  <nav class="navbar navbar-expand-lg navbar-light bg-white fixed-top landing-navbar shadow-sm" aria-label="Navegación principal">
+    <div class="container">
+      <a class="navbar-brand fw-bold d-flex align-items-center" href="/" aria-label="RindeCampo - Inicio">
+        <img src="/images/logo.png" alt="Logo de RindeCampo" height="36" class="me-2" />
+        <span>RindeCampo</span>
+      </a>
+      <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Abrir menú">
+        <span class="navbar-toggler-icon"></span>
+      </button>
+      <div class="collapse navbar-collapse justify-content-end" id="navbarNav">
+        <ul class="navbar-nav align-items-lg-center gap-lg-2">
+          <li class="nav-item"><a class="nav-link" href="/funcionalidades/">Funcionalidades</a></li>
+          <li class="nav-item"><a class="nav-link" href="/precios/">Precios</a></li>
+          <li class="nav-item"><a class="nav-link" href="/recursos/">Recursos</a></li>
+          <li class="nav-item"><a class="nav-link" href="/guias/">Guías</a></li>
+          <li class="nav-item"><a class="nav-link" href="/glosario/">Glosario</a></li>
+          <li class="nav-item"><a class="btn btn-outline-success rounded-pill px-3" href="/Access/Login">Ingresar</a></li>
+          <li class="nav-item"><a class="btn btn-success rounded-pill px-3" href="/Access/Registro">Probar gratis</a></li>
+        </ul>
+      </div>
+    </div>
+  </nav>
+</header>
+<main id="contenido">
+<nav class="page-breadcrumb" aria-label="Migas de pan">
+  <div class="container">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="/">Inicio</a></li>
+        <li class="breadcrumb-item"><a href="/funcionalidades/">Funcionalidades</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Carga offline</li>
+    </ol>
+  </div>
+</nav>
+<section class="page-hero text-white">
+  <div class="container py-4">
+    <div class="row">
+      <div class="col-lg-9">
+        <span class="hero-badge mb-2 d-inline-block">Funcionalidad disponible en beta</span>
+        <span class="section-kicker section-kicker-light d-block">Carga offline (PWA)</span>
+        <h1 class="mb-3">Cargá labores y gastos sin señal desde el celular</h1>
+        <p class="lead mb-4">En el campo la señal no siempre acompaña. Con la PWA de RindeCampo registrás lo que hiciste sin conexión y lo sincronizás cuando vuelve la señal.</p>
+        <div class="d-flex flex-column flex-sm-row flex-wrap gap-2"><a href="/Access/Registro" class="btn btn-light btn-lg rounded-pill px-4 fw-semibold text-success">Probar la PWA en beta</a>
+          <a href="/funcionalidades/" class="btn btn-outline-light btn-lg rounded-pill px-4">Ver funcionalidades</a></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="py-5 bg-white">
+  <div class="container">
+    <div class="row g-4">
+      <div class="col-lg-8 prose">
+        <span class="section-kicker">Cómo funciona</span>
+        <h2 class="fw-bold">Tu registro de campo no depende de las barras de señal</h2>
+        <p>
+          RindeCampo es una PWA (aplicación web progresiva) pensada para usarse desde el celular en el lote. Si no hay
+          conexión, las labores y los gastos quedan guardados en una cola local del dispositivo y se envían cuando
+          recuperás la señal.
+        </p>
+        <h3>Qué podés hacer sin conexión</h3>
+        <ul>
+          <li>Registrar labores del lote y de la campaña.</li>
+          <li>Cargar gastos asociados a la campaña.</li>
+          <li>Dejar las operaciones pendientes y ver el estado de la cola local.</li>
+          <li>Sincronizar automáticamente al volver la conexión, sin duplicar registros.</li>
+        </ul>
+        <h3>Cola idempotente, sin duplicados</h3>
+        <p>
+          Cada operación pendiente tiene un identificador para que, si la sincronización se reintenta o se corta a mitad
+          de camino, no se cree dos veces la misma labor o el mismo gasto. La cola local se vacía a medida que el servidor
+          confirma cada operación.
+        </p>
+        <h3>Qué tenés que saber</h3>
+        <ul>
+          <li>Usá el navegador del celular con tu usuario habilitado; la pantalla de carga offline aparece según el rol.</li>
+          <li>La sincronización requiere volver a tener conexión en algún momento para reflejar los datos en el cierre.</li>
+          <li>No prometemos notificaciones push ni app nativa: la PWA funciona desde el navegador.</li>
+        </ul>
+        <p class="mb-0">
+          La carga offline se combina con el <a href="/funcionalidades/cierre-de-campana/">cierre de campaña en PDF</a>
+          y con el <a href="/funcionalidades/precio-grano/">precio de grano configurable</a>.
+        </p>
+      </div>
+      <div class="col-lg-4">
+        <div class="card sidebar-card border-0 shadow-sm">
+  <div class="card-body">
+    <h2 class="h5 fw-bold mb-3">Funciones relacionadas</h2>
+    <ul class="list-unstyled mb-0 sidebar-links">
+      <li><a href="/funcionalidades/cierre-de-campana/"><i class="ph ph-file-pdf me-1"></i>Cierre de campaña en PDF</a></li>
+      <li><a href="/funcionalidades/precio-grano/"><i class="ph ph-currency-circle-dollar me-1"></i>Precio de grano configurable</a></li>
+      <li><a href="/funcionalidades/importacion-campos/"><i class="ph ph-upload-simple me-1"></i>Importación de campos y lotes</a></li>
+      <li><a href="/guias/cierre-de-campana/"><i class="ph ph-book-open me-1"></i>Guía de cierre de campaña</a></li>
+      <li><a href="/ia/"><i class="ph ph-robot me-1"></i>Resumen para asistentes de IA</a></li>
+    </ul>
+  </div>
+</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="py-5 bg-light" id="preguntas">
+  <div class="container">
+    <div class="text-center mb-5">
+      <span class="section-kicker">Preguntas frecuentes</span>
+      <h2 class="fw-bold">Carga sin señal (PWA)</h2>
+    </div>
+    <div class="row justify-content-center">
+      <div class="col-lg-9">
+        <div class="accordion" id="faqOffline">
+      <div class="accordion-item">
+        <h3 class="accordion-header" id="faqOffline-h0">
+          <button class="accordion-button" type="button" data-bs-toggle="collapse" data-bs-target="#faqOffline-c0" aria-expanded="true" aria-controls="faqOffline-c0">¿RindeCampo funciona sin conexión?</button>
+        </h3>
+        <div id="faqOffline-c0" class="accordion-collapse collapse show" aria-labelledby="faqOffline-h0" data-bs-parent="#faqOffline">
+          <div class="accordion-body">Sí. La carga móvil/offline (PWA) permite registrar labores y gastos desde el celular sin señal y sincronizarlos al recuperar la conexión.</div>
+        </div>
+      </div>
+      <div class="accordion-item">
+        <h3 class="accordion-header" id="faqOffline-h1">
+          <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faqOffline-c1" aria-expanded="false" aria-controls="faqOffline-c1">¿Tengo que instalar una app nativa?</button>
+        </h3>
+        <div id="faqOffline-c1" class="accordion-collapse collapse" aria-labelledby="faqOffline-h1" data-bs-parent="#faqOffline">
+          <div class="accordion-body">No. RindeCampo se usa como PWA desde el navegador del celular. No es una app nativa de tienda y no requiere descargar un instalador.</div>
+        </div>
+      </div>
+      <div class="accordion-item">
+        <h3 class="accordion-header" id="faqOffline-h2">
+          <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faqOffline-c2" aria-expanded="false" aria-controls="faqOffline-c2">¿Qué pasa si se corta la señal mientras cargo?</button>
+        </h3>
+        <div id="faqOffline-c2" class="accordion-collapse collapse" aria-labelledby="faqOffline-h2" data-bs-parent="#faqOffline">
+          <div class="accordion-body">La operación queda en una cola local en tu dispositivo y se sincroniza cuando vuelve la conexión. La cola es idempotente para evitar duplicados al reintentar.</div>
+        </div>
+      </div>
+      <div class="accordion-item">
+        <h3 class="accordion-header" id="faqOffline-h3">
+          <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faqOffline-c3" aria-expanded="false" aria-controls="faqOffline-c3">¿Puedo cargar cualquier tipo de labor sin conexión?</button>
+        </h3>
+        <div id="faqOffline-c3" class="accordion-collapse collapse" aria-labelledby="faqOffline-h3" data-bs-parent="#faqOffline">
+          <div class="accordion-body">La carga offline está pensada para labores y gastos de la campaña. Antes de usarla en una operación crítica, verificá en tu cuenta que la pantalla de carga offline esté habilitada para tu rol.</div>
+        </div>
+      </div>
+    </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="py-5 cta-final text-white">
+  <div class="container text-center">
+    <h2 class="fw-bold mb-3">Probá la carga offline en tu campo</h2>
+    <p class="lead mb-4">Creá tu cuenta gratis en beta y usá RindeCampo desde el celular, incluso sin señal.</p>
+    <div class="d-flex flex-column flex-sm-row justify-content-center gap-2">
+      <a href="/Access/Registro" class="btn btn-light btn-lg rounded-pill px-4 fw-semibold text-success">Crear cuenta gratis</a>
+      <a href="mailto:hola@rindecampo.com.ar?subject=Consulta%20sobre%20RindeCampo" class="btn btn-outline-light btn-lg rounded-pill px-4">Contacto</a>
+    </div>
+    
+  </div>
+</section>
+</main>
+<footer class="bg-dark text-white py-4">
+  <div class="container">
+    <div class="row g-4">
+      <div class="col-lg-4 d-flex align-items-start">
+        <img src="/images/logo.png" alt="Logo de RindeCampo" height="32" class="me-2" />
+        <div>
+          <div class="fw-bold">RindeCampo</div>
+          <small class="text-white-50">Gestión de labores y cierre de campaña agrícola. Hecho en Argentina.</small>
+        </div>
+      </div>
+      <div class="col-6 col-lg-2">
+        <div class="fw-semibold mb-2">Producto</div>
+        <ul class="list-unstyled small mb-0 footer-links">
+          <li><a class="link-light text-decoration-none" href="/funcionalidades/">Funcionalidades</a></li>
+          <li><a class="link-light text-decoration-none" href="/precios/">Planes y precios</a></li>
+          <li><a class="link-light text-decoration-none" href="/funcionalidades/cierre-de-campana/">Cierre de campaña</a></li>
+          <li><a class="link-light text-decoration-none" href="/funcionalidades/carga-offline/">Carga offline</a></li>
+        </ul>
+      </div>
+      <div class="col-6 col-lg-2">
+        <div class="fw-semibold mb-2">Recursos</div>
+        <ul class="list-unstyled small mb-0 footer-links">
+          <li><a class="link-light text-decoration-none" href="/recursos/">Centro de recursos</a></li>
+          <li><a class="link-light text-decoration-none" href="/guias/">Guías</a></li>
+          <li><a class="link-light text-decoration-none" href="/recursos/calculadora-margen/">Calculadora de margen</a></li>
+          <li><a class="link-light text-decoration-none" href="/glosario/">Glosario</a></li>
+          <li><a class="link-light text-decoration-none" href="/blog/">Blog</a></li>
+        </ul>
+      </div>
+      <div class="col-6 col-lg-2">
+        <div class="fw-semibold mb-2">Perfiles</div>
+        <ul class="list-unstyled small mb-0 footer-links">
+          <li><a class="link-light text-decoration-none" href="/casos/asesores/">Para asesores</a></li>
+          <li><a class="link-light text-decoration-none" href="/casos/productores/">Para productores</a></li>
+          <li><a class="link-light text-decoration-none" href="/comparativas/excel/">vs Excel y cuaderno</a></li>
+          <li><a class="link-light text-decoration-none" href="/ia/">Resumen para IA</a></li>
+        </ul>
+      </div>
+      <div class="col-6 col-lg-2">
+        <div class="fw-semibold mb-2">RindeCampo</div>
+        <ul class="list-unstyled small mb-0 footer-links">
+          <li><a class="link-light text-decoration-none" href="/">Inicio</a></li>
+          <li><a class="link-light text-decoration-none" href="/Access/Registro">Crear cuenta</a></li>
+          <li><a class="link-light text-decoration-none" href="/Access/Login">Ingresar</a></li>
+          <li><a class="link-light text-decoration-none" href="/privacidad.html">Privacidad</a></li>
+          <li><a class="link-light text-decoration-none" href="mailto:hola@rindecampo.com.ar">Contacto</a></li>
+        </ul>
+      </div>
+    </div>
+    <hr class="border-secondary my-3" />
+    <div class="d-flex flex-column flex-md-row justify-content-between small text-white-50 gap-2">
+      <span>&copy; 2026 RindeCampo. Hecho en Argentina.</span>
+      <span>Precios y límites de referencia en beta; los planes pagos están en preparación.</span>
+    </div>
+  </div>
+</footer>
+<script src="/lib/bootstrap/5.3.9/bootstrap.bundle.min.js"></script>
+</body>
+</html>

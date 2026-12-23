@@ -104,7 +104,8 @@ namespace AgroForm.Business.Services
             ITenantScopeAccessor tenantAccessor,
             IMemoryCache cache,
             ILogger logger,
-            DateTime? ahora = null)
+            DateTime? ahora = null,
+            ISuscripcionVigenciaService? suscripcionVigenciaService = null)
         {
             if (principal?.Identity?.IsAuthenticated != true)
                 return false;
@@ -164,6 +165,9 @@ namespace AgroForm.Business.Services
 
                     if (!usuario.IdLicencia.HasValue)
                         return new DatosSesionUsuario(true, usuario.Rol, false, null, false, false, null);
+
+                    if (suscripcionVigenciaService != null)
+                        await suscripcionVigenciaService.EvaluarLicenciaAsync(usuario.IdLicencia.Value);
 
                     var licenciaResult = await licenciaService.GetByIdAsync(usuario.IdLicencia.Value);
                     var licencia = licenciaResult.Success ? licenciaResult.Data : null;

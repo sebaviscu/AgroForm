@@ -178,12 +178,25 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.TokensUsuario TO agroform_app_role;
 GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.PreciosGrano TO agroform_app_role;
 GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.MarcasAsesor TO agroform_app_role;
 GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.ReportesCompartidos TO agroform_app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.SuscripcionesMercadoPago TO agroform_app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.PagosSuscripcion TO agroform_app_role;
 GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.Cultivos TO agroform_app_role;
 GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.Catalogos TO agroform_app_role;
 GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.EstadosFenologicos TO agroform_app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.Depositos TO agroform_app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.Productos TO agroform_app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.StockProductoDeposito TO agroform_app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.MovimientosStock TO agroform_app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.ComprasProducto TO agroform_app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.CompraProductoDetalle TO agroform_app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.VentasGrano TO agroform_app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.EnlacesPortalPublico TO agroform_app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.NotasLicencia TO agroform_app_role;
 
 -- Catálogos/configuración de sólo lectura para la aplicación.
 GRANT SELECT ON dbo.Licencias TO agroform_app_role;
+GRANT SELECT ON dbo.PlanesLicencia TO agroform_app_role;
+GRANT SELECT ON dbo.PreciosMercadoGrano TO agroform_app_role;
 GRANT SELECT ON dbo.Monedas TO agroform_app_role;
 GRANT SELECT ON dbo.TiposActividad TO agroform_app_role;
 GRANT SELECT ON dbo.UnidadesMedida TO agroform_app_role;
@@ -459,6 +472,17 @@ CREATE SECURITY POLICY dbo.TenantPolicy
     ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.MarcasAsesor,
     ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.ReportesCompartidos,
     ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.OperacionesIdempotentes,
+    ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.SuscripcionesMercadoPago,
+    ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.PagosSuscripcion,
+    ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.Depositos,
+    ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.Productos,
+    ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.StockProductoDeposito,
+    ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.MovimientosStock,
+    ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.ComprasProducto,
+    ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.CompraProductoDetalle,
+    ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.VentasGrano,
+    ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.EnlacesPortalPublico,
+    ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.NotasLicencia,
 
     -- Escrituras: ninguna fila puede nacer, quedar asignada ni borrarse
     -- fuera de la licencia de la sesión o de un scope de sistema.
@@ -561,7 +585,40 @@ CREATE SECURITY POLICY dbo.TenantPolicy
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.ReportesCompartidos BEFORE DELETE,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.OperacionesIdempotentes AFTER INSERT,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.OperacionesIdempotentes AFTER UPDATE,
-    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.OperacionesIdempotentes BEFORE DELETE
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.OperacionesIdempotentes BEFORE DELETE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.SuscripcionesMercadoPago AFTER INSERT,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.SuscripcionesMercadoPago AFTER UPDATE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.SuscripcionesMercadoPago BEFORE DELETE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.PagosSuscripcion AFTER INSERT,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.PagosSuscripcion AFTER UPDATE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.PagosSuscripcion BEFORE DELETE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.Depositos AFTER INSERT,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.Depositos AFTER UPDATE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.Depositos BEFORE DELETE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.Productos AFTER INSERT,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.Productos AFTER UPDATE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.Productos BEFORE DELETE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.StockProductoDeposito AFTER INSERT,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.StockProductoDeposito AFTER UPDATE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.StockProductoDeposito BEFORE DELETE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.MovimientosStock AFTER INSERT,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.MovimientosStock AFTER UPDATE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.MovimientosStock BEFORE DELETE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.ComprasProducto AFTER INSERT,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.ComprasProducto AFTER UPDATE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.ComprasProducto BEFORE DELETE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.CompraProductoDetalle AFTER INSERT,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.CompraProductoDetalle AFTER UPDATE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.CompraProductoDetalle BEFORE DELETE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.VentasGrano AFTER INSERT,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.VentasGrano AFTER UPDATE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.VentasGrano BEFORE DELETE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.EnlacesPortalPublico AFTER INSERT,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.EnlacesPortalPublico AFTER UPDATE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.EnlacesPortalPublico BEFORE DELETE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.NotasLicencia AFTER INSERT,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.NotasLicencia AFTER UPDATE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.NotasLicencia BEFORE DELETE
     WITH (STATE = ON);
 GO
 

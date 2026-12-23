@@ -1,0 +1,233 @@
+@{
+    ViewData["Title"] = "Precios de mercado";
+    var rol = User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value ?? string.Empty;
+    var esAdmin = rol == ((int)AgroForm.Model.EnumClass.Roles.Administrador).ToString()
+        || rol == ((int)AgroForm.Model.EnumClass.Roles.SuperAdmin).ToString();
+}
+
+<div class="container-fluid" id="precioMercadoApp"
+     data-role="@rol"
+     data-es-admin="@(esAdmin ? "true" : "false")">
+    @Html.AntiForgeryToken()
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+        <div>
+            <h1 class="h3 fw-bold mb-1">
+                <i class="ph ph-chart-line-up text-success me-2"></i>Precios de mercado
+            </h1>
+            <p class="text-muted mb-0">Referencia de precios de granos (granos.ar) con pizarra, histórico, dólar y FAS teórico.</p>
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <a href="/PrecioGrano/Index" class="btn btn-outline-secondary btn-sm">
+                <i class="ph ph-currency-circle-dollar me-1"></i>Precios propios
+            </a>
+            <button type="button" id="btnRecargarPrecios" class="btn btn-outline-secondary btn-sm">
+                <i class="ph ph-arrows-clockwise me-1"></i>Recargar
+            </button>
+            <button type="button" id="btnActualizarPrecios" class="btn btn-primary btn-sm d-none">
+                <i class="ph ph-cloud-arrow-down me-1"></i><span id="btnActualizarPreciosTexto">Actualizar</span>
+            </button>
+        </div>
+    </div>
+
+    <div class="alert alert-light border small" role="note">
+        <i class="ph ph-info me-1"></i>
+        <span id="atribucionGlobal">Datos de mercado: granos.ar · Fecha del dato: se informa en cada sección · Verificar en fuente original. No es asesoramiento financiero.</span>
+        <a href="https://granos.ar" target="_blank" rel="noopener noreferrer" class="ms-2">Ver fuente (granos.ar)</a>
+    </div>
+
+    <div class="card shadow-sm mb-4">
+        <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <h6 class="mb-0 fw-semibold">
+                <i class="ph ph-table text-primary me-1"></i>Pizarra de granos
+            </h6>
+            <div class="d-flex flex-wrap align-items-center gap-3 small text-muted">
+                <span id="pizarraFecha">Fecha del dato: -</span>
+                <span id="pizarraActualizado"></span>
+                <span id="pizarraLoading" class="d-none">
+                    <span class="spinner-border spinner-border-sm text-primary" role="status" aria-hidden="true"></span>
+                    Cargando...
+                </span>
+            </div>
+        </div>
+        <div class="card-body">
+            <div id="pizarraError" class="alert alert-danger small d-none" role="alert"></div>
+            <div id="avisoDesactualizado" class="alert alert-warning small d-none" role="alert"></div>
+            <div class="table-responsive">
+                <table id="tblPizarra" class="table table-striped table-hover mb-2">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Cultivo</th>
+                            <th class="text-end">ARS por tonelada</th>
+                            <th class="text-end">USD por tonelada</th>
+                            <th class="text-end">Variación</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tbodyPizarra">
+                        <tr><td colspan="4" class="text-center text-muted">Cargando pizarra...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <p class="text-muted small mb-0" id="pizarraAtribucion">Datos de mercado: granos.ar · Verificar en fuente original. No es asesoramiento financiero.</p>
+        </div>
+    </div>
+
+    <div class="row g-4 mb-4">
+        <div class="col-lg-6">
+            <div class="card shadow-sm h-100">
+                <div class="card-header bg-white d-flex justify-content-between align-items-center gap-2">
+                    <h6 class="mb-0 fw-semibold">
+                        <i class="ph ph-currency-dollar text-success me-1"></i>Dólar de referencia
+                    </h6>
+                    <span id="dolarLoading" class="small text-muted d-none">
+                        <span class="spinner-border spinner-border-sm text-primary" role="status" aria-hidden="true"></span>
+                        Cargando...
+                    </span>
+                </div>
+                <div class="card-body">
+                    <div id="dolarError" class="alert alert-danger small d-none" role="alert"></div>
+                    <div id="dolarAviso" class="alert alert-warning small d-none" role="alert"></div>
+                    <div class="table-responsive">
+                        <table id="tblDolar" class="table table-sm table-striped mb-2">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Concepto</th>
+                                    <th class="text-end">Valor</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tbodyDolar">
+                                <tr><td colspan="2" class="text-center text-muted">Cargando cotización...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <p class="text-muted small mb-0" id="dolarAtribucion">Datos de mercado: granos.ar · Verificar en fuente original.</p>
+                    <p class="text-muted small mb-0" id="dolarActualizado"></p>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-6">
+            <div class="card shadow-sm h-100">
+                <div class="card-header bg-white d-flex justify-content-between align-items-center gap-2">
+                    <h6 class="mb-0 fw-semibold">
+                        <i class="ph ph-chart-bar text-primary me-1"></i>FAS teórico
+                    </h6>
+                    <div class="d-flex align-items-center gap-2 small text-muted">
+                        <span id="fasFecha"></span>
+                        <span id="fasLoading" class="d-none">
+                            <span class="spinner-border spinner-border-sm text-primary" role="status" aria-hidden="true"></span>
+                            Cargando...
+                        </span>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <div id="fasError" class="alert alert-danger small d-none" role="alert"></div>
+                    <div id="fasAviso" class="alert alert-warning small d-none" role="alert"></div>
+                    <div class="table-responsive">
+                        <table id="tblFas" class="table table-sm table-striped mb-2">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Cultivo</th>
+                                    <th class="text-end">FOB USD/tn</th>
+                                    <th class="text-end">FAS ARS/tn</th>
+                                    <th class="text-end">Var. FOB</th>
+                                    <th class="text-end">Var. FAS</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tbodyFas">
+                                <tr><td colspan="5" class="text-center text-muted">Cargando FAS teórico...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <p class="text-muted small mb-0">
+                        El FAS teórico es una estimación de referencia; no es una cotización de compra/venta. Verificar en la fuente original.
+                    </p>
+                    <p class="text-muted small mb-0" id="fasAtribucion">Datos de mercado: granos.ar · Verificar en fuente original.</p>
+                    <p class="text-muted small mb-0" id="fasActualizado"></p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card shadow-sm mb-4">
+        <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <h6 class="mb-0 fw-semibold">
+                <i class="ph ph-chart-line text-primary me-1"></i>Histórico de precios
+            </h6>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <label for="historicoCultivo" class="form-label small mb-0 fw-semibold">Cultivo</label>
+                <select id="historicoCultivo" class="form-select form-select-sm" style="width: auto;">
+                    <option value="soja">Soja</option>
+                    <option value="maiz">Maíz</option>
+                    <option value="trigo">Trigo</option>
+                    <option value="sorgo">Sorgo</option>
+                    <option value="girasol">Girasol</option>
+                </select>
+                <label for="historicoDias" class="form-label small mb-0 fw-semibold">Período</label>
+                <select id="historicoDias" class="form-select form-select-sm" style="width: auto;">
+                    <option value="30">30 días</option>
+                    <option value="90" selected>90 días</option>
+                    <option value="180">180 días</option>
+                    <option value="365">365 días</option>
+                </select>
+                <button type="button" id="btnConsultarHistorico" class="btn btn-primary btn-sm">
+                    <i class="ph ph-magnifying-glass me-1"></i>Consultar histórico
+                </button>
+                <span id="historicoLoading" class="small text-muted d-none">
+                    <span class="spinner-border spinner-border-sm text-primary" role="status" aria-hidden="true"></span>
+                    Consultando...
+                </span>
+            </div>
+        </div>
+        <div class="card-body">
+            <div id="historicoError" class="alert alert-danger small d-none" role="alert"></div>
+            <div id="historicoAviso" class="alert alert-warning small d-none" role="alert"></div>
+
+            <div class="row g-2 mb-3">
+                <div class="col-6 col-lg-3">
+                    <div class="border rounded p-2 h-100">
+                        <div class="small text-muted">Mínimo ARS/tn</div>
+                        <div class="fw-bold" id="historicoMin">-</div>
+                    </div>
+                </div>
+                <div class="col-6 col-lg-3">
+                    <div class="border rounded p-2 h-100">
+                        <div class="small text-muted">Máximo ARS/tn</div>
+                        <div class="fw-bold" id="historicoMax">-</div>
+                    </div>
+                </div>
+                <div class="col-6 col-lg-3">
+                    <div class="border rounded p-2 h-100">
+                        <div class="small text-muted">Promedio ARS/tn</div>
+                        <div class="fw-bold" id="historicoPromedio">-</div>
+                    </div>
+                </div>
+                <div class="col-6 col-lg-3">
+                    <div class="border rounded p-2 h-100">
+                        <div class="small text-muted">Último ARS/tn (<span id="historicoCantidad">0</span> datos)</div>
+                        <div class="fw-bold" id="historicoUltimo">-</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="table-responsive" style="max-height: 360px; overflow-y: auto;">
+                <table id="tblHistorico" class="table table-sm table-striped mb-2">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Fecha</th>
+                            <th class="text-end">Precio ARS/tn</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tbodyHistorico">
+                        <tr><td colspan="2" class="text-center text-muted">Consultando histórico...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <p class="text-muted small mb-0" id="historicoAtribucion">Datos de mercado: granos.ar · Verificar en fuente original. No es asesoramiento financiero.</p>
+            <p class="text-muted small mb-0" id="historicoActualizado"></p>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/views/precioMercado.js" asp-append-version="true"></script>
+}

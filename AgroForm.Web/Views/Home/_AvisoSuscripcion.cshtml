@@ -1,0 +1,30 @@
+@model List<AgroForm.Business.Contracts.AvisoSuscripcionDto>
+
+@if (Model != null && Model.Count > 0)
+{
+    <div class="alert alert-warning border-0 shadow-sm mb-4" role="alert" id="avisosSuscripcion">
+        <div class="d-flex flex-wrap align-items-start gap-3">
+            <i class="ph ph-warning-circle fs-4" aria-hidden="true"></i>
+            <div class="flex-grow-1">
+                <div class="fw-semibold mb-1">Avisos de tu suscripción</div>
+                @foreach (var aviso in Model)
+                {
+                    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+                        <div class="small">
+                            <span class="text-muted me-2">@aviso.FechaReferencia.ToString("dd/MM/yyyy")</span>
+                            <span>@aviso.Mensaje</span>
+                        </div>
+                        <div class="d-flex gap-2">
+                            <a href="/Plan/MiPlan" class="btn btn-sm btn-outline-success">Ver mi plan</a>
+                            <form method="post" action="/Notificacion/MarcarLeidaSuscripcion" class="d-inline">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@aviso.Id" />
+                                <button type="submit" class="btn btn-sm btn-outline-secondary">Entendido</button>
+                            </form>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+}

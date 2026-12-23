@@ -444,5 +444,44 @@ namespace AgroForm.Tests.Services
             var texto = ExtraerTextoCompleto(result.Data);
             Assert.Contains("ACOPIO", texto);
         }
+
+        [Fact]
+        public async Task GenerarPdfCierreCampaniaAsync_ConVentasReales_IncluyeSeccionDeIngresos()
+        {
+            var reporte = new ReporteCierreCampania
+            {
+                IdLicencia = 1,
+                IdCampania = 1,
+                NombreCampania = "Campaña 2026",
+                FechaInicio = new DateTime(2026, 1, 1),
+                FechaFin = new DateTime(2026, 6, 30),
+                FechaCreacion = new DateTime(2026, 6, 30),
+                MargenDisponible = false,
+                MensajeMargen = "Sin precio configurado",
+                CantidadVentas = 2,
+                ToneladasVendidas = 25.5m,
+                IngresoRealARS = 500000m,
+                IngresoRealUSD = 500m,
+                MargenRealARS = 490000m,
+                MargenRealUSD = 490m,
+                RentabilidadReal = 15.5m,
+                ResumenPorCultivoJson = "[]",
+                ResumenPorCampoJson = "[]",
+                ResumenAcopioJson = "[]"
+            };
+
+            var result = await _pdfService.GenerarPdfCierreCampaniaAsync(reporte);
+
+            Assert.True(result.Success);
+            var texto = ExtraerTextoCompleto(result.Data!);
+            Assert.Contains("INGRESOS REALES POR VENTAS DE GRANO", texto);
+            Assert.Contains("Ventas registradas: 2", texto);
+            Assert.Contains("15,5%", texto);
+
+            reporte.RentabilidadReal = null;
+            var resultSinRentabilidad = await _pdfService.GenerarPdfCierreCampaniaAsync(reporte);
+            Assert.True(resultSinRentabilidad.Success);
+            Assert.Contains("No calculada (costo cero)", ExtraerTextoCompleto(resultSinRentabilidad.Data!));
+        }
     }
 }

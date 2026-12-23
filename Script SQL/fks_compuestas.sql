@@ -19,6 +19,14 @@ IF NOT EXISTS (SELECT 1 FROM sys.key_constraints WHERE name = N'UQ_Campanias_Id_
     ALTER TABLE dbo.Campanias ADD CONSTRAINT UQ_Campanias_Id_IdLicencia UNIQUE (Id, IdLicencia);
 IF NOT EXISTS (SELECT 1 FROM sys.key_constraints WHERE name = N'UQ_Lotes_Id_IdLicencia')
     ALTER TABLE dbo.Lotes ADD CONSTRAINT UQ_Lotes_Id_IdLicencia UNIQUE (Id, IdLicencia);
+IF OBJECT_ID(N'dbo.Productos', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.key_constraints WHERE name = N'UQ_Productos_Id_IdLicencia')
+    ALTER TABLE dbo.Productos ADD CONSTRAINT UQ_Productos_Id_IdLicencia UNIQUE (Id, IdLicencia);
+IF OBJECT_ID(N'dbo.Depositos', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.key_constraints WHERE name = N'UQ_Depositos_Id_IdLicencia')
+    ALTER TABLE dbo.Depositos ADD CONSTRAINT UQ_Depositos_Id_IdLicencia UNIQUE (Id, IdLicencia);
+IF OBJECT_ID(N'dbo.ComprasProducto', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.key_constraints WHERE name = N'UQ_ComprasProducto_Id_IdLicencia')
+    ALTER TABLE dbo.ComprasProducto ADD CONSTRAINT UQ_ComprasProducto_Id_IdLicencia UNIQUE (Id, IdLicencia);
+IF OBJECT_ID(N'dbo.CompraProductoDetalle', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.key_constraints WHERE name = N'UQ_CompraProductoDetalle_Id_IdLicencia')
+    ALTER TABLE dbo.CompraProductoDetalle ADD CONSTRAINT UQ_CompraProductoDetalle_Id_IdLicencia UNIQUE (Id, IdLicencia);
 GO
 
 DECLARE @tabla SYSNAME;
@@ -33,12 +41,16 @@ DECLARE cursorFk CURSOR LOCAL FAST_FORWARD FOR
                WHEN N'IdCampo' THEN N'Campos'
                WHEN N'IdCampania' THEN N'Campanias'
                WHEN N'IdLote' THEN N'Lotes'
+               WHEN N'IdProducto' THEN N'Productos'
+               WHEN N'IdDeposito' THEN N'Depositos'
+               WHEN N'IdProductoStock' THEN N'Productos'
+               WHEN N'IdDepositoStock' THEN N'Depositos'
            END
     FROM sys.tables t
     INNER JOIN sys.columns c
         ON c.object_id = t.object_id
     WHERE SCHEMA_NAME(t.schema_id) = N'dbo'
-      AND c.name IN (N'IdCampo', N'IdCampania', N'IdLote')
+      AND c.name IN (N'IdCampo', N'IdCampania', N'IdLote', N'IdProducto', N'IdDeposito', N'IdProductoStock', N'IdDepositoStock')
       AND EXISTS (
           SELECT 1 FROM sys.columns lic
           WHERE lic.object_id = t.object_id AND lic.name = N'IdLicencia');
@@ -66,6 +78,30 @@ END
 
 CLOSE cursorFk;
 DEALLOCATE cursorFk;
+GO
+
+/* FKs de compras/movimientos de stock (simples para bases previas y compuestas por licencia) */
+IF OBJECT_ID(N'dbo.MovimientosStock', N'U') IS NOT NULL AND OBJECT_ID(N'dbo.ComprasProducto', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_MovimientosStock_ComprasProducto')
+    ALTER TABLE dbo.MovimientosStock WITH CHECK ADD CONSTRAINT FK_MovimientosStock_ComprasProducto
+        FOREIGN KEY (IdCompraProducto) REFERENCES dbo.ComprasProducto(Id) ON DELETE NO ACTION;
+IF OBJECT_ID(N'dbo.MovimientosStock', N'U') IS NOT NULL AND OBJECT_ID(N'dbo.CompraProductoDetalle', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_MovimientosStock_CompraProductoDetalle')
+    ALTER TABLE dbo.MovimientosStock WITH CHECK ADD CONSTRAINT FK_MovimientosStock_CompraProductoDetalle
+        FOREIGN KEY (IdCompraProductoDetalle) REFERENCES dbo.CompraProductoDetalle(Id) ON DELETE NO ACTION;
+GO
+
+IF OBJECT_ID(N'dbo.CompraProductoDetalle', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_CompraProductoDetalle_ComprasProducto_Tenant')
+    ALTER TABLE dbo.CompraProductoDetalle WITH CHECK ADD CONSTRAINT FK_CompraProductoDetalle_ComprasProducto_Tenant
+        FOREIGN KEY (IdCompraProducto, IdLicencia) REFERENCES dbo.ComprasProducto(Id, IdLicencia);
+IF OBJECT_ID(N'dbo.MovimientosStock', N'U') IS NOT NULL AND OBJECT_ID(N'dbo.ComprasProducto', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_MovimientosStock_ComprasProducto_Tenant')
+    ALTER TABLE dbo.MovimientosStock WITH CHECK ADD CONSTRAINT FK_MovimientosStock_ComprasProducto_Tenant
+        FOREIGN KEY (IdCompraProducto, IdLicencia) REFERENCES dbo.ComprasProducto(Id, IdLicencia);
+IF OBJECT_ID(N'dbo.MovimientosStock', N'U') IS NOT NULL AND OBJECT_ID(N'dbo.CompraProductoDetalle', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_MovimientosStock_CompraProductoDetalle_Tenant')
+    ALTER TABLE dbo.MovimientosStock WITH CHECK ADD CONSTRAINT FK_MovimientosStock_CompraProductoDetalle_Tenant
+        FOREIGN KEY (IdCompraProductoDetalle, IdLicencia) REFERENCES dbo.CompraProductoDetalle(Id, IdLicencia);
 GO
 
 PRINT 'FKs compuestas (Id, IdLicencia) aplicadas.';

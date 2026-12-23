@@ -28,11 +28,6 @@ namespace AgroForm.Tests.Security
     /// </summary>
     public class MassAssignmentAndAuditTests
     {
-        public MassAssignmentAndAuditTests()
-        {
-            MapsterConfig.Configure();
-        }
-
         // ============================================================
         // Mass assignment en BaseController
         // ============================================================

@@ -1,0 +1,97 @@
+@{
+    ViewData["Title"] = "Depósitos";
+    var rol = User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value ?? string.Empty;
+    var esAdmin = rol == ((int)AgroForm.Model.EnumClass.Roles.Administrador).ToString()
+        || rol == ((int)AgroForm.Model.EnumClass.Roles.SuperAdmin).ToString();
+}
+
+<div class="container-fluid" id="depositoApp"
+     data-role="@rol"
+     data-puede-editar="@(esAdmin ? "true" : "false")">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+        <div>
+            <h1 class="h3 fw-bold mb-1">
+                <i class="ph ph-warehouse text-primary me-2"></i>Depósitos
+            </h1>
+            <p class="text-muted mb-0">Depósitos físicos o lógicos donde se controla el stock de productos.</p>
+        </div>
+        <button type="button" id="btnNuevoDeposito"
+                class="btn btn-primary solo-admin @(esAdmin ? "" : "d-none")">
+            <i class="ph ph-plus-circle me-1"></i>Nuevo depósito
+        </button>
+    </div>
+
+    <div class="alert alert-info small" role="note">
+        <i class="ph ph-info me-1"></i>
+        El depósito predeterminado se utiliza cuando una operación de stock no indica un depósito.
+        Si un depósito tiene movimientos, eliminarlo lo desactiva para conservar el historial.
+    </div>
+
+    <div class="card shadow-sm">
+        <div class="card-body">
+            <div class="table-responsive">
+                <table id="tblDepositos" class="table table-striped table-hover w-100">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Nombre</th>
+                            <th>Dirección</th>
+                            <th class="text-center">Predeterminado</th>
+                            <th class="text-center">Estado</th>
+                            <th class="text-center" style="width: 150px;">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="modalDeposito" tabindex="-1" aria-labelledby="modalDepositoLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form id="formDeposito" novalidate>
+                @Html.AntiForgeryToken()
+                <div class="modal-header modal-header-app">
+                    <h5 class="modal-title" id="modalDepositoLabel">Nuevo depósito</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body">
+                    <input type="hidden" id="depositoId" value="" />
+                    <div class="mb-3">
+                        <label for="depositoNombre" class="form-label">Nombre <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control" id="depositoNombre" maxlength="150" required />
+                        <div class="invalid-feedback">Ingresá un nombre de hasta 150 caracteres.</div>
+                    </div>
+                    <div class="mb-3">
+                        <label for="depositoDireccion" class="form-label">Dirección</label>
+                        <input type="text" class="form-control" id="depositoDireccion" maxlength="250" />
+                    </div>
+                    <div class="mb-3">
+                        <label for="depositoObservacion" class="form-label">Observación</label>
+                        <textarea class="form-control" id="depositoObservacion" rows="2" maxlength="500"></textarea>
+                    </div>
+                    <div class="form-check form-switch mb-2">
+                        <input class="form-check-input" type="checkbox" id="depositoActivo" checked />
+                        <label class="form-check-label" for="depositoActivo">Activo</label>
+                    </div>
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" id="depositoPredeterminado" />
+                        <label class="form-check-label" for="depositoPredeterminado">Depósito predeterminado</label>
+                    </div>
+                    <p class="text-muted small mb-0 mt-3">
+                        Al marcar un depósito como predeterminado, se desmarca el anterior.
+                    </p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-primary" id="btnGuardarDeposito">Guardar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/views/deposito.js" asp-append-version="true"></script>
+}

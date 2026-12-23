@@ -1,0 +1,267 @@
+@inject AgroForm.Model.IUserContext UserContext
+@{
+    ViewData["Title"] = "Ventas de grano";
+    var rol = User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value ?? string.Empty;
+    var esAdmin = rol == ((int)AgroForm.Model.EnumClass.Roles.Administrador).ToString()
+        || rol == ((int)AgroForm.Model.EnumClass.Roles.SuperAdmin).ToString();
+}
+
+<div class="container-fluid" id="ventaGranoApp"
+     data-role="@rol"
+     data-puede-editar="@(esAdmin ? "true" : "false")"
+     data-campania-id="@UserContext.IdCampaña">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+        <div>
+            <h1 class="h3 fw-bold mb-1">
+                <i class="ph ph-plant text-success me-2"></i>Ventas de grano
+            </h1>
+            <p class="text-muted mb-0">Ventas e ingresos reales de la campaña activa por cultivo y lote.</p>
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <a href="/PrecioMercado/Index" class="btn btn-outline-secondary btn-sm">
+                <i class="ph ph-chart-line me-1"></i>Precios de mercado
+            </a>
+            <button type="button" id="btnNuevaVenta"
+                    class="btn btn-primary solo-admin @(esAdmin ? "" : "d-none")">
+                <i class="ph ph-plus-circle me-1"></i>Nueva venta
+            </button>
+        </div>
+    </div>
+
+    <div class="alert alert-info small" role="note">
+        <i class="ph ph-info me-1"></i>
+        Las ventas se registran en la campaña activa y se pueden anular con motivo (no se eliminan).
+        El precio de mercado es solo una referencia editable: podés cargar el precio real de la venta.
+        Los importes se convierten a ARS y USD con la cotización vigente.
+    </div>
+
+    <div class="card shadow-sm mb-4">
+        <div class="card-header bg-white">
+            <h6 class="mb-0 fw-semibold">
+                <i class="ph ph-chart-pie-slice text-success me-1"></i>Resumen de ingresos de la campaña
+            </h6>
+        </div>
+        <div class="card-body">
+            <div id="resumenVentasError" class="alert alert-warning small d-none" role="alert"></div>
+            <div id="resumenVentasContenido" class="d-none">
+                <div class="row g-3 mb-3">
+                    <div class="col-6 col-lg-3">
+                        <div class="border rounded p-2 h-100">
+                            <div class="small text-muted">Ventas confirmadas</div>
+                            <div class="fw-bold fs-5" id="resumenCantidadVentas">0</div>
+                        </div>
+                    </div>
+                    <div class="col-6 col-lg-3">
+                        <div class="border rounded p-2 h-100">
+                            <div class="small text-muted">Toneladas vendidas</div>
+                            <div class="fw-bold fs-5" id="resumenToneladas">0,00</div>
+                        </div>
+                    </div>
+                    <div class="col-6 col-lg-3">
+                        <div class="border rounded p-2 h-100">
+                            <div class="small text-muted">Ingreso total ARS</div>
+                            <div class="fw-bold fs-5" id="resumenIngresoARS">$ 0,00</div>
+                        </div>
+                    </div>
+                    <div class="col-6 col-lg-3">
+                        <div class="border rounded p-2 h-100">
+                            <div class="small text-muted">Ingreso total USD</div>
+                            <div class="fw-bold fs-5" id="resumenIngresoUSD">US$ 0,00</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="row g-3">
+                    <div class="col-lg-7">
+                        <div class="table-responsive">
+                            <table class="table table-sm table-striped mb-0" id="tblResumenCultivo">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Cultivo</th>
+                                        <th class="text-end">Toneladas</th>
+                                        <th class="text-end">Precio prom. ARS/tn</th>
+                                        <th class="text-end">Total ARS</th>
+                                        <th class="text-end">Total USD</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tbodyResumenCultivo"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div class="col-lg-5">
+                        <div class="table-responsive">
+                            <table class="table table-sm table-striped mb-0" id="tblResumenLote">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Lote</th>
+                                        <th class="text-end">Toneladas</th>
+                                        <th class="text-end">Total ARS</th>
+                                        <th class="text-end">Total USD</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tbodyResumenLote"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="ventasError" class="alert alert-danger small d-none" role="alert"></div>
+
+    <div class="card shadow-sm">
+        <div class="card-body">
+            <div class="table-responsive">
+                <table id="tblVentas" class="table table-striped table-hover w-100">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Fecha</th>
+                            <th>Cultivo</th>
+                            <th>Lote</th>
+                            <th class="text-end">Cantidad</th>
+                            <th class="text-end">Precio/tn</th>
+                            <th class="text-center">Moneda</th>
+                            <th class="text-end">Total ARS</th>
+                            <th class="text-end">Total USD</th>
+                            <th class="text-center">Estado</th>
+                            <th class="text-center" style="width: 120px;">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="modalVenta" tabindex="-1" aria-labelledby="modalVentaLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <form id="formVenta" novalidate>
+                @Html.AntiForgeryToken()
+                <div class="modal-header modal-header-app">
+                    <h5 class="modal-title" id="modalVentaLabel">Nueva venta de grano</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body">
+                    <input type="hidden" id="ventaId" value="" />
+                    <div id="catalogoVentaError" class="alert alert-warning small d-none" role="alert"></div>
+
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <label for="ventaFecha" class="form-label">Fecha <span class="text-danger">*</span></label>
+                            <input type="date" class="form-control" id="ventaFecha" required />
+                            <div class="invalid-feedback">Ingresá la fecha de la venta.</div>
+                        </div>
+                        <div class="col-md-4">
+                            <label for="ventaCultivo" class="form-label">Cultivo <span class="text-danger">*</span></label>
+                            <select class="form-select" id="ventaCultivo" required>
+                                <option value="">Seleccione un cultivo...</option>
+                            </select>
+                            <div class="invalid-feedback">Seleccioná un cultivo.</div>
+                        </div>
+                        <div class="col-md-4">
+                            <label for="ventaLote" class="form-label">Lote (opcional)</label>
+                            <select class="form-select" id="ventaLote">
+                                <option value="">Sin lote</option>
+                            </select>
+                            <div class="form-text">Se listan lotes de la campaña activa.</div>
+                        </div>
+
+                        <div class="col-md-3">
+                            <label for="ventaCantidad" class="form-label">Cantidad <span class="text-danger">*</span></label>
+                            <input type="number" class="form-control" id="ventaCantidad" step="0.01" min="0.01" required />
+                            <div class="invalid-feedback">Ingresá una cantidad mayor a cero.</div>
+                        </div>
+                        <div class="col-md-3">
+                            <label for="ventaUnidad" class="form-label">Unidad <span class="text-danger">*</span></label>
+                            <select class="form-select" id="ventaUnidad" required>
+                                <option value="1">Toneladas (tn)</option>
+                                <option value="2">Kilogramos (kg)</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label for="ventaPrecioTonelada" class="form-label">Precio por tonelada <span class="text-danger">*</span></label>
+                            <input type="number" class="form-control" id="ventaPrecioTonelada" step="0.01" min="0.01" required />
+                            <div class="invalid-feedback">Ingresá un precio mayor a cero.</div>
+                        </div>
+                        <div class="col-md-3">
+                            <label for="ventaMoneda" class="form-label">Moneda <span class="text-danger">*</span></label>
+                            <select class="form-select" id="ventaMoneda" required>
+                                <option value="ARS">ARS</option>
+                                <option value="USD">USD</option>
+                            </select>
+                        </div>
+
+                        <div class="col-12">
+                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                <button type="button" class="btn btn-outline-info btn-sm" id="btnUsarPrecioMercado">
+                                    <i class="ph ph-currency-dollar me-1"></i><span id="btnUsarPrecioMercadoTexto">Usar precio de mercado</span>
+                                </button>
+                                <span class="small text-muted" id="precioMercadoAyuda">
+                                    Consultá una referencia de mercado desde el backend (granos.ar) y verificá el precio real.
+                                </span>
+                            </div>
+                            <div id="precioMercadoError" class="alert alert-danger small d-none mt-2 mb-0" role="alert"></div>
+                        </div>
+
+                        <div class="col-12">
+                            <div class="border rounded p-2 bg-light small">
+                                Total estimado de la venta: <strong id="ventaTotalEstimado">-</strong>
+                                <span class="text-muted">(cantidad en toneladas × precio por tonelada; se recalcula en el servidor al guardar)</span>
+                            </div>
+                        </div>
+
+                        <div class="col-md-5">
+                            <label for="ventaComprador" class="form-label">Comprador</label>
+                            <input type="text" class="form-control" id="ventaComprador" maxlength="200" />
+                        </div>
+                        <div class="col-md-7">
+                            <label for="ventaObservacion" class="form-label">Observación</label>
+                            <textarea class="form-control" id="ventaObservacion" rows="2" maxlength="500"></textarea>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-primary" id="btnGuardarVenta">Guardar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="modalAnularVenta" tabindex="-1" aria-labelledby="modalAnularVentaLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form id="formAnularVenta" novalidate>
+                @Html.AntiForgeryToken()
+                <div class="modal-header modal-header-app">
+                    <h5 class="modal-title" id="modalAnularVentaLabel">Anular venta de grano</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body">
+                    <input type="hidden" id="anularVentaId" value="" />
+                    <div class="alert alert-warning small" role="alert">
+                        <i class="ph ph-warning me-1"></i>
+                        La venta no se elimina: queda marcada como anulada y deja de sumar en el resumen de ingresos.
+                    </div>
+                    <p class="fw-semibold mb-3" id="anularVentaDetalle"></p>
+                    <div class="mb-3">
+                        <label for="anularVentaMotivo" class="form-label">Motivo de anulación <span class="text-danger">*</span></label>
+                        <textarea class="form-control" id="anularVentaMotivo" rows="3" maxlength="300" required></textarea>
+                        <div class="invalid-feedback">Ingresá el motivo de la anulación (hasta 300 caracteres).</div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-danger" id="btnConfirmarAnularVenta">Anular venta</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/views/ventaGrano.js" asp-append-version="true"></script>
+}

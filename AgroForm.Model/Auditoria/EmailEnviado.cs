@@ -43,15 +43,18 @@ namespace AgroForm.Model.Auditoria
     public static class TipoEmail
     {
         public const string ActivacionCuenta = "ActivacionCuenta";
+        public const string AvisoSuscripcion = "AvisoSuscripcion";
 
         public static IReadOnlyList<string> Todos { get; } = new[]
         {
-            ActivacionCuenta
+            ActivacionCuenta,
+            AvisoSuscripcion
         };
 
         public static string Etiqueta(string? tipo) => tipo switch
         {
             ActivacionCuenta => "Activación de cuenta",
+            AvisoSuscripcion => "Aviso de suscripción",
             _ => tipo ?? "Sin tipo"
         };
     }

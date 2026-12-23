@@ -39,6 +39,13 @@ namespace AgroForm.Business.Services
                 if (!validationResult.Success)
                     return OperationResult<Campania>.Failure(validationResult.ErrorMessage);
 
+                var validacionCampaniaPlan = await _planLicenciaService.ValidarCreacionCampaniaAsync(entity);
+                if (!validacionCampaniaPlan.Success)
+                {
+                    return OperationResult<Campania>.Failure(
+                        validacionCampaniaPlan.ErrorMessage, validacionCampaniaPlan.ErrorCode);
+                }
+
                 var lotesAnidados = entity.Lotes?.ToList() ?? new List<Lote>();
                 if (lotesAnidados.Count > 0)
                 {
@@ -88,6 +95,13 @@ namespace AgroForm.Business.Services
             try
             {
                 using var _ = await PlanLicenciaLock.AdquirirAsync(_userContext.IdLicencia.GetValueOrDefault());
+
+                var validacionCampaniasPlan = await _planLicenciaService.ValidarCreacionCampaniasAsync(entityList);
+                if (!validacionCampaniasPlan.Success)
+                {
+                    return OperationResult<List<Campania>>.Failure(
+                        validacionCampaniasPlan.ErrorMessage, validacionCampaniasPlan.ErrorCode);
+                }
 
                 var lotesAnidados = entityList
                     .Where(c => c.Lotes != null)

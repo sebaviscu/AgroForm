@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Portal público de solo lectura con token | RindeCampo</title>
+    <meta name="description" content="Portal público de solo lectura de RindeCampo con token opaco, hash SHA-256, expiración configurable, revocación, noindex/no-store, rate limit y PDF de cierre." />
+    <meta name="robots" content="index, follow" />
+    <meta name="author" content="RindeCampo" />
+    <link rel="canonical" href="https://www.rindecampo.com.ar/funcionalidades/portal/" />
+    <meta property="og:locale" content="es_AR" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="RindeCampo" />
+    <meta property="og:title" content="Portal público de solo lectura con token | RindeCampo" />
+    <meta property="og:description" content="Portal público de solo lectura de RindeCampo con token opaco, hash SHA-256, expiración configurable, revocación, noindex/no-store, rate limit y PDF de cierre." />
+    <meta property="og:url" content="https://www.rindecampo.com.ar/funcionalidades/portal/" />
+    <meta property="og:image" content="https://www.rindecampo.com.ar/images/logo.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Portal público de solo lectura con token | RindeCampo" />
+    <meta name="twitter:description" content="Portal público de solo lectura de RindeCampo con token opaco, hash SHA-256, expiración configurable, revocación, noindex/no-store, rate limit y PDF de cierre." />
+    <meta name="twitter:image" content="https://www.rindecampo.com.ar/images/logo.png" />
+    <meta name="theme-color" content="#198754" />
+    <link rel="icon" href="/images/favicon.ico" type="image/x-icon" />
+    <link rel="apple-touch-icon" href="/images/android-launchericon-180x180.png" />
+    <link rel="manifest" href="/manifest.json" />
+    <link href="/lib/bootstrap/5.3.9/bootstrap.min.css" rel="stylesheet" />
+    <link rel="stylesheet" href="/lib/phosphor-icons/2.1.2/style.css" />
+    <link rel="stylesheet" href="/css/landing.css?v=2026-12-23" />
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "BreadcrumbList",
+      "@id": "https://www.rindecampo.com.ar/funcionalidades/portal/#breadcrumb",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Inicio",
+          "item": "https://www.rindecampo.com.ar/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Funcionalidades",
+          "item": "https://www.rindecampo.com.ar/funcionalidades/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "Portal",
+          "item": "https://www.rindecampo.com.ar/funcionalidades/portal/"
+        }
+      ]
+    },
+    {
+      "@type": "WebPage",
+      "@id": "https://www.rindecampo.com.ar/funcionalidades/portal/#webpage",
+      "url": "https://www.rindecampo.com.ar/funcionalidades/portal/",
+      "name": "Portal público de solo lectura con token | RindeCampo",
+      "description": "Portal público de solo lectura de RindeCampo con token opaco, hash SHA-256, expiración configurable, revocación, noindex/no-store, rate limit y PDF de cierre.",
+      "inLanguage": "es-AR",
+      "isPartOf": {
+        "@id": "https://www.rindecampo.com.ar/#website"
+      },
+      "about": {
+        "@id": "https://www.rindecampo.com.ar/#software"
+      },
+      "publisher": {
+        "@id": "https://www.rindecampo.com.ar/#organizacion"
+      }
+    },
+    {
+      "@type": "FAQPage",
+      "@id": "https://www.rindecampo.com.ar/funcionalidades/portal/#preguntas",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "¿El portal permite editar datos?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "No. El portal es estrictamente de solo lectura y muestra la información de una campaña completa o de un campo según el enlace generado."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "¿Cómo se guarda el token del portal?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "El token es opaco (256 bits) y se almacena como hash SHA-256; la API responde con noindex/no-store/no-referrer, aplica rate limit y devuelve 404 genérico para tokens inválidos o revocados."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "¿Puedo revocar o hacer vencer un enlace?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Sí. La expiración es configurable y el enlace se puede revocar desde la gestión de portal."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "¿El portal de campaña incluye el PDF de cierre?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Sí. El portal de campaña permite descargar el PDF de cierre; el portal de un campo muestra la información acotada a ese campo."
+          }
+        }
+      ]
+    }
+  ]
+}
+    </script>
+</head>
+<body>
+<header>
+  <nav class="navbar navbar-expand-lg navbar-light bg-white fixed-top landing-navbar shadow-sm" aria-label="Navegación principal">
+    <div class="container">
+      <a class="navbar-brand fw-bold d-flex align-items-center" href="/" aria-label="RindeCampo - Inicio">
+        <img src="/images/logo.png" alt="Logo de RindeCampo" height="36" class="me-2" />
+        <span>RindeCampo</span>
+      </a>
+      <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Abrir menú">
+        <span class="navbar-toggler-icon"></span>
+      </button>
+      <div class="collapse navbar-collapse justify-content-end" id="navbarNav">
+        <ul class="navbar-nav align-items-lg-center gap-lg-2">
+          <li class="nav-item"><a class="nav-link" href="/funcionalidades/">Funcionalidades</a></li>
+          <li class="nav-item"><a class="nav-link" href="/precios/">Precios</a></li>
+          <li class="nav-item"><a class="nav-link" href="/recursos/">Recursos</a></li>
+          <li class="nav-item"><a class="nav-link" href="/guias/">Guías</a></li>
+          <li class="nav-item"><a class="nav-link" href="/glosario/">Glosario</a></li>
+          <li class="nav-item"><a class="btn btn-outline-success rounded-pill px-3" href="/Access/Login">Ingresar</a></li>
+          <li class="nav-item"><a class="btn btn-success rounded-pill px-3" href="/Access/Registro">Probar gratis</a></li>
+        </ul>
+      </div>
+    </div>
+  </nav>
+</header>
+<main id="contenido">
+<nav class="page-breadcrumb" aria-label="Migas de pan">
+  <div class="container">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="/">Inicio</a></li>
+        <li class="breadcrumb-item"><a href="/funcionalidades/">Funcionalidades</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Portal</li>
+    </ol>
+  </div>
+</nav>
+<section class="page-hero text-white">
+  <div class="container py-4">
+    <div class="row">
+      <div class="col-lg-9">
+        <span class="hero-badge mb-2 d-inline-block">Funcionalidad disponible en beta</span>
+        <span class="section-kicker section-kicker-light d-block">Portal público</span>
+        <h1 class="mb-3">Portal público de solo lectura con token opaco</h1>
+        <p class="lead mb-4">Compartí una campaña completa o un campo con un enlace de solo lectura, sin exponer datos de más y con control de expiración y revocación.</p>
+        <div class="d-flex flex-column flex-sm-row flex-wrap gap-2"><a href="/Access/Registro" class="btn btn-light btn-lg rounded-pill px-4 fw-semibold text-success">Crear cuenta gratis</a>
+          <a href="mailto:hola@rindecampo.com.ar?subject=Consulta%20sobre%20RindeCampo" class="btn btn-outline-light btn-lg rounded-pill px-4">Contacto</a></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="py-5 bg-white">
+  <div class="container">
+    <div class="row g-4">
+      <div class="col-lg-8 prose">
+        <span class="section-kicker">Cómo funciona</span>
+        <h2 class="fw-bold">Compartir resultados sin dar acceso a la cuenta</h2>
+        <p>
+          El portal público de RindeCampo permite compartir una campaña completa o un campo con un enlace de solo lectura.
+          Está pensado para productores, socios o contadores que necesitan ver el cierre sin entrar al sistema.
+        </p>
+        <h3>Qué incluye</h3>
+        <ul>
+          <li><strong>Token opaco:</strong> 256 bits aleatorios, almacenado como hash SHA-256 (no se guarda el token en claro).</li>
+          <li><strong>Expiración configurable y revocación:</strong> el enlace deja de funcionar cuando vence o se revoca.</li>
+          <li><strong>Cabeceras de privacidad:</strong> noindex, no-store y no-referrer.</li>
+          <li><strong>Rate limit y respuesta 404 genérica:</strong> menor superficie de abuso y sin filtrar si un token existió.</li>
+          <li><strong>Campaña completa o un campo:</strong> el alcance se define al generar el enlace.</li>
+          <li><strong>PDF de cierre en el portal de campaña:</strong> descarga disponible desde el mismo portal.</li>
+        </ul>
+        <h3>Portal y cierre compartible</h3>
+        <p>
+          El portal público amplía el <a href="/funcionalidades/cierre-de-campana/">cierre compartible</a> con link público de
+          solo lectura: el cierre compartible muestra resumen y PDF con expiración y revocación; el portal con token opaco
+          permite compartir campaña completa o un campo con controles adicionales de seguridad.
+        </p>
+        <h3>Qué tener en cuenta</h3>
+        <ul>
+          <li>El portal es de solo lectura: no permite editar labores, gastos ni configuración.</li>
+          <li>Revisá el alcance antes de compartir: campaña completa o campo.</li>
+          <li>Revocá el enlace cuando ya no lo necesites.</li>
+        </ul>
+        <p class="mb-0">
+          Relacionado: <a href="/funcionalidades/cierre-de-campana/">cierre de campaña en PDF</a>,
+          <a href="/funcionalidades/granos/">ventas de granos y granos.ar</a> y
+          <a href="/funcionalidades/superadmin/">panel SuperAdmin</a>.
+        </p>
+      </div>
+      <div class="col-lg-4">
+        <div class="card sidebar-card border-0 shadow-sm">
+          <div class="card-body">
+            <h2 class="h5 fw-bold mb-3">Funciones relacionadas</h2>
+            <ul class="list-unstyled mb-0 sidebar-links">
+              <li><a href="/funcionalidades/cierre-de-campana/"><i class="ph ph-file-pdf me-1"></i>Cierre de campaña en PDF</a></li>
+              <li><a href="/funcionalidades/granos/"><i class="ph ph-chart-line-up me-1"></i>Ventas de granos y granos.ar</a></li>
+              <li><a href="/funcionalidades/stock/"><i class="ph ph-package me-1"></i>Stock de insumos por depósito</a></li>
+              <li><a href="/funcionalidades/superadmin/"><i class="ph ph-gear-six me-1"></i>Panel SuperAdmin y planes</a></li>
+              <li><a href="/precios/"><i class="ph ph-tag me-1"></i>Planes y precios de referencia</a></li>
+              <li><a href="/privacidad.html"><i class="ph ph-shield-check me-1"></i>Política de privacidad</a></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="py-5 bg-light" id="preguntas">
+  <div class="container">
+    <div class="text-center mb-5">
+      <span class="section-kicker">Preguntas frecuentes</span>
+      <h2 class="fw-bold">Preguntas frecuentes</h2>
+    </div>
+    <div class="row justify-content-center">
+      <div class="col-lg-9">
+        <div class="accordion" id="faqPortal">
+      <div class="accordion-item">
+        <h3 class="accordion-header" id="faqPortal-h0">
+          <button class="accordion-button" type="button" data-bs-toggle="collapse" data-bs-target="#faqPortal-c0" aria-expanded="true" aria-controls="faqPortal-c0">¿El portal permite editar datos?</button>
+        </h3>
+        <div id="faqPortal-c0" class="accordion-collapse collapse show" aria-labelledby="faqPortal-h0" data-bs-parent="#faqPortal">
+          <div class="accordion-body">No. El portal es estrictamente de solo lectura y muestra la información de una campaña completa o de un campo según el enlace generado.</div>
+        </div>
+      </div>
+      <div class="accordion-item">
+        <h3 class="accordion-header" id="faqPortal-h1">
+          <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faqPortal-c1" aria-expanded="false" aria-controls="faqPortal-c1">¿Cómo se guarda el token del portal?</button>
+        </h3>
+        <div id="faqPortal-c1" class="accordion-collapse collapse" aria-labelledby="faqPortal-h1" data-bs-parent="#faqPortal">
+          <div class="accordion-body">El token es opaco (256 bits) y se almacena como hash SHA-256; la API responde con noindex/no-store/no-referrer, aplica rate limit y devuelve 404 genérico para tokens inválidos o revocados.</div>
+        </div>
+      </div>
+      <div class="accordion-item">
+        <h3 class="accordion-header" id="faqPortal-h2">
+          <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faqPortal-c2" aria-expanded="false" aria-controls="faqPortal-c2">¿Puedo revocar o hacer vencer un enlace?</button>
+        </h3>
+        <div id="faqPortal-c2" class="accordion-collapse collapse" aria-labelledby="faqPortal-h2" data-bs-parent="#faqPortal">
+          <div class="accordion-body">Sí. La expiración es configurable y el enlace se puede revocar desde la gestión de portal.</div>
+        </div>
+      </div>
+      <div class="accordion-item">
+        <h3 class="accordion-header" id="faqPortal-h3">
+          <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faqPortal-c3" aria-expanded="false" aria-controls="faqPortal-c3">¿El portal de campaña incluye el PDF de cierre?</button>
+        </h3>
+        <div id="faqPortal-c3" class="accordion-collapse collapse" aria-labelledby="faqPortal-h3" data-bs-parent="#faqPortal">
+          <div class="accordion-body">Sí. El portal de campaña permite descargar el PDF de cierre; el portal de un campo muestra la información acotada a ese campo.</div>
+        </div>
+      </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="py-5 cta-final text-white">
+  <div class="container text-center">
+    <h2 class="fw-bold mb-3">Compartí tu próximo cierre con el portal público</h2>
+    <p class="lead mb-4">Creá tu cuenta gratis en beta y generá un enlace de solo lectura cuando lo necesites.</p>
+    <div class="d-flex flex-column flex-sm-row justify-content-center gap-2">
+      <a href="/Access/Registro" class="btn btn-light btn-lg rounded-pill px-4 fw-semibold text-success">Crear cuenta gratis</a>
+      <a href="mailto:hola@rindecampo.com.ar?subject=Consulta%20sobre%20RindeCampo" class="btn btn-outline-light btn-lg rounded-pill px-4">Contacto</a>
+    </div>
+  </div>
+</section>
+</main>
+<footer class="bg-dark text-white py-4">
+  <div class="container">
+    <div class="row g-4">
+      <div class="col-lg-4 d-flex align-items-start">
+        <img src="/images/logo.png" alt="Logo de RindeCampo" height="32" class="me-2" />
+        <div>
+          <div class="fw-bold">RindeCampo</div>
+          <small class="text-white-50">Gestión de labores y cierre de campaña agrícola. Hecho en Argentina.</small>
+        </div>
+      </div>
+      <div class="col-6 col-lg-2">
+        <div class="fw-semibold mb-2">Producto</div>
+        <ul class="list-unstyled small mb-0 footer-links">
+          <li><a class="link-light text-decoration-none" href="/funcionalidades/">Funcionalidades</a></li>
+          <li><a class="link-light text-decoration-none" href="/precios/">Planes y precios</a></li>
+          <li><a class="link-light text-decoration-none" href="/funcionalidades/cierre-de-campana/">Cierre de campaña</a></li>
+          <li><a class="link-light text-decoration-none" href="/funcionalidades/carga-offline/">Carga offline</a></li>
+        </ul>
+      </div>
+      <div class="col-6 col-lg-2">
+        <div class="fw-semibold mb-2">Recursos</div>
+        <ul class="list-unstyled small mb-0 footer-links">
+          <li><a class="link-light text-decoration-none" href="/recursos/">Centro de recursos</a></li>
+          <li><a class="link-light text-decoration-none" href="/guias/">Guías</a></li>
+          <li><a class="link-light text-decoration-none" href="/recursos/calculadora-margen/">Calculadora de margen</a></li>
+          <li><a class="link-light text-decoration-none" href="/glosario/">Glosario</a></li>
+          <li><a class="link-light text-decoration-none" href="/blog/">Blog</a></li>
+        </ul>
+      </div>
+      <div class="col-6 col-lg-2">
+        <div class="fw-semibold mb-2">Perfiles</div>
+        <ul class="list-unstyled small mb-0 footer-links">
+          <li><a class="link-light text-decoration-none" href="/casos/">Perfiles de uso</a></li>
+          <li><a class="link-light text-decoration-none" href="/casos/asesores/">Para asesores</a></li>
+          <li><a class="link-light text-decoration-none" href="/casos/agronomias/">Para agronomías</a></li>
+          <li><a class="link-light text-decoration-none" href="/casos/productores/">Para productores</a></li>
+          <li><a class="link-light text-decoration-none" href="/casos/contratistas/">Para contratistas</a></li>
+          <li><a class="link-light text-decoration-none" href="/comparativas/">Comparativas</a></li>
+          <li><a class="link-light text-decoration-none" href="/comparativas/excel/">vs Excel y cuaderno</a></li>
+          <li><a class="link-light text-decoration-none" href="/comparativas/software-generico/">vs software genérico</a></li>
+          <li><a class="link-light text-decoration-none" href="/ia/">Resumen para IA</a></li>
+        </ul>
+      </div>
+      <div class="col-6 col-lg-2">
+        <div class="fw-semibold mb-2">RindeCampo</div>
+        <ul class="list-unstyled small mb-0 footer-links">
+          <li><a class="link-light text-decoration-none" href="/">Inicio</a></li>
+          <li><a class="link-light text-decoration-none" href="/Access/Registro">Crear cuenta</a></li>
+          <li><a class="link-light text-decoration-none" href="/Access/Login">Ingresar</a></li>
+          <li><a class="link-light text-decoration-none" href="/privacidad.html">Privacidad</a></li>
+          <li><a class="link-light text-decoration-none" href="mailto:hola@rindecampo.com.ar">Contacto</a></li>
+        </ul>
+      </div>
+    </div>
+    <hr class="border-secondary my-3" />
+    <div class="d-flex flex-column flex-md-row justify-content-between small text-white-50 gap-2">
+      <span>&copy; 2026 RindeCampo. Hecho en Argentina.</span>
+      <span>Precios y límites de referencia en beta; los planes pagos están en preparación.</span>
+    </div>
+  </div>
+</footer>
+<script src="/lib/bootstrap/5.3.9/bootstrap.bundle.min.js"></script>
+</body>
+</html>

@@ -143,7 +143,10 @@ namespace AgroForm.Web.Controllers
                         Densidad = model.DatosEspecificos?.Densidad,
                         IdUnidadDensidad = model.DatosEspecificos?.IdUnidadDensidad,
                         IdMetodoSiembra = model.DatosEspecificos?.IdMetodoSiembra,
-                        IdCultivo = model.DatosEspecificos?.IdCultivo ?? throw new Exception("Cultivo es requerido para la siembra")
+                        IdCultivo = model.DatosEspecificos?.IdCultivo ?? throw new Exception("Cultivo es requerido para la siembra"),
+                        IdProductoStock = model.DatosEspecificos?.IdProductoStock,
+                        CantidadProductoStock = model.DatosEspecificos?.CantidadProductoStock,
+                        IdDepositoStock = model.DatosEspecificos?.IdDepositoStock
                     };
 
                     // Calcular SuperficieHa (valor canónico = hectáreas)
@@ -204,6 +207,9 @@ namespace AgroForm.Web.Controllers
                         IdNutriente = model.DatosEspecificos?.IdNutriente,
                         IdTipoFertilizante = model.DatosEspecificos?.IdTipoFertilizante,
                         IdMetodoAplicacion = model.DatosEspecificos?.IdMetodoAplicacion,
+                        IdProductoStock = model.DatosEspecificos?.IdProductoStock,
+                        CantidadProductoStock = model.DatosEspecificos?.CantidadProductoStock,
+                        IdDepositoStock = model.DatosEspecificos?.IdDepositoStock
                     };
 
                     // Calcular CantidadKgHa (valor canónico = kg/ha)
@@ -233,7 +239,10 @@ namespace AgroForm.Web.Controllers
                         Dosis = model.DatosEspecificos?.Dosis,
                         IdUnidadDosis = model.DatosEspecificos?.IdUnidadDosis,
                         CondicionesClimaticas = model.DatosEspecificos?.CondicionesClimaticas ?? string.Empty,
-                        IdProductoAgroquimico = model.DatosEspecificos?.IdProductoAgroquimico
+                        IdProductoAgroquimico = model.DatosEspecificos?.IdProductoAgroquimico,
+                        IdProductoStock = model.DatosEspecificos?.IdProductoStock,
+                        CantidadProductoStock = model.DatosEspecificos?.CantidadProductoStock,
+                        IdDepositoStock = model.DatosEspecificos?.IdDepositoStock
                     };
                     break;
 

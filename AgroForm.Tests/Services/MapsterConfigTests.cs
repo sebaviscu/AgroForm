@@ -10,11 +10,6 @@ namespace AgroForm.Tests.Services
 {
     public class MapsterConfigTests
     {
-        public MapsterConfigTests()
-        {
-            MapsterConfig.Configure();
-        }
-
         [Fact]
         public void Gasto_A_GastoDto_DebeConvertirFechaYDescripcion()
         {

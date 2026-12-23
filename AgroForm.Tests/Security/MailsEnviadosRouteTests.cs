@@ -58,6 +58,28 @@ namespace AgroForm.Tests.Security
             Assert.False(StartupPolicy.EsRutaAdminPermitida(new PathString(path)));
         }
 
+        [Theory]
+        [InlineData("/Plan/Index")]
+        [InlineData("/Plan/GetAll")]
+        [InlineData("/Plan/GetById/1")]
+        [InlineData("/Plan/Create")]
+        [InlineData("/Plan/Update")]
+        [InlineData("/Plan/Deactivate")]
+        [InlineData("/Plan/CambiarPlan")]
+        public void StartupPolicy_RutasConsolaPlanes_SePermitenSinLicencia(string path)
+        {
+            Assert.True(StartupPolicy.EsRutaAdminPermitida(new PathString(path)));
+        }
+
+        [Theory]
+        [InlineData("/Plan/MiPlan")]
+        [InlineData("/Plan")]
+        [InlineData("/PlanOtraCosa")]
+        public void StartupPolicy_RutasPlanNoAdmin_NoSePermitenSinLicencia(string path)
+        {
+            Assert.False(StartupPolicy.EsRutaAdminPermitida(new PathString(path)));
+        }
+
         [Fact]
         public void Program_UsaStartupPolicyParaRutasAdminYValidacionDePublicBaseUrl()
         {

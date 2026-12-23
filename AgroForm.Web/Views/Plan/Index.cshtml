@@ -1,0 +1,145 @@
+@{
+    ViewData["Title"] = "Planes y precios";
+}
+
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="h3 fw-bold mb-1">
+                <i class="ph ph-crown text-warning me-2"></i>Planes y precios
+            </h1>
+            <p class="text-muted mb-0">Catálogo global de planes comerciales. Los precios y límites se pueden editar sin redeployar.</p>
+        </div>
+        <div class="d-flex gap-2">
+            <a href="/Administrador/Index" class="btn btn-outline-secondary">
+                <i class="ph ph-arrow-left me-1"></i>Volver al panel
+            </a>
+            <button type="button" id="btnNuevoPlan" class="btn btn-primary">
+                <i class="ph ph-plus-circle me-1"></i>Nuevo plan
+            </button>
+        </div>
+    </div>
+
+    <div class="alert alert-info small" role="note">
+        <i class="ph ph-info me-1"></i>
+        Los límites vacíos significan “sin límite”. Los cambios de precio impactan en nuevas suscripciones de Mercado Pago; las suscripciones existentes conservan su monto hasta actualizarlas.
+    </div>
+
+    <div class="card shadow-sm">
+        <div class="card-body">
+            <div class="table-responsive">
+                <table id="tblPlanes" class="table table-striped table-hover w-100">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Código</th>
+                            <th>Nombre</th>
+                            <th class="text-end">Precio mensual</th>
+                            <th class="text-center">Periodicidad</th>
+                            <th class="text-center">Prueba</th>
+                            <th>Límites</th>
+                            <th class="text-center">Marca asesora</th>
+                            <th class="text-center">Estado</th>
+                            <th class="text-center">Orden</th>
+                            <th class="text-center" style="width: 140px;">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="modalPlan" tabindex="-1" aria-labelledby="modalPlanLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <form id="formPlan" novalidate>
+                @Html.AntiForgeryToken()
+                <input type="hidden" id="idPlan" value="" />
+                <div class="modal-header modal-header-app">
+                    <h5 class="modal-title" id="modalPlanLabel">Nuevo plan</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <label for="codigoPlan" class="form-label">Código <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control" id="codigoPlan" maxlength="40" required />
+                            <div class="form-text">No se modifica luego de crear el plan.</div>
+                        </div>
+                        <div class="col-md-8">
+                            <label for="nombrePlan" class="form-label">Nombre <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control" id="nombrePlan" maxlength="100" required />
+                        </div>
+                        <div class="col-12">
+                            <label for="descripcionPlan" class="form-label">Descripción</label>
+                            <textarea class="form-control" id="descripcionPlan" rows="2" maxlength="500"></textarea>
+                        </div>
+                        <div class="col-md-4">
+                            <label for="precioMensualPlan" class="form-label">Precio mensual (ARS) <span class="text-danger">*</span></label>
+                            <input type="number" class="form-control" id="precioMensualPlan" min="0" step="0.01" required />
+                        </div>
+                        <div class="col-md-4">
+                            <label for="periodicidadPlan" class="form-label">Periodicidad (meses)</label>
+                            <input type="number" class="form-control" id="periodicidadPlan" min="1" step="1" value="1" />
+                        </div>
+                        <div class="col-md-4">
+                            <label for="diasPruebaPlan" class="form-label">Días de prueba</label>
+                            <input type="number" class="form-control" id="diasPruebaPlan" min="0" step="1" value="0" />
+                        </div>
+                        <div class="col-md-4">
+                            <label for="maxCamposPlan" class="form-label">Máx. campos</label>
+                            <input type="number" class="form-control" id="maxCamposPlan" min="1" step="1" />
+                        </div>
+                        <div class="col-md-4">
+                            <label for="maxHectareasPlan" class="form-label">Máx. hectáreas</label>
+                            <input type="number" class="form-control" id="maxHectareasPlan" min="0.01" step="0.01" />
+                        </div>
+                        <div class="col-md-4">
+                            <label for="maxLotesPlan" class="form-label">Máx. lotes</label>
+                            <input type="number" class="form-control" id="maxLotesPlan" min="1" step="1" />
+                        </div>
+                        <div class="col-md-4">
+                            <label for="maxUsuariosPlan" class="form-label">Máx. usuarios</label>
+                            <input type="number" class="form-control" id="maxUsuariosPlan" min="1" step="1" />
+                        </div>
+                        <div class="col-md-4">
+                            <label for="maxCampaniasPlan" class="form-label">Máx. campañas</label>
+                            <input type="number" class="form-control" id="maxCampaniasPlan" min="1" step="1" />
+                        </div>
+                        <div class="col-md-4">
+                            <label for="maxPdfPlan" class="form-label">Máx. PDF por campaña</label>
+                            <input type="number" class="form-control" id="maxPdfPlan" min="0" step="1" />
+                        </div>
+                        <div class="col-md-4">
+                            <label for="ordenPlan" class="form-label">Orden</label>
+                            <input type="number" class="form-control" id="ordenPlan" step="1" value="0" />
+                        </div>
+                        <div class="col-md-8">
+                            <label for="mpPlanId" class="form-label">ID plan Mercado Pago (opcional)</label>
+                            <input type="text" class="form-control" id="mpPlanId" maxlength="100" />
+                        </div>
+                        <div class="col-12">
+                            <div class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox" id="permiteMarcaPlan" />
+                                <label class="form-check-label" for="permiteMarcaPlan">Permite marca del asesor</label>
+                            </div>
+                            <div class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox" id="activoPlan" checked />
+                                <label class="form-check-label" for="activoPlan">Plan activo</label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-primary" id="btnGuardarPlan">Guardar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/views/planAdmin.js" asp-append-version="true"></script>
+}

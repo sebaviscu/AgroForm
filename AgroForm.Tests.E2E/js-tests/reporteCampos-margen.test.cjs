@@ -195,6 +195,72 @@ describe('reporteCampos.js: margen y rentabilidad', () => {
     assert.match(html, /Sin precio/);
     assert.match(html, /Margen no disponible\./);
   });
+
+  it('con ventas registradas muestra ventas, ingreso real, margen real y rentabilidad real', () => {
+    const html = renderizar(costosBase({
+      margenDisponible: true,
+      margenEstimadoARS: 150000,
+      margenEstimadoUSD: 150,
+      rentabilidadProyectada: 25,
+      ventasDisponibles: true,
+      cantidadVentas: 3,
+      toneladasVendidas: 45.5,
+      ingresoRealARS: 1500000,
+      ingresoRealUSD: 1500,
+      margenRealARS: 400000,
+      margenRealUSD: 400,
+      rentabilidadReal: 36.4
+    }));
+
+    assert.match(html, /Ventas registradas/);
+    assert.match(html, />3</);
+    assert.match(html, /Toneladas vendidas: 45,50 tn/);
+    assert.match(html, /Ingreso real ARS/);
+    assert.match(html, /\$ 1\.500\.000,00/);
+    assert.match(html, /Ingreso real USD: USD 1\.500,00/);
+    assert.match(html, /Margen real ARS/);
+    assert.match(html, /\$ 400\.000,00/);
+    assert.match(html, /Margen real USD: USD 400,00/);
+    assert.match(html, /Rentabilidad real/);
+    assert.match(html, /36,4%/);
+    assert.equal(html.includes('Sin ventas registradas'), false);
+    assert.equal(html.includes('No calculable'), false);
+  });
+
+  it('sin ventas registradas muestra el estado Sin ventas sin inventar valores', () => {
+    const html = renderizar(costosBase({
+      margenDisponible: false,
+      ventasDisponibles: false
+    }));
+
+    assert.match(html, /Sin ventas registradas/);
+    assert.equal(html.includes('Ingreso real ARS'), false);
+    assert.equal(html.includes('Margen real ARS'), false);
+    assert.equal(html.includes('Rentabilidad real'), false);
+    assert.equal(html.includes('No calculable'), false);
+  });
+
+  it('con ventas reales y valores null muestra No calculable en ingreso, margen y rentabilidad', () => {
+    const html = renderizar(costosBase({
+      margenDisponible: false,
+      ventasDisponibles: true,
+      cantidadVentas: 1,
+      toneladasVendidas: 10,
+      ingresoRealARS: null,
+      ingresoRealUSD: null,
+      margenRealARS: null,
+      margenRealUSD: null,
+      rentabilidadReal: null
+    }));
+
+    assert.match(html, /Ventas registradas/);
+    assert.match(html, /Toneladas vendidas: 10,00 tn/);
+    assert.equal((html.match(/No calculable/g) || []).length, 5);
+    assert.equal(html.includes('Sin ventas registradas'), false);
+    assert.match(html, /Ingreso real ARS/);
+    assert.match(html, /Margen real ARS/);
+    assert.match(html, /Rentabilidad real/);
+  });
 });
 
 describe('guardas estáticas de reporteCampos.js', () => {
@@ -202,6 +268,13 @@ describe('guardas estáticas de reporteCampos.js', () => {
     assert.match(fuenteJs, /costos\.margenDisponible === true/);
     assert.match(fuenteJs, /'No calculable'/);
     assert.match(fuenteJs, /escapeHtml\(costos\.mensajeMargen\)/);
+    assert.match(fuenteJs, /costos\.ventasDisponibles === true/);
+    assert.match(fuenteJs, /Sin ventas registradas/);
+    assert.match(fuenteJs, /Ingreso real ARS/);
+    assert.match(fuenteJs, /Margen real ARS/);
+    assert.match(fuenteJs, /Rentabilidad real/);
+    assert.match(fuenteJs, /escapeHtml\(ingresoRealARS\)/);
+    assert.match(fuenteJs, /escapeHtml\(margenRealARS\)/);
     assert.doesNotMatch(fuenteJs, /\bfetch\s*\(/);
     assert.doesNotMatch(fuenteJs, /document\.write\s*\(/);
     assert.doesNotMatch(fuenteJs, /\son[a-z]+\s*=\s*["']/i);

@@ -16,7 +16,18 @@ namespace AgroForm.Business.Contracts
         Task<OperationResult> ValidarCamposDeLotesAsync(IReadOnlyCollection<Lote> lotes);
         Task<OperationResult> ValidarCreacionUsuarioAsync(Usuario usuario);
         Task<OperationResult> ValidarCreacionUsuariosAsync(IReadOnlyCollection<Usuario> usuarios);
+        Task<OperationResult> ValidarCreacionCampaniaAsync(Campania campania);
+        Task<OperationResult> ValidarCreacionCampaniasAsync(IReadOnlyCollection<Campania> campanias);
         Task<OperationResult> ValidarPdfCierreCampaniaAsync(int idCampania);
         Task<OperationResult<PlanLicenciaDto>> ObtenerInfoPlanAsync();
+
+        // Catálogo de planes y gestión SuperAdmin.
+        Task<OperationResult<List<PlanLicencia>>> GetAllPlanesAsync();
+        Task<OperationResult<PlanLicencia>> GetPlanByIdAsync(int id);
+        Task<OperationResult<PlanLicencia>> CreatePlanAsync(PlanLicencia plan);
+        Task<OperationResult<PlanLicencia>> UpdatePlanAsync(PlanLicencia plan);
+        Task<OperationResult> DeactivatePlanAsync(int id);
+        Task<OperationResult> CambiarPlanLicenciaAsync(int idLicencia, int idPlan);
+        Task<OperationResult<PlanLicencia>> ObtenerPlanLicenciaAsync(int idLicencia);
     }
 }

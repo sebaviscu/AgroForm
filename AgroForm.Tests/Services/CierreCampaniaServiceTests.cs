@@ -1597,6 +1597,84 @@ namespace AgroForm.Tests.Services
                 IdMoneda = 1
             });
 
+        [Fact]
+        public async Task GenerarReporteCierreAsync_ConVentasReales_CalculaIngresosMargenRealSinDobleConteo()
+        {
+            await SembrarBaseCierreAsync();
+            await AgregarCicloConCosechaAsync(
+                idLote: 1, idCiclo: 1, idCosecha: 1, idCultivo: 1, nombreCultivo: "Soja",
+                superficieLote: 10m, rendimiento: 5m, superficieCosechada: 10m,
+                costoArs: 1000m, costoUsd: 100m);
+            await AgregarGastoAsync(id: 1, idCampania: 1, ars: 500m, usd: 5m);
+            await AgregarPrecioAsync(id: 1, idCampania: 1, idCultivo: 1, ars: 100000m, usd: 100m);
+            await AgregarVentaAsync(id: 1, idCampania: 1, idCultivo: 1, toneladas: 10m, totalArs: 2_500_000m, totalUsd: 2500m);
+            await AgregarVentaAsync(id: 2, idCampania: 1, idCultivo: 1, toneladas: 99m, totalArs: 9_000_000m, totalUsd: 9000m, anulada: true);
+
+            var result = await _cierreCampaniaService.GenerarReporteCierreAsync(1);
+
+            Assert.True(result.Success, result.ErrorMessage);
+            var reporte = result.Data!;
+            // Costos: cosecha 1.000 ARS / 100 USD + gasto 500 ARS / 5 USD (sin sumar dos veces).
+            Assert.Equal(1, reporte.CantidadVentas);
+            Assert.Equal(10m, reporte.ToneladasVendidas);
+            Assert.Equal(2_500_000m, reporte.IngresoRealARS);
+            Assert.Equal(2500m, reporte.IngresoRealUSD);
+            Assert.Equal(2_498_500m, reporte.MargenRealARS);
+            Assert.Equal(2395m, reporte.MargenRealUSD);
+            Assert.Equal(Math.Round((2_500_000m - 1500m) / 1500m * 100m, 1), reporte.RentabilidadReal);
+            // El margen estimado con precio configurado sigue disponible.
+            Assert.True(reporte.MargenDisponible);
+            Assert.Equal(5_000_000m - 1500m, reporte.MargenBrutoARS);
+        }
+
+        [Fact]
+        public async Task GenerarReporteCierreAsync_ConVentasRealesYCostoCero_NoCalculaRentabilidadReal()
+        {
+            await SembrarBaseCierreAsync();
+            await AgregarCicloConCosechaAsync(
+                idLote: 1, idCiclo: 1, idCosecha: 1, idCultivo: 1, nombreCultivo: "Soja",
+                superficieLote: 10m, rendimiento: 5m, superficieCosechada: 10m,
+                costoArs: 0m, costoUsd: 0m);
+            await AgregarVentaAsync(id: 1, idCampania: 1, idCultivo: 1, toneladas: 10m, totalArs: 1_000_000m, totalUsd: 1000m);
+
+            var result = await _cierreCampaniaService.GenerarReporteCierreAsync(1);
+
+            Assert.True(result.Success, result.ErrorMessage);
+            var reporte = result.Data!;
+            Assert.Equal(1_000_000m, reporte.IngresoRealARS);
+            Assert.Equal(1_000_000m, reporte.MargenRealARS);
+            Assert.Equal(1000m, reporte.MargenRealUSD);
+            Assert.Null(reporte.RentabilidadReal);
+            Assert.False(reporte.MargenDisponible);
+        }
+
+        private Task AgregarVentaAsync(
+            int id,
+            int idCampania,
+            int idCultivo,
+            decimal toneladas,
+            decimal totalArs,
+            decimal totalUsd,
+            bool anulada = false)
+            => AddTestDataAsync(new VentaGrano
+            {
+                Id = id,
+                IdLicencia = 1,
+                IdCampania = idCampania,
+                IdCultivo = idCultivo,
+                Fecha = DateOnly.FromDateTime(TimeHelper.GetArgentinaTime()),
+                Cantidad = toneladas,
+                Unidad = UnidadVentaGrano.Tonelada,
+                CantidadToneladas = toneladas,
+                PrecioTonelada = toneladas > 0 ? totalArs / toneladas : 0m,
+                PrecioToneladaARS = toneladas > 0 ? totalArs / toneladas : 0m,
+                PrecioToneladaUSD = toneladas > 0 ? totalUsd / toneladas : 0m,
+                TotalARS = totalArs,
+                TotalUSD = totalUsd,
+                IdMoneda = 1,
+                Anulada = anulada
+            });
+
         private Task AgregarPrecioAsync(int id, int idCampania, int idCultivo, decimal ars, decimal usd)
             => AddTestDataAsync(new PrecioGrano
             {

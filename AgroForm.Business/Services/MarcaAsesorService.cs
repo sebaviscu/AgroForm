@@ -19,8 +19,7 @@ namespace AgroForm.Business.Services
         public const int MaxNombreComercial = 150;
         public const int MaxEmailContacto = 256;
         public const int MaxTelefonoContacto = 50;
-        public const string MensajePlanGratuito =
-            "La marca propia está disponible en los planes Pro y Asesor. Actualizá tu plan para configurarla.";
+        public const string MensajePlanGratuito = "La marca propia no está disponible en tu plan actual. Actualizá tu plan para configurarla.";
 
         private static readonly byte[] FirmaPng = { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A };
         private static readonly byte[] FirmaJpeg = { 0xFF, 0xD8, 0xFF };
@@ -217,8 +216,11 @@ namespace AgroForm.Business.Services
                 .AsNoTracking()
                 .FirstOrDefaultAsync(l => l.Id == idLicencia.Value);
 
-            // Si la licencia del contexto no existe, fallar cerrado (tratar como gratuito).
-            return licencia == null || licencia.EsPlanGratuito;
+            // Si la licencia del contexto no existe, fallar cerrado (tratar como sin capacidad).
+            if (licencia == null)
+                return true;
+
+            return !await PlanCapacidades.PermiteMarcaAsesorAsync(_unitOfWork, licencia);
         }
 
         private static MarcaAsesorDto MapearDto(MarcaAsesor? entity)
