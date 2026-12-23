@@ -11,7 +11,9 @@
     var NOMBRE_DB = 'agroform-offline';
     var TIENDA = 'estado';
     var PREFIJO_CACHE_OFFLINE = 'agroform-offline-';
+    var PREFIJO_CLAVES_OFFLINE = 'agroform-offline';
     var CLAVE_IDENTIDAD_OFFLINE = 'agroform-offline.identidad.v1';
+    var NOMBRE_COOKIE_IDENTIDAD_OFFLINE = 'rindecampo_offline_identity';
 
     var CAMPOS_UNIDAD = [
         { clave: 'superficie', inputId: '#offlineUnidadSuperficieId', etiquetas: ['#offlineUnidadSuperficie'] },
@@ -39,6 +41,80 @@
 
     function enLinea() {
         return !window.navigator || window.navigator.onLine !== false;
+    }
+
+    function leerCookie(nombre) {
+        try {
+            if (!document || typeof document.cookie !== 'string') {
+                return '';
+            }
+            var partes = document.cookie.split(';');
+            for (var i = 0; i < partes.length; i++) {
+                var parte = partes[i];
+                var indice = parte.indexOf('=');
+                if (indice === -1) {
+                    continue;
+                }
+                if (parte.slice(0, indice).trim() === nombre) {
+                    return parte.slice(indice + 1).trim();
+                }
+            }
+        } catch (error) {
+            // Sin cookies disponibles.
+        }
+        return '';
+    }
+
+    function identidadActualDesdeCookie() {
+        var valor = leerCookie(NOMBRE_COOKIE_IDENTIDAD_OFFLINE);
+        if (!valor) {
+            return null;
+        }
+        var partes = valor.split('.');
+        if (partes.length !== 3) {
+            return null;
+        }
+        var identidad = core().identidadDe({
+            idLicencia: partes[0],
+            idUsuario: partes[1],
+            idCampania: partes[2]
+        });
+        if (identidad.idLicencia === null || identidad.idUsuario === null || identidad.idCampania === null) {
+            return null;
+        }
+        return identidad;
+    }
+
+    function limpiarLocalStorageOffline() {
+        try {
+            if (!window.localStorage) {
+                return;
+            }
+            var claves = [];
+            for (var i = 0; i < window.localStorage.length; i++) {
+                var clave = window.localStorage.key(i);
+                if (clave && clave.indexOf(PREFIJO_CLAVES_OFFLINE) === 0) {
+                    claves.push(clave);
+                }
+            }
+            for (var j = 0; j < claves.length; j++) {
+                window.localStorage.removeItem(claves[j]);
+            }
+        } catch (error) {
+            // Sin localStorage disponible o bloqueado.
+        }
+    }
+
+    function limpiarLocalStorageCache() {
+        try {
+            if (!window.localStorage) {
+                return;
+            }
+            window.localStorage.removeItem(core().CLAVE_BOOTSTRAP);
+            window.localStorage.removeItem(CLAVE_IDENTIDAD_OFFLINE);
+        } catch (error) {
+            // Sin localStorage disponible o bloqueado.
+        }
     }
 
     function ejecutarEnAlmacen(tarea) {
@@ -480,6 +556,41 @@
             escribirValor(CLAVE_IDENTIDAD_OFFLINE, null)
         ]).catch(function () {
             return null;
+        }).then(function () {
+            limpiarLocalStorageCache();
+        });
+    }
+
+    function guardarIdentidadOffline(identidad) {
+        return escribirValor(CLAVE_IDENTIDAD_OFFLINE, identidad).then(function () {
+            try {
+                escribirLocal(CLAVE_IDENTIDAD_OFFLINE, identidad);
+            } catch (error) {
+                // IndexedDB sigue siendo la fuente principal.
+            }
+        });
+    }
+
+    function limpiarDatosOfflineLocales() {
+        return ejecutarEnAlmacen(function () {
+            return obtenerAlmacen().limpiar();
+        }).catch(function () {
+            return null;
+        }).then(function () {
+            return limpiarCachePersistido();
+        }).then(function () {
+            return limpiarCachesOffline();
+        }).then(function () {
+            limpiarLocalStorageOffline();
+            return obtenerAlmacen().guardar([]).catch(function () {
+                return null;
+            });
+        }).then(function () {
+            bootstrapActual = null;
+            csrfTokenActual = '';
+            colaActual = [];
+            renderCola();
+            actualizarContador();
         });
     }
 
@@ -496,13 +607,24 @@
         ]).then(function (valores) {
             var cache = core().normalizarBootstrap(valores[0]);
             if (!cache) {
-                return null;
+                return { cache: null, cambioIdentidad: false };
             }
             var marca = core().identidadDe(valores[1]);
             if (!core().esMismaIdentidad(marca, cache)) {
-                return null;
+                return { cache: null, cambioIdentidad: false };
             }
-            return cache;
+            // La cookie la fija el servidor al iniciar sesión, al abrir
+            // /Offline/Index o al responder /Offline/Datos. Sin una identidad
+            // actual válida no se usa el caché (fail-closed); si la identidad
+            // actual es otra, se limpia todo antes de mostrar datos.
+            var actual = identidadActualDesdeCookie();
+            if (!actual) {
+                return { cache: null, cambioIdentidad: false };
+            }
+            if (!core().esMismaIdentidad(actual, cache)) {
+                return { cache: null, cambioIdentidad: true };
+            }
+            return { cache: cache, cambioIdentidad: false };
         });
     }
 
@@ -561,31 +683,16 @@
 
     function aplicarBootstrapNuevo(proceso) {
         var bootstrap = proceso.bootstrap;
-        csrfTokenActual = proceso.csrfToken;
-        var tareas = Promise.resolve();
-        if (proceso.cambioIdentidad) {
-            tareas = tareas
-                .then(function () {
-                    return ejecutarEnAlmacen(function () {
-                        return obtenerAlmacen().limpiar();
-                    });
-                })
-                .then(function () {
-                    colaActual = [];
-                    renderCola();
-                    actualizarContador();
-                    return limpiarCachePersistido();
-                })
-                .then(function () {
-                    return limpiarCachesOffline();
-                });
-        }
+        var tareas = proceso.cambioIdentidad
+            ? limpiarDatosOfflineLocales()
+            : Promise.resolve();
         var falloAlmacen = false;
         return tareas
             .then(function () {
+                csrfTokenActual = proceso.csrfToken;
                 return Promise.all([
                     escribirValor(core().CLAVE_BOOTSTRAP, bootstrap),
-                    escribirValor(CLAVE_IDENTIDAD_OFFLINE, core().identidadDe(bootstrap))
+                    guardarIdentidadOffline(core().identidadDe(bootstrap))
                 ]);
             })
             .catch(function () {
@@ -648,11 +755,22 @@
     }
 
     function iniciarCargaDatos() {
-        // La vista standalone no conoce la identidad actual sin conexión: la
-        // garantía es Clear-Site-Data en login/logout + limpieza en layout.js y
-        // storage event; offline solo usa caché si existe marca de identidad
-        // (idLicencia/idUsuario/idCampania) coincidente con el bootstrap.
-        return cargarBootstrapCacheado().then(function (cache) {
+        // La vista standalone no conoce la identidad actual sin conexión: se
+        // compara el bootstrap cacheado contra la cookie de identidad que fija
+        // el servidor (login, /Offline/Index, /Offline/Datos) y contra la marca
+        // local. Si difiere se limpia; si falta identidad actual, no se usa el
+        // caché (fail-closed).
+        return cargarBootstrapCacheado().then(function (lectura) {
+            if (lectura.cambioIdentidad) {
+                return limpiarDatosOfflineLocales().then(function () {
+                    if (!enLinea()) {
+                        mostrarSinDatos('Se detectó un cambio de licencia, usuario o campaña: se limpiaron los datos offline anteriores. Conectate y recargá la página.');
+                        return null;
+                    }
+                    return cargarDatos(null);
+                });
+            }
+            var cache = lectura.cache;
             if (!enLinea()) {
                 if (cache) {
                     return activarBootstrap(cache, false);

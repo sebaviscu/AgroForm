@@ -72,7 +72,24 @@ namespace AgroForm.Web.Controllers
         public IActionResult Index()
         {
             ValidarAutorizacion(new[] { Roles.Administrador });
+            ActualizarCookieIdentidadOffline();
             return View();
+        }
+
+        private void ActualizarCookieIdentidadOffline()
+        {
+            var userContext = HttpContext?.RequestServices?.GetService(typeof(IUserContext)) as IUserContext;
+            if (userContext != null)
+            {
+                OfflineIdentityCookie.Escribir(
+                    HttpContext,
+                    userContext.IdLicencia,
+                    userContext.IdUsuario,
+                    userContext.IdCampaña);
+                return;
+            }
+
+            OfflineIdentityCookie.EscribirDesdeUsuario(HttpContext, User);
         }
 
         [HttpGet]
@@ -200,6 +217,12 @@ namespace AgroForm.Web.Controllers
                     EsDolarDefault = user.Moneda == Monedas.DolarOficial,
                     CsrfToken = csrfToken
                 };
+
+                OfflineIdentityCookie.Escribir(
+                    HttpContext,
+                    datos.IdLicencia,
+                    datos.IdUsuario,
+                    datos.Campania.Id);
 
                 return Ok(new GenericResponse<OfflineDatosVM>
                 {

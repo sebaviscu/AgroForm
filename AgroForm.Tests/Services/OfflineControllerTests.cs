@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Controllers;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Moq;
 using System.Globalization;
@@ -202,6 +203,30 @@ namespace AgroForm.Tests.Services
             var result = controller.Index();
 
             Assert.IsType<ViewResult>(result);
+            var setCookie = controller.ControllerContext.HttpContext.Response.Headers.SetCookie.ToString();
+            Assert.Contains("rindecampo_offline_identity=1.2.1", setCookie);
+        }
+
+        [Fact]
+        public void Index_ConIUserContextEfectivo_EscribeCookieConIdentidadEfectiva()
+        {
+            var controller = CrearController(Roles.Administrador);
+            var userContext = new Mock<IUserContext>();
+            userContext.SetupGet(u => u.IdLicencia).Returns(9);
+            userContext.SetupGet(u => u.IdUsuario).Returns(8);
+            userContext.SetupGet(u => u.IdCampaña).Returns(7);
+            var services = new ServiceCollection();
+            services.AddSingleton<IUserContext>(userContext.Object);
+            services.AddLogging();
+            services.AddMvc();
+            services.AddSingleton<Microsoft.AspNetCore.Mvc.ViewFeatures.ITempDataDictionaryFactory, Microsoft.AspNetCore.Mvc.ViewFeatures.TempDataDictionaryFactory>();
+            controller.ControllerContext.HttpContext.RequestServices = services.BuildServiceProvider();
+
+            var result = controller.Index();
+
+            Assert.IsType<ViewResult>(result);
+            var setCookie = controller.ControllerContext.HttpContext.Response.Headers.SetCookie.ToString();
+            Assert.Contains("rindecampo_offline_identity=9.8.7", setCookie);
         }
 
         [Theory]
@@ -492,6 +517,8 @@ namespace AgroForm.Tests.Services
             Assert.Equal(fechaEsperada, root.GetProperty("fechaServidor").GetString());
             Assert.True(root.GetProperty("esDolarDefault").GetBoolean());
             Assert.Equal("token-csrf", root.GetProperty("csrfToken").GetString());
+            var setCookie = controller.ControllerContext.HttpContext.Response.Headers.SetCookie.ToString();
+            Assert.Contains("rindecampo_offline_identity=1.2.1", setCookie);
 
             var campania = root.GetProperty("campania");
             Assert.Equal(1, campania.GetProperty("id").GetInt32());

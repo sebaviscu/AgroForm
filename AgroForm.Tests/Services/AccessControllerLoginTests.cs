@@ -246,6 +246,54 @@ namespace AgroForm.Tests.Services
         }
 
         [Fact]
+        public async Task Login_Exitoso_EscribeCookieIdentidadOfflineConLicenciaUsuarioYCampania()
+        {
+            SetupHttpContextForLogin();
+            var email = "offline@example.com";
+            var user = new Usuario
+            {
+                Id = 1, Email = email, Nombre = "Offline", IdLicencia = 1, SuperAdmin = false, EmailConfirmed = true
+            };
+            var licenciaActiva = new Licencia { Id = 1, Activo = true };
+
+            _mockUserService.Setup(x => x.GetUserByEmailAsync(email)).ReturnsAsync(user);
+            _mockLicenciaService.Setup(x => x.GetByIdAsync(1)).ReturnsAsync(OperationResult<Licencia>.SuccessResult(licenciaActiva));
+            _mockCampaniaService.Setup(x => x.GetCurrentByLicencia(1)).ReturnsAsync(
+                OperationResult<Campania>.SuccessResult(new Campania { Id = 7, Nombre = "2026/27", IdLicencia = 1 }));
+
+            var result = await _controller.Login(email, "password123", false);
+
+            Assert.IsType<RedirectToActionResult>(result);
+            var setCookie = _controller.ControllerContext.HttpContext.Response.Headers.SetCookie.ToString();
+            Assert.Contains("rindecampo_offline_identity=1.1.7", setCookie);
+            Assert.DoesNotContain("httponly", setCookie, StringComparison.OrdinalIgnoreCase);
+            Assert.False(_controller.ControllerContext.HttpContext.Response.Headers.ContainsKey("Clear-Site-Data"));
+        }
+
+        [Fact]
+        public async Task Login_Exitoso_SinCampania_EliminaCookieIdentidadOfflineAnterior()
+        {
+            SetupHttpContextForLogin();
+            var email = "offline@example.com";
+            var user = new Usuario
+            {
+                Id = 1, Email = email, Nombre = "Offline", IdLicencia = 1, SuperAdmin = false, EmailConfirmed = true
+            };
+            var licenciaActiva = new Licencia { Id = 1, Activo = true };
+
+            _mockUserService.Setup(x => x.GetUserByEmailAsync(email)).ReturnsAsync(user);
+            _mockLicenciaService.Setup(x => x.GetByIdAsync(1)).ReturnsAsync(OperationResult<Licencia>.SuccessResult(licenciaActiva));
+            _mockCampaniaService.Setup(x => x.GetCurrentByLicencia(1)).ReturnsAsync(OperationResult<Campania>.Failure("No hay campaña"));
+
+            var result = await _controller.Login(email, "password123", false);
+
+            Assert.IsType<RedirectToActionResult>(result);
+            var setCookie = _controller.ControllerContext.HttpContext.Response.Headers.SetCookie.ToString();
+            Assert.Contains("rindecampo_offline_identity=", setCookie);
+            Assert.Contains("expires=Thu, 01 Jan 1970", setCookie, StringComparison.OrdinalIgnoreCase);
+        }
+
+        [Fact]
         public async Task Login_UsuarioNoConfirmado_NoPermiteAccesoYMuestraReenvio()
         {
             SetupHttpContextForLogin();
@@ -523,6 +571,9 @@ namespace AgroForm.Tests.Services
             Assert.Equal("Login", redirect.ActionName);
             Assert.Equal("Access", redirect.ControllerName);
             Assert.Equal("\"cache\", \"storage\"", httpContext.Response.Headers["Clear-Site-Data"].ToString());
+            var setCookie = httpContext.Response.Headers.SetCookie.ToString();
+            Assert.Contains("rindecampo_offline_identity=", setCookie);
+            Assert.Contains("expires=Thu, 01 Jan 1970", setCookie, StringComparison.OrdinalIgnoreCase);
             _mockUserContext.Verify(c => c.ClearSimulation(), Times.Once);
             _mockUserContext.Verify(c => c.SetCampaniaActiva(null), Times.Once);
             authService.Verify(a => a.SignOutAsync(httpContext, "AgroFormAuth", It.IsAny<AuthenticationProperties?>()), Times.Once);

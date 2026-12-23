@@ -217,7 +217,8 @@ namespace AgroForm.Business.Services
                 .AsNoTracking()
                 .FirstOrDefaultAsync(l => l.Id == idLicencia.Value);
 
-            return licencia?.EsPlanGratuito == true;
+            // Si la licencia del contexto no existe, fallar cerrado (tratar como gratuito).
+            return licencia == null || licencia.EsPlanGratuito;
         }
 
         private static MarcaAsesorDto MapearDto(MarcaAsesor? entity)

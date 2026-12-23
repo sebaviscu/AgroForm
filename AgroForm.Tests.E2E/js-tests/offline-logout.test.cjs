@@ -7,6 +7,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const RUTA_LAYOUT = path.resolve(__dirname, '..', '..', 'AgroForm.Web', 'wwwroot', 'js', 'layout.js');
+const RUTA_LAYOUT_VIEW = path.resolve(__dirname, '..', '..', 'AgroForm.Web', 'Views', 'Shared', '_Layout.cshtml');
 const fuenteLayout = fs.readFileSync(RUTA_LAYOUT, 'utf8');
 
 function flush() {
@@ -94,6 +95,7 @@ function crearEntornoLogout(opciones = {}) {
   };
 
   const ventana = {};
+  if (opciones.location) ventana.location = opciones.location;
   if (!opciones.sinLocalStorage) ventana.localStorage = localStorage;
   if (!opciones.sinCaches) ventana.caches = caches;
   if (!opciones.sinIndexedDB) ventana.indexedDB = indexedDB;
@@ -147,6 +149,24 @@ function crearEntornoLogout(opciones = {}) {
       return encontrados;
     }
   };
+  if (opciones.bodyAttrs !== undefined) {
+    documento.body = {
+      getAttribute(nombre) {
+        if (opciones.bodyGetAttributeError) throw new Error('body roto');
+        return Object.prototype.hasOwnProperty.call(opciones.bodyAttrs, nombre)
+          ? opciones.bodyAttrs[nombre]
+          : null;
+      }
+    };
+  }
+  if (opciones.cookieError) {
+    Object.defineProperty(documento, 'cookie', {
+      get() { return ''; },
+      set() { throw new Error('cookie bloqueada'); }
+    });
+  } else {
+    documento.cookie = opciones.cookie || '';
+  }
 
   function selectorGenerico() {
     return {
@@ -333,5 +353,137 @@ describe('layout.js: limpieza de datos offline en logout', () => {
     const resultado = await entorno.contexto.limpiarDatosOfflineLogout();
     assert.ok(Array.isArray(resultado));
     assert.equal(entorno.localStorage._datos.has('agroform-offline.bootstrap.v1'), false);
+  });
+});
+
+describe('layout.js: identidad offline al cargar páginas autenticadas', () => {
+  it('misma identidad: conserva la cola/datos offline y actualiza la cookie de identidad', () => {
+    const entorno = crearEntornoLogout({
+      bodyAttrs: { 'data-licencia-id': '1', 'data-user-id': '2', 'data-campania-id': '3' },
+      location: { protocol: 'https:' }
+    });
+
+    assert.equal(entorno.state.dbBorradas.length, 0);
+    assert.equal(entorno.state.cachesBorrados.length, 0);
+    assert.equal(entorno.localStorage._datos.has('agroform-offline.cola.v1'), true);
+    assert.equal(entorno.localStorage._datos.has('agroform-offline.identidad.v1'), true);
+    assert.match(entorno.documento.cookie, /^rindecampo_offline_identity=1\.2\.3;/);
+    assert.match(entorno.documento.cookie, /Secure/);
+  });
+
+  it('otra identidad: limpia localStorage/caches/IndexedDB y actualiza la cookie sin enviar logout', async () => {
+    const entorno = crearEntornoLogout({
+      bodyAttrs: { 'data-licencia-id': '1', 'data-user-id': '9', 'data-campania-id': '3' },
+      location: { protocol: 'https:' }
+    });
+    await flush();
+    await flush();
+
+    assert.equal(entorno.localStorage._datos.has('agroform-offline.bootstrap.v1'), false);
+    assert.equal(entorno.localStorage._datos.has('agroform-offline.cola.v1'), false);
+    assert.equal(entorno.localStorage._datos.has('agroform-offline.identidad.v1'), false);
+    assert.equal(entorno.localStorage._datos.get('otra.clave'), 'se conserva');
+    assert.deepEqual(entorno.state.cachesBorrados, ['agroform-offline-v2']);
+    assert.deepEqual(entorno.state.dbBorradas, ['agroform-offline']);
+    assert.equal(entorno.state.postMessage.length, 1);
+    assert.equal(entorno.state.postMessage[0].tipo, 'LIMPIAR_CACHE_OFFLINE');
+    assert.equal(entorno.state.formSubmit, 0);
+    assert.match(entorno.documento.cookie, /^rindecampo_offline_identity=1\.9\.3;/);
+  });
+
+  it('sin identidad completa en el body no limpia ni escribe cookie', () => {
+    for (const bodyAttrs of [
+      { 'data-licencia-id': '1', 'data-user-id': '2', 'data-campania-id': '' },
+      { 'data-licencia-id': '0', 'data-user-id': '2', 'data-campania-id': '3' },
+      { 'data-licencia-id': 'x', 'data-user-id': '2', 'data-campania-id': '3' },
+      { 'data-licencia-id': null, 'data-user-id': '2', 'data-campania-id': '3' },
+      { 'data-licencia-id': '1', 'data-user-id': '99999999999999999999', 'data-campania-id': '3' },
+      { 'data-licencia-id': '1', 'data-user-id': '0', 'data-campania-id': '3' },
+      { 'data-licencia-id': '1', 'data-user-id': '2', 'data-campania-id': null }
+    ]) {
+      const entorno = crearEntornoLogout({ bodyAttrs, cookie: 'previa=1' });
+      assert.equal(entorno.state.dbBorradas.length, 0);
+      assert.equal(entorno.localStorage._datos.has('agroform-offline.cola.v1'), true);
+      assert.equal(entorno.documento.cookie, 'previa=1');
+    }
+
+    const sinBody = crearEntornoLogout({ cookie: 'previa=1' });
+    assert.equal(sinBody.documento.cookie, 'previa=1');
+  });
+
+  it('sin identidad local, JSON inválido o error de almacenamiento no limpia datos y sí fija la cookie actual', () => {
+    const sinIdentidad = crearEntornoLogout({
+      bodyAttrs: { 'data-licencia-id': '1', 'data-user-id': '2', 'data-campania-id': '3' },
+      localStorageInicial: { 'agroform-offline.identidad.v1': null }
+    });
+    assert.equal(sinIdentidad.localStorage._datos.has('agroform-offline.cola.v1'), true);
+    assert.match(sinIdentidad.documento.cookie, /^rindecampo_offline_identity=1\.2\.3;/);
+
+    const jsonRoto = crearEntornoLogout({
+      bodyAttrs: { 'data-licencia-id': '1', 'data-user-id': '2', 'data-campania-id': '3' },
+      localStorageInicial: { 'agroform-offline.identidad.v1': '{roto' }
+    });
+    assert.equal(jsonRoto.localStorage._datos.has('agroform-offline.cola.v1'), true);
+    assert.match(jsonRoto.documento.cookie, /^rindecampo_offline_identity=1\.2\.3;/);
+
+    for (const valorInvalido of [
+      'null',
+      '[]',
+      '123',
+      '{"idLicencia":0,"idUsuario":2,"idCampania":3}',
+      '{"idLicencia":1,"idUsuario":0,"idCampania":3}',
+      '{"idLicencia":1,"idUsuario":2,"idCampania":0}'
+    ]) {
+      const invalido = crearEntornoLogout({
+        bodyAttrs: { 'data-licencia-id': '1', 'data-user-id': '2', 'data-campania-id': '3' },
+        localStorageInicial: { 'agroform-offline.identidad.v1': valorInvalido }
+      });
+      assert.equal(invalido.localStorage._datos.has('agroform-offline.cola.v1'), true, valorInvalido);
+      assert.match(invalido.documento.cookie, /^rindecampo_offline_identity=1\.2\.3;/);
+    }
+
+    const sinLocalStorage = crearEntornoLogout({
+      bodyAttrs: { 'data-licencia-id': '1', 'data-user-id': '2', 'data-campania-id': '3' },
+      sinLocalStorage: true
+    });
+    assert.match(sinLocalStorage.documento.cookie, /^rindecampo_offline_identity=1\.2\.3;/);
+
+    const storageRoto = crearEntornoLogout({
+      bodyAttrs: { 'data-licencia-id': '1', 'data-user-id': '2', 'data-campania-id': '3' },
+      localStorageError: true
+    });
+    assert.match(storageRoto.documento.cookie, /^rindecampo_offline_identity=1\.2\.3;/);
+
+    const bodyRoto = crearEntornoLogout({
+      bodyAttrs: { 'data-licencia-id': '1', 'data-user-id': '2', 'data-campania-id': '3' },
+      bodyGetAttributeError: true,
+      cookie: 'previa=1'
+    });
+    assert.equal(bodyRoto.documento.cookie, 'previa=1');
+  });
+
+  it('tolera errores al escribir la cookie y sin protocolo https no agrega Secure', async () => {
+    const cookieRota = crearEntornoLogout({
+      bodyAttrs: { 'data-licencia-id': '1', 'data-user-id': '9', 'data-campania-id': '3' },
+      cookieError: true
+    });
+    await flush();
+    await flush();
+    assert.equal(cookieRota.state.dbBorradas.length, 1);
+    assert.equal(cookieRota.localStorage._datos.has('agroform-offline.cola.v1'), false);
+
+    const sinHttps = crearEntornoLogout({
+      bodyAttrs: { 'data-licencia-id': '1', 'data-user-id': '2', 'data-campania-id': '3' }
+    });
+    assert.match(sinHttps.documento.cookie, /^rindecampo_offline_identity=1\.2\.3;/);
+    assert.doesNotMatch(sinHttps.documento.cookie, /Secure/);
+  });
+
+  it('_Layout expone la identidad efectiva de IUserContext en atributos data-*', () => {
+    const vista = fs.readFileSync(RUTA_LAYOUT_VIEW, 'utf8');
+    assert.match(vista, /@inject AgroForm\.Model\.IUserContext UserContext/);
+    assert.match(vista, /data-user-id="@UserContext\.IdUsuario"/);
+    assert.match(vista, /data-licencia-id="@UserContext\.IdLicencia"/);
+    assert.match(vista, /data-campania-id="@UserContext\.IdCampaña"/);
   });
 });

@@ -271,7 +271,95 @@ $(document).ready(function () {
     });
 });
 
-// ===== LIMPIEZA DE DATOS OFFLINE AL CERRAR SESIÓN =====
+// ===== IDENTIDAD OFFLINE Y LIMPIEZA DE DATOS AL CERRAR SESIÓN =====
+
+var NOMBRE_COOKIE_IDENTIDAD_OFFLINE = 'rindecampo_offline_identity';
+var CLAVE_IDENTIDAD_OFFLINE = 'agroform-offline.identidad.v1';
+
+function parsearEnteroPositivo(valor) {
+    if (typeof valor === 'number') {
+        return Number.isSafeInteger(valor) && valor > 0 ? valor : null;
+    }
+    if (typeof valor === 'string') {
+        var texto = valor.trim();
+        if (!/^[1-9]\d*$/.test(texto)) {
+            return null;
+        }
+        var numero = Number(texto);
+        return Number.isSafeInteger(numero) ? numero : null;
+    }
+    return null;
+}
+
+function leerIdentidadActualLayout() {
+    try {
+        if (!document.body || typeof document.body.getAttribute !== 'function') {
+            return null;
+        }
+        var idLicencia = parsearEnteroPositivo(document.body.getAttribute('data-licencia-id'));
+        var idUsuario = parsearEnteroPositivo(document.body.getAttribute('data-user-id'));
+        var idCampania = parsearEnteroPositivo(document.body.getAttribute('data-campania-id'));
+        if (idLicencia === null || idUsuario === null || idCampania === null) {
+            return null;
+        }
+        return { idLicencia: idLicencia, idUsuario: idUsuario, idCampania: idCampania };
+    } catch (error) {
+        return null;
+    }
+}
+
+function leerIdentidadOfflineLocal() {
+    try {
+        if (!window.localStorage) {
+            return null;
+        }
+        var crudo = window.localStorage.getItem(CLAVE_IDENTIDAD_OFFLINE);
+        if (!crudo) {
+            return null;
+        }
+        var valor = JSON.parse(crudo);
+        if (!valor || typeof valor !== 'object') {
+            return null;
+        }
+        var idLicencia = parsearEnteroPositivo(valor.idLicencia);
+        var idUsuario = parsearEnteroPositivo(valor.idUsuario);
+        var idCampania = parsearEnteroPositivo(valor.idCampania);
+        if (idLicencia === null || idUsuario === null || idCampania === null) {
+            return null;
+        }
+        return { idLicencia: idLicencia, idUsuario: idUsuario, idCampania: idCampania };
+    } catch (error) {
+        return null;
+    }
+}
+
+function escribirCookieIdentidadOffline(identidad) {
+    try {
+        var valor = identidad.idLicencia + '.' + identidad.idUsuario + '.' + identidad.idCampania;
+        var seguro = window.location && window.location.protocol === 'https:' ? '; Secure' : '';
+        document.cookie = NOMBRE_COOKIE_IDENTIDAD_OFFLINE + '=' + valor
+            + '; Path=/; Max-Age=2592000; SameSite=Lax' + seguro;
+    } catch (error) {
+        // Sin cookies disponibles: la vista offline igual valida contra el almacenamiento.
+    }
+}
+
+function sincronizarIdentidadOfflineLayout() {
+    var actual = leerIdentidadActualLayout();
+    if (!actual) {
+        return;
+    }
+    escribirCookieIdentidadOffline(actual);
+    var almacenada = leerIdentidadOfflineLocal();
+    if (!almacenada) {
+        return;
+    }
+    if (almacenada.idLicencia !== actual.idLicencia
+        || almacenada.idUsuario !== actual.idUsuario
+        || almacenada.idCampania !== actual.idCampania) {
+        limpiarDatosOfflineLogout();
+    }
+}
 
 function limpiarDatosOfflineLogout() {
     var tareas = [];
@@ -383,4 +471,5 @@ function interceptarLogoutOffline() {
 
 $(document).ready(function () {
     interceptarLogoutOffline();
+    sincronizarIdentidadOfflineLayout();
 });

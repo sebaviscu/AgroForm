@@ -20,6 +20,15 @@ namespace AgroForm.Tests.Services
 
         public MarcaAsesorServiceTests()
         {
+            // La licencia 1 existe por defecto como plan pago; los tests del
+            // plan gratuito actualizan EsPlanGratuito con SembrarLicenciaAsync.
+            AddTestDataAsync(new Licencia
+            {
+                Id = 1,
+                RazonSocial = "Licencia test",
+                Activo = true,
+                EsPlanGratuito = false
+            }).GetAwaiter().GetResult();
             _service = GetService<IMarcaAsesorService>();
         }
 
@@ -491,14 +500,25 @@ namespace AgroForm.Tests.Services
         // Plan gratuito
         // ============================================================
 
-        private Task SembrarLicenciaAsync(bool esPlanGratuito)
-            => AddTestDataAsync(new Licencia
+        private async Task SembrarLicenciaAsync(bool esPlanGratuito)
+        {
+            var existente = await DbContext.Licencias.FirstOrDefaultAsync(l => l.Id == 1);
+            if (existente == null)
             {
-                Id = 1,
-                RazonSocial = "Licencia test",
-                Activo = true,
-                EsPlanGratuito = esPlanGratuito
-            });
+                await AddTestDataAsync(new Licencia
+                {
+                    Id = 1,
+                    RazonSocial = "Licencia test",
+                    Activo = true,
+                    EsPlanGratuito = esPlanGratuito
+                });
+                return;
+            }
+
+            existente.EsPlanGratuito = esPlanGratuito;
+            await DbContext.SaveChangesAsync();
+            DbContext.ChangeTracker.Clear();
+        }
 
         [Fact]
         public async Task ObtenerMarcaAsync_PlanGratuito_DevuelveMarcaVaciaAunqueExistaFila()
@@ -608,6 +628,23 @@ namespace AgroForm.Tests.Services
 
             Assert.True(result.Success);
             Assert.Equal(string.Empty, result.Data!.NombreComercial);
+        }
+
+        [Fact]
+        public async Task LicenciaInexistente_FallaCerradoComoPlanGratuito()
+        {
+            DbContext.Licencias.RemoveRange(DbContext.Licencias);
+            await DbContext.SaveChangesAsync();
+            DbContext.ChangeTracker.Clear();
+
+            var obtener = await _service.ObtenerMarcaAsync();
+            var guardar = await _service.GuardarAsync(new MarcaAsesorDto { NombreComercial = "Asesor" });
+
+            Assert.True(obtener.Success);
+            Assert.Equal(string.Empty, obtener.Data!.NombreComercial);
+            Assert.False(guardar.Success);
+            Assert.Equal("PLAN_LIMIT", guardar.ErrorCode);
+            Assert.Equal(0, await DbContext.MarcasAsesor.CountAsync());
         }
 
         // ============================================================

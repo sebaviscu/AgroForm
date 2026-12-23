@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using AgroForm.Business.Services;
 using AgroForm.Business.Contracts;
+using AgroForm.Data;
+using AgroForm.Data.DBContext;
 using AgroForm.Model;
 using AgroForm.Model.Actividades;
 using Moq;
@@ -945,6 +947,43 @@ namespace AgroForm.Tests.Services
         }
 
         [Fact]
+        public async Task GenerarPdfReporteAsync_SinLicenciaEnReporteNiEnContexto_NoAplicaMarca()
+        {
+            var user = new Mock<IUserContext>();
+            user.SetupGet(u => u.IdLicencia).Returns((int?)null);
+            var plan = new Mock<IPlanLicenciaService>();
+            plan.Setup(p => p.ValidarPdfCierreCampaniaAsync(It.IsAny<int>()))
+                .ReturnsAsync(OperationResult.SuccessResult());
+
+            MarcaAsesor? marcaCapturada = new MarcaAsesor();
+            PdfServiceMock.Setup(p => p.GenerarPdfCierreCampaniaAsync(
+                    It.IsAny<ReporteCierreCampania>(), It.IsAny<MarcaAsesor?>()))
+                .Callback<ReporteCierreCampania, MarcaAsesor?>((_, marca) => marcaCapturada = marca)
+                .ReturnsAsync(OperationResult<byte[]>.SuccessResult(new byte[] { 1 }));
+
+            var service = new CierreCampaniaService(
+                GetService<IUnitOfWork>(),
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<ServiceBase<ReporteCierreCampania>>.Instance,
+                user.Object,
+                PdfServiceMock.Object,
+                plan.Object);
+            var reporte = new ReporteCierreCampania
+            {
+                Id = 1,
+                NombreCampania = "Campaña 2025/26",
+                IdLicencia = null,
+                IdCampania = 1,
+                FechaInicio = TimeHelper.GetArgentinaTime().AddMonths(-6),
+                FechaFin = TimeHelper.GetArgentinaTime()
+            };
+
+            var result = await service.GenerarPdfReporteAsync(reporte);
+
+            Assert.True(result.Success, result.ErrorMessage);
+            Assert.Null(marcaCapturada);
+        }
+
+        [Fact]
         public async Task GenerarPdfReporteAsync_PorIdInexistente_LanzaExcepcion()
         {
             await Assert.ThrowsAsync<Exception>(() =>
@@ -955,6 +994,13 @@ namespace AgroForm.Tests.Services
         public async Task GenerarPdfReporteAsync_ConMarcaAsesor_EnviaMarcaDeLaLicenciaAlPdf()
         {
             var ahora = TimeHelper.GetArgentinaTime();
+            await AddTestDataAsync(new Licencia
+            {
+                Id = 1,
+                RazonSocial = "Licencia paga",
+                Activo = true,
+                EsPlanGratuito = false
+            });
             await AddTestDataAsync(new Campania
             {
                 Id = 1,
@@ -1001,6 +1047,13 @@ namespace AgroForm.Tests.Services
         public async Task GenerarPdfReporteAsync_PorId_ConMarcaAsesor_EnviaMarcaYReporteAlPdf()
         {
             var ahora = TimeHelper.GetArgentinaTime();
+            await AddTestDataAsync(new Licencia
+            {
+                Id = 1,
+                RazonSocial = "Licencia paga",
+                Activo = true,
+                EsPlanGratuito = false
+            });
             await AddTestDataAsync(new Campania
             {
                 Id = 1,

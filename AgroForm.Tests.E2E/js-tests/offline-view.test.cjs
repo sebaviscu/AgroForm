@@ -13,6 +13,12 @@ const RUTA_JS = path.join(RAIZ_WEB, 'wwwroot', 'js', 'views', 'offline.js');
 const core = require(RUTA_CORE);
 const fuenteJs = fs.readFileSync(RUTA_JS, 'utf8');
 const CLAVE_IDENTIDAD_OFFLINE = 'agroform-offline.identidad.v1';
+const NOMBRE_COOKIE_IDENTIDAD = 'rindecampo_offline_identity';
+
+function cookieOffline(identidad) {
+  const id = core.identidadDe(identidad);
+  return `${NOMBRE_COOKIE_IDENTIDAD}=${id.idLicencia}.${id.idUsuario}.${id.idCampania}`;
+}
 
 function bootstrapBase(overrides = {}) {
   return {
@@ -437,6 +443,13 @@ function crearEntorno(opciones = {}) {
   }
 
   const documento = {};
+  if (opciones.cookieGetterError) {
+    Object.defineProperty(documento, 'cookie', {
+      get() { throw new Error('cookie bloqueada'); }
+    });
+  } else if (opciones.cookie !== undefined) {
+    documento.cookie = opciones.cookie;
+  }
   const ventana = {
     navigator: opciones.sinNavigator
       ? undefined
@@ -641,6 +654,7 @@ function entornoConCache(opciones = {}) {
   return crearEntorno({
     onAjax: () => datosOk(),
     ...opciones,
+    cookie: opciones.cookie !== undefined ? opciones.cookie : cookieOffline(cache),
     localStorageOpciones: {
       ...(opciones.localStorageOpciones || {}),
       inicial: { ...inicial, ...((opciones.localStorageOpciones || {}).inicial || {}) }
@@ -1030,6 +1044,158 @@ describe('offline.js: bootstrap, cache, CSRF en memoria y unidades', () => {
     await drenar();
     assert.equal(marcaAjena.clases('#offlineFormCard').has('d-none'), true);
     assert.equal(marcaAjena.hijos('#offlineColaBody').length, 0);
+  });
+
+  it('fail-closed: sin cookie de identidad actual no usa el caché aunque la marca local coincida y conserva la cola', async () => {
+    for (const cookie of ['', null]) {
+      const env = entornoConCache({
+        navigator: { onLine: false },
+        cola: [itemBase({ claveIdempotencia: 'propia' })],
+        cookie
+      });
+      env.ejecutarReady();
+      await drenar();
+
+      assert.equal(env.clases('#offlineFormCard').has('d-none'), true);
+      assert.match(env.texto('#offlineSinDatosTexto'), /No hay datos guardados/);
+      assert.equal(env.hijos('#offlineColaBody').length, 0);
+      assert.equal(env.leerJson(core.CLAVE_COLA).length, 1);
+      assert.notEqual(env.leerJson(core.CLAVE_BOOTSTRAP), null);
+    }
+
+    const cookieRota = entornoConCache({
+      navigator: { onLine: false },
+      cookieGetterError: true
+    });
+    cookieRota.ejecutarReady();
+    await drenar();
+    assert.equal(cookieRota.clases('#offlineFormCard').has('d-none'), true);
+    assert.match(cookieRota.texto('#offlineSinDatosTexto'), /No hay datos guardados/);
+  });
+
+  it('cookie de otra identidad limpia cola, bootstrap, identidad, localStorage y caches antes de mostrar datos', async () => {
+    const caches = crearCaches({ nombres: ['agroform-offline-v3', 'otro-cache'] });
+    const env = entornoConCache({
+      navigator: { onLine: false },
+      cola: [itemBase({ claveIdempotencia: 'ajena' })],
+      cookie: 'otra=1; ' + cookieOffline({ idLicencia: 6, idUsuario: 9, idCampania: 3 }),
+      caches
+    });
+    env.ejecutarReady();
+    await drenar();
+
+    assert.equal(env.clases('#offlineFormCard').has('d-none'), true);
+    assert.match(env.texto('#offlineSinDatosTexto'), /cambio de licencia, usuario o campaña/);
+    assert.equal(env.hijos('#offlineColaBody').length, 0);
+    assert.equal(env.texto('#offlineContadorPendientes'), '0 pendientes');
+    assert.equal(env.leerJson(core.CLAVE_BOOTSTRAP), null);
+    assert.equal(env.leerJson(CLAVE_IDENTIDAD_OFFLINE), null);
+    assert.deepEqual(env.leerJson(core.CLAVE_COLA), []);
+    assert.deepEqual(caches._borrados, ['agroform-offline-v3']);
+    assert.equal(env.ventana.localStorage._datos.size, 1);
+    assert.equal(env.ventana.localStorage._datos.has(core.CLAVE_COLA), true);
+  });
+
+  it('cookie de otra identidad online limpia los datos viejos y carga la identidad nueva', async () => {
+    const env = entornoConCache({
+      cola: [itemBase({ claveIdempotencia: 'ajena' })],
+      cookie: cookieOffline({ idLicencia: 6, idUsuario: 9, idCampania: 3 }),
+      onAjax: () => datosOk(bootstrapBase({ idUsuario: 10 }))
+    });
+    env.ejecutarReady();
+    await drenar();
+
+    assert.equal(env.clases('#offlineFormCard').has('d-none'), false);
+    assert.equal(env.leerJson(core.CLAVE_BOOTSTRAP).idUsuario, 10);
+    assert.deepEqual(env.leerJson(core.CLAVE_COLA), []);
+    assert.equal(env.leerJson(CLAVE_IDENTIDAD_OFFLINE).idUsuario, 10);
+    assert.equal(env.texto('#offlineAlerta'), '');
+  });
+
+  it('cookie de otra identidad online con error transitorio limpia los datos viejos y no los muestra', async () => {
+    const env = entornoConCache({
+      cola: [itemBase({ claveIdempotencia: 'ajena' })],
+      cookie: cookieOffline({ idLicencia: 6, idUsuario: 9, idCampania: 3 }),
+      onAjax: () => ({ error: { status: 500, responseJSON: { message: 'Base caída' } } })
+    });
+    env.ejecutarReady();
+    await drenar();
+
+    assert.equal(env.clases('#offlineFormCard').has('d-none'), true);
+    assert.equal(env.texto('#offlineSinDatosTexto'), 'Base caída');
+    assert.equal(env.leerJson(core.CLAVE_BOOTSTRAP), null);
+    assert.deepEqual(env.leerJson(core.CLAVE_COLA), []);
+    assert.equal(env.hijos('#offlineColaBody').length, 0);
+  });
+
+  it('cookies de identidad inválidas o incompletas no habilitan el caché', async () => {
+    const casos = [
+      'rindecampo_offline_identity=',
+      'rindecampo_offline_identity=abc',
+      'rindecampo_offline_identity=0.9.3',
+      'rindecampo_offline_identity=5.9',
+      'rindecampo_offline_identity=5.9.3.4',
+      'sin-igual; rindecampo_offline_identity=5.9.x'
+    ];
+    for (const cookie of casos) {
+      const env = entornoConCache({ navigator: { onLine: false }, cookie });
+      env.ejecutarReady();
+      await drenar();
+      assert.equal(env.clases('#offlineFormCard').has('d-none'), true, cookie);
+      assert.match(env.texto('#offlineSinDatosTexto'), /No hay datos guardados/, cookie);
+      assert.equal(env.hijos('#offlineColaBody').length, 0, cookie);
+    }
+  });
+
+  it('limpieza por cambio de identidad tolera localStorage ausente o bloqueado y almacenamiento que falla', async () => {
+    const fake = crearIndexedDBFake();
+    const inicial = crearEntorno({ indexedDB: fake.indexedDB, onAjax: () => datosOk() });
+    inicial.ejecutarReady();
+    await drenar();
+    assert.ok(fake.state.stores.get('estado').has(core.CLAVE_BOOTSTRAP));
+
+    const sinLocalStorage = crearEntorno({
+      indexedDB: fake.indexedDB,
+      sinLocalStorage: true,
+      navigator: { onLine: false },
+      cookie: cookieOffline({ idLicencia: 6, idUsuario: 9, idCampania: 3 })
+    });
+    sinLocalStorage.ejecutarReady();
+    await drenar();
+    assert.equal(sinLocalStorage.clases('#offlineFormCard').has('d-none'), true);
+    assert.match(sinLocalStorage.texto('#offlineSinDatosTexto'), /cambio de licencia, usuario o campaña/);
+    assert.equal(fake.state.stores.get('estado').get(core.CLAVE_BOOTSTRAP), undefined);
+    assert.equal(fake.state.stores.get('estado').get(CLAVE_IDENTIDAD_OFFLINE), undefined);
+    assert.deepEqual(fake.state.stores.get('estado').get(core.CLAVE_COLA), []);
+
+    const localStorageRoto = entornoConCache({
+      navigator: { onLine: false },
+      cookie: cookieOffline({ idLicencia: 6, idUsuario: 9, idCampania: 3 }),
+      localStorageOpciones: {
+        lanzarEscritura: true,
+        inicial: { 'otra.clave': 'se conserva' }
+      }
+    });
+    localStorageRoto.ejecutarReady();
+    await drenar();
+    assert.equal(localStorageRoto.clases('#offlineFormCard').has('d-none'), true);
+    assert.match(localStorageRoto.texto('#offlineSinDatosTexto'), /cambio de licencia, usuario o campaña/);
+    assert.equal(localStorageRoto.ventana.localStorage._datos.get('otra.clave'), 'se conserva');
+  });
+
+  it('guarda identidad en IndexedDB aunque falle el espejo en localStorage', async () => {
+    const fake = crearIndexedDBFake();
+    const env = crearEntorno({
+      indexedDB: fake.indexedDB,
+      localStorageOpciones: { lanzarEscritura: true },
+      onAjax: () => datosOk()
+    });
+    env.ejecutarReady();
+    await drenar();
+
+    assert.equal(env.clases('#offlineFormCard').has('d-none'), false);
+    assert.equal(fake.state.stores.get('estado').get(CLAVE_IDENTIDAD_OFFLINE).idLicencia, 5);
+    assert.equal(env.texto('#offlineAlerta'), '');
   });
 
   it('detecta cambio de licencia/usuario, limpia cola, bootstrap y caches propios', async () => {
@@ -2213,7 +2379,11 @@ describe('offline.js: IndexedDB y fallback', () => {
     assert.equal(store.get(core.CLAVE_COLA).length, 1);
     assert.equal(JSON.stringify(store.get(core.CLAVE_COLA)).includes('token-idb'), false);
 
-    const offline = crearEntorno({ indexedDB: fake.indexedDB, navigator: { onLine: false } });
+    const offline = crearEntorno({
+      indexedDB: fake.indexedDB,
+      navigator: { onLine: false },
+      cookie: cookieOffline({ idLicencia: 5, idUsuario: 9, idCampania: 3 })
+    });
     offline.ejecutarReady();
     await drenar();
     assert.equal(fake.state.openCalls, 2);
@@ -2251,7 +2421,8 @@ describe('offline.js: IndexedDB y fallback', () => {
             [CLAVE_IDENTIDAD_OFFLINE]: JSON.stringify(core.identidadDe(cache7))
           }
         },
-        navigator: { onLine: false }
+        navigator: { onLine: false },
+        cookie: cookieOffline(cache7)
       });
       env.ejecutarReady();
       await drenar();

@@ -309,6 +309,15 @@ namespace AgroForm.Web.Controllers
 
             await CreateAuthenticationCookie(claims, rememberMe);
 
+            // Identidad para la carga offline: permite conservar la cola del
+            // mismo usuario y limpiar/negar los datos si otro usuario inicia
+            // sesión en este dispositivo (incluido el caso sin logout previo).
+            OfflineIdentityCookie.Escribir(
+                HttpContext,
+                user.IdLicencia,
+                user.Id,
+                campaniaResult.Data?.Id);
+
             // Limpiar bloqueo por intentos fallidos tras login exitoso
             LimpiarIntentosFallidos(attemptKey, lockoutKey);
 
@@ -317,9 +326,9 @@ namespace AgroForm.Web.Controllers
             _cache.Remove(UtilidadService.SessionCacheKeyPrefix + user.Id);
 
             // No se envía Clear-Site-Data en un login exitoso: la cola offline
-            // del mismo usuario debe sobrevivir a un re-login. El frontend limpia
-            // los datos cuando cambia la identidad (idLicencia/idUsuario/idCampania)
-            // y Logout sí limpia Cache Storage/IndexedDB/localStorage.
+            // del mismo usuario debe sobrevivir a un re-login. La identidad se
+            // publica en cookie y el frontend limpia los datos cuando cambia
+            // (idLicencia/idUsuario/idCampania); Logout sí limpia storage.
 
             if (user.Rol == Roles.SuperAdmin)
             {
@@ -437,6 +446,7 @@ namespace AgroForm.Web.Controllers
 
             // Limpia Cache Storage, IndexedDB y localStorage del navegador para
             // que la cola/datos offline de la licencia no queden en el equipo.
+            OfflineIdentityCookie.Eliminar(HttpContext);
             Response.Headers["Clear-Site-Data"] = "\"cache\", \"storage\"";
 
             return RedirectToAction("Login", "Access");

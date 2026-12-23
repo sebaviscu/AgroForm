@@ -82,7 +82,8 @@
     <!-- Script para prevenir parpadeo de tema -->
     <script src="~/js/theme-init.js" asp-append-version="true"></script>
 </head>
-<body data-user-id="@User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value">
+@inject AgroForm.Model.IUserContext UserContext
+<body data-user-id="@UserContext.IdUsuario" data-licencia-id="@UserContext.IdLicencia" data-campania-id="@UserContext.IdCampaña">
     @* Token de antiforgery para las llamadas AJAX globales: site.js lo lee de
        este input y lo envía en el header X-CSRF-TOKEN. Debe quedar fuera de
        cualquier form para no duplicar el campo en los posts nativos. *@

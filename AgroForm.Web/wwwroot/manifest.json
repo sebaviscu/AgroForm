@@ -2,7 +2,7 @@
   "name": "RindeCampo",
   "short_name": "RindeCampo",
   "description": "RindeCampo - gestión agrícola y cierre de campaña",
-  "start_url": "/Offline/Index",
+  "start_url": "/Home/Index",
   "scope": "/",
   "display": "standalone",
   "background_color": "#ffffff",

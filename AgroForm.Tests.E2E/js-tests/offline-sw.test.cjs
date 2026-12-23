@@ -511,14 +511,21 @@ describe('service worker real (sw.js) y precache', () => {
     assert.doesNotMatch(core.HTML_SIN_CONEXION, /https?:\/\//i);
   });
 
-  test('manifest PWA abre la página offline y mantiene scope raíz', () => {
+  test('manifest PWA abre el panel (con fallback offline) y mantiene scope raíz', () => {
     const manifest = JSON.parse(
       fs.readFileSync(path.join(RAIZ_WEB, 'wwwroot', 'manifest.json'), 'utf8')
     );
-    assert.equal(manifest.start_url, '/Offline/Index');
+    assert.equal(manifest.start_url, '/Home/Index');
     assert.equal(manifest.scope, '/');
     assert.equal(manifest.display, 'standalone');
     assert.ok(Array.isArray(manifest.icons) && manifest.icons.length > 0);
+
+    const vistaOffline = fs.readFileSync(
+      path.join(RAIZ_WEB, 'Views', 'Offline', 'Index.cshtml'),
+      'utf8'
+    );
+    assert.match(vistaOffline, /href="\/Home\/Index"/);
+    assert.match(vistaOffline, /Volver al panel/);
   });
 
   test('sw.js devuelve el shell /Offline/Index cacheado en navegaciones offline y no cachea privados', async () => {

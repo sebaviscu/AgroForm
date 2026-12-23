@@ -4,13 +4,14 @@
 - **Validador:** agente externo independiente (contexto nuevo, solo lectura, sin participación en la implementación).
 - **Alcance:** cambios de las olas técnicas de Fase 0 implementadas por el equipo (0.1, 0.3, 0.4, 0.5, 0.6, 0.7) y documentación/plan; se excluyeron de la revisión profunda los cambios concurrentes de API keys/health/global catalog/CSP self-host salvo interacción.
 - **Resultado de la 1.ª pasada:** suites verdes, sin fugas críticas de tenancy/RLS ni bypass triviales en caminos principales, pero **no apto para cerrar sin correcciones**: 2 altos, 6 medios y varios bajos/cabos sueltos. Todos fueron corregidos.
+- **Resultado de la 2.ª pasada (commit `6134d88`):** correcciones confirmadas, suites verdes y **1 alto residual + 1 medio + 2 bajos**; todos corregidos en la ronda siguiente (ver sección 2.ª pasada).
 
 ## Hallazgos de la 1.ª pasada y resolución
 
 ### Altos
 
 1. **`Clear-Site-Data` en login exitoso borraba la cola offline del mismo usuario.**  
-   - Corrección: se quitó el header del login; se mantiene solo en logout. La limpieza por cambio de identidad (`idLicencia/idUsuario/idCampania`) y el logout cubren el caso de otro usuario. Test actualizado (login no agrega header, logout sí).
+   - Corrección: se quitó el header del login; se mantiene solo en logout. La cola del mismo usuario sobrevive al re-login; la identidad se publica en la cookie `rindecampo_offline_identity` y `layout.js`/`offline.js` limpian si cambia (ver 2.ª pasada). Test actualizado (login no agrega header, logout sí).
 2. **`CampaniaController.Update` permitía cambiar `EstadosCampania`/`FechaFin`** (desfinalizar o resetear `EnCurso`→`Planificada`, anulando protecciones de campaña finalizada de 0.3/0.5/0.6).  
    - Corrección: backend preserva `EstadosCampania`/`FechaFin` persistidos al actualizar; los cambios de estado solo por `Iniciar`/`Finalizar`; `campania.js` dejó de enviar esos campos en edición. Tests de `EnCurso`/`Finalizada`/payload malicioso.
 
@@ -23,7 +24,7 @@
 5. **Errores transitorios de DB en sync offline devolvían HTTP 400** (se marcaban error permanente en la cola).  
    - Corrección: `DATABASE_ERROR`/`SAVE_FAILED`/timeout se mapean a **503** en endpoints idempotentes; validaciones siguen 400. Tests.
 6. **PWA instalada no abría offline (`start_url: "/"` y SW solo con fallback a `/Offline/Index`).**  
-   - Corrección: `manifest.json` `start_url=/Offline/Index`; SW hace fallback de navegación offline al shell `/Offline/Index` cacheado (sin cachear páginas privadas/Datos/POST). Tests de estrategia y ejecución del SW en VM.
+   - Corrección: `manifest.json` `start_url=/Offline/Index`; SW hace fallback de navegación offline al shell `/Offline/Index` cacheado (sin cachear páginas privadas/Datos/POST). Tests de estrategia y ejecución del SW en VM. En la 2.ª pasada se ajustó `start_url` a `/Home/Index` manteniendo el fallback y agregando enlace “Volver al panel”.
 7. **Marca del asesor disponible en Plan Gratuito** (contradice landing/estrategia).  
    - Corrección: `MarcaAsesorService` bloquea escritura con `PLAN_LIMIT` y lectura vacía/404 en plan gratuito; `CierreCampaniaService`/`ReporteCompartidoService` ignoran marca si `EsPlanGratuito`; `MarcaAsesorController` Index/Get/Logo solo Administrador/SuperAdmin; menú condicionado por rol; onboarding indica “sin marca propia”.
 8. **SEO/GEO desactualizado y `/ia` faltante.**  
@@ -44,14 +45,25 @@
 19. **URL base por defecto localhost en links compartidos.** `App:PublicBaseUrl` obligatoria y absoluta; si falta/inválida devuelve `CONFIGURATION_ERROR` sin persistir.
 20. **Inconsistencias documentales** (advertencias de build preexistentes, `esDolarDefault`, `/ia`, “sin commit” histórico): corregidas en plan/hoja de ruta/`version.md` y docs.
 
+## 2.ª pasada de validación (22/12/2026, commit `6134d88`)
+
+La 2.ª pasada confirmó las correcciones anteriores y detectó residuales:
+
+- **Alto — fuga de datos offline entre cuentas al iniciar sesión sin logout y abrir `/Offline/Index` sin conexión o con error transitorio:** al no enviarse `Clear-Site-Data` en login, un segundo usuario podía ver el bootstrap/cola cacheados del anterior si abría la vista offline antes de un `/Offline/Datos` exitoso.
+  - **Corrección:** `OfflineIdentityCookie` (`rindecampo_offline_identity=licencia.usuario.campania`, sin secreto, `HttpOnly=false`, `Secure`, `SameSite=Lax`, 30 días) fijada por `AccessController.Login`, `OfflineController.Index` (identidad efectiva vía `IUserContext`) y `OfflineController.Datos`, y eliminada en `Logout`. `_Layout` expone la identidad efectiva en `data-*`; `layout.js` actualiza la cookie y limpia localStorage/IndexedDB/cachés/SW si difiere de la almacenada. `offline.js` valida el bootstrap contra la cookie actual: sin identidad actual no usa el caché (fail-closed, conserva la cola); si es otra identidad limpia todo y no muestra datos, incluso ante 5xx. La cola del mismo usuario sobrevive al re-login. Tests de cookie/identidad, re-login de otra cuenta, 5xx y limpieza.
+- **Medio — la PWA instalada abría siempre `/Offline/Index` y no tenía navegación al panel:**
+  - **Corrección:** `manifest.json` `start_url=/Home/Index` manteniendo el fallback offline del SW al shell `/Offline/Index` cacheado; la vista offline agrega enlace **Volver al panel** (`/Home/Index`). Test de manifest/vista y SW.
+- **Bajos:** comentarios/documentación desactualizados sobre limpieza en login corregidos; `CierreCampaniaService.ObtenerMarcaAsesorAsync` filtra explícitamente por `IdLicencia` y falla cerrado si la licencia no existe o es gratuita; `MarcaAsesorService.EsPlanGratuitoAsync` trata licencia inexistente como plan gratuito. Tests de ambos servicios.
+
 ## Verificación final post-correcciones (orquestador, 22/12/2026)
 
 - `dotnet build AgroForm.sln --nologo` → **0 errores** (rebuild completo con advertencias preexistentes de nullable/analyzers; incremental 0 advertencias).
-- `dotnet test AgroForm.Tests/AgroForm.Tests.csproj --nologo --no-build` → **2144/2144**.
+- `dotnet test AgroForm.Tests/AgroForm.Tests.csproj --nologo --no-build` → **2162/2162**.
 - `dotnet test AgroForm.Tests.Integration/AgroForm.Tests.Integration.csproj --nologo --no-build` → **100/100**.
-- `cd AgroForm.Tests.E2E && npm run test:js` → **422/422**; `npm run typecheck` OK; `npx playwright test tests/security-static.spec.ts` → **6/6**.
-- Cobertura focalizada de cada ola: **100% líneas/ramas** del código nuevo/modificado; cobertura unitaria global revisada por el validador (gaps solo en código preexistente/vistas Razor).
+- `cd AgroForm.Tests.E2E && npm run test:js` → **435/435**; `npm run typecheck` OK; `npx playwright test tests/security-static.spec.ts` → **6/6**.
+- Cobertura focalizada de cada ola: **100% líneas/ramas** del código nuevo/modificado; cobertura Node **100% líneas/ramas/funciones** de `offline.js` y del código nuevo de `layout.js`; cobertura unitaria global revisada por el validador (gaps solo en código preexistente/vistas Razor).
 - `LandingPageTests` ampliado (SEO/`/ia/`/privacidad/robots/sitemap/llms/links).
+- `OfflineIdentityCookieTests` nuevo; tests de `AccessController`, `OfflineController`, `MarcaAsesorService` y `CierreCampaniaService` ampliados.
 
 ## Deuda y pendientes que quedan (no bloqueantes de código)
 

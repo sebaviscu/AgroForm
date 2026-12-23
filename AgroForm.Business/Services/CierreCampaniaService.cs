@@ -600,18 +600,22 @@ namespace AgroForm.Business.Services
         private async Task<MarcaAsesor?> ObtenerMarcaAsesorAsync(int? idLicencia)
         {
             var licenciaId = idLicencia ?? _userContext.IdLicencia;
+            if (!licenciaId.HasValue)
+                return null;
+
             var licencia = await _unitOfWork.Repository<Licencia>().Query()
                 .AsNoTracking()
-                .FirstOrDefaultAsync(l => l.Id == licenciaId);
+                .FirstOrDefaultAsync(l => l.Id == licenciaId.Value);
 
-            // La marca propia (Pro/Asesor) no se aplica a licencias del Plan Gratuito.
-            if (licencia?.EsPlanGratuito == true)
+            // La marca propia (Pro/Asesor) no se aplica a licencias del Plan
+            // Gratuito ni si la licencia no existe (fail-closed).
+            if (licencia == null || licencia.EsPlanGratuito)
                 return null;
 
             return await _unitOfWork.Repository<MarcaAsesor>()
                 .Query()
                 .AsNoTracking()
-                .FirstOrDefaultAsync();
+                .FirstOrDefaultAsync(m => m.IdLicencia == licenciaId.Value);
         }
 
     }
