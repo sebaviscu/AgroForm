@@ -27,13 +27,19 @@ namespace AgroForm.Web.Controllers
         }
 
         [HttpGet]
-        public IActionResult Index() => View();
+        public IActionResult Index()
+        {
+            ValidarAutorizacion(new[] { Roles.Administrador });
+            return View();
+        }
 
         [HttpGet]
         public async Task<IActionResult> Get()
         {
             try
             {
+                ValidarAutorizacion(new[] { Roles.Administrador });
+
                 var result = await _service.ObtenerMarcaAsync();
                 if (!result.Success)
                     return BadRequest(new GenericResponse<MarcaAsesorVM> { Success = false, Message = result.ErrorMessage });
@@ -166,6 +172,8 @@ namespace AgroForm.Web.Controllers
         {
             try
             {
+                ValidarAutorizacion(new[] { Roles.Administrador });
+
                 var result = await _service.ObtenerLogoAsync();
                 if (!result.Success || result.Data == null)
                     return NotFound();

@@ -386,15 +386,16 @@ namespace AgroForm.Tests.Services
                     }
                 }));
             _cicloCultivoService
-                .Setup(s => s.ObtenerCicloActivoAsync(10, It.IsAny<EpocaSiembra?>()))
-                .ReturnsAsync(OperationResult<CicloCultivo?>.SuccessResult(new CicloCultivo
+                .Setup(s => s.ObtenerCiclosActivosAsync())
+                .ReturnsAsync(OperationResult<List<CicloCultivo>>.SuccessResult(new List<CicloCultivo>
                 {
-                    Id = 5,
-                    IdCultivo = 2
+                    new()
+                    {
+                        Id = 5,
+                        IdLote = 10,
+                        IdCultivo = 2
+                    }
                 }));
-            _cicloCultivoService
-                .Setup(s => s.ObtenerCicloActivoAsync(11, It.IsAny<EpocaSiembra?>()))
-                .ReturnsAsync(OperationResult<CicloCultivo?>.SuccessResult(null));
             _cultivoService
                 .Setup(s => s.GetVisibleByLicenseAsync())
                 .ReturnsAsync(OperationResult<List<Cultivo>>.SuccessResult(new List<Cultivo>
@@ -735,7 +736,7 @@ namespace AgroForm.Tests.Services
         }
 
         [Fact]
-        public async Task Datos_CicloActivoFalla_DevuelveBadRequest()
+        public async Task Datos_CiclosActivosFalla_DevuelveBadRequest()
         {
             ConfigurarCampaniaOk();
             _loteService
@@ -745,8 +746,8 @@ namespace AgroForm.Tests.Services
                     new() { Id = 10, Nombre = "Lote 1", Campo = new Campo { Nombre = "Campo A" } }
                 }));
             _cicloCultivoService
-                .Setup(s => s.ObtenerCicloActivoAsync(10, It.IsAny<EpocaSiembra?>()))
-                .ReturnsAsync(OperationResult<CicloCultivo?>.Failure("Error al obtener ciclo", "DATABASE_ERROR"));
+                .Setup(s => s.ObtenerCiclosActivosAsync())
+                .ReturnsAsync(OperationResult<List<CicloCultivo>>.Failure("Error al obtener ciclo", "DATABASE_ERROR"));
 
             var controller = CrearController();
             var result = await controller.Datos();
@@ -754,6 +755,42 @@ namespace AgroForm.Tests.Services
             var response = LeerRespuesta<OfflineDatosVM>(result, StatusCodes.Status400BadRequest);
             Assert.False(response.Success);
             Assert.Equal("Error al obtener ciclo", response.Message);
+        }
+
+        [Fact]
+        public async Task Datos_ConVariosCiclosActivosPorLote_UsaElPrimeroDeCadaLote()
+        {
+            ConfigurarCampaniaOk();
+            _loteService
+                .Setup(s => s.GetAllWithDetailsAsync())
+                .ReturnsAsync(OperationResult<List<Lote>>.SuccessResult(new List<Lote>
+                {
+                    new() { Id = 10, Nombre = "Lote 1", Campo = new Campo { Nombre = "Campo A" } },
+                    new() { Id = 11, Nombre = "Lote 2", Campo = new Campo { Nombre = "Campo B" } }
+                }));
+            _cicloCultivoService
+                .Setup(s => s.ObtenerCiclosActivosAsync())
+                .ReturnsAsync(OperationResult<List<CicloCultivo>>.SuccessResult(new List<CicloCultivo>
+                {
+                    new() { Id = 5, IdLote = 10, IdCultivo = 2 },
+                    new() { Id = 6, IdLote = 10, IdCultivo = 3 },
+                    new() { Id = 7, IdLote = 11, IdCultivo = 4 }
+                }));
+            _cultivoService
+                .Setup(s => s.GetVisibleByLicenseAsync())
+                .ReturnsAsync(OperationResult<List<Cultivo>>.SuccessResult(new List<Cultivo>()));
+            _catalogoService
+                .Setup(s => s.GetByTipoForLicenseAsync(It.IsAny<TipoCatalogoEnum>()))
+                .ReturnsAsync(OperationResult<List<Catalogo>>.SuccessResult(new List<Catalogo>()));
+
+            var controller = CrearController();
+            var result = await controller.Datos();
+
+            var response = LeerRespuesta<OfflineDatosVM>(result, StatusCodes.Status200OK);
+            Assert.Equal(5, response.Object!.Lotes.Single(l => l.Id == 10).IdCicloActivo);
+            Assert.Equal(2, response.Object.Lotes.Single(l => l.Id == 10).IdCultivoActivo);
+            Assert.Equal(7, response.Object.Lotes.Single(l => l.Id == 11).IdCicloActivo);
+            Assert.Equal(4, response.Object.Lotes.Single(l => l.Id == 11).IdCultivoActivo);
         }
 
         [Fact]

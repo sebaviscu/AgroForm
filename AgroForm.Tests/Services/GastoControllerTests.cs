@@ -298,6 +298,59 @@ namespace AgroForm.Tests.Services
             _service.Verify(s => s.CreateAsync(It.IsAny<Gasto>()), Times.Never);
         }
 
+        [Theory]
+        [InlineData("DATABASE_ERROR")]
+        [InlineData("SAVE_FAILED")]
+        [InlineData("TIMEOUT")]
+        [InlineData("TRANSIENT_ERROR")]
+        public async Task Create_ErrorTransitorioDeIdempotencia_Devuelve503(string errorCode)
+        {
+            ConfigurarEjecucionIdempotencia(OperationResult<IdempotenciaResultado<GastoVM>>.Failure(
+                "Error transitorio", errorCode));
+
+            var result = await _controller.Create(CrearGastoVm("clave-transitoria"));
+
+            var objectResult = Assert.IsAssignableFrom<ObjectResult>(result);
+            Assert.Equal(StatusCodes.Status503ServiceUnavailable, objectResult.StatusCode);
+            var response = Assert.IsType<GenericResponse<GastoVM>>(objectResult.Value);
+            Assert.False(response.Success);
+            Assert.Equal("Error transitorio", response.Message);
+            _service.Verify(s => s.CreateAsync(It.IsAny<Gasto>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task Create_SinClave_CuandoServicioDevuelveDatabaseError_Devuelve503()
+        {
+            _monedaService.Setup(s => s.ObtenerTipoCambioActualAsync())
+                .ReturnsAsync(new Moneda { Id = 2, Nombre = "Dólar", TipoCambioReferencia = 1000m });
+            _service.Setup(s => s.CreateAsync(It.IsAny<Gasto>()))
+                .ReturnsAsync(OperationResult<Gasto>.Failure("No se pudo insertar.", "DATABASE_ERROR"));
+
+            var result = await _controller.Create(CrearGastoVm());
+
+            var objectResult = Assert.IsAssignableFrom<ObjectResult>(result);
+            Assert.Equal(StatusCodes.Status503ServiceUnavailable, objectResult.StatusCode);
+            var response = Assert.IsType<GenericResponse<GastoVM>>(objectResult.Value);
+            Assert.False(response.Success);
+            Assert.Equal("No se pudo insertar.", response.Message);
+        }
+
+        [Fact]
+        public async Task Create_SinClave_CuandoServicioDevuelveValidationError_Devuelve400()
+        {
+            _monedaService.Setup(s => s.ObtenerTipoCambioActualAsync())
+                .ReturnsAsync(new Moneda { Id = 2, Nombre = "Dólar", TipoCambioReferencia = 1000m });
+            _service.Setup(s => s.CreateAsync(It.IsAny<Gasto>()))
+                .ReturnsAsync(OperationResult<Gasto>.Failure("Dato inválido", "VALIDATION_ERROR"));
+
+            var result = await _controller.Create(CrearGastoVm());
+
+            var bad = Assert.IsType<BadRequestObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<GastoVM>>(bad.Value);
+            Assert.False(response.Success);
+            Assert.Equal("Dato inválido", response.Message);
+        }
+
         [Fact]
         public async Task Create_CuandoServicioLanzaExcepcionInesperada_Devuelve500()
         {

@@ -301,7 +301,8 @@ namespace AgroForm.Business.Services
                             Ubicacion = fila.Ubicacion,
                             SuperficieHectareas = nombreLote.Length == 0 ? fila.SuperficieHectareas : null,
                             Latitud = fila.Latitud!.Value,
-                            Longitud = fila.Longitud!.Value
+                            Longitud = fila.Longitud!.Value,
+                            CoordenadasPoligono = fila.Poligono?.CoordenadasCampoJson
                         };
                         campoCreado = nuevoCampo;
 
@@ -509,6 +510,13 @@ namespace AgroForm.Business.Services
                 return OperationResult<PreparacionImportacion>.Failure(
                     "La campaña activa está finalizada; no se pueden importar campos o lotes.",
                     "CAMPAIGN_FINALIZED");
+            }
+
+            if (campania.EstadosCampania == EnumClass.EstadosCamapaña.Cancelada)
+            {
+                return OperationResult<PreparacionImportacion>.Failure(
+                    "La campaña activa está cancelada; no se pueden importar campos o lotes.",
+                    "CAMPAIGN_CANCELLED");
             }
 
             if (contenido == null || contenido.Length == 0)

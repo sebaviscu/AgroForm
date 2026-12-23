@@ -1,6 +1,7 @@
 using AgroForm.Business.Contracts;
 using AgroForm.Business.Services;
 using AgroForm.Model;
+using AgroForm.Model.Actividades;
 using AgroForm.Model.Configuracion;
 using AgroForm.Web.Models;
 using AgroForm.Web.Utilities;
@@ -124,26 +125,35 @@ namespace AgroForm.Web.Controllers
                     });
                 }
 
-                var lotes = new List<LoteOfflineDto>();
-                foreach (var lote in lotesResult.Data)
+                var ciclosActivosPorLote = new Dictionary<int, CicloCultivo>();
+                if (lotesResult.Data.Count > 0)
                 {
-                    var cicloResult = await _cicloCultivoService.ObtenerCicloActivoAsync(lote.Id);
-                    if (!cicloResult.Success)
+                    var ciclosResult = await _cicloCultivoService.ObtenerCiclosActivosAsync();
+                    if (!ciclosResult.Success)
                     {
                         return BadRequest(new GenericResponse<OfflineDatosVM>
                         {
                             Success = false,
-                            Message = cicloResult.ErrorMessage
+                            Message = ciclosResult.ErrorMessage
                         });
                     }
 
+                    ciclosActivosPorLote = ciclosResult.Data
+                        .GroupBy(c => c.IdLote)
+                        .ToDictionary(g => g.Key, g => g.First());
+                }
+
+                var lotes = new List<LoteOfflineDto>();
+                foreach (var lote in lotesResult.Data)
+                {
+                    ciclosActivosPorLote.TryGetValue(lote.Id, out var cicloActivo);
                     lotes.Add(new LoteOfflineDto
                     {
                         Id = lote.Id,
                         Nombre = lote.Nombre,
                         CampoNombre = lote.Campo?.Nombre ?? string.Empty,
-                        IdCicloActivo = cicloResult.Data?.Id,
-                        IdCultivoActivo = cicloResult.Data?.IdCultivo
+                        IdCicloActivo = cicloActivo?.Id,
+                        IdCultivoActivo = cicloActivo?.IdCultivo
                     });
                 }
 

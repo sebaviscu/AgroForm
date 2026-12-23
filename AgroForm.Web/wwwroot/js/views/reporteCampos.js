@@ -957,10 +957,17 @@ function renderizarCostos(costos) {
         { label: 'Otras Labores', ars: d.otrasLaboresARS || 0, usd: d.otrasLaboresUSD || 0, color: '#6c757d' }
     ];
 
-    var margenARS = costos.margenEstimadoARS != null ? formatMoney(costos.margenEstimadoARS) : 'Sin precio';
-    var margenUSD = costos.margenEstimadoUSD != null ? formatMoneyUSD(costos.margenEstimadoUSD) + ' USD' : 'Sin precio';
-    var rentabilidad = costos.rentabilidadProyectada != null ? costos.rentabilidadProyectada + '%' : 'Sin precio';
-    var mensajeMargen = costos.margenDisponible === false && costos.mensajeMargen
+    var margenDisponible = costos.margenDisponible === true;
+    var margenARS = margenDisponible
+        ? (costos.margenEstimadoARS != null ? formatMoney(costos.margenEstimadoARS) : 'No calculable')
+        : 'Sin precio';
+    var margenUSD = margenDisponible
+        ? (costos.margenEstimadoUSD != null ? formatMoneyUSD(costos.margenEstimadoUSD) + ' USD' : 'No calculable')
+        : 'Sin precio';
+    var rentabilidad = margenDisponible
+        ? (costos.rentabilidadProyectada != null ? costos.rentabilidadProyectada + '%' : 'No calculable')
+        : 'Sin precio';
+    var mensajeMargen = costos.mensajeMargen
         ? `<div class="alert alert-info small mt-3 mb-0" role="alert"><i class="ph ph-info me-1"></i>${escapeHtml(costos.mensajeMargen)}</div>`
         : '';
     var html = `

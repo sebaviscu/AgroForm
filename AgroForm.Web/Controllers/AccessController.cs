@@ -316,9 +316,10 @@ namespace AgroForm.Web.Controllers
             // (por si cambió el rol o la licencia del usuario).
             _cache.Remove(UtilidadService.SessionCacheKeyPrefix + user.Id);
 
-            // Limpia restos offline/cache de una sesión anterior en el mismo
-            // navegador antes de navegar a la aplicación.
-            Response.Headers["Clear-Site-Data"] = "\"cache\", \"storage\"";
+            // No se envía Clear-Site-Data en un login exitoso: la cola offline
+            // del mismo usuario debe sobrevivir a un re-login. El frontend limpia
+            // los datos cuando cambia la identidad (idLicencia/idUsuario/idCampania)
+            // y Logout sí limpia Cache Storage/IndexedDB/localStorage.
 
             if (user.Rol == Roles.SuperAdmin)
             {

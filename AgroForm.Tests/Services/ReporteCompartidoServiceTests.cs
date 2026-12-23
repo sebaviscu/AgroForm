@@ -24,7 +24,7 @@ namespace AgroForm.Tests.Services
 
         private ReporteCompartidoService CrearServicio(IConfiguration? configuration = null, IPdfService? pdfService = null)
         {
-            configuration ??= new ConfigurationBuilder().Build();
+            configuration ??= CrearConfig(("App:PublicBaseUrl", "https://app.test"));
             return new ReporteCompartidoService(
                 new UnitOfWork(DbContext),
                 NullLogger<ServiceBase<ReporteCompartido>>.Instance,
@@ -64,7 +64,13 @@ namespace AgroForm.Tests.Services
             int idCampania,
             string nombreCampania = "Campaña 2025/26",
             string? cultivosJson = null,
-            string? camposJson = null)
+            string? camposJson = null,
+            decimal? margenBrutoARS = null,
+            decimal? margenBrutoUSD = null,
+            decimal? rentabilidadProyectada = null,
+            bool precioConfigurado = false,
+            bool margenDisponible = false,
+            string? mensajeMargen = null)
         {
             var ahora = TimeHelper.GetArgentinaTime();
             var reporte = new ReporteCierreCampania
@@ -87,6 +93,12 @@ namespace AgroForm.Tests.Services
                 CostoPorHaUsd = 0.01m,
                 CostoPorToneladaArs = 2.5m,
                 CostoPorToneladaUsd = 0.002m,
+                MargenBrutoARS = margenBrutoARS,
+                MargenBrutoUSD = margenBrutoUSD,
+                RentabilidadProyectada = rentabilidadProyectada,
+                PrecioConfigurado = precioConfigurado,
+                MargenDisponible = margenDisponible,
+                MensajeMargen = mensajeMargen,
                 ResumenPorCultivoJson = cultivosJson ?? "[]",
                 ResumenPorCampoJson = camposJson ?? "[]",
                 ResumenPorLoteJson = "[]",
@@ -148,10 +160,28 @@ namespace AgroForm.Tests.Services
             bool conMarca = true,
             byte[]? logo = null,
             string? logoContentType = null,
-            string token = TokenValido)
+            string token = TokenValido,
+            decimal? margenBrutoARS = null,
+            decimal? margenBrutoUSD = null,
+            decimal? rentabilidadProyectada = null,
+            bool precioConfigurado = false,
+            bool margenDisponible = false,
+            string? mensajeMargen = null)
         {
             await SembrarCampaniaAsync(idCampania, idLicencia, nombreCampania);
-            await SembrarReporteAsync(idLicencia + 10, idLicencia, idCampania, nombreCampania, cultivosJson, camposJson);
+            await SembrarReporteAsync(
+                idLicencia + 10,
+                idLicencia,
+                idCampania,
+                nombreCampania,
+                cultivosJson,
+                camposJson,
+                margenBrutoARS,
+                margenBrutoUSD,
+                rentabilidadProyectada,
+                precioConfigurado,
+                margenDisponible,
+                mensajeMargen);
             if (conMarca)
                 await SembrarMarcaAsync(idLicencia, "Asesor Agro", logo, logoContentType);
             await SembrarEnlaceAsync(1, idLicencia, idCampania, token);
@@ -223,16 +253,50 @@ namespace AgroForm.Tests.Services
         }
 
         [Fact]
-        public async Task CrearAsync_SinConfigNiUrlBase_UsaUrlPorDefecto()
+        public async Task CrearAsync_SinConfiguracionUrl_DevuelveErrorYNoGuardaEnlace()
         {
             await SembrarCampaniaAsync(1, 1);
             await SembrarReporteAsync(1, 1, 1);
-            var servicio = CrearServicio();
+            var servicio = CrearServicio(CrearConfig());
+
+            var result = await servicio.CrearAsync(1, null, null);
+
+            Assert.False(result.Success);
+            Assert.Equal("CONFIGURATION_ERROR", result.ErrorCode);
+            Assert.Contains("URL pública", result.ErrorMessage);
+            Assert.Equal(0, await DbContext.ReportesCompartidos.CountAsync());
+        }
+
+        [Theory]
+        [InlineData("   ")]
+        [InlineData("no-es-url")]
+        [InlineData("ftp://rindecampo.test")]
+        public async Task CrearAsync_ConfiguracionUrlInvalida_DevuelveError(string urlConfigurada)
+        {
+            await SembrarCampaniaAsync(1, 1);
+            await SembrarReporteAsync(1, 1, 1);
+            var config = CrearConfig(("App:PublicBaseUrl", urlConfigurada));
+            var servicio = CrearServicio(config);
+
+            var result = await servicio.CrearAsync(1, null, null);
+
+            Assert.False(result.Success);
+            Assert.Equal("CONFIGURATION_ERROR", result.ErrorCode);
+            Assert.Equal(0, await DbContext.ReportesCompartidos.CountAsync());
+        }
+
+        [Fact]
+        public async Task CrearAsync_ConUrlHttpValida_GeneraEnlace()
+        {
+            await SembrarCampaniaAsync(1, 1);
+            await SembrarReporteAsync(1, 1, 1);
+            var config = CrearConfig(("App:PublicBaseUrl", "http://rindecampo.test/"));
+            var servicio = CrearServicio(config);
 
             var result = await servicio.CrearAsync(1, null, null);
 
             Assert.True(result.Success, result.ErrorMessage);
-            Assert.StartsWith("https://localhost:7001/ReporteCompartido/Ver/", result.Data!.Url);
+            Assert.StartsWith("http://rindecampo.test/ReporteCompartido/Ver/", result.Data!.Url);
         }
 
         [Theory]
@@ -470,6 +534,13 @@ namespace AgroForm.Tests.Services
         [Fact]
         public async Task ObtenerParaVerAsync_Valido_DevuelveDatosYMarcaDeSuLicencia()
         {
+            await AddTestDataAsync(new Licencia
+            {
+                Id = 1,
+                RazonSocial = "Plan Pro",
+                Activo = true,
+                EsPlanGratuito = false
+            });
             var cultivos = new List<ResumenCultivo>
             {
                 new()
@@ -518,7 +589,12 @@ namespace AgroForm.Tests.Services
                 conMarca: true,
                 logo: PngValido,
                 logoContentType: "image/png",
-                token: TokenValido);
+                token: TokenValido,
+                margenBrutoARS: 123456.78m,
+                margenBrutoUSD: 789.01m,
+                rentabilidadProyectada: 12.3m,
+                precioConfigurado: true,
+                margenDisponible: true);
             await SembrarCampaniaAsync(5, 2, "Campaña ajena");
             await SembrarReporteAsync(50, 2, 5, "Campaña ajena", "[]", "[]");
             await SembrarMarcaAsync(2, "Asesor Ajeno", PngValido, "image/png");
@@ -543,6 +619,12 @@ namespace AgroForm.Tests.Services
             Assert.Equal(0.01m, dto.CostoPorHaUsd);
             Assert.Equal(2.5m, dto.CostoPorToneladaArs);
             Assert.Equal(0.002m, dto.CostoPorToneladaUsd);
+            Assert.Equal(123456.78m, dto.MargenBrutoARS);
+            Assert.Equal(789.01m, dto.MargenBrutoUSD);
+            Assert.Equal(12.3m, dto.RentabilidadProyectada);
+            Assert.True(dto.PrecioConfigurado);
+            Assert.True(dto.MargenDisponible);
+            Assert.Null(dto.MensajeMargen);
             Assert.Equal("Asesor Agro", dto.Marca.NombreComercial);
             Assert.Equal("asesor@test.local", dto.Marca.EmailContacto);
             Assert.Equal("+54 11 5555-1234", dto.Marca.TelefonoContacto);
@@ -556,9 +638,12 @@ namespace AgroForm.Tests.Services
         }
 
         [Fact]
-        public async Task ObtenerParaVerAsync_SinMarca_DevuelveMarcaVacia()
+        public async Task ObtenerParaVerAsync_SinMarca_DevuelveMarcaVaciaYMensajeDeMargen()
         {
-            await SembrarEscenarioPublicoAsync(conMarca: false);
+            await SembrarEscenarioPublicoAsync(
+                conMarca: false,
+                margenDisponible: false,
+                mensajeMargen: "Falta configurar el precio de grano para la campaña y cultivo del reporte.");
             var servicio = CrearServicio();
 
             var result = await servicio.ObtenerParaVerAsync(TokenValido);
@@ -568,6 +653,49 @@ namespace AgroForm.Tests.Services
             Assert.Null(result.Data.Marca.EmailContacto);
             Assert.Null(result.Data.Marca.TelefonoContacto);
             Assert.Null(result.Data.Marca.LogoDataUri);
+            Assert.False(result.Data.PrecioConfigurado);
+            Assert.False(result.Data.MargenDisponible);
+            Assert.Null(result.Data.MargenBrutoARS);
+            Assert.Null(result.Data.MargenBrutoUSD);
+            Assert.Null(result.Data.RentabilidadProyectada);
+            Assert.Equal(
+                "Falta configurar el precio de grano para la campaña y cultivo del reporte.",
+                result.Data.MensajeMargen);
+        }
+
+        [Fact]
+        public async Task ObtenerParaVerAsync_LicenciaPlanGratuito_IgnoraMarcaConfigurada()
+        {
+            await SembrarEscenarioPublicoAsync(
+                conMarca: true,
+                logo: PngValido,
+                logoContentType: "image/png");
+            await AddTestDataAsync(new Licencia
+            {
+                Id = 1,
+                RazonSocial = "Plan Gratuito",
+                Activo = true,
+                EsPlanGratuito = true
+            });
+
+            MarcaAsesor? marcaCapturada = new MarcaAsesor();
+            var pdfMock = new Mock<IPdfService>();
+            pdfMock.Setup(s => s.GenerarPdfCierreCampaniaAsync(
+                    It.IsAny<ReporteCierreCampania>(), It.IsAny<MarcaAsesor?>()))
+                .Callback<ReporteCierreCampania, MarcaAsesor?>((_, marca) => marcaCapturada = marca)
+                .ReturnsAsync(OperationResult<byte[]>.SuccessResult(new byte[] { 1 }));
+            var servicio = CrearServicio(pdfService: pdfMock.Object);
+
+            var ver = await servicio.ObtenerParaVerAsync(TokenValido);
+            Assert.True(ver.Success, ver.ErrorMessage);
+            Assert.Null(ver.Data!.Marca.NombreComercial);
+            Assert.Null(ver.Data.Marca.EmailContacto);
+            Assert.Null(ver.Data.Marca.TelefonoContacto);
+            Assert.Null(ver.Data.Marca.LogoDataUri);
+
+            var pdf = await servicio.ObtenerPdfAsync(TokenValido);
+            Assert.True(pdf.Success, pdf.ErrorMessage);
+            Assert.Null(marcaCapturada);
         }
 
         [Fact]

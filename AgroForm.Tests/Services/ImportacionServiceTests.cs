@@ -11,6 +11,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using System.IO.Compression;
 using System.Text;
+using System.Text.Json;
 using Xunit;
 using static AgroForm.Model.EnumClass;
 
@@ -130,6 +131,57 @@ namespace AgroForm.Tests.Services
             }
 
             return memoria.ToArray();
+        }
+
+        private static byte[] CrearZipConTamanoDeclaradoFalso(
+            string nombreEntrada,
+            string contenidoReal,
+            params (string Nombre, string Contenido)[] otrasEntradas)
+        {
+            var bytes = CrearZipXlsx(new[] { (nombreEntrada, contenidoReal) }
+                .Concat(otrasEntradas)
+                .ToArray());
+
+            var eocd = -1;
+            for (var i = bytes.Length - 22; i >= 0; i--)
+            {
+                if (bytes[i] == 0x50 && bytes[i + 1] == 0x4B && bytes[i + 2] == 0x05 && bytes[i + 3] == 0x06)
+                {
+                    eocd = i;
+                    break;
+                }
+            }
+
+            if (eocd < 0)
+                throw new InvalidOperationException("ZIP sin EOCD.");
+
+            var posicion = (int)BitConverter.ToUInt32(bytes, eocd + 16);
+            while (posicion + 46 <= bytes.Length)
+            {
+                if (!(bytes[posicion] == 0x50 && bytes[posicion + 1] == 0x4B
+                      && bytes[posicion + 2] == 0x01 && bytes[posicion + 3] == 0x02))
+                {
+                    break;
+                }
+
+                var largoNombre = BitConverter.ToUInt16(bytes, posicion + 28);
+                var largoExtra = BitConverter.ToUInt16(bytes, posicion + 30);
+                var largoComentario = BitConverter.ToUInt16(bytes, posicion + 32);
+                var offsetLocal = (int)BitConverter.ToUInt32(bytes, posicion + 42);
+                var nombre = Encoding.UTF8.GetString(bytes, posicion + 46, largoNombre);
+
+                if (nombre == nombreEntrada)
+                {
+                    var falso = BitConverter.GetBytes(16u);
+                    Array.Copy(falso, 0, bytes, posicion + 24, 4);
+                    Array.Copy(falso, 0, bytes, offsetLocal + 22, 4);
+                    return bytes;
+                }
+
+                posicion += 46 + largoNombre + largoExtra + largoComentario;
+            }
+
+            throw new InvalidOperationException("No se encontró la entrada ZIP solicitada.");
         }
 
         private static byte[] CrearXlsxBytes(string sheetXml, string? sharedStringsXml = null)
@@ -570,6 +622,7 @@ namespace AgroForm.Tests.Services
             Assert.Null(campoNuevo.SuperficieHectareas);
             Assert.Equal(-34.5, campoNuevo.Latitud);
             Assert.Equal(-58.4, campoNuevo.Longitud);
+            Assert.Null(campoNuevo.CoordenadasPoligono);
             Assert.NotNull(campoNuevo.RegistrationDate);
             Assert.Equal("testuser", campoNuevo.RegistrationUser);
             Assert.Null(campoNuevo.ModificationDate);
@@ -580,6 +633,7 @@ namespace AgroForm.Tests.Services
             Assert.Equal(10, campoSolo.Latitud);
             Assert.Equal(20, campoSolo.Longitud);
             Assert.Equal("Ubic", campoSolo.Ubicacion);
+            Assert.Null(campoSolo.CoordenadasPoligono);
 
             Assert.Equal(4, lotes.Count);
             var loteNuevo = Assert.Single(lotes, l => l.Nombre == "Lote Nuevo");
@@ -1026,6 +1080,12 @@ namespace AgroForm.Tests.Services
             var campo = await DbContext.Campos.AsNoTracking().SingleAsync(c => c.Id == lote.IdCampo);
             Assert.Equal(-34.55, campo.Latitud!.Value, 6);
             Assert.Equal(-58.35, campo.Longitud!.Value, 6);
+            Assert.False(string.IsNullOrWhiteSpace(campo.CoordenadasPoligono));
+            using var poligonoCampo = JsonDocument.Parse(campo.CoordenadasPoligono!);
+            Assert.Equal(JsonValueKind.Array, poligonoCampo.RootElement.ValueKind);
+            Assert.Equal(4, poligonoCampo.RootElement.GetArrayLength());
+            Assert.Equal(-34.6, poligonoCampo.RootElement[0].GetProperty("lat").GetDouble(), 6);
+            Assert.Equal(-58.4, poligonoCampo.RootElement[0].GetProperty("lng").GetDouble(), 6);
         }
 
         // ============================================================
@@ -1311,6 +1371,12 @@ namespace AgroForm.Tests.Services
             var campo = await DbContext.Campos.AsNoTracking().SingleAsync(c => c.Nombre == "Campo Default Geo");
             Assert.Equal(-34.55, campo.Latitud!.Value, 6);
             Assert.Equal(-58.35, campo.Longitud!.Value, 6);
+            Assert.False(string.IsNullOrWhiteSpace(campo.CoordenadasPoligono));
+            using var poligonoCampo = JsonDocument.Parse(campo.CoordenadasPoligono!);
+            Assert.Equal(JsonValueKind.Array, poligonoCampo.RootElement.ValueKind);
+            Assert.Equal(4, poligonoCampo.RootElement.GetArrayLength());
+            Assert.Equal(-34.6, poligonoCampo.RootElement[0].GetProperty("lat").GetDouble(), 6);
+            Assert.Equal(-58.4, poligonoCampo.RootElement[0].GetProperty("lng").GetDouble(), 6);
         }
 
         // ============================================================
@@ -2275,6 +2341,80 @@ namespace AgroForm.Tests.Services
                 Assert.Contains("superficie debe ser mayor a 0", f.Mensaje));
             Assert.Equal(0, await DbContext.Campos.CountAsync());
             Assert.Equal(0, await DbContext.Lotes.CountAsync());
+        }
+
+        [Fact]
+        public async Task PrevisualizarAsync_XlsxConTamanoDeclaradoFalso_RechazaSinExpandirMemoria()
+        {
+            await SeedCampaniaAsync();
+            var config = CrearConfig(new Dictionary<string, string?>
+            {
+                ["Importacion:MaxBytes"] = "1024"
+            });
+            var servicio = CrearServicio(config: config);
+
+            var contenidoGrande =
+                "<worksheet><sheetData><row><c r=\"A1\" t=\"inlineStr\"><is><t>" +
+                new string('a', 30000) +
+                "</t></is></c></row></sheetData></worksheet>";
+            var zipFalso = CrearZipConTamanoDeclaradoFalso("xl/worksheets/sheet1.xml", contenidoGrande);
+
+            Assert.True(zipFalso.Length <= 1024, $"El ZIP debe entrar en el límite de archivo (era {zipFalso.Length}).");
+
+            var result = await servicio.PrevisualizarAsync("falso.xlsx", zipFalso);
+
+            Assert.False(result.Success);
+            Assert.True(
+                result.ErrorCode == "LIMITE_EXCEDIDO" || result.ErrorCode == "FORMATO_INVALIDO",
+                $"Código inesperado: {result.ErrorCode}");
+        }
+
+        [Fact]
+        public async Task PrevisualizarAsync_XlsxConSharedStringsDeTamanoDeclaradoFalso_Rechaza()
+        {
+            await SeedCampaniaAsync();
+            var config = CrearConfig(new Dictionary<string, string?>
+            {
+                ["Importacion:MaxBytes"] = "1024"
+            });
+            var servicio = CrearServicio(config: config);
+
+            var sharedGigante =
+                "<sst><si><t>" + new string('b', 30000) + "</t></si></sst>";
+            var hojaChica =
+                "<worksheet><sheetData><row><c r=\"A1\" t=\"inlineStr\"><is><t>Campo</t></is></c></row></sheetData></worksheet>";
+            var zipFalso = CrearZipConTamanoDeclaradoFalso(
+                "xl/sharedStrings.xml",
+                sharedGigante,
+                ("xl/worksheets/sheet1.xml", hojaChica));
+
+            Assert.True(zipFalso.Length <= 1024, $"El ZIP debe entrar en el límite de archivo (era {zipFalso.Length}).");
+
+            var result = await servicio.PrevisualizarAsync("falso.xlsx", zipFalso);
+
+            Assert.False(result.Success);
+            Assert.True(
+                result.ErrorCode == "LIMITE_EXCEDIDO" || result.ErrorCode == "FORMATO_INVALIDO",
+                $"Código inesperado: {result.ErrorCode}");
+        }
+
+        [Fact]
+        public async Task PrevisualizarYConfirmar_CampaniaCancelada_Rechaza()
+        {
+            await SeedCampaniaAsync(estado: EstadosCamapaña.Cancelada);
+            var servicio = CrearServicio();
+            var csv = "Campo,Lote,Latitud,Longitud\nCampo A,Lote 1,-34,-58\n";
+
+            var preview = await servicio.PrevisualizarAsync("a.csv", Utf8(csv));
+            Assert.False(preview.Success);
+            Assert.Equal("CAMPAIGN_CANCELLED", preview.ErrorCode);
+            Assert.Contains("cancelada", preview.ErrorMessage);
+
+            var confirm = await servicio.ConfirmarAsync("a.csv", Utf8(csv));
+            Assert.False(confirm.Success);
+            Assert.Equal("CAMPAIGN_CANCELLED", confirm.ErrorCode);
+            Assert.Contains("cancelada", confirm.ErrorMessage);
+            Assert.Equal(0, ImportacionService.ConfirmacionesActivas);
         }
     }
 }

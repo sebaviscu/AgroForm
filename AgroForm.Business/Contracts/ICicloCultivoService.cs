@@ -24,6 +24,11 @@ namespace AgroForm.Business.Contracts
         Task<OperationResult<CicloCultivo?>> ObtenerCicloActivoAsync(int idLote, EpocaSiembra? epoca = null);
 
         /// <summary>
+        /// Gets all active (non-closed) cycles of the current campaign in a single query.
+        /// </summary>
+        Task<OperationResult<List<CicloCultivo>>> ObtenerCiclosActivosAsync();
+
+        /// <summary>
         /// Gets all cycles for a given lot, ordered by FechaInicio descending.
         /// </summary>
         Task<OperationResult<List<CicloCultivo>>> ObtenerCiclosPorLoteAsync(int idLote);

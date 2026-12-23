@@ -176,6 +176,7 @@ describe('onboarding: parcial _Onboarding.cshtml', () => {
     );
     assert.match(fuenteParcial, /maxPdfPorCampania/);
     assert.match(fuenteParcial, /PDF de cierre por campaña/);
+    assert.match(fuenteParcial, /sin marca propia/);
     assert.match(
       fuenteParcial,
       /href="mailto:hola@rindecampo\.com\.ar\?subject=Quiero%20pasar%20a%20RindeCampo%20Pro"/

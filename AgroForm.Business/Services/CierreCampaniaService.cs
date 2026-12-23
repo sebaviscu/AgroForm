@@ -123,6 +123,7 @@ namespace AgroForm.Business.Services
             CalcularDatosClimaticosAsync(campania, reporte);
             CalcularDatosGastosAsync(campania, reporte);
             await CalcularDatosAcopioAsync(idCampania, reporte);
+            await CalcularMargenAsync(idCampania, campania, reporte);
 
             // cambiar estado campania
             campania.EstadosCampania = EstadosCamapaña.Finalizada;
@@ -434,6 +435,83 @@ namespace AgroForm.Business.Services
             reporte.GastosPorCategoriaJson = JsonSerializer.Serialize(gastosAgrupados);
         }
 
+        private async Task CalcularMargenAsync(int idCampania, Campania campania, ReporteCierreCampania reporte)
+        {
+            reporte.PrecioConfigurado = false;
+            reporte.MargenDisponible = false;
+            reporte.MargenBrutoARS = null;
+            reporte.MargenBrutoUSD = null;
+            reporte.RentabilidadProyectada = null;
+            reporte.MensajeMargen = null;
+
+            // Misma lógica que ReportService.BuildCostosRentabilidad: producción
+            // por cultivo de la campaña valuada con los PrecioGrano configurados.
+            var produccionPorCultivo = new Dictionary<int, decimal>();
+            foreach (var lote in campania.Lotes)
+            {
+                foreach (var ciclo in lote.CicloCultivos)
+                {
+                    foreach (var cosecha in lote.Cosechas.Where(c => c.IdCicloCultivo == ciclo.Id))
+                    {
+                        if (!cosecha.Rendimiento.HasValue)
+                            continue;
+
+                        var superficie = cosecha.SuperficieCosechada ?? lote.SuperficieHectareas ?? 0m;
+                        if (superficie <= 0)
+                            continue;
+
+                        produccionPorCultivo[ciclo.IdCultivo] =
+                            produccionPorCultivo.GetValueOrDefault(ciclo.IdCultivo)
+                            + cosecha.Rendimiento.Value * superficie;
+                    }
+                }
+            }
+
+            if (produccionPorCultivo.Count == 0)
+            {
+                reporte.MensajeMargen = "Sin cosechas con rendimiento para calcular el margen.";
+                return;
+            }
+
+            var cultivos = produccionPorCultivo.Keys.ToList();
+            var precios = await _unitOfWork.Repository<PrecioGrano>().Query()
+                .AsNoTracking()
+                .Where(p => p.IdCampania == idCampania && cultivos.Contains(p.IdCultivo))
+                .ToListAsync();
+
+            var preciosPorCultivo = new Dictionary<int, PrecioGrano>();
+            foreach (var precio in precios)
+                preciosPorCultivo[precio.IdCultivo] = precio;
+
+            decimal ingresoARS = 0m;
+            decimal ingresoUSD = 0m;
+            foreach (var (idCultivo, produccion) in produccionPorCultivo)
+            {
+                if (!preciosPorCultivo.TryGetValue(idCultivo, out var precio))
+                {
+                    reporte.MensajeMargen = "Falta configurar el precio de grano para la campaña y cultivo del reporte.";
+                    return;
+                }
+
+                ingresoARS += produccion * precio.PrecioToneladaARS;
+                ingresoUSD += produccion * precio.PrecioToneladaUSD;
+            }
+
+            // El costo total del margen incluye labores y gastos de la campaña,
+            // igual que el CostosRentabilidad del Reporte Integral.
+            var costoTotalArs = reporte.CostoTotalArs + reporte.GastosTotalesArs;
+            var costoTotalUsd = reporte.CostoTotalUsd + reporte.GastosTotalesUsd;
+
+            reporte.PrecioConfigurado = true;
+            reporte.MargenDisponible = true;
+            reporte.MensajeMargen = null;
+            reporte.MargenBrutoARS = Math.Round(ingresoARS - costoTotalArs, 2);
+            reporte.MargenBrutoUSD = Math.Round(ingresoUSD - costoTotalUsd, 2);
+
+            if (costoTotalArs > 0)
+                reporte.RentabilidadProyectada = Math.Round((ingresoARS - costoTotalArs) / costoTotalArs * 100, 1);
+        }
+
         private async Task CalcularDatosAcopioAsync(int idCampania, ReporteCierreCampania reporte)
         {
             var acopios = await _acopioRepo.Query()
@@ -494,7 +572,7 @@ namespace AgroForm.Business.Services
                     validacionPlan.ErrorMessage, validacionPlan.ErrorCode);
             }
 
-            var marca = await ObtenerMarcaAsesorAsync();
+            var marca = await ObtenerMarcaAsesorAsync(reporteCierreCampania.IdLicencia);
             return await _pdfService.GenerarPdfCierreCampaniaAsync(reporteCierreCampania, marca);
         }
 
@@ -515,12 +593,21 @@ namespace AgroForm.Business.Services
                     validacionPlan.ErrorMessage, validacionPlan.ErrorCode);
             }
 
-            var marca = await ObtenerMarcaAsesorAsync();
+            var marca = await ObtenerMarcaAsesorAsync(reporte.IdLicencia);
             return await _pdfService.GenerarPdfCierreCampaniaAsync(reporte, marca);
         }
 
-        private async Task<MarcaAsesor?> ObtenerMarcaAsesorAsync()
+        private async Task<MarcaAsesor?> ObtenerMarcaAsesorAsync(int? idLicencia)
         {
+            var licenciaId = idLicencia ?? _userContext.IdLicencia;
+            var licencia = await _unitOfWork.Repository<Licencia>().Query()
+                .AsNoTracking()
+                .FirstOrDefaultAsync(l => l.Id == licenciaId);
+
+            // La marca propia (Pro/Asesor) no se aplica a licencias del Plan Gratuito.
+            if (licencia?.EsPlanGratuito == true)
+                return null;
+
             return await _unitOfWork.Repository<MarcaAsesor>()
                 .Query()
                 .AsNoTracking()

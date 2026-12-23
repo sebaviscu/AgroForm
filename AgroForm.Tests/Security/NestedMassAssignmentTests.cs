@@ -115,15 +115,22 @@ namespace AgroForm.Tests.Security
         {
             Campania? capturada = null;
             var service = new Mock<ICampaniaService>(MockBehavior.Strict);
+            service.Setup(s => s.GetByIdAsync(5))
+                .ReturnsAsync(OperationResult<Campania>.SuccessResult(new Campania
+                {
+                    Id = 5,
+                    IdLicencia = 1,
+                    EstadosCampania = EstadosCamapaña.Planificada
+                }));
             service.Setup(s => s.UpdateAsync(It.IsAny<Campania>()))
                 .Callback<Campania>(e => capturada = e)
                 .ReturnsAsync((Campania e) => OperationResult<Campania>.SuccessResult(e));
 
             List<Lote>? lotesCreados = null;
             var loteService = new Mock<ILoteService>(MockBehavior.Strict);
-            loteService.Setup(s => s.CreateRangeAsync(It.IsAny<List<Lote>>()))
-                .Callback<List<Lote>>(lotes => lotesCreados = lotes)
-                .ReturnsAsync((List<Lote> lotes) => OperationResult<List<Lote>>.SuccessResult(lotes));
+            loteService.Setup(s => s.CreateRangeForCampaniaAsync(It.IsAny<List<Lote>>(), It.IsAny<int>()))
+                .Callback<List<Lote>, int>((lotes, _) => lotesCreados = lotes)
+                .ReturnsAsync((List<Lote> lotes, int _) => OperationResult<List<Lote>>.SuccessResult(lotes));
 
             var planLicenciaService = new Mock<IPlanLicenciaService>();
             planLicenciaService

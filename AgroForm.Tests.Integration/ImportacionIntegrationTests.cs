@@ -72,8 +72,10 @@ public sealed class ImportacionIntegrationTests
                 Assert.Equal(40m, campoSolo.SuperficieHectareas);
                 Assert.Equal(-34.6, campo.Latitud);
                 Assert.Equal(-58.4, campo.Longitud);
+                Assert.Null(campo.CoordenadasPoligono);
                 Assert.Equal(-34.7, campoSolo.Latitud);
                 Assert.Equal(-58.5, campoSolo.Longitud);
+                Assert.Null(campoSolo.CoordenadasPoligono);
                 Assert.Equal("importador", campo.RegistrationUser);
                 Assert.Equal("importador", campoSolo.RegistrationUser);
                 Assert.NotNull(campo.RegistrationDate);
@@ -190,6 +192,14 @@ public sealed class ImportacionIntegrationTests
                 var campo = await context.Campos.SingleAsync(c => c.Id == lote.IdCampo);
                 Assert.Equal(-34.55, campo.Latitud!.Value, 3);
                 Assert.Equal(-58.35, campo.Longitud!.Value, 3);
+                Assert.False(string.IsNullOrWhiteSpace(campo.CoordenadasPoligono));
+                using (var poligono = System.Text.Json.JsonDocument.Parse(campo.CoordenadasPoligono!))
+                {
+                    Assert.Equal(System.Text.Json.JsonValueKind.Array, poligono.RootElement.ValueKind);
+                    Assert.Equal(4, poligono.RootElement.GetArrayLength());
+                    Assert.Equal(-34.6, poligono.RootElement[0].GetProperty("lat").GetDouble(), 3);
+                    Assert.Equal(-58.4, poligono.RootElement[0].GetProperty("lng").GetDouble(), 3);
+                }
 
                 var geometria = await context.LotesGeometria.SingleAsync(g => g.IdLote == idLote);
                 Assert.Equal(1, geometria.IdLicencia);

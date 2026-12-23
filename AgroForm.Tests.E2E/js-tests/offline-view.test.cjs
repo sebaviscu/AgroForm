@@ -824,8 +824,8 @@ describe('offline.js: bootstrap, cache, CSRF en memoria y unidades', () => {
     assert.equal(legacy.texto('#offlineUnidadDosisFert'), 'Kg/Ha');
   });
 
-  it('usa cache bootstrap y cola sin conexión, y oculta formulario si no hay datos', async () => {
-    const cache = core.normalizarBootstrap(bootstrapBase());
+  it('usa cache bootstrap y cola sin conexión, con fecha local si el cache es viejo, y oculta formulario si no hay datos', async () => {
+    const cache = core.normalizarBootstrap(bootstrapBase({ fechaServidor: '2020-01-01' }));
     const entorno = entornoConCache({
       cache,
       cola: [itemBase({ claveIdempotencia: 'propia' })],
@@ -838,7 +838,8 @@ describe('offline.js: bootstrap, cache, CSRF en memoria y unidades', () => {
     assert.equal(entorno.texto('#offlineEstadoConexion'), 'Sin conexión');
     assert.equal(entorno.clases('#offlineEstadoConexion').has('bg-secondary'), true);
     assert.equal(entorno.clases('#offlineFormCard').has('d-none'), false);
-    assert.equal(entorno.valor('#offlineFecha'), '2026-12-22');
+    assert.equal(entorno.valor('#offlineFecha'), core.fechaLocalISO());
+    assert.notEqual(entorno.valor('#offlineFecha'), '2020-01-01');
     assert.equal(entorno.hijos('#offlineColaBody').length, 1);
     // Sin CSRF en memoria al iniciar offline.
     assert.equal(entorno.texto('#offlineAlerta'), '');
@@ -851,6 +852,25 @@ describe('offline.js: bootstrap, cache, CSRF en memoria y unidades', () => {
     assert.equal(sinDatos.clases('#offlineSinDatos').has('d-none'), false);
     assert.match(sinDatos.texto('#offlineSinDatosTexto'), /No hay datos guardados/);
     await sinDatos.ventana.Offline.sincronizar();
+  });
+
+  it('mantiene la fecha del servidor solo cuando el bootstrap es fresco y usa la fecha local al usar cache', async () => {
+    const online = crearEntorno({
+      onAjax: () => datosOk(bootstrapBase({ fechaServidor: '2026-12-01' }))
+    });
+    online.ejecutarReady();
+    await drenar();
+    assert.equal(online.valor('#offlineFecha'), '2026-12-01');
+
+    const cacheVieja = core.normalizarBootstrap(bootstrapBase({ fechaServidor: '2020-01-01' }));
+    const caida = entornoConCache({
+      cache: cacheVieja,
+      onAjax: () => ({ error: { status: 500 } })
+    });
+    caida.ejecutarReady();
+    await drenar();
+    assert.equal(caida.valor('#offlineFecha'), core.fechaLocalISO());
+    assert.notEqual(caida.valor('#offlineFecha'), '2020-01-01');
   });
 
   it('funciona con navigator ausente (en línea por defecto)', async () => {
@@ -1540,6 +1560,56 @@ describe('offline.js: cola, acciones y sincronización', () => {
     assert.equal(badges[0].clases.has('bg-danger'), true);
     const fila1Badges = buscarHijos(filas[0], (h) => h.clases && h.clases.has('badge'));
     assert.equal(fila1Badges[0].clases.has('bg-warning'), true);
+  });
+
+  it('filtra la cola por identidad tras encolar, eliminar y reintentar antes de renderizar', async () => {
+    const ajena = itemBase({ claveIdempotencia: 'ajena', idLicencia: 6 });
+
+    const alEncolar = entornoConCache({
+      navigator: { onLine: false },
+      cola: [itemBase({ claveIdempotencia: 'propia' })]
+    });
+    alEncolar.ejecutarReady();
+    await drenar();
+    alEncolar.ventana.localStorage.setItem(core.CLAVE_COLA, JSON.stringify([
+      itemBase({ claveIdempotencia: 'propia' }),
+      ajena
+    ]));
+    prepararSiembra(alEncolar);
+    await alEncolar.ventana.Offline.encolar();
+    const clavesEncolar = alEncolar.hijos('#offlineColaBody').map((fila) => fila.attrs['data-clave']);
+    assert.equal(clavesEncolar.includes('ajena'), false);
+    assert.equal(clavesEncolar.length, 2);
+    assert.equal(clavesEncolar.includes('propia'), true);
+
+    const alEliminar = entornoConCache({
+      navigator: { onLine: false },
+      cola: [itemBase({ claveIdempotencia: 'a' }), itemBase({ claveIdempotencia: 'b' })]
+    });
+    alEliminar.ejecutarReady();
+    await drenar();
+    alEliminar.ventana.localStorage.setItem(core.CLAVE_COLA, JSON.stringify([
+      itemBase({ claveIdempotencia: 'a' }),
+      itemBase({ claveIdempotencia: 'b' }),
+      ajena
+    ]));
+    await alEliminar.ventana.Offline.eliminarItem('a');
+    const clavesEliminar = alEliminar.hijos('#offlineColaBody').map((fila) => fila.attrs['data-clave']);
+    assert.deepEqual(clavesEliminar, ['b']);
+
+    const alReintentar = entornoConCache({
+      navigator: { onLine: false },
+      cola: [itemBase({ claveIdempotencia: 'err', estado: 'error', error: 'Falta lote' })]
+    });
+    alReintentar.ejecutarReady();
+    await drenar();
+    alReintentar.ventana.localStorage.setItem(core.CLAVE_COLA, JSON.stringify([
+      itemBase({ claveIdempotencia: 'err', estado: 'error', error: 'Falta lote' }),
+      ajena
+    ]));
+    await alReintentar.ventana.Offline.reintentarItem('err');
+    const clavesReintentar = alReintentar.hijos('#offlineColaBody').map((fila) => fila.attrs['data-clave']);
+    assert.deepEqual(clavesReintentar, ['err']);
   });
 
   it('elimina items, limpia pendientes con confirmación y tolera errores de escritura', async () => {

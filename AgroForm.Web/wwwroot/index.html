@@ -3,10 +3,10 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>RindeCampo | Software agrícola para labores y cierre de campaña en Argentina</title>
+    <title>RindeCampo | Software agrícola para labores, carga offline y cierre de campaña en Argentina</title>
 
-    <meta name="description" content="Registrá siembras, pulverizaciones, fertilizaciones, cosecha y gastos por lote. Generá el informe de cierre de campaña en PDF con costos en pesos y dólares. Probalo gratis en beta." />
-    <meta name="keywords" content="software agrícola Argentina, sistema de gestión agrícola, cierre de campaña agrícola, informe de cierre de campaña, cuaderno de campo digital, control de costos por lote, labores agrícolas, RindeCampo" />
+    <meta name="description" content="Registrá siembras, pulverizaciones, fertilizaciones, cosecha y gastos por lote, incluso sin señal desde el celular. Configurá el precio de grano y generá el informe de cierre de campaña en PDF con costos en pesos y dólares, listo para compartir. Probalo gratis en beta." />
+    <meta name="keywords" content="software agrícola Argentina, sistema de gestión agrícola, cierre de campaña agrícola, informe de cierre de campaña, cuaderno de campo digital, control de costos por lote, labores agrícolas, carga offline, precio de grano, RindeCampo" />
     <meta name="author" content="RindeCampo" />
     <meta name="robots" content="index, follow" />
     <link rel="canonical" href="https://www.rindecampo.com.ar/" />
@@ -15,13 +15,13 @@
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="RindeCampo" />
     <meta property="og:title" content="RindeCampo | Que tu campo rinda cuentas" />
-    <meta property="og:description" content="Registrá cada labor y cerrá la campaña con un informe claro, en pesos y dólares, por campo, lote y cultivo." />
+    <meta property="og:description" content="Registrá cada labor, cargá sin señal desde el celular y cerrá la campaña con un informe claro, en pesos y dólares, por campo, lote y cultivo." />
     <meta property="og:url" content="https://www.rindecampo.com.ar/" />
     <meta property="og:image" content="https://www.rindecampo.com.ar/images/logo.png" />
 
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="RindeCampo | Software agrícola para labores y cierre de campaña" />
-    <meta name="twitter:description" content="Registrá cada labor y cerrá la campaña con un informe claro, en pesos y dólares, por campo, lote y cultivo." />
+    <meta name="twitter:description" content="Registrá cada labor, cargá sin señal desde el celular y cerrá la campaña con un informe claro, en pesos y dólares, por campo, lote y cultivo." />
     <meta name="twitter:image" content="https://www.rindecampo.com.ar/images/logo.png" />
 
     <meta name="theme-color" content="#198754" />
@@ -54,7 +54,14 @@
           "applicationCategory": "BusinessApplication",
           "operatingSystem": "Web",
           "url": "https://www.rindecampo.com.ar/",
-          "description": "Sistema de gestión agrícola para registrar siembras, pulverizaciones, fertilizaciones, cosecha, gastos y generar el informe de cierre de campaña en PDF con costos en pesos y dólares.",
+          "description": "Sistema de gestión agrícola para registrar siembras, pulverizaciones, fertilizaciones, cosecha y gastos por lote, cargar labores sin conexión desde el celular, configurar el precio de grano y generar el cierre de campaña en PDF con costos en pesos y dólares y link compartible.",
+          "featureList": [
+            "Registro de labores y gastos por lote",
+            "Carga móvil/offline (PWA) con sincronización",
+            "Precio de grano configurable y margen del cierre",
+            "Cierre de campaña en PDF y link compartible de solo lectura",
+            "Marca del asesor configurable en planes habilitados"
+          ],
           "inLanguage": "es-AR",
           "offers": {
             "@type": "Offer",
@@ -106,6 +113,30 @@
               "acceptedAnswer": {
                 "@type": "Answer",
                 "text": "Creá una cuenta gratis desde la web, cargá tu campo, sus lotes y la campaña, registrá las labores y gastos y generá el informe de cierre de campaña. Durante la beta el plan gratuito permite probar el sistema con un campo."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "¿RindeCampo funciona sin conexión?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Sí. La carga móvil/offline (PWA) permite registrar labores y gastos desde el celular sin señal y sincronizarlos al recuperar la conexión."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "¿Puedo compartir el cierre de campaña?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Sí. Podés generar un link público de solo lectura con el resumen del cierre y la descarga del PDF, con expiración configurable y revocación. En planes habilitados se puede aplicar la marca del asesor (nombre, contacto y logo); el plan gratuito no incluye marca propia."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "¿Cómo se calcula el margen con el precio de grano?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Se puede configurar el precio de grano por campaña o cultivo en pesos o dólares. Con ese precio y las cosechas cargadas, el informe de cierre y el resumen compartido muestran el margen estimado; si falta precio o cosecha, se indica que el margen no está disponible."
               }
             }
           ]
@@ -197,6 +228,8 @@
                             <p class="text-muted mb-0">
                                 Siembra, pulverización con producto y dosis, fertilización, cosecha con humedad y rinde,
                                 riego, monitoreo, análisis de suelo, acopio y otras labores, todo por lote y campaña.
+                                También podés cargar labores y gastos desde el celular sin señal (PWA) y sincronizarlos
+                                al recuperar la conexión.
                             </p>
                         </div>
                     </div>
@@ -208,7 +241,8 @@
                             <h3 class="h5 fw-bold">Costos en pesos y dólares</h3>
                             <p class="text-muted mb-0">
                                 Cada labor y cada gasto se registra en ARS o USD y se convierte con la cotización del dólar.
-                                Sabés cuánto costó cada hectárea y cada tonelada.
+                                Sabés cuánto costó cada hectárea y cada tonelada. Configurá el precio de grano por campaña
+                                o cultivo para estimar el margen del cierre.
                             </p>
                         </div>
                     </div>
@@ -220,7 +254,9 @@
                             <h3 class="h5 fw-bold">Cierre de campaña en PDF</h3>
                             <p class="text-muted mb-0">
                                 Un informe detallado con costos por labor, gastos por categoría, lluvias, rendimiento y
-                                resúmenes por cultivo, campo y lote, listo para descargar y compartir.
+                                resúmenes por cultivo, campo y lote, listo para descargar. Se puede compartir con un link
+                                público de solo lectura (resumen + PDF) con expiración y revocación; en planes habilitados,
+                                con la marca del asesor.
                             </p>
                         </div>
                     </div>
@@ -231,8 +267,8 @@
                             <i class="ph ph-chart-bar feature-icon"></i>
                             <h3 class="h5 fw-bold">Comparativa entre campos</h3>
                             <p class="text-muted mb-0">
-                                Compará superficie, cultivo principal, costo total, costo por hectárea, rendimiento y
-                                rentabilidad entre campos y lotes para decidir la próxima campaña.
+                                Compará superficie, cultivo principal, costo total, costo por hectárea y rendimiento entre
+                                campos y lotes para decidir la próxima campaña.
                             </p>
                         </div>
                     </div>
@@ -348,9 +384,10 @@
                             <p class="text-muted small">Para productores que quieren gestionar todos sus campos y comparar campañas.</p>
                             <ul class="list-unstyled plan-features mb-4">
                                 <li><i class="ph ph-check me-2"></i>Campos y usuarios sin límite razonable</li>
-                                <li><i class="ph ph-check me-2"></i>Informe con marca propia</li>
+                                <li><i class="ph ph-check me-2"></i>Marca propia del asesor en el cierre (PDF y resumen)</li>
                                 <li><i class="ph ph-check me-2"></i>Stock de insumos y comparativas</li>
-                                <li><i class="ph ph-check me-2"></i>Carga móvil y WhatsApp en desarrollo</li>
+                                <li><i class="ph ph-check me-2"></i>Carga móvil/offline disponible en beta</li>
+                                <li><i class="ph ph-hourglass me-2"></i>WhatsApp e IA en desarrollo</li>
                             </ul>
                             <a href="mailto:hola@rindecampo.com.ar?subject=Quiero%20saber%20de%20RindeCampo%20Pro"
                                class="btn btn-outline-success rounded-pill mt-auto">Quiero que me avisen</a>
@@ -457,6 +494,47 @@
                                 </div>
                             </div>
                         </div>
+                        <div class="accordion-item">
+                            <h3 class="accordion-header" id="faq6h">
+                                <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faq6" aria-expanded="false" aria-controls="faq6">
+                                    ¿RindeCampo funciona sin conexión?
+                                </button>
+                            </h3>
+                            <div id="faq6" class="accordion-collapse collapse" aria-labelledby="faq6h" data-bs-parent="#faqRindeCampo">
+                                <div class="accordion-body">
+                                    Sí. La carga móvil/offline (PWA) permite registrar labores y gastos desde el celular sin señal y
+                                    sincronizarlos al recuperar la conexión.
+                                </div>
+                            </div>
+                        </div>
+                        <div class="accordion-item">
+                            <h3 class="accordion-header" id="faq7h">
+                                <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faq7" aria-expanded="false" aria-controls="faq7">
+                                    ¿Puedo compartir el cierre de campaña?
+                                </button>
+                            </h3>
+                            <div id="faq7" class="accordion-collapse collapse" aria-labelledby="faq7h" data-bs-parent="#faqRindeCampo">
+                                <div class="accordion-body">
+                                    Sí. Podés generar un link público de solo lectura con el resumen del cierre y la descarga del PDF, con
+                                    expiración configurable y revocación. En planes habilitados se puede aplicar la marca del asesor (nombre,
+                                    contacto y logo); el plan gratuito no incluye marca propia.
+                                </div>
+                            </div>
+                        </div>
+                        <div class="accordion-item">
+                            <h3 class="accordion-header" id="faq8h">
+                                <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faq8" aria-expanded="false" aria-controls="faq8">
+                                    ¿Cómo se calcula el margen con el precio de grano?
+                                </button>
+                            </h3>
+                            <div id="faq8" class="accordion-collapse collapse" aria-labelledby="faq8h" data-bs-parent="#faqRindeCampo">
+                                <div class="accordion-body">
+                                    Se puede configurar el precio de grano por campaña o cultivo en pesos o dólares. Con ese precio y las
+                                    cosechas cargadas, el informe de cierre y el resumen compartido muestran el margen estimado; si falta
+                                    precio o cosecha, se indica que el margen no está disponible.
+                                </div>
+                            </div>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -488,6 +566,7 @@
             <div class="col-md-6 text-md-end small">
                 <a class="link-light text-decoration-none me-3" href="/Access/Login">Ingresar</a>
                 <a class="link-light text-decoration-none me-3" href="/Access/Registro">Crear cuenta</a>
+                <a class="link-light text-decoration-none me-3" href="/ia/">Resumen para IA</a>
                 <a class="link-light text-decoration-none me-3" href="mailto:hola@rindecampo.com.ar">Contacto</a>
                 <a class="link-light text-decoration-none" href="/privacidad.html">Privacidad</a>
                 <div class="text-white-50 mt-2">&copy; 2026 RindeCampo. Hecho en Argentina.</div>

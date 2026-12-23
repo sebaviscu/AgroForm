@@ -33,6 +33,33 @@ namespace AgroForm.Tests.Security
         }
 
         [Fact]
+        public void RecursosSeoYPublicos_ExistenYEstanEnlazados()
+        {
+            var raiz = Path.GetDirectoryName(BuscarArchivo("AgroForm.sln"))!;
+            var wwwroot = Path.Combine(raiz, "AgroForm.Web", "wwwroot");
+            var index = File.ReadAllText(Path.Combine(wwwroot, "index.html"));
+            var robots = File.ReadAllText(Path.Combine(wwwroot, "robots.txt"));
+            var sitemap = File.ReadAllText(Path.Combine(wwwroot, "sitemap.xml"));
+            var llms = File.ReadAllText(Path.Combine(wwwroot, "llms.txt"));
+            var ia = File.ReadAllText(Path.Combine(wwwroot, "ia", "index.html"));
+            var privacidad = File.ReadAllText(Path.Combine(wwwroot, "privacidad.html"));
+
+            Assert.Contains("RindeCampo", index, StringComparison.Ordinal);
+            Assert.Contains("/Access/Login", index, StringComparison.Ordinal);
+            Assert.Contains("/Access/Registro", index, StringComparison.Ordinal);
+            Assert.Contains("/privacidad.html", index, StringComparison.Ordinal);
+            Assert.Contains("/ia/", index, StringComparison.Ordinal);
+            Assert.Contains("Sitemap:", robots, StringComparison.Ordinal);
+            Assert.Contains("https://www.rindecampo.com.ar/", sitemap, StringComparison.Ordinal);
+            Assert.Contains("/ia/", sitemap, StringComparison.Ordinal);
+            Assert.Contains("RindeCampo", llms, StringComparison.Ordinal);
+            Assert.Contains("offline", llms, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("RindeCampo", ia, StringComparison.Ordinal);
+            Assert.Contains("index, follow", ia, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("RindeCampo", privacidad, StringComparison.Ordinal);
+        }
+
+        [Fact]
         public void Program_UseDefaultFilesSeAplicaSiempreAntesDeStaticFiles()
         {
             var raiz = Path.GetDirectoryName(BuscarArchivo("AgroForm.sln"))!;

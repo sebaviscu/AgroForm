@@ -1099,6 +1099,10 @@ namespace AgroForm.Data.DBContext
                 entity.Property(e => e.CostoPorToneladaUsd).HasColumnType("decimal(18,4)");
                 entity.Property(e => e.GastosTotalesArs).HasColumnType("decimal(18,4)");
                 entity.Property(e => e.GastosTotalesUsd).HasColumnType("decimal(18,4)");
+                entity.Property(e => e.MargenBrutoARS).HasColumnType("decimal(18,2)");
+                entity.Property(e => e.MargenBrutoUSD).HasColumnType("decimal(18,2)");
+                entity.Property(e => e.RentabilidadProyectada).HasColumnType("decimal(18,2)");
+                entity.Property(e => e.MensajeMargen).HasMaxLength(300);
 
                 entity.HasOne(rc => rc.Campania)
                     .WithOne(c => c.ReporteCierreCampania)

@@ -95,6 +95,20 @@ namespace AgroForm.Web.Controllers
 
             var entity = MapEntradaSegura(dto, esAlta: false);
 
+            var actualResult = await _service.GetByIdAsync(entity.Id);
+            if (!actualResult.Success || actualResult.Data == null)
+            {
+                gResponse.Success = false;
+                gResponse.Message = actualResult.ErrorMessage;
+                return BadRequest(gResponse);
+            }
+
+            // Los cambios de estado y cierre solo se realizan mediante Iniciar/Finalizar:
+            // se ignoran EstadosCampania y FechaFin del payload para no desfinalizar
+            // ni resetear una campaña en curso.
+            entity.EstadosCampania = actualResult.Data.EstadosCampania;
+            entity.FechaFin = actualResult.Data.FechaFin;
+
             if (entity.Lotes != null && entity.Lotes.Any(l => l == null))
             {
                 gResponse.Success = false;
@@ -148,7 +162,7 @@ namespace AgroForm.Web.Controllers
                     lote.IdCampania = entity.Id;
                 }
 
-                var lotesResult = await _loteService.CreateRangeAsync(entity.Lotes.ToList());
+                var lotesResult = await _loteService.CreateRangeForCampaniaAsync(entity.Lotes.ToList(), entity.Id);
                 if (!lotesResult.Success)
                 {
                     gResponse.Success = false;

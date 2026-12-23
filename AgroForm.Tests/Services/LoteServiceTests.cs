@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Moq;
 using AgroForm.Business.Services;
 using AgroForm.Business.Contracts;
 using AgroForm.Model;
@@ -1034,6 +1036,190 @@ namespace AgroForm.Tests.Services
 
             Assert.True(result.Success, result.ErrorMessage);
             Assert.Equal(1, await DbContext.Campos.CountAsync());
+        }
+
+        [Fact]
+        public async Task CreateRangeForCampaniaAsync_AsignaCampaniaDestinoYNoLaActiva()
+        {
+            await SembrarLicenciaYCampoAsync(esPlanGratuito: false);
+            await AddTestDataAsync(new Campania
+            {
+                Id = 1, Nombre = "Activa", IdLicencia = 1, EstadosCampania = EstadosCamapaña.EnCurso
+            });
+            await AddTestDataAsync(new Campania
+            {
+                Id = 2, Nombre = "Editada", IdLicencia = 1, EstadosCampania = EstadosCamapaña.Planificada
+            });
+
+            var result = await _loteService.CreateRangeForCampaniaAsync(new List<Lote>
+            {
+                new()
+                {
+                    Nombre = "Lote nuevo",
+                    SuperficieHectareas = 10,
+                    IdCampo = 1,
+                    IdCampania = 1,
+                    Campo = new Campo { Nombre = "Campo falso", SuperficieHectareas = 1000, IdLicencia = 1 }
+                }
+            }, 2);
+
+            Assert.True(result.Success, result.ErrorMessage);
+            var guardado = await DbContext.Lotes.AsNoTracking().SingleAsync();
+            Assert.Equal(2, guardado.IdCampania);
+            Assert.Equal(1, guardado.IdLicencia);
+            Assert.Equal(1, await DbContext.Campos.CountAsync());
+        }
+
+        [Fact]
+        public async Task CreateRangeForCampaniaAsync_ValidacionesBasicas_DevuelvenValidationError()
+        {
+            await SembrarLicenciaYCampoAsync(esPlanGratuito: false);
+            await AddTestDataAsync(new Campania { Id = 2, Nombre = "Editada", IdLicencia = 1 });
+
+            var nulo = await _loteService.CreateRangeForCampaniaAsync(null!, 2);
+            var elementoNulo = await _loteService.CreateRangeForCampaniaAsync(new List<Lote> { null! }, 2);
+            var campaniaCero = await _loteService.CreateRangeForCampaniaAsync(
+                new List<Lote> { new() { Nombre = "Lote", IdCampo = 1 } }, 0);
+            var campaniaInexistente = await _loteService.CreateRangeForCampaniaAsync(
+                new List<Lote> { new() { Nombre = "Lote", IdCampo = 1 } }, 999);
+            var campoInexistente = await _loteService.CreateRangeForCampaniaAsync(
+                new List<Lote> { new() { Nombre = "Lote", IdCampo = 999 } }, 2);
+
+            Assert.False(nulo.Success);
+            Assert.Equal("VALIDATION_ERROR", nulo.ErrorCode);
+            Assert.False(elementoNulo.Success);
+            Assert.Equal("VALIDATION_ERROR", elementoNulo.ErrorCode);
+            Assert.False(campaniaCero.Success);
+            Assert.Equal("VALIDATION_ERROR", campaniaCero.ErrorCode);
+            Assert.False(campaniaInexistente.Success);
+            Assert.Equal("VALIDATION_ERROR", campaniaInexistente.ErrorCode);
+            Assert.False(campoInexistente.Success);
+            Assert.Equal("VALIDATION_ERROR", campoInexistente.ErrorCode);
+            Assert.Equal(0, await DbContext.Lotes.CountAsync());
+        }
+
+        [Fact]
+        public async Task CreateRangeForCampaniaAsync_PlanGratuitoExcedido_RechazaYNoPersiste()
+        {
+            await SembrarLicenciaYCampoAsync(esPlanGratuito: true);
+            await AddTestDataAsync(new Campania { Id = 2, Nombre = "Editada", IdLicencia = 1 });
+            for (var i = 1; i <= 10; i++)
+            {
+                await AddTestDataAsync(new Lote
+                {
+                    Id = i, Nombre = $"Lote {i}", IdCampo = 1, IdCampania = 1, IdLicencia = 1
+                });
+            }
+
+            var result = await _loteService.CreateRangeForCampaniaAsync(new List<Lote>
+            {
+                new() { Nombre = "Lote 11", IdCampo = 1, IdCampania = 2 }
+            }, 2);
+
+            Assert.False(result.Success);
+            Assert.Equal("PLAN_LIMIT", result.ErrorCode);
+            Assert.Equal(10, await DbContext.Lotes.CountAsync());
+        }
+
+        private LoteService CrearLoteServiceConMock(
+            out Mock<IGenericRepository<Lote>> loteRepo,
+            bool planSuccess = true,
+            int saveResult = 1,
+            bool saveThrows = false)
+        {
+            loteRepo = new Mock<IGenericRepository<Lote>>();
+            loteRepo.Setup(r => r.AddRangeAsync(It.IsAny<IEnumerable<Lote>>())).Returns(Task.CompletedTask);
+
+            var campaniaRepo = new Mock<IGenericRepository<Campania>>();
+            campaniaRepo
+                .Setup(r => r.GetAsync(It.IsAny<System.Linq.Expressions.Expression<Func<Campania, bool>>>()))
+                .ReturnsAsync(new Campania { Id = 2, IdLicencia = 1 });
+
+            var campoRepo = new Mock<IGenericRepository<Campo>>();
+            campoRepo
+                .Setup(r => r.GetAsync(It.IsAny<System.Linq.Expressions.Expression<Func<Campo, bool>>>()))
+                .ReturnsAsync(new Campo { Id = 1, IdLicencia = 1 });
+
+            var unitOfWork = new Mock<IUnitOfWork>();
+            unitOfWork.Setup(u => u.Repository<Lote>()).Returns(loteRepo.Object);
+            unitOfWork.Setup(u => u.Repository<Campania>()).Returns(campaniaRepo.Object);
+            unitOfWork.Setup(u => u.Repository<Campo>()).Returns(campoRepo.Object);
+            if (saveThrows)
+                unitOfWork.Setup(u => u.SaveAsync()).ThrowsAsync(new InvalidOperationException("db"));
+            else
+                unitOfWork.Setup(u => u.SaveAsync()).ReturnsAsync(saveResult);
+
+            var plan = new Mock<IPlanLicenciaService>();
+            plan.Setup(p => p.ValidarCreacionLotesAsync(It.IsAny<IReadOnlyCollection<Lote>>()))
+                .ReturnsAsync(planSuccess
+                    ? OperationResult.SuccessResult()
+                    : OperationResult.Failure("Límite de plan", "PLAN_LIMIT"));
+
+            var user = new Mock<IUserContext>();
+            user.SetupGet(u => u.IdLicencia).Returns(1);
+            user.SetupGet(u => u.IdCampaña).Returns(1);
+            user.SetupGet(u => u.IdUsuario).Returns(1);
+            user.SetupGet(u => u.UserName).Returns("testuser");
+
+            return new LoteService(unitOfWork.Object, Mock.Of<ILogger<LoteService>>(), user.Object, plan.Object);
+        }
+
+        [Fact]
+        public async Task CreateRangeForCampaniaAsync_PlanRechaza_DevuelveErrorDelPlan()
+        {
+            var service = CrearLoteServiceConMock(out var loteRepo, planSuccess: false);
+
+            var result = await service.CreateRangeForCampaniaAsync(new List<Lote>
+            {
+                new() { Nombre = "Lote", IdCampo = 1, IdCampania = 2 }
+            }, 2);
+
+            Assert.False(result.Success);
+            Assert.Equal("PLAN_LIMIT", result.ErrorCode);
+            loteRepo.Verify(r => r.AddRangeAsync(It.IsAny<IEnumerable<Lote>>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task CreateRangeForCampaniaAsync_ValidateAsyncFalla_DevuelveValidationError()
+        {
+            var service = CrearLoteServiceConMock(out var loteRepo);
+
+            var result = await service.CreateRangeForCampaniaAsync(new List<Lote>
+            {
+                new() { Nombre = "Lote inválido", IdCampo = 1, SuperficieHectareas = -1 }
+            }, 2);
+
+            Assert.False(result.Success);
+            Assert.Equal("VALIDATION_ERROR", result.ErrorCode);
+            loteRepo.Verify(r => r.AddRangeAsync(It.IsAny<IEnumerable<Lote>>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task CreateRangeForCampaniaAsync_CuandoSaveDevuelveCero_DevuelveSaveFailed()
+        {
+            var service = CrearLoteServiceConMock(out _, saveResult: 0);
+
+            var result = await service.CreateRangeForCampaniaAsync(new List<Lote>
+            {
+                new() { Nombre = "Lote", IdCampo = 1, IdCampania = 2 }
+            }, 2);
+
+            Assert.False(result.Success);
+            Assert.Equal("SAVE_FAILED", result.ErrorCode);
+        }
+
+        [Fact]
+        public async Task CreateRangeForCampaniaAsync_CuandoSaveLanza_DevuelveDatabaseError()
+        {
+            var service = CrearLoteServiceConMock(out _, saveThrows: true);
+
+            var result = await service.CreateRangeForCampaniaAsync(new List<Lote>
+            {
+                new() { Nombre = "Lote", IdCampo = 1, IdCampania = 2 }
+            }, 2);
+
+            Assert.False(result.Success);
+            Assert.Equal("DATABASE_ERROR", result.ErrorCode);
         }
 
         [Fact]

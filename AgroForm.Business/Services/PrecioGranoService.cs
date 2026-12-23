@@ -59,8 +59,9 @@ namespace AgroForm.Business.Services
                 if (campania == null)
                     return OperationResult.Failure("El registro que intenta eliminar no existe.", "NOT_FOUND");
 
-                if (campania.EstadosCampania == EstadosCamapaña.Finalizada)
-                    return OperationResult.Failure("No se pueden eliminar precios de grano de una campaña finalizada.", "VALIDATION_ERROR");
+                if (campania.EstadosCampania == EstadosCamapaña.Finalizada
+                    || campania.EstadosCampania == EstadosCamapaña.Cancelada)
+                    return OperationResult.Failure("No se pueden eliminar precios de grano de una campaña finalizada o cancelada.", "VALIDATION_ERROR");
 
                 return await base.DeleteAsync(id);
             }
@@ -89,8 +90,9 @@ namespace AgroForm.Business.Services
             if (campania == null)
                 return OperationResult.Failure("La campaña no existe o no pertenece a su licencia.", "VALIDATION_ERROR");
 
-            if (campania.EstadosCampania == EstadosCamapaña.Finalizada)
-                return OperationResult.Failure("No se pueden configurar precios de grano sobre una campaña finalizada.", "VALIDATION_ERROR");
+            if (campania.EstadosCampania == EstadosCamapaña.Finalizada
+                || campania.EstadosCampania == EstadosCamapaña.Cancelada)
+                return OperationResult.Failure("No se pueden configurar precios de grano sobre una campaña finalizada o cancelada.", "VALIDATION_ERROR");
 
             if (!await ExisteEnLicenciaAsync<Cultivo>(entity.IdCultivo))
                 return OperationResult.Failure("El cultivo no existe o no pertenece a su licencia.", "VALIDATION_ERROR");

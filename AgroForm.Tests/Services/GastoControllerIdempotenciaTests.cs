@@ -260,6 +260,35 @@ namespace AgroForm.Tests.Services
         }
 
         [Fact]
+        public async Task Create_CuandoServicioDevuelveDatabaseError_Devuelve503YRevierteClave()
+        {
+            await SembrarMonedaAsync();
+            var gastoService = new Mock<IGastoService>();
+            gastoService.Setup(s => s.CreateAsync(It.IsAny<Gasto>()))
+                .ReturnsAsync(OperationResult<Gasto>.Failure("No se pudo guardar.", "DATABASE_ERROR"));
+            var controller = new GastoController(
+                Mock.Of<ILogger<GastoController>>(),
+                gastoService.Object,
+                _monedaService,
+                _actividadService.Object,
+                _idempotenciaService,
+                _campaniaService.Object)
+            {
+                ControllerContext = _controller.ControllerContext
+            };
+            var vm = CrearVm("clave-gasto-transitoria");
+
+            var fallo = await controller.Create(vm);
+
+            var objectResult = Assert.IsAssignableFrom<ObjectResult>(fallo);
+            Assert.Equal(StatusCodes.Status503ServiceUnavailable, objectResult.StatusCode);
+            var response = Assert.IsType<GenericResponse<GastoVM>>(objectResult.Value);
+            Assert.False(response.Success);
+            Assert.Equal("No se pudo guardar.", response.Message);
+            Assert.Equal(0, await DbContext.OperacionesIdempotentes.CountAsync());
+        }
+
+        [Fact]
         public async Task Create_MismaClaveDeOtraLicencia_NoSeConsideraYaSincronizada()
         {
             await SembrarMonedaAsync();

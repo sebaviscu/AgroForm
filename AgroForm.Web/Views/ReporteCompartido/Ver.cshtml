@@ -130,6 +130,42 @@
             </div>
         </div>
 
+        @if (Model.MargenDisponible)
+        {
+            <div class="card border-0 shadow-sm mb-4">
+                <div class="card-body">
+                    <h2 class="h5 mb-3">Margen bruto y rentabilidad</h2>
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <div class="small text-muted mb-1">Margen bruto ARS</div>
+                            <div class="fw-bold">$@((Model.MargenBrutoARS ?? 0m).ToString("N0"))</div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="small text-muted mb-1">Margen bruto USD</div>
+                            <div class="fw-bold">US$@((Model.MargenBrutoUSD ?? 0m).ToString("N2"))</div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="small text-muted mb-1">Rentabilidad</div>
+                            <div class="fw-bold">
+                                @(Model.RentabilidadProyectada.HasValue
+                                    ? $"{Model.RentabilidadProyectada.Value:N1} %"
+                                    : "No calculada (costo cero)")
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+        else
+        {
+            <div class="alert alert-warning" role="alert">
+                <div class="fw-semibold mb-1">Margen y rentabilidad</div>
+                <div>@(string.IsNullOrWhiteSpace(Model.MensajeMargen)
+                    ? "Sin precio configurado para calcular el margen."
+                    : Model.MensajeMargen)</div>
+            </div>
+        }
+
         @if (Model.Cultivos != null && Model.Cultivos.Any())
         {
             <div class="card border-0 shadow-sm mb-4">

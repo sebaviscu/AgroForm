@@ -768,14 +768,16 @@ function guardarCampania() {
 
     var data = {
         Nombre: $('#nombre').val(),
-        EstadosCampania: 0,
         FechaInicio: $('#fechaInicio').val()+'-01',
         Lotes: []
     };
 
-    // Si es edición, incluir el ID
+    // En edición solo se actualizan los datos editables: el backend preserva
+    // el estado y la fecha de cierre de la campaña.
     if (esEdicion) {
         data.Id = parseInt(idCampania);
+    } else {
+        data.EstadosCampania = 0;
     }
 
     // Agregar solo los lotes nuevos (los existentes ya están en la BD)

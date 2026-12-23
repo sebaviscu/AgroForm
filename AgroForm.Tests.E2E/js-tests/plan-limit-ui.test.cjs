@@ -405,6 +405,52 @@ describe('PLAN_LIMIT en campania.js', () => {
   });
 });
 
+describe('Campaña: payload de creación y edición', () => {
+  it('en edición no envía EstadosCampania ni FechaFin y conserva los datos editables', () => {
+    const entorno = crearEntornoCampania({
+      '#idCampania': { valor: '7' }
+    });
+    entorno.contexto.camposConLotes = [
+      {
+        campo: { id: 5 },
+        lotes: [{ nombre: 'Lote 1', superficie: 10, esExistente: false }]
+      }
+    ];
+
+    entorno.contexto.guardarCampania();
+
+    assert.equal(entorno.state.ajax.length, 1);
+    const opciones = entorno.state.ajax[0];
+    assert.equal(opciones.url, '/Campania/Update');
+    assert.equal(opciones.type, 'PUT');
+
+    const payload = JSON.parse(opciones.data);
+    assert.equal(payload.Id, 7);
+    assert.equal(payload.Nombre, 'Campaña 2026/27');
+    assert.equal(payload.FechaInicio, '2026-12-01');
+    assert.equal('EstadosCampania' in payload, false);
+    assert.equal('FechaFin' in payload, false);
+    assert.deepEqual(payload.Lotes, [
+      { IdCampo: 5, Nombre: 'Lote 1', SuperficieHectareas: 10, IdCampania: 7 }
+    ]);
+  });
+
+  it('en creación envía el estado inicial y no envía FechaFin ni Id', () => {
+    const entorno = crearEntornoCampania();
+    entorno.contexto.guardarCampania();
+
+    assert.equal(entorno.state.ajax.length, 1);
+    const opciones = entorno.state.ajax[0];
+    assert.equal(opciones.url, '/Campania/Create');
+    assert.equal(opciones.type, 'POST');
+
+    const payload = JSON.parse(opciones.data);
+    assert.equal(payload.EstadosCampania, 0);
+    assert.equal('FechaFin' in payload, false);
+    assert.equal('Id' in payload, false);
+  });
+});
+
 describe('guardas estáticas de UI PLAN_LIMIT', () => {
   test('campo.js lee responseJSON.message, usa helpers seguros y mantiene CSP/CSRF', () => {
     assert.match(fuenteCampo, /xhr\.responseJSON\.message/);

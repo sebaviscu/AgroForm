@@ -158,6 +158,27 @@ namespace AgroForm.Business.Services
         }
 
         /// <summary>
+        /// Gets all active (non-closed) cycles of the current campaign in a single query.
+        /// </summary>
+        public async Task<OperationResult<List<CicloCultivo>>> ObtenerCiclosActivosAsync()
+        {
+            try
+            {
+                var ciclos = await _repository.Query()
+                    .Where(c => c.FechaFin == null && c.IdCampania == _userContext.IdCampaña)
+                    .ToListAsync();
+
+                return OperationResult<List<CicloCultivo>>.SuccessResult(ciclos);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error getting active CicloCultivos for current campaign");
+                return OperationResult<List<CicloCultivo>>.Failure(
+                    "Error al obtener los ciclos activos.", "DATABASE_ERROR");
+            }
+        }
+
+        /// <summary>
         /// Gets all cycles for a given lot, ordered by FechaInicio descending.
         /// </summary>
         public async Task<OperationResult<List<CicloCultivo>>> ObtenerCiclosPorLoteAsync(int idLote)

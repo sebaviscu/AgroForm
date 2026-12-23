@@ -169,5 +169,90 @@ namespace AgroForm.Tests.Services
             Assert.Contains("Asesor Logo Roto", texto);
             Assert.Contains("CAMPAÑA 2025/26", texto, StringComparison.OrdinalIgnoreCase);
         }
+
+        [Fact]
+        public async Task GenerarPdfCierreCampaniaAsync_ConMargenDisponible_MuestraMargenYRentabilidad()
+        {
+            var reporte = CrearReporte();
+            reporte.MargenDisponible = true;
+            reporte.PrecioConfigurado = true;
+            reporte.MargenBrutoARS = 1234567.89m;
+            reporte.MargenBrutoUSD = 1234.56m;
+            reporte.RentabilidadProyectada = 45.6m;
+
+            var result = await _pdfService.GenerarPdfCierreCampaniaAsync(reporte);
+
+            Assert.True(result.Success, result.ErrorMessage);
+            var texto = ExtraerTextoCompleto(result.Data!);
+            Assert.Contains("MARGEN Y RENTABILIDAD", texto);
+            Assert.Contains("Margen Bruto ARS", texto);
+            Assert.Contains("Margen Bruto USD", texto);
+            Assert.Contains("Rentabilidad", texto);
+            Assert.Contains(reporte.MargenBrutoARS.Value.ToString("N0"), texto);
+            Assert.Contains(reporte.MargenBrutoUSD.Value.ToString("N2"), texto);
+            Assert.Contains(reporte.RentabilidadProyectada.Value.ToString("N1"), texto);
+            Assert.DoesNotContain("Margen no disponible", texto);
+        }
+
+        [Fact]
+        public async Task GenerarPdfCierreCampaniaAsync_SinMargenConMensaje_MuestraAviso()
+        {
+            var reporte = CrearReporte();
+            reporte.MargenDisponible = false;
+            reporte.MensajeMargen = "Falta configurar el precio de grano para la campaña y cultivo del reporte.";
+
+            var result = await _pdfService.GenerarPdfCierreCampaniaAsync(reporte);
+
+            Assert.True(result.Success, result.ErrorMessage);
+            var texto = ExtraerTextoCompleto(result.Data!);
+            Assert.Contains("MARGEN Y RENTABILIDAD", texto);
+            Assert.Contains("Margen no disponible", texto);
+            Assert.Contains("Falta configurar el precio de grano", texto);
+        }
+
+        [Fact]
+        public async Task GenerarPdfCierreCampaniaAsync_SinMargenNiMensaje_MuestraMensajePorDefecto()
+        {
+            var reporte = CrearReporte();
+            reporte.MargenDisponible = false;
+            reporte.MensajeMargen = "   ";
+
+            var result = await _pdfService.GenerarPdfCierreCampaniaAsync(reporte);
+
+            Assert.True(result.Success, result.ErrorMessage);
+            Assert.Contains("Sin precio configurado para calcular el margen.",
+                ExtraerTextoCompleto(result.Data!));
+        }
+
+        [Fact]
+        public async Task GenerarPdfCierreCampaniaAsync_ConMargenYRentabilidadNula_MuestraNoCalculada()
+        {
+            var reporte = CrearReporte();
+            reporte.MargenDisponible = true;
+            reporte.PrecioConfigurado = true;
+            reporte.MargenBrutoARS = 5000m;
+            reporte.MargenBrutoUSD = 5m;
+            reporte.RentabilidadProyectada = null;
+
+            var result = await _pdfService.GenerarPdfCierreCampaniaAsync(reporte);
+
+            Assert.True(result.Success, result.ErrorMessage);
+            var texto = ExtraerTextoCompleto(result.Data!);
+            Assert.Contains("No calculada (costo cero)", texto);
+        }
+
+        [Fact]
+        public async Task GenerarPdfCierreCampaniaAsync_FooterUsaHoraArgentina()
+        {
+            var antes = TimeHelper.GetArgentinaTime();
+            var result = await _pdfService.GenerarPdfCierreCampaniaAsync(CrearReporte());
+            var despues = TimeHelper.GetArgentinaTime();
+
+            Assert.True(result.Success, result.ErrorMessage);
+            var texto = ExtraerTextoCompleto(result.Data!);
+            var fechaAntes = antes.ToString("dd/MM/yyyy");
+            var fechaDespues = despues.ToString("dd/MM/yyyy");
+            Assert.True(texto.Contains($"el {fechaAntes}") || texto.Contains($"el {fechaDespues}"));
+        }
     }
 }

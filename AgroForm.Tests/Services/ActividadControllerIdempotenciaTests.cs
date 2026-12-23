@@ -172,7 +172,10 @@ namespace AgroForm.Tests.Services
                 .ReturnsAsync(OperationResult<bool>.Failure("Lote inválido", "VALIDATION_ERROR"))
                 .ReturnsAsync(OperationResult<bool>.SuccessResult(true));
 
-            var fallo = LeerBadRequest(await _controller.CrearLabor(CrearVm("clave-labor-reintento")));
+            var falloResult = await _controller.CrearLabor(CrearVm("clave-labor-reintento"));
+            var falloObject = Assert.IsAssignableFrom<ObjectResult>(falloResult);
+            Assert.Equal(StatusCodes.Status503ServiceUnavailable, falloObject.StatusCode);
+            var fallo = Assert.IsType<GenericResponse<int>>(falloObject.Value);
 
             Assert.False(fallo.Success);
             Assert.Equal("Lote inválido", fallo.Message);

@@ -109,19 +109,23 @@ VALUES (@IdLicencia, @Nombre, @Superficie, -34, -58);
     private static async Task<int> CrearCampaniaAsync(
         string connectionString,
         int idLicencia,
-        string nombre)
+        string nombre,
+        int estado = 1,
+        DateTime? fechaFin = null)
     {
         await using var connection = new SqlConnection(connectionString);
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
         command.CommandText = """
 EXEC sys.sp_set_session_context @key = N'EsSistema', @value = 1, @read_only = 0;
-INSERT INTO dbo.Campanias (IdLicencia, EstadosCampania, Nombre, FechaInicio)
+INSERT INTO dbo.Campanias (IdLicencia, EstadosCampania, Nombre, FechaInicio, FechaFin)
 OUTPUT INSERTED.Id
-VALUES (@IdLicencia, 1, @Nombre, GETDATE());
+VALUES (@IdLicencia, @Estado, @Nombre, GETDATE(), @FechaFin);
 """;
         command.Parameters.AddWithValue("@IdLicencia", idLicencia);
+        command.Parameters.AddWithValue("@Estado", estado);
         command.Parameters.AddWithValue("@Nombre", nombre);
+        command.Parameters.AddWithValue("@FechaFin", (object?)fechaFin ?? DBNull.Value);
         return Convert.ToInt32(await command.ExecuteScalarAsync());
     }
 
@@ -754,6 +758,121 @@ VALUES (@IdLicencia, 1, @Nombre, GETDATE());
                 "SELECT COUNT(*) FROM dbo.Campanias WHERE IdLicencia = @Id;", ("@Id", idLicencia)));
             Assert.Equal(6, await ContarAdminSistemaAsync(_fixture.AdminConnectionString,
                 "SELECT COUNT(*) FROM dbo.Lotes WHERE IdLicencia = @Id;", ("@Id", idLicencia)));
+        }
+        finally
+        {
+            await EjecutarAdminSistemaAsync(_fixture.AdminConnectionString,
+                "DELETE FROM dbo.Licencias WHERE Id = @Id;", ("@Id", idLicencia));
+        }
+    }
+
+    [Fact]
+    public async Task UpdateCampania_ConservaEstadoYFechaFinYCreaLotesEnLaCampaniaEditada()
+    {
+        MapsterConfig.Configure();
+        var sufijo = Guid.NewGuid().ToString("N")[..8];
+        var idLicencia = await CrearLicenciaGratuitaAsync(
+            _fixture.AdminConnectionString, $"IT Update Estado {sufijo}");
+        var idCampaniaActiva = await CrearCampaniaAsync(
+            _fixture.AdminConnectionString, idLicencia, $"Campaña activa {sufijo}", estado: 1);
+        var idCampaniaEditada = await CrearCampaniaAsync(
+            _fixture.AdminConnectionString, idLicencia, $"Campaña editada {sufijo}", estado: 0);
+        var idCampo = await CrearCampoAdminAsync(
+            _fixture.AdminConnectionString, idLicencia, $"Campo update {sufijo}", 100);
+
+        try
+        {
+            var accessor = new TenantScopeAccessor();
+            using (accessor.BeginScope(new TenantScope(idLicencia, idCampaniaActiva, 1, "it-update", false)))
+            {
+                await using var context = CrearContexto(accessor);
+                var unitOfWork = new UnitOfWork(context);
+                var user = CrearUserContext(idLicencia, idCampaniaActiva);
+                var plan = new PlanLicenciaService(
+                    unitOfWork, NullLogger<PlanLicenciaService>.Instance, user);
+                var loteService = new LoteService(
+                    unitOfWork, NullLogger<LoteService>.Instance, user, plan);
+                var campaniaService = new CampaniaService(
+                    unitOfWork, NullLogger<ServiceBase<Campania>>.Instance, user, accessor, plan);
+                var controller = new CampaniaController(
+                    Mock.Of<ILogger<CampaniaController>>(),
+                    campaniaService,
+                    loteService,
+                    Mock.Of<ICierreCampaniaService>(),
+                    user,
+                    plan);
+                ConfigurarController(controller, idLicencia, idCampaniaActiva);
+
+                var payload = new CampaniaVM
+                {
+                    Id = idCampaniaEditada,
+                    Nombre = $"Campaña editada {sufijo}",
+                    EstadosCampania = EstadosCamapaña.Finalizada,
+                    FechaInicio = TimeHelper.GetArgentinaTime(),
+                    FechaFin = new DateTime(2026, 12, 31),
+                    Lotes = new List<LoteVM>
+                    {
+                        new()
+                        {
+                            Nombre = $"Lote editado {sufijo}",
+                            IdCampo = idCampo,
+                            SuperficieHectareas = 10
+                        }
+                    }
+                };
+                Assert.IsType<OkObjectResult>(await controller.Update(payload));
+
+                context.ChangeTracker.Clear();
+                var editada = await context.Campanias.AsNoTracking()
+                    .SingleAsync(c => c.Id == idCampaniaEditada);
+                Assert.Equal(EstadosCamapaña.Planificada, editada.EstadosCampania);
+                Assert.Null(editada.FechaFin);
+
+                var lote = await context.Lotes.AsNoTracking()
+                    .SingleAsync(l => l.IdLicencia == idLicencia);
+                Assert.Equal(idCampaniaEditada, lote.IdCampania);
+                Assert.NotEqual(idCampaniaActiva, lote.IdCampania);
+
+                // Editar la campaña activa EnCurso con otro estado/fecha no la resetea.
+                var payloadActiva = new CampaniaVM
+                {
+                    Id = idCampaniaActiva,
+                    Nombre = $"Campaña activa editada {sufijo}",
+                    EstadosCampania = EstadosCamapaña.Planificada,
+                    FechaInicio = TimeHelper.GetArgentinaTime(),
+                    FechaFin = new DateTime(2026, 12, 31)
+                };
+                Assert.IsType<OkObjectResult>(await controller.Update(payloadActiva));
+
+                context.ChangeTracker.Clear();
+                var activa = await context.Campanias.AsNoTracking()
+                    .SingleAsync(c => c.Id == idCampaniaActiva);
+                Assert.Equal(EstadosCamapaña.EnCurso, activa.EstadosCampania);
+                Assert.Null(activa.FechaFin);
+
+                // Editar una campaña finalizada no la desfinaliza ni borra su FechaFin.
+                var fechaFinFinal = new DateTime(2026, 3, 15, 9, 0, 0);
+                await EjecutarAdminSistemaAsync(_fixture.AdminConnectionString,
+                    "UPDATE dbo.Campanias SET EstadosCampania = 2, FechaFin = @FechaFin WHERE Id = @Id;",
+                    ("@FechaFin", fechaFinFinal), ("@Id", idCampaniaEditada));
+                context.ChangeTracker.Clear();
+
+                var payloadDesfinalizar = new CampaniaVM
+                {
+                    Id = idCampaniaEditada,
+                    Nombre = $"Campaña finalizada editada {sufijo}",
+                    EstadosCampania = EstadosCamapaña.Planificada,
+                    FechaInicio = TimeHelper.GetArgentinaTime(),
+                    FechaFin = null
+                };
+                Assert.IsType<OkObjectResult>(await controller.Update(payloadDesfinalizar));
+
+                context.ChangeTracker.Clear();
+                var finalizada = await context.Campanias.AsNoTracking()
+                    .SingleAsync(c => c.Id == idCampaniaEditada);
+                Assert.Equal(EstadosCamapaña.Finalizada, finalizada.EstadosCampania);
+                Assert.Equal(fechaFinFinal, finalizada.FechaFin);
+            }
         }
         finally
         {

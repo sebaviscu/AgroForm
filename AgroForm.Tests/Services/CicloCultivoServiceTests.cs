@@ -966,6 +966,80 @@ namespace AgroForm.Tests.Services
         }
 
         [Fact]
+        public async Task ObtenerCiclosActivosAsync_DebeRetornarSoloActivosDeLaCampaniaActual()
+        {
+            // Arrange
+            await AddTestDataAsync(new CicloCultivo
+            {
+                Id = 1,
+                IdLote = 1,
+                IdCultivo = 1,
+                IdCampania = 1,
+                IdLicencia = 1,
+                FechaInicio = TimeHelper.GetArgentinaTime(),
+                FechaFin = null,
+                RegistrationDate = TimeHelper.GetArgentinaTime(),
+                RegistrationUser = TestUserAuth.UserName
+            });
+            await AddTestDataAsync(new CicloCultivo
+            {
+                Id = 2,
+                IdLote = 1,
+                IdCultivo = 1,
+                IdCampania = 1,
+                IdLicencia = 1,
+                FechaInicio = TimeHelper.GetArgentinaTime().AddDays(-30),
+                FechaFin = TimeHelper.GetArgentinaTime().AddDays(-1),
+                RegistrationDate = TimeHelper.GetArgentinaTime(),
+                RegistrationUser = TestUserAuth.UserName
+            });
+            await AddTestDataAsync(new CicloCultivo
+            {
+                Id = 3,
+                IdLote = 2,
+                IdCultivo = 1,
+                IdCampania = 2,
+                IdLicencia = 1,
+                FechaInicio = TimeHelper.GetArgentinaTime(),
+                FechaFin = null,
+                RegistrationDate = TimeHelper.GetArgentinaTime(),
+                RegistrationUser = TestUserAuth.UserName
+            });
+            await AddTestDataAsync(new CicloCultivo
+            {
+                Id = 4,
+                IdLote = 3,
+                IdCultivo = 1,
+                IdCampania = 1,
+                IdLicencia = 2,
+                FechaInicio = TimeHelper.GetArgentinaTime(),
+                FechaFin = null,
+                RegistrationDate = TimeHelper.GetArgentinaTime(),
+                RegistrationUser = "otro"
+            });
+
+            // Act
+            var result = await _cicloCultivoService.ObtenerCiclosActivosAsync();
+
+            // Assert
+            Assert.True(result.Success);
+            var ciclo = Assert.Single(result.Data);
+            Assert.Equal(1, ciclo.Id);
+            Assert.Equal(1, ciclo.IdLote);
+        }
+
+        [Fact]
+        public async Task ObtenerCiclosActivosAsync_CuandoFallaLaBase_DevuelveDatabaseError()
+        {
+            DbContext.Dispose();
+
+            var result = await _cicloCultivoService.ObtenerCiclosActivosAsync();
+
+            Assert.False(result.Success);
+            Assert.Equal("DATABASE_ERROR", result.ErrorCode);
+        }
+
+        [Fact]
         public async Task GetByIdWithDetailsAsync_DebeRetornarNotFound_CuandoIdInvalido()
         {
             // Act

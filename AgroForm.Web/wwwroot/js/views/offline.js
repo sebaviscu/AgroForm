@@ -526,7 +526,7 @@
         });
     }
 
-    function activarBootstrap(bootstrap) {
+    function activarBootstrap(bootstrap, usarFechaServidor) {
         var normalizado = core().normalizarBootstrap(bootstrap);
         if (!normalizado) {
             mostrarSinDatos('Los datos offline guardados no son válidos. Conectate y recargá la página.');
@@ -547,7 +547,7 @@
         }
         $('#offlineCampaniaInfo').text(info.join(' · '));
 
-        var fecha = core().esFechaISOValida(normalizado.fechaServidor)
+        var fecha = usarFechaServidor === true && core().esFechaISOValida(normalizado.fechaServidor)
             ? normalizado.fechaServidor
             : core().fechaLocalISO();
         $('#offlineFecha').val(fecha);
@@ -592,7 +592,7 @@
                 falloAlmacen = true;
             })
             .then(function () {
-                return activarBootstrap(bootstrap);
+                return activarBootstrap(bootstrap, true);
             })
             .then(function () {
                 if (falloAlmacen) {
@@ -623,7 +623,7 @@
                         : '';
                     if (esFalloTransitorio(xhr)) {
                         if (cachePrevio) {
-                            activarBootstrap(cachePrevio).then(function () {
+                            activarBootstrap(cachePrevio, false).then(function () {
                                 if (!enLinea()) {
                                     mostrarAlerta('Sin conexión. Usando los datos guardados previamente.', 'info');
                                 } else if (mensaje !== '') {
@@ -655,7 +655,7 @@
         return cargarBootstrapCacheado().then(function (cache) {
             if (!enLinea()) {
                 if (cache) {
-                    return activarBootstrap(cache);
+                    return activarBootstrap(cache, false);
                 }
                 mostrarSinDatos('No hay datos guardados para usar sin conexión. Conectate a internet y recargá la página.');
                 return null;
@@ -754,7 +754,7 @@
                 mostrarAlerta('La operación ya estaba en la cola.', 'info');
                 return;
             }
-            colaActual = resultado.cola;
+            colaActual = core().filtrarColaPorIdentidad(resultado.cola, bootstrapActual);
             renderCola();
             actualizarContador();
             ocultarAlerta();
@@ -799,7 +799,7 @@
                 return ejecutarEnAlmacen(function () {
                     return obtenerAlmacen().eliminar(clave);
                 }).then(function (res) {
-                    colaActual = res.cola;
+                    colaActual = core().filtrarColaPorIdentidad(res.cola, bootstrapActual);
                     renderCola();
                     actualizarContador();
                     return res;
@@ -835,7 +835,7 @@
         return ejecutarEnAlmacen(function () {
             return obtenerAlmacen().reintentar(clave);
         }).then(function (res) {
-            colaActual = res.cola;
+            colaActual = core().filtrarColaPorIdentidad(res.cola, bootstrapActual);
             renderCola();
             actualizarContador();
             if (res.actualizado) {
@@ -935,12 +935,12 @@
         return ejecutarEnAlmacen(function () {
             if (accion.tipo === 'eliminar') {
                 return obtenerAlmacen().eliminar(accion.clave).then(function (res) {
-                    colaActual = res.cola;
+                    colaActual = core().filtrarColaPorIdentidad(res.cola, bootstrapActual);
                     return res;
                 });
             }
             return obtenerAlmacen().marcarError(accion.clave, accion.mensaje).then(function (res) {
-                colaActual = res.cola;
+                colaActual = core().filtrarColaPorIdentidad(res.cola, bootstrapActual);
                 return res;
             });
         });

@@ -21,7 +21,7 @@
 
     var PREFIJO_CACHE = 'agroform-offline-';
     // Subir VERSION_CACHE al cambiar sw.js, los estáticos precacheados o este core.
-    var VERSION_CACHE = 'v2';
+    var VERSION_CACHE = 'v3';
     var CACHE_ACTUAL = PREFIJO_CACHE + VERSION_CACHE;
     var RUTA_OFFLINE = '/Offline/Index';
     var ESTRATEGIAS = {
@@ -120,6 +120,13 @@
             && esRutaPaginaOffline(analizada.ruta);
     }
 
+    function esNavegacionSameOrigin(solicitud, origen) {
+        var analizada = normalizarSolicitud(solicitud, origen);
+        return analizada.metodo === 'GET'
+            && analizada.modo === 'navigate'
+            && analizada.mismaOrigem;
+    }
+
     function debeCachear(solicitud, origen) {
         var analizada = normalizarSolicitud(solicitud, origen);
         if (analizada.metodo !== 'GET') {
@@ -150,6 +157,11 @@
         }
         if (esRecursoEstatico(analizada.ruta)) {
             return ESTRATEGIAS.CACHE_PRIMERO;
+        }
+        // Otras navegaciones same-origin van a la red y, si falla, usan el
+        // shell /Offline/Index cacheado sin guardar la página privada.
+        if (esNavegacionSameOrigin(solicitud, origen)) {
+            return ESTRATEGIAS.RED_PRIMERO;
         }
         return ESTRATEGIAS.IGNORAR;
     }

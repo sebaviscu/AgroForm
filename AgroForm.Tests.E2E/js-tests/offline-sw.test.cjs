@@ -46,6 +46,124 @@ function solicitud(url, overrides = {}) {
   };
 }
 
+function crearEntornoSw(opciones = {}) {
+  const handlers = {};
+  const cachePut = [];
+  const cacheAddAll = [];
+  const cacheDeletes = [];
+  const cacheKeys = opciones.cacheKeys || [];
+  const cacheMatchCalls = [];
+  const fetchCalls = [];
+  const waitUntilPromises = [];
+  const cache = {
+    put(req, res) {
+      cachePut.push({ req, res });
+      return Promise.resolve();
+    },
+    addAll(assets) {
+      cacheAddAll.push(assets);
+      return Promise.resolve();
+    }
+  };
+  const caches = {
+    open() {
+      return Promise.resolve(cache);
+    },
+    keys() {
+      return Promise.resolve(cacheKeys.slice());
+    },
+    delete(nombre) {
+      cacheDeletes.push(nombre);
+      return Promise.resolve(true);
+    },
+    match(req, opcionesMatch) {
+      cacheMatchCalls.push({ req, opciones: opcionesMatch });
+      const url = typeof req === 'string' ? req : (req && req.url);
+      const respuesta = opciones.cacheMatch ? opciones.cacheMatch(url) : null;
+      return Promise.resolve(respuesta || null);
+    }
+  };
+  function fetchFake(req) {
+    fetchCalls.push(req);
+    return opciones.fetch ? opciones.fetch(req) : Promise.reject(new Error('offline'));
+  }
+  function ResponseFake(body, init) {
+    this.body = body;
+    this.status = init && init.status;
+    this.headers = init && init.headers;
+  }
+  const selfObj = {
+    location: { origin: ORIGEN },
+    addEventListener(tipo, fn) {
+      handlers[tipo] = fn;
+    },
+    skipWaiting() {
+      return Promise.resolve();
+    },
+    clients: {
+      claim() {
+        return Promise.resolve();
+      }
+    },
+    OfflineSwCore: core
+  };
+  const contexto = vm.createContext({
+    self: selfObj,
+    importScripts() {},
+    caches,
+    fetch: fetchFake,
+    Response: ResponseFake,
+    Promise,
+    URL,
+    console
+  });
+  vm.runInContext(fuenteSw, contexto, { filename: RUTA_SW });
+
+  async function despacharFetch(request) {
+    const event = {
+      request,
+      respondio: false,
+      respuesta: null,
+      respondWith(promesa) {
+        event.respondio = true;
+        event.respuesta = Promise.resolve(promesa);
+      },
+      waitUntil(promesa) {
+        waitUntilPromises.push(Promise.resolve(promesa));
+      }
+    };
+    handlers.fetch(event);
+    if (event.respondio) {
+      event.respuesta = await event.respuesta;
+    }
+    await Promise.all(waitUntilPromises);
+    return event;
+  }
+
+  return {
+    handlers,
+    cachePut,
+    cacheAddAll,
+    cacheDeletes,
+    cacheMatchCalls,
+    fetchCalls,
+    waitUntilPromises,
+    despacharFetch
+  };
+}
+
+function respuestaRed(url) {
+  return {
+    ok: true,
+    status: 200,
+    redirected: false,
+    url,
+    clone() {
+      return Object.assign({}, this);
+    }
+  };
+}
+
 describe('UMD', () => {
   it('require devuelve funciones, constantes y assets de precache', () => {
     assert.deepEqual(Object.keys(core).sort(), EXPORTS_ESPERADOS);
@@ -233,14 +351,41 @@ describe('rutas y solicitudes', () => {
     assert.equal(core.resolverEstrategia(solicitud('/manifest.json'), ORIGEN), 'cache-primero');
     assert.equal(core.resolverEstrategia(solicitud('/Offline/Index', { mode: 'navigate' }), ORIGEN), 'red-primero');
     assert.equal(core.resolverEstrategia(solicitud('/Offline', { mode: 'navigate' }), ORIGEN), 'red-primero');
+    assert.equal(core.resolverEstrategia(solicitud('/', { mode: 'navigate' }), ORIGEN), 'red-primero');
+    assert.equal(core.resolverEstrategia(solicitud('/Home/Index', { mode: 'navigate' }), ORIGEN), 'red-primero');
+    assert.equal(core.resolverEstrategia(solicitud('/Access/Login', { mode: 'navigate' }), ORIGEN), 'red-primero');
     assert.equal(core.resolverEstrategia(solicitud('/Offline/Datos'), ORIGEN), 'ignorar');
+    assert.equal(core.resolverEstrategia(solicitud('/Offline/Datos', { mode: 'navigate' }), ORIGEN), 'ignorar');
     assert.equal(core.resolverEstrategia(solicitud('/Actividad/CrearLabor', { method: 'POST' }), ORIGEN), 'ignorar');
     assert.equal(core.resolverEstrategia(solicitud('/css/site.css', { method: 'POST' }), ORIGEN), 'ignorar');
     assert.equal(core.resolverEstrategia(solicitud('https://otro.test/css/site.css'), ORIGEN), 'ignorar');
-    assert.equal(core.resolverEstrategia(solicitud('/Home/Index', { mode: 'navigate' }), ORIGEN), 'ignorar');
+    assert.equal(core.resolverEstrategia(solicitud('https://otro.test/', { mode: 'navigate' }), ORIGEN), 'ignorar');
+    assert.equal(core.resolverEstrategia(solicitud('/Home/Index', { mode: 'cors' }), ORIGEN), 'ignorar');
     assert.equal(core.resolverEstrategia(solicitud('/Offline/Index', { mode: 'cors' }), ORIGEN), 'ignorar');
     assert.equal(core.resolverEstrategia(solicitud('/Gasto/GetGatosIndex'), ORIGEN), 'ignorar');
     assert.equal(core.resolverEstrategia(null, ORIGEN), 'ignorar');
+  });
+
+  it('las navegaciones same-origin usan red-primero pero solo se cachea /Offline/Index', () => {
+    for (const ruta of ['/', '/Home/Index', '/Access/Login']) {
+      const nav = solicitud(ruta, { mode: 'navigate' });
+      assert.equal(core.resolverEstrategia(nav, ORIGEN), 'red-primero', ruta);
+      assert.equal(core.debeCachear(nav, ORIGEN), false, ruta);
+      assert.equal(core.respuestaCacheable({
+        ok: true,
+        status: 200,
+        redirected: false,
+        url: ORIGEN + ruta
+      }, nav, ORIGEN), false, ruta);
+    }
+    const offline = solicitud('/Offline/Index', { mode: 'navigate' });
+    assert.equal(core.debeCachear(offline, ORIGEN), true);
+    assert.equal(core.respuestaCacheable({
+      ok: true,
+      status: 200,
+      redirected: false,
+      url: ORIGEN + '/Offline/Index'
+    }, offline, ORIGEN), true);
   });
 
   it('respuestaCacheable valida estado/ok y evita cachear redirecciones o login', () => {
@@ -364,6 +509,119 @@ describe('service worker real (sw.js) y precache', () => {
     assert.doesNotMatch(core.HTML_SIN_CONEXION, /<script\b/i);
     assert.doesNotMatch(core.HTML_SIN_CONEXION, /\son[a-z]+\s*=\s*["']/i);
     assert.doesNotMatch(core.HTML_SIN_CONEXION, /https?:\/\//i);
+  });
+
+  test('manifest PWA abre la página offline y mantiene scope raíz', () => {
+    const manifest = JSON.parse(
+      fs.readFileSync(path.join(RAIZ_WEB, 'wwwroot', 'manifest.json'), 'utf8')
+    );
+    assert.equal(manifest.start_url, '/Offline/Index');
+    assert.equal(manifest.scope, '/');
+    assert.equal(manifest.display, 'standalone');
+    assert.ok(Array.isArray(manifest.icons) && manifest.icons.length > 0);
+  });
+
+  test('sw.js devuelve el shell /Offline/Index cacheado en navegaciones offline y no cachea privados', async () => {
+    const shell = respuestaRed(ORIGEN + '/Offline/Index');
+
+    const onlinePrivado = crearEntornoSw({
+      fetch: () => Promise.resolve(respuestaRed(ORIGEN + '/Home/Index'))
+    });
+    const respuestaOnline = await onlinePrivado.despacharFetch(solicitud('/Home/Index', { mode: 'navigate' }));
+    assert.equal(respuestaOnline.respondio, true);
+    assert.equal(respuestaOnline.respuesta.url, ORIGEN + '/Home/Index');
+    assert.equal(onlinePrivado.fetchCalls.length, 1);
+    assert.equal(onlinePrivado.cachePut.length, 0);
+
+    const offlineRaiz = crearEntornoSw({
+      fetch: () => Promise.reject(new Error('offline')),
+      cacheMatch: (url) => (url === '/Offline/Index' ? shell : null)
+    });
+    const respuestaRaiz = await offlineRaiz.despacharFetch(solicitud('/', { mode: 'navigate' }));
+    assert.equal(respuestaRaiz.respondio, true);
+    assert.equal(respuestaRaiz.respuesta, shell);
+    assert.equal(offlineRaiz.cachePut.length, 0);
+    assert.ok(offlineRaiz.cacheMatchCalls.some((c) => c.req === '/Offline/Index'));
+
+    const offlineIndex = crearEntornoSw({
+      fetch: () => Promise.reject(new Error('offline')),
+      cacheMatch: (url) => (url === ORIGEN + '/Offline/Index' ? shell : null)
+    });
+    const respuestaIndex = await offlineIndex.despacharFetch(solicitud('/Offline/Index', { mode: 'navigate' }));
+    assert.equal(respuestaIndex.respondio, true);
+    assert.equal(respuestaIndex.respuesta, shell);
+
+    const onlineOffline = crearEntornoSw({
+      fetch: () => Promise.resolve(respuestaRed(ORIGEN + '/Offline/Index'))
+    });
+    const respuestaOffline = await onlineOffline.despacharFetch(solicitud('/Offline/Index', { mode: 'navigate' }));
+    assert.equal(respuestaOffline.respondio, true);
+    assert.equal(respuestaOffline.respuesta.url, ORIGEN + '/Offline/Index');
+    assert.equal(onlineOffline.cachePut.length, 1);
+    assert.equal(onlineOffline.cachePut[0].req.url, ORIGEN + '/Offline/Index');
+
+    const sinShell = crearEntornoSw({
+      fetch: () => Promise.reject(new Error('offline')),
+      cacheMatch: () => null
+    });
+    const respuestaSinShell = await sinShell.despacharFetch(solicitud('/', { mode: 'navigate' }));
+    assert.equal(respuestaSinShell.respondio, true);
+    assert.equal(respuestaSinShell.respuesta.status, 503);
+    assert.match(respuestaSinShell.respuesta.body, /Sin conexión/);
+  });
+
+  test('sw.js no intercepta /Offline/Datos ni escrituras', async () => {
+    const entorno = crearEntornoSw({
+      fetch: () => Promise.resolve(respuestaRed(ORIGEN + '/Offline/Datos'))
+    });
+    const datos = await entorno.despacharFetch(solicitud('/Offline/Datos'));
+    assert.equal(datos.respondio, false);
+    const post = await entorno.despacharFetch(solicitud('/Actividad/CrearLabor', { method: 'POST' }));
+    assert.equal(post.respondio, false);
+    assert.equal(entorno.fetchCalls.length, 0);
+  });
+
+  test('sw.js instala precache, activa limpiando cachés viejas y atiende limpieza de caché propia', async () => {
+    const entorno = crearEntornoSw({
+      cacheKeys: [core.CACHE_ACTUAL, 'agroform-offline-v0', 'otro-cache']
+    });
+    const esperas = [];
+    const evento = (extra = {}) => ({
+      waitUntil(promesa) {
+        esperas.push(Promise.resolve(promesa));
+      },
+      ...extra
+    });
+
+    entorno.handlers.install(evento());
+    await Promise.all(esperas.splice(0));
+    assert.equal(entorno.cacheAddAll.length, 1);
+    assert.deepEqual(entorno.cacheAddAll[0], core.PRECACHE_ASSETS);
+
+    entorno.handlers.activate(evento());
+    await Promise.all(esperas.splice(0));
+    assert.deepEqual(entorno.cacheDeletes, ['agroform-offline-v0']);
+
+    entorno.cacheDeletes.length = 0;
+    entorno.handlers.message(evento({ data: { tipo: 'LIMPIAR_CACHE_OFFLINE' } }));
+    await Promise.all(esperas.splice(0));
+    assert.deepEqual(entorno.cacheDeletes, [core.CACHE_ACTUAL, 'agroform-offline-v0']);
+  });
+
+  test('sw.js maneja estáticos con cache-primero online y desde caché', async () => {
+    const red = respuestaRed(ORIGEN + '/css/site.css');
+    const online = crearEntornoSw({ fetch: () => Promise.resolve(red) });
+    const eventoOnline = await online.despacharFetch(solicitud('/css/site.css'));
+    assert.equal(eventoOnline.respondio, true);
+    assert.equal(eventoOnline.respuesta, red);
+    assert.equal(online.cachePut.length, 1);
+
+    const cacheada = respuestaRed(ORIGEN + '/css/site.css');
+    const cacheHit = crearEntornoSw({ cacheMatch: () => cacheada });
+    const eventoCache = await cacheHit.despacharFetch(solicitud('/css/site.css'));
+    assert.equal(eventoCache.respondio, true);
+    assert.equal(eventoCache.respuesta, cacheada);
+    assert.equal(cacheHit.fetchCalls.length, 0);
   });
 
   test('precache usa rutas self-host existentes y no incluye API/datos privados', () => {

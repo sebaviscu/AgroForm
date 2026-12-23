@@ -32,6 +32,15 @@ namespace AgroForm.Tests.Services
             _planLicenciaService
                 .Setup(p => p.ValidarCreacionLotesAsync(It.IsAny<IReadOnlyCollection<Lote>>()))
                 .ReturnsAsync(OperationResult.SuccessResult());
+            _service
+                .Setup(s => s.GetByIdAsync(It.IsAny<int>()))
+                .ReturnsAsync(OperationResult<Campania>.SuccessResult(new Campania
+                {
+                    Id = 2,
+                    Nombre = "Campaña 2",
+                    IdLicencia = 1,
+                    EstadosCampania = EstadosCamapaña.Planificada
+                }));
             _controller = new CampaniaController(
                 Mock.Of<ILogger<CampaniaController>>(),
                 _service.Object,
@@ -176,7 +185,7 @@ namespace AgroForm.Tests.Services
             Assert.False(response.Success);
             Assert.Contains("10 lotes", response.Message);
             _service.Verify(s => s.UpdateAsync(It.IsAny<Campania>()), Times.Never);
-            _loteService.Verify(s => s.CreateRangeAsync(It.IsAny<List<Lote>>()), Times.Never);
+            _loteService.Verify(s => s.CreateRangeForCampaniaAsync(It.IsAny<List<Lote>>(), It.IsAny<int>()), Times.Never);
         }
 
         [Fact]
@@ -189,7 +198,7 @@ namespace AgroForm.Tests.Services
                     Nombre = "Campaña 2",
                     IdLicencia = 1
                 }));
-            _loteService.Setup(s => s.CreateRangeAsync(It.IsAny<List<Lote>>()))
+            _loteService.Setup(s => s.CreateRangeForCampaniaAsync(It.IsAny<List<Lote>>(), It.IsAny<int>()))
                 .ReturnsAsync(OperationResult<List<Lote>>.Failure(
                     "El campo no existe o no pertenece a su licencia.",
                     "VALIDATION_ERROR"));
@@ -233,7 +242,7 @@ namespace AgroForm.Tests.Services
             Assert.False(response.Success);
             Assert.Contains("campo", response.Message, StringComparison.OrdinalIgnoreCase);
             _service.Verify(s => s.UpdateAsync(It.IsAny<Campania>()), Times.Never);
-            _loteService.Verify(s => s.CreateRangeAsync(It.IsAny<List<Lote>>()), Times.Never);
+            _loteService.Verify(s => s.CreateRangeForCampaniaAsync(It.IsAny<List<Lote>>(), It.IsAny<int>()), Times.Never);
         }
 
         [Fact]
@@ -288,7 +297,196 @@ namespace AgroForm.Tests.Services
 
             Assert.IsType<OkObjectResult>(result);
             _planLicenciaService.Verify(p => p.ValidarCreacionLotesAsync(It.IsAny<IReadOnlyCollection<Lote>>()), Times.Never);
-            _loteService.Verify(s => s.CreateRangeAsync(It.IsAny<List<Lote>>()), Times.Never);
+            _loteService.Verify(s => s.CreateRangeForCampaniaAsync(It.IsAny<List<Lote>>(), It.IsAny<int>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task Update_CampaniaEnCurso_ConservaEstadoYFechaFinAunqueElPayloadLosCambie()
+        {
+            var fechaFinOriginal = new DateTime(2026, 1, 15, 10, 0, 0);
+            _service.Setup(s => s.GetByIdAsync(2))
+                .ReturnsAsync(OperationResult<Campania>.SuccessResult(new Campania
+                {
+                    Id = 2,
+                    Nombre = "Campaña en curso",
+                    IdLicencia = 1,
+                    EstadosCampania = EstadosCamapaña.EnCurso,
+                    FechaFin = fechaFinOriginal
+                }));
+            Campania? capturada = null;
+            _service.Setup(s => s.UpdateAsync(It.IsAny<Campania>()))
+                .Callback<Campania>(c => capturada = c)
+                .ReturnsAsync(OperationResult<Campania>.SuccessResult(new Campania
+                {
+                    Id = 2,
+                    Nombre = "Campaña en curso",
+                    IdLicencia = 1,
+                    EstadosCampania = EstadosCamapaña.EnCurso,
+                    FechaFin = fechaFinOriginal
+                }));
+
+            var result = await _controller.Update(new CampaniaVM
+            {
+                Id = 2,
+                Nombre = "Campaña en curso editada",
+                EstadosCampania = EstadosCamapaña.Planificada,
+                FechaFin = new DateTime(2020, 1, 1),
+                Lotes = null!
+            });
+
+            Assert.IsType<OkObjectResult>(result);
+            Assert.NotNull(capturada);
+            Assert.Equal(EstadosCamapaña.EnCurso, capturada!.EstadosCampania);
+            Assert.Equal(fechaFinOriginal, capturada.FechaFin);
+        }
+
+        [Fact]
+        public async Task Update_CampaniaFinalizada_NoLaDesfinaliza()
+        {
+            var fechaFinOriginal = new DateTime(2026, 2, 20, 12, 0, 0);
+            _service.Setup(s => s.GetByIdAsync(2))
+                .ReturnsAsync(OperationResult<Campania>.SuccessResult(new Campania
+                {
+                    Id = 2,
+                    Nombre = "Campaña finalizada",
+                    IdLicencia = 1,
+                    EstadosCampania = EstadosCamapaña.Finalizada,
+                    FechaFin = fechaFinOriginal
+                }));
+            Campania? capturada = null;
+            _service.Setup(s => s.UpdateAsync(It.IsAny<Campania>()))
+                .Callback<Campania>(c => capturada = c)
+                .ReturnsAsync(OperationResult<Campania>.SuccessResult(new Campania
+                {
+                    Id = 2,
+                    Nombre = "Campaña finalizada",
+                    IdLicencia = 1,
+                    EstadosCampania = EstadosCamapaña.Finalizada,
+                    FechaFin = fechaFinOriginal
+                }));
+
+            var result = await _controller.Update(new CampaniaVM
+            {
+                Id = 2,
+                Nombre = "Campaña finalizada editada",
+                EstadosCampania = EstadosCamapaña.Planificada,
+                FechaFin = null,
+                Lotes = null!
+            });
+
+            Assert.IsType<OkObjectResult>(result);
+            Assert.NotNull(capturada);
+            Assert.Equal(EstadosCamapaña.Finalizada, capturada!.EstadosCampania);
+            Assert.Equal(fechaFinOriginal, capturada.FechaFin);
+        }
+
+        [Fact]
+        public async Task Update_ConEstadoDistintoEnPayload_EsIgnorado()
+        {
+            _service.Setup(s => s.GetByIdAsync(2))
+                .ReturnsAsync(OperationResult<Campania>.SuccessResult(new Campania
+                {
+                    Id = 2,
+                    Nombre = "Campaña en curso",
+                    IdLicencia = 1,
+                    EstadosCampania = EstadosCamapaña.EnCurso,
+                    FechaFin = null
+                }));
+            Campania? capturada = null;
+            _service.Setup(s => s.UpdateAsync(It.IsAny<Campania>()))
+                .Callback<Campania>(c => capturada = c)
+                .ReturnsAsync(OperationResult<Campania>.SuccessResult(new Campania
+                {
+                    Id = 2,
+                    Nombre = "Campaña en curso editada",
+                    IdLicencia = 1,
+                    EstadosCampania = EstadosCamapaña.EnCurso
+                }));
+
+            await _controller.Update(new CampaniaVM
+            {
+                Id = 2,
+                Nombre = "Campaña en curso editada",
+                EstadosCampania = EstadosCamapaña.Finalizada,
+                FechaFin = new DateTime(2026, 12, 31),
+                Lotes = null!
+            });
+
+            Assert.NotNull(capturada);
+            Assert.Equal(EstadosCamapaña.EnCurso, capturada!.EstadosCampania);
+            Assert.Null(capturada.FechaFin);
+        }
+
+        [Fact]
+        public async Task Update_CuandoGetByIdFalla_DevuelveBadRequestSinActualizar()
+        {
+            _service.Setup(s => s.GetByIdAsync(2))
+                .ReturnsAsync(OperationResult<Campania>.Failure("No se encontró la campaña", "NOT_FOUND"));
+
+            var result = await _controller.Update(new CampaniaVM
+            {
+                Id = 2,
+                Nombre = "Campaña inexistente"
+            });
+
+            var bad = Assert.IsType<BadRequestObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<CampaniaVM>>(bad.Value);
+            Assert.False(response.Success);
+            Assert.Equal("No se encontró la campaña", response.Message);
+            _service.Verify(s => s.UpdateAsync(It.IsAny<Campania>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task Update_CuandoGetByIdDevuelveDataNula_DevuelveBadRequestSinActualizar()
+        {
+            _service.Setup(s => s.GetByIdAsync(2))
+                .ReturnsAsync(OperationResult<Campania>.SuccessResult(null!));
+
+            var result = await _controller.Update(new CampaniaVM
+            {
+                Id = 2,
+                Nombre = "Campaña inexistente"
+            });
+
+            Assert.IsType<BadRequestObjectResult>(result);
+            _service.Verify(s => s.UpdateAsync(It.IsAny<Campania>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task Update_ConLotes_CreaLotesEnLaCampaniaEditada()
+        {
+            _service.Setup(s => s.UpdateAsync(It.IsAny<Campania>()))
+                .ReturnsAsync(OperationResult<Campania>.SuccessResult(new Campania
+                {
+                    Id = 2,
+                    Nombre = "Campaña 2",
+                    IdLicencia = 1
+                }));
+            List<Lote>? lotesCapturados = null;
+            var campaniaDestino = 0;
+            _loteService.Setup(s => s.CreateRangeForCampaniaAsync(It.IsAny<List<Lote>>(), It.IsAny<int>()))
+                .Callback<List<Lote>, int>((lotes, idCampania) =>
+                {
+                    lotesCapturados = lotes;
+                    campaniaDestino = idCampania;
+                })
+                .ReturnsAsync(OperationResult<List<Lote>>.SuccessResult(new List<Lote>()));
+
+            var result = await _controller.Update(new CampaniaVM
+            {
+                Id = 2,
+                Nombre = "Campaña 2",
+                Lotes = new List<LoteVM>
+                {
+                    new() { Nombre = "Lote 1", IdCampo = 1 }
+                }
+            });
+
+            Assert.IsType<OkObjectResult>(result);
+            Assert.NotNull(lotesCapturados);
+            Assert.Single(lotesCapturados!);
+            Assert.Equal(2, campaniaDestino);
+            Assert.All(lotesCapturados!, l => Assert.Equal(2, l.IdCampania));
         }
     }
 }

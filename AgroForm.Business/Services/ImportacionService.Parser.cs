@@ -22,6 +22,10 @@ namespace AgroForm.Business.Services
         {
         }
 
+        private sealed class LimiteTamanoXlsxException : Exception
+        {
+        }
+
         private sealed class PreparacionImportacion
         {
             public ResultadoParseo Resultado { get; init; } = new();
@@ -53,6 +57,7 @@ namespace AgroForm.Business.Services
         private sealed class PoligonoImportado
         {
             public string GeoJson { get; init; } = string.Empty;
+            public string CoordenadasCampoJson { get; init; } = string.Empty;
             public decimal AreaHa { get; init; }
             public double CentroLat { get; init; }
             public double CentroLng { get; init; }
@@ -505,35 +510,24 @@ namespace AgroForm.Business.Services
             {
                 using var stream = new MemoryStream(contenido);
                 using var zip = new ZipArchive(stream, ZipArchiveMode.Read);
+                var limiteDescomprimido = (long)MaxBytes * 20;
 
                 var libro = zip.GetEntry("xl/workbook.xml");
                 var relaciones = zip.GetEntry("xl/_rels/workbook.xml.rels");
-                if (!EntradaDentroDeLimite(libro) || !EntradaDentroDeLimite(relaciones))
-                {
-                    return OperationResult<ResultadoParseo>.Failure(
-                        "El archivo XLSX es demasiado grande para procesar.", "LIMITE_EXCEDIDO");
-                }
-
-                var hoja = ObtenerHojaXlsx(zip, libro, relaciones);
-                if (!EntradaDentroDeLimite(hoja))
-                {
-                    return OperationResult<ResultadoParseo>.Failure(
-                        "El archivo XLSX es demasiado grande para procesar.", "LIMITE_EXCEDIDO");
-                }
+                var hoja = ObtenerHojaXlsx(zip, libro, relaciones, limiteDescomprimido);
 
                 var cadenas = zip.GetEntry("xl/sharedStrings.xml");
-                if (!EntradaDentroDeLimite(cadenas))
-                {
-                    return OperationResult<ResultadoParseo>.Failure(
-                        "El archivo XLSX es demasiado grande para procesar.", "LIMITE_EXCEDIDO");
-                }
-
                 var compartidos = cadenas == null
                     ? new List<string>()
-                    : LeerCadenasCompartidas(cadenas);
+                    : LeerCadenasCompartidas(cadenas, limiteDescomprimido);
 
-                var registros = LeerHojaXlsx(hoja, compartidos);
+                var registros = LeerHojaXlsx(hoja, compartidos, limiteDescomprimido);
                 return ProcesarTabla(registros, "XLSX");
+            }
+            catch (LimiteTamanoXlsxException)
+            {
+                return OperationResult<ResultadoParseo>.Failure(
+                    "El archivo XLSX es demasiado grande para procesar.", "LIMITE_EXCEDIDO");
             }
             catch (Exception ex) when (ex is InvalidDataException || ex is XmlException || ex is FormatException)
             {
@@ -542,13 +536,11 @@ namespace AgroForm.Business.Services
             }
         }
 
-        private bool EntradaDentroDeLimite(ZipArchiveEntry? entrada)
-            => entrada == null || entrada.Length <= (long)MaxBytes * 20;
-
         private static ZipArchiveEntry ObtenerHojaXlsx(
             ZipArchive zip,
             ZipArchiveEntry? libro,
-            ZipArchiveEntry? relaciones)
+            ZipArchiveEntry? relaciones,
+            long limiteDescomprimido)
         {
             if (libro == null)
             {
@@ -556,7 +548,7 @@ namespace AgroForm.Business.Services
                     ?? throw new FormatException("El archivo XLSX no tiene una hoja válida.");
             }
 
-            var documentoLibro = LeerXmlEntrada(libro);
+            var documentoLibro = LeerXmlEntrada(libro, limiteDescomprimido);
             var hoja = documentoLibro.Descendants()
                 .FirstOrDefault(e => e.Name.LocalName == "sheet")
                 ?? throw new FormatException("El libro XLSX no tiene hojas.");
@@ -569,7 +561,7 @@ namespace AgroForm.Business.Services
             if (relaciones == null)
                 throw new FormatException("El libro XLSX no tiene relaciones.");
 
-            var documentoRelaciones = LeerXmlEntrada(relaciones);
+            var documentoRelaciones = LeerXmlEntrada(relaciones, limiteDescomprimido);
             var relacion = documentoRelaciones.Descendants()
                 .FirstOrDefault(e => e.Name.LocalName == "Relationship"
                     && string.Equals(e.Attribute("Id")?.Value, relacionId, StringComparison.Ordinal))
@@ -603,20 +595,36 @@ namespace AgroForm.Business.Services
             return ruta;
         }
 
-        private static XDocument LeerXmlEntrada(ZipArchiveEntry entrada)
+        private static XDocument LeerXmlEntrada(ZipArchiveEntry entrada, long limiteBytes)
         {
-            using var stream = entrada.Open();
-            using var reader = XmlReader.Create(stream, new XmlReaderSettings
+            using var origen = entrada.Open();
+            using var memoria = new MemoryStream();
+            var buffer = new byte[8192];
+            long total = 0;
+            int leidos;
+
+            while ((leidos = origen.Read(buffer, 0, buffer.Length)) > 0)
+            {
+                total += leidos;
+                if (total > limiteBytes)
+                    throw new LimiteTamanoXlsxException();
+
+                memoria.Write(buffer, 0, leidos);
+            }
+
+            memoria.Position = 0;
+            using var reader = XmlReader.Create(memoria, new XmlReaderSettings
             {
                 DtdProcessing = DtdProcessing.Prohibit,
-                XmlResolver = null
+                XmlResolver = null,
+                MaxCharactersInDocument = limiteBytes
             });
             return XDocument.Load(reader);
         }
 
-        private static List<string> LeerCadenasCompartidas(ZipArchiveEntry entry)
+        private static List<string> LeerCadenasCompartidas(ZipArchiveEntry entry, long limiteBytes)
         {
-            var documento = LeerXmlEntrada(entry);
+            var documento = LeerXmlEntrada(entry, limiteBytes);
             var lista = new List<string>();
 
             foreach (var si in documento.Descendants().Where(e => e.Name.LocalName == "si"))
@@ -630,9 +638,9 @@ namespace AgroForm.Business.Services
             return lista;
         }
 
-        private List<List<string>> LeerHojaXlsx(ZipArchiveEntry entry, List<string> compartidos)
+        private List<List<string>> LeerHojaXlsx(ZipArchiveEntry entry, List<string> compartidos, long limiteBytes)
         {
-            var documento = LeerXmlEntrada(entry);
+            var documento = LeerXmlEntrada(entry, limiteBytes);
             var registros = new List<List<string>>();
             var filasProcesadas = 0;
 
@@ -1158,17 +1166,14 @@ namespace AgroForm.Business.Services
             out JsonElement valor,
             params string[] nombres)
         {
-            if (objeto.ValueKind == JsonValueKind.Object)
+            foreach (var propiedad in objeto.EnumerateObject())
             {
-                foreach (var propiedad in objeto.EnumerateObject())
+                foreach (var nombre in nombres)
                 {
-                    foreach (var nombre in nombres)
+                    if (string.Equals(propiedad.Name, nombre, StringComparison.OrdinalIgnoreCase))
                     {
-                        if (string.Equals(propiedad.Name, nombre, StringComparison.OrdinalIgnoreCase))
-                        {
-                            valor = propiedad.Value;
-                            return true;
-                        }
+                        valor = propiedad.Value;
+                        return true;
                     }
                 }
             }
@@ -1244,9 +1249,13 @@ namespace AgroForm.Business.Services
                 maxLon = abierto.Max(p => p.Lon)
             });
 
+            var coordenadasCampoJson = JsonSerializer.Serialize(
+                abierto.Select(p => new { lat = p.Lat, lng = p.Lon }).ToList());
+
             return new PoligonoImportado
             {
                 GeoJson = geoJson,
+                CoordenadasCampoJson = coordenadasCampoJson,
                 AreaHa = areaHa,
                 CentroLat = centroLat,
                 CentroLng = centroLng,

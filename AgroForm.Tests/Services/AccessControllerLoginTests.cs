@@ -221,8 +221,28 @@ namespace AgroForm.Tests.Services
             var redirectResult = Assert.IsType<RedirectToActionResult>(result);
             Assert.Equal("Index", redirectResult.ActionName);
             Assert.Equal("Home", redirectResult.ControllerName);
-            Assert.Equal("\"cache\", \"storage\"",
-                _controller.ControllerContext.HttpContext.Response.Headers["Clear-Site-Data"].ToString());
+            Assert.False(_controller.ControllerContext.HttpContext.Response.Headers.ContainsKey("Clear-Site-Data"));
+        }
+
+        [Fact]
+        public async Task Login_Exitoso_NoAgregaClearSiteDataParaConservarLaColaOffline()
+        {
+            SetupHttpContextForLogin();
+            var email = "offline@example.com";
+            var user = new Usuario
+            {
+                Id = 1, Email = email, Nombre = "Offline", IdLicencia = 1, SuperAdmin = false, EmailConfirmed = true
+            };
+            var licenciaActiva = new Licencia { Id = 1, Activo = true };
+
+            _mockUserService.Setup(x => x.GetUserByEmailAsync(email)).ReturnsAsync(user);
+            _mockLicenciaService.Setup(x => x.GetByIdAsync(1)).ReturnsAsync(OperationResult<Licencia>.SuccessResult(licenciaActiva));
+            _mockCampaniaService.Setup(x => x.GetCurrentByLicencia(1)).ReturnsAsync(OperationResult<Campania>.Failure("No hay campaña"));
+
+            var result = await _controller.Login(email, "password123", false);
+
+            Assert.IsType<RedirectToActionResult>(result);
+            Assert.False(_controller.ControllerContext.HttpContext.Response.Headers.ContainsKey("Clear-Site-Data"));
         }
 
         [Fact]

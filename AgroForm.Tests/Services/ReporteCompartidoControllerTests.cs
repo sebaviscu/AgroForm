@@ -100,6 +100,12 @@ namespace AgroForm.Tests.Services
             CostoPorHaUsd = 2m,
             CostoPorToneladaArs = 571.43m,
             CostoPorToneladaUsd = 0.57m,
+            MargenBrutoARS = 150000m,
+            MargenBrutoUSD = 150m,
+            RentabilidadProyectada = 75.5m,
+            PrecioConfigurado = true,
+            MargenDisponible = true,
+            MensajeMargen = null,
             Cultivos = new List<ResumenCultivo>
             {
                 new() { NombreCultivo = "Cultivo Soja", SuperficieHa = 100m, ToneladasProducidas = 350m, RendimientoHa = 3.5m, CostoTotalArs = 200000m, CostoTotalUsd = 200m }
@@ -481,6 +487,12 @@ namespace AgroForm.Tests.Services
             Assert.Equal(100m, vm.SuperficieTotalHa);
             Assert.Equal(350m, vm.ToneladasProducidas);
             Assert.Equal(200000m, vm.CostoTotalArs);
+            Assert.Equal(150000m, vm.MargenBrutoARS);
+            Assert.Equal(150m, vm.MargenBrutoUSD);
+            Assert.Equal(75.5m, vm.RentabilidadProyectada);
+            Assert.True(vm.PrecioConfigurado);
+            Assert.True(vm.MargenDisponible);
+            Assert.Null(vm.MensajeMargen);
             Assert.Single(vm.Cultivos);
             Assert.Single(vm.Campos);
             Assert.Single(vm.Campos[0].Lotes);

@@ -2,7 +2,9 @@
  * Service Worker de RindeCampo (AgroForm) para la carga offline.
  * - Precarga estáticos propios (self-host) al instalar y limpia cachés viejas.
  * - Cache-first para estáticos same-origin.
- * - Network-first con fallback a caché para la navegación a /Offline/Index.
+ * - Network-first para navegaciones same-origin: /Offline/Index se cachea
+ *   y, si falla la red, cualquier navegación usa el shell /Offline/Index
+ *   cacheado cuando existe.
  * - Nunca cachea POST, /Offline/Datos, JSON de negocio ni páginas privadas.
  * - No intercepta pedidos cross-origin.
  * La lógica de decisión vive en offline-sw-core.js (testeable en Node).
@@ -97,13 +99,18 @@ function manejarRedPrimero(event, origen) {
             if (cacheada) {
                 return cacheada;
             }
-            return new Response(core.HTML_SIN_CONEXION, {
-                status: 503,
-                headers: {
-                    'Content-Type': 'text/html; charset=utf-8',
-                    'Cache-Control': 'no-store',
-                    'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'"
+            return caches.match(core.RUTA_OFFLINE, { ignoreSearch: true }).then((shell) => {
+                if (shell) {
+                    return shell;
                 }
+                return new Response(core.HTML_SIN_CONEXION, {
+                    status: 503,
+                    headers: {
+                        'Content-Type': 'text/html; charset=utf-8',
+                        'Cache-Control': 'no-store',
+                        'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'"
+                    }
+                });
             });
         }));
 }

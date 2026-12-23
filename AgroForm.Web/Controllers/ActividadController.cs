@@ -374,7 +374,9 @@ namespace AgroForm.Web.Controllers
                     {
                         gResponse.Success = false;
                         gResponse.Message = resultado.ErrorMessage;
-                        return BadRequest(gResponse);
+                        return EsErrorTransitorio(resultado.ErrorCode)
+                            ? StatusCode(StatusCodes.Status503ServiceUnavailable, gResponse)
+                            : BadRequest(gResponse);
                     }
 
                     gResponse.Success = true;
@@ -397,9 +399,12 @@ namespace AgroForm.Web.Controllers
                 _logger.LogError(ex, "Error al crear labor rápida");
                 gResponse.Success = false;
                 gResponse.Message = "Ah ocurrido un error";
-                return BadRequest(gResponse);
+                return StatusCode(StatusCodes.Status500InternalServerError, gResponse);
             }
         }
+
+        private static bool EsErrorTransitorio(string? errorCode)
+            => errorCode is "DATABASE_ERROR" or "SAVE_FAILED" or "TIMEOUT" or "TRANSIENT_ERROR";
 
         private async Task<OperationResult<bool>> CrearLaborInternoAsync(ActividadRapidaVM model, UserAuth user)
         {
@@ -410,6 +415,13 @@ namespace AgroForm.Web.Controllers
             {
                 return OperationResult<bool>.Failure(
                     "Complete todos los campos requeridos antes de guardar", "VALIDATION_ERROR");
+            }
+
+            if (model.LotesIds.Count > 1 && model.IdCicloCultivo.HasValue)
+            {
+                return OperationResult<bool>.Failure(
+                    "El ciclo de cultivo solo se puede asignar a un lote. Enviá una labor por lote o quitá el ciclo.",
+                    "VALIDATION_ERROR");
             }
 
             if (!ModelState.IsValid)
@@ -465,18 +477,21 @@ namespace AgroForm.Web.Controllers
 
             var tipoCambioUSD = await _monedaService.ObtenerTipoCambioActualAsync();
             var actividades = new List<ILabor>();
+            var idCicloCultivoSolicitado = model.IdCicloCultivo;
 
             foreach (var loteId in model.LotesIds)
             {
                 model.IdLote = loteId;
 
-                // Si no viene IdCicloCultivo, buscar ciclo activo o crear uno automáticamente
-                if (!model.IdCicloCultivo.HasValue)
+                // Si no viene IdCicloCultivo, buscar ciclo activo o crear uno automáticamente.
+                // El ciclo se resuelve por lote para no reutilizar el del primer lote.
+                var idCicloCultivo = idCicloCultivoSolicitado;
+                if (!idCicloCultivo.HasValue)
                 {
                     var cicloActivo = await _cicloCultivoService.ObtenerCicloActivoAsync(loteId);
                     if (cicloActivo.Success && cicloActivo.Data != null)
                     {
-                        model.IdCicloCultivo = cicloActivo.Data.Id;
+                        idCicloCultivo = cicloActivo.Data.Id;
                     }
                     else
                     {
@@ -488,11 +503,12 @@ namespace AgroForm.Web.Controllers
                                 model.DatosEspecificos?.IdCultivo ?? 0,
                                 null);
                             if (nuevoCiclo.Success)
-                                model.IdCicloCultivo = nuevoCiclo.Data.Id;
+                                idCicloCultivo = nuevoCiclo.Data.Id;
                         }
                     }
                 }
 
+                model.IdCicloCultivo = idCicloCultivo;
                 var actividad = await ArmarLaborAsync(model, user, tipoCambioUSD.TipoCambioReferencia);
                 actividad.IdCampania = campania.Id;
                 actividades.Add(actividad);

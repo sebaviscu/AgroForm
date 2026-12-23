@@ -235,17 +235,36 @@ namespace AgroForm.Tests.Services
         }
 
         [Fact]
-        public async Task CrearLabor_ServicioIdempotenciaFalla_DevuelveBadRequest()
+        public async Task CrearLabor_ServicioIdempotenciaFallaValidacion_DevuelveBadRequest()
         {
             ConfigurarEjecucionIdempotencia(OperationResult<IdempotenciaResultado<bool>>.Failure(
-                "No se pudo sincronizar la operación idempotente.", "DATABASE_ERROR"));
+                "Error de validación", "VALIDATION_ERROR"));
 
             var result = await _controller.CrearLabor(CrearVmConClave("clave-error"));
 
             var bad = Assert.IsType<BadRequestObjectResult>(result);
             var response = Assert.IsType<GenericResponse<int>>(bad.Value);
             Assert.False(response.Success);
-            Assert.Equal("No se pudo sincronizar la operación idempotente.", response.Message);
+            Assert.Equal("Error de validación", response.Message);
+        }
+
+        [Theory]
+        [InlineData("DATABASE_ERROR")]
+        [InlineData("SAVE_FAILED")]
+        [InlineData("TIMEOUT")]
+        [InlineData("TRANSIENT_ERROR")]
+        public async Task CrearLabor_ErrorTransitorioDeIdempotencia_Devuelve503(string errorCode)
+        {
+            ConfigurarEjecucionIdempotencia(OperationResult<IdempotenciaResultado<bool>>.Failure(
+                "Error transitorio", errorCode));
+
+            var result = await _controller.CrearLabor(CrearVmConClave("clave-error"));
+
+            var objectResult = Assert.IsAssignableFrom<ObjectResult>(result);
+            Assert.Equal(StatusCodes.Status503ServiceUnavailable, objectResult.StatusCode);
+            var response = Assert.IsType<GenericResponse<int>>(objectResult.Value);
+            Assert.False(response.Success);
+            Assert.Equal("Error transitorio", response.Message);
         }
 
         [Fact]
@@ -484,6 +503,28 @@ namespace AgroForm.Tests.Services
         }
 
         [Fact]
+        public async Task CrearLabor_SinCicloActivoEnSiembraSinDatosEspecificos_Devuelve500YNoGuarda()
+        {
+            ConfigurarCampania();
+            ConfigurarLote(new Lote { Id = 1, Nombre = "Lote 1", IdLicencia = 1, IdCampania = 1 });
+            _monedaService.Setup(s => s.ObtenerTipoCambioActualAsync())
+                .ReturnsAsync(new Moneda { Id = 2, Nombre = "Dólar", TipoCambioReferencia = 1000m });
+            _cicloService.Setup(s => s.ObtenerCicloActivoAsync(1, It.IsAny<EpocaSiembra?>()))
+                .ReturnsAsync(OperationResult<CicloCultivo?>.SuccessResult(null));
+            _cicloService.Setup(s => s.CrearCicloAsync(1, 0, null))
+                .ReturnsAsync(OperationResult<CicloCultivo>.Failure("Error ciclo", "DATABASE_ERROR"));
+            var vm = CrearVmConClave();
+            vm.DatosEspecificos = null;
+
+            var result = await _controller.CrearLabor(vm);
+
+            var objectResult = Assert.IsAssignableFrom<ObjectResult>(result);
+            Assert.Equal(StatusCodes.Status500InternalServerError, objectResult.StatusCode);
+            _cicloService.Verify(s => s.CrearCicloAsync(1, 0, null), Times.Once);
+            _actividadService.Verify(s => s.SaveActividadAsync(It.IsAny<List<ILabor>>()), Times.Never);
+        }
+
+        [Fact]
         public async Task CrearLabor_SinCicloActivoEnOtraLabor_NoCreaCiclo()
         {
             ConfigurarCampania();
@@ -691,7 +732,76 @@ namespace AgroForm.Tests.Services
         }
 
         [Fact]
-        public async Task CrearLabor_ServicioLanzaExcepcion_DevuelveBadRequest()
+        public async Task CrearLabor_MultiLoteConIdCicloCultivo_DevuelveBadRequest()
+        {
+            ConfigurarCampania();
+            ConfigurarLote(new Lote { Id = 1, Nombre = "Lote 1", IdLicencia = 1, IdCampania = 1 });
+            _loteService.Setup(s => s.GetByIdAsync(2))
+                .ReturnsAsync(OperationResult<Lote>.SuccessResult(
+                    new Lote { Id = 2, Nombre = "Lote 2", IdLicencia = 1, IdCampania = 1 }));
+            var vm = CrearVmConClave();
+            vm.LotesIds = new List<int> { 1, 2 };
+            vm.IdCicloCultivo = 10;
+
+            var result = await _controller.CrearLabor(vm);
+
+            var bad = Assert.IsType<BadRequestObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<int>>(bad.Value);
+            Assert.False(response.Success);
+            Assert.Contains("ciclo de cultivo", response.Message, StringComparison.OrdinalIgnoreCase);
+            _cicloService.Verify(s => s.GetByIdAsync(It.IsAny<int>()), Times.Never);
+            _actividadService.Verify(s => s.SaveActividadAsync(It.IsAny<List<ILabor>>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task CrearLabor_MultiLoteSinCiclo_ResuelveCicloActivoPorLote()
+        {
+            ConfigurarCampania();
+            ConfigurarLote(new Lote { Id = 1, Nombre = "Lote 1", IdLicencia = 1, IdCampania = 1 });
+            _loteService.Setup(s => s.GetByIdAsync(2))
+                .ReturnsAsync(OperationResult<Lote>.SuccessResult(
+                    new Lote { Id = 2, Nombre = "Lote 2", IdLicencia = 1, IdCampania = 1 }));
+            _monedaService.Setup(s => s.ObtenerTipoCambioActualAsync())
+                .ReturnsAsync(new Moneda { Id = 2, Nombre = "Dólar", TipoCambioReferencia = 1000m });
+            var ciclo1 = new CicloCultivo
+            {
+                Id = 10, IdLote = 1, IdCultivo = 1, IdLicencia = 1, IdCampania = 1
+            };
+            var ciclo2 = new CicloCultivo
+            {
+                Id = 20, IdLote = 2, IdCultivo = 2, IdLicencia = 1, IdCampania = 1
+            };
+            _cicloService.Setup(s => s.ObtenerCicloActivoAsync(1, It.IsAny<EpocaSiembra?>()))
+                .ReturnsAsync(OperationResult<CicloCultivo?>.SuccessResult(ciclo1));
+            _cicloService.Setup(s => s.ObtenerCicloActivoAsync(2, It.IsAny<EpocaSiembra?>()))
+                .ReturnsAsync(OperationResult<CicloCultivo?>.SuccessResult(ciclo2));
+            _cicloService.Setup(s => s.GetByIdAsync(10))
+                .ReturnsAsync(OperationResult<CicloCultivo>.SuccessResult(ciclo1));
+            _cicloService.Setup(s => s.GetByIdAsync(20))
+                .ReturnsAsync(OperationResult<CicloCultivo>.SuccessResult(ciclo2));
+            List<ILabor>? actividades = null;
+            _actividadService.Setup(s => s.SaveActividadAsync(It.IsAny<List<ILabor>>()))
+                .Callback<List<ILabor>>(l => actividades = l)
+                .ReturnsAsync(OperationResult<bool>.SuccessResult(true));
+
+            var vm = CrearVmConClave();
+            vm.LotesIds = new List<int> { 1, 2 };
+
+            var result = await _controller.CrearLabor(vm);
+
+            Assert.IsType<OkObjectResult>(result);
+            Assert.NotNull(actividades);
+            Assert.Equal(2, actividades!.Count);
+            var siembra1 = Assert.IsType<Siembra>(actividades[0]);
+            var siembra2 = Assert.IsType<Siembra>(actividades[1]);
+            Assert.Equal(1, siembra1.IdLote);
+            Assert.Equal(10, siembra1.IdCicloCultivo);
+            Assert.Equal(2, siembra2.IdLote);
+            Assert.Equal(20, siembra2.IdCicloCultivo);
+        }
+
+        [Fact]
+        public async Task CrearLabor_ServicioLanzaExcepcion_Devuelve500()
         {
             ConfigurarCampania();
             ConfigurarLote(new Lote { Id = 1, Nombre = "Lote 1", IdLicencia = 1, IdCampania = 1 });
@@ -700,8 +810,9 @@ namespace AgroForm.Tests.Services
 
             var result = await _controller.CrearLabor(CrearVmConClave());
 
-            var bad = Assert.IsType<BadRequestObjectResult>(result);
-            Assert.Equal("Ah ocurrido un error", ((GenericResponse<int>)bad.Value!).Message);
+            var objectResult = Assert.IsAssignableFrom<ObjectResult>(result);
+            Assert.Equal(StatusCodes.Status500InternalServerError, objectResult.StatusCode);
+            Assert.Equal("Ah ocurrido un error", ((GenericResponse<int>)objectResult.Value!).Message);
         }
 
         [Fact]

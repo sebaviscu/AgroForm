@@ -67,7 +67,8 @@
 - [ ] **Externo:** búsqueda de anterioridades y registro de marca en INPI (clases 9, 42, 35).
 - [ ] **Externo:** reservar handles en Instagram, LinkedIn, YouTube, TikTok y X.
 - [ ] **Externo:** definir número de WhatsApp comercial y dominio verificado para Resend (`FromAddress`/`FromName`).
-- [ ] Crear página `/ia` (resumen para asistentes) y enlazarla desde `llms.txt`; configurar Google Search Console y Bing Webmaster.
+- [x] Crear página `/ia/` (resumen para asistentes) y enlazarla desde `llms.txt`/landing/sitemap.
+- [ ] **Externo/owner:** configurar Google Search Console y Bing Webmaster en el dominio real.
 - [ ] Revisar términos y política de privacidad con criterio legal antes de abrir la beta al público.
 
 **Criterio de cierre:** dominio y marca registrados/iniciados; configuración de email/WhatsApp definida; SEO base publicado en el dominio real.
@@ -307,10 +308,30 @@ Para evitar pisadas entre tareas concurrentes:
 
 ## 16. Registro de ejecución
 
+- **2026-12-22 — Cierre de olas técnicas de Fase 0 (0.1, 0.3, 0.4, 0.5, 0.6, 0.7) + código de 0.2.**
+  - **0.1** identidad/landing/SEO base: `f711407`.
+  - **0.5 y 0.6** precio de grano + importación: `3eddb9f` (junto con CSP self-host y mejoras concurrentes).
+  - **0.4** cierre compartible + marca del asesor: `7622b7b`.
+  - **0.3** PWA offline + sincronización idempotente: `13f5922`.
+  - **0.7** onboarding + límites Plan Gratuito: `f822555`.
+  - **0.2 código** (API keys por licencia, grants RLS por tabla, health check, CSP/self-host, hardening, appsettings ignorados): commits `22c4122`, `e99fe4b`, `eae47e1`, `91be1a9`, `b5a4b6e`, `f72d343`, `539de42` (implementados por el agente concurrente y revisados).
+  - **Pendiente exclusivamente del owner/operación (no bloquea la validación técnica):**
+    - 0.1: dominio `rindecampo.com.ar` (NIC.ar), marca INPI, handles, WhatsApp/Resend, `/ia` y Search Console/Bing, revisión legal.
+    - 0.2: P0.1 rotación/purga de secretos históricos y key ring, staging/HTTPS/RLS/backups/restore probados, monitoreo/alertas, UAT con evidencia, script SuperAdmin sobre datos reales, MFA/reset/pentest (P2).
+    - 0.8: 15–20 entrevistas, 5–10 design partners, costos por tenant y precios finales.
+    - 0.9: deploy staging/producción, UAT firmada, gate go/no-go a Fase 1.
+  - **Deuda técnica documentada (no bloqueante para beta controlada):** comparativa de campos con margen configurado; idempotencia multi-instancia de importación (índice único/transacción SQL); XLSX primera hoja sin fórmulas; KML/GeoJSON polígonos simples; foto opcional offline; prueba manual en celular real; lock de límites por proceso y carrera residual en `CampaniaController.Update`; flujo de pago/upgrade (Fase 1); satélite/IA sin flag de plan.
+  - **Verificación técnica final (pre-validación externa):** build 0 errores (advertencias preexistentes de nullable/analyzers); unitarios **2071/2071**; integración SQL/RLS **99/99**; JS **397/397**; typecheck y `security-static.spec.ts` 6/6; cobertura 100% del código nuevo/modificado de cada ola.
+  - **Validación externa final (agente independiente, solo lectura):** confirmó suites verdes y detectó 2 altos + medios/bajos (cola offline borrada por `Clear-Site-Data` en login; `CampaniaController.Update` permitía cambiar estado/FechaFin; lotes en campaña no activa; margen ausente en PDF de cierre/resumen compartido; errores DB de sync como 400; PWA instalada sin offline; marca en plan gratuito; SEO/`llms.txt`/`/ia`; zip bomb XLSX; `Cancelada`; ciclo multi-lote; labels de margen; `CoordenadasPoligono`; roles marca; `DateTime.Now`; N+1; fecha/filtro offline; URL base; inconsistencias doc). **Todos corregidos** y cubiertos con tests.
+  - **Verificación final post-correcciones:** build 0 errores (rebuild con advertencias preexistentes); unitarios **2144/2144**; integración SQL/RLS **100/100**; JS **422/422**; typecheck y `security-static.spec.ts` 6/6; cobertura 100% del código nuevo/modificado; `LandingPageTests` ampliado para SEO/`/ia`/privacidad.
+  - **Siguiente paso:** segunda pasada de confirmación del agente externo y cierre.
+
+### Registro anterior de olas
+
 - **2026-12-22 — Ola 0.5 + 0.6 implementada, revisada y verificada.**
   - Subagentes backend en paralelo para 0.5 y 0.6 con propiedad exclusiva de archivos; revisión independiente con `agroform-reviewer` (2 hallazgos altos, 3 medios y 3 bajos) corregidos por los subagentes y vueltos a verificar.
   - Integración del orquestador: enlaces en `MenuLateral` para `/PrecioGrano/Index` y `/Importacion/Index`; aviso de margen/sin precio en `reporteCampos.js` y ayuda en `Views/Reporte/Campo.cshtml`.
   - Documentación completa en `docs/producto/implementacion-fase-0-2026-12-22.md`.
-  - Verificación final: build **0 errores/0 advertencias**; unitarios **1488/1488**; integración **61/61**; JS **154/154**; typecheck/list OK; `security-static.spec.ts` **6/6**; cobertura **100% líneas/ramas** en el código nuevo/modificado de 0.5 y 0.6 (corrida final focalizada: 157 tests).
+  - Verificación final: build **0 errores** (advertencias preexistentes de nullable/analyzers); unitarios **1488/1488**; integración **61/61**; JS **154/154**; typecheck/list OK; `security-static.spec.ts` **6/6**; cobertura **100% líneas/ramas** en el código nuevo/modificado de 0.5 y 0.6 (corrida final focalizada: 157 tests).
   - Deuda documentada: comparativa de campos con margen configurado; idempotencia multi-instancia de importación (índice único SQL); XLSX primera hoja sin fórmulas; KML/GeoJSON polígonos simples; sin DDL/deploy/commit.
   - Próximas sub-etapas: 0.3 (PWA offline), 0.4 (PDF compartible + marca), 0.7 (onboarding/límites), 0.2 (P0.1/UAT/staging), 0.8 (validación comercial) y 0.9 (gate).

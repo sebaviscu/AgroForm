@@ -57,6 +57,12 @@ namespace AgroForm.Web.Models
         public decimal CostoPorHaUsd { get; set; }
         public decimal CostoPorToneladaArs { get; set; }
         public decimal CostoPorToneladaUsd { get; set; }
+        public decimal? MargenBrutoARS { get; set; }
+        public decimal? MargenBrutoUSD { get; set; }
+        public decimal? RentabilidadProyectada { get; set; }
+        public bool PrecioConfigurado { get; set; }
+        public bool MargenDisponible { get; set; }
+        public string? MensajeMargen { get; set; }
 
         public List<ResumenCultivo> Cultivos { get; set; } = new();
         public List<ResumenCampo> Campos { get; set; } = new();

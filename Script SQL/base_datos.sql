@@ -694,6 +694,12 @@ CREATE TABLE [dbo].[ReporteCierreCampania](
     [CostoPorHaUsd] [decimal](18,2) NOT NULL,
     [CostoPorToneladaUsd] [decimal](18,2) NOT NULL,
     [RendimientoPromedioHa] [decimal](18,2) NOT NULL,
+    [MargenBrutoARS] [decimal](18,2) NULL,
+    [MargenBrutoUSD] [decimal](18,2) NULL,
+    [RentabilidadProyectada] [decimal](18,2) NULL,
+    [PrecioConfigurado] [bit] NOT NULL CONSTRAINT [DF_ReporteCierreCampania_PrecioConfigurado] DEFAULT(0),
+    [MargenDisponible] [bit] NOT NULL CONSTRAINT [DF_ReporteCierreCampania_MargenDisponible] DEFAULT(0),
+    [MensajeMargen] [nvarchar](300) NULL,
     
     [AnalisisSueloArs] [decimal](18,2) NOT NULL,
     [CostoSiembrasArs] [decimal](18,2) NOT NULL,

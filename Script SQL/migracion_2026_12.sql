@@ -410,7 +410,35 @@ IF COL_LENGTH('dbo.Licencias', 'EsPlanGratuito') IS NULL
         ADD EsPlanGratuito BIT NOT NULL CONSTRAINT DF_Licencias_EsPlanGratuito DEFAULT(0);
 GO
 
-/* 12. Un único reporte de cierre por campaña. Antes de crear el índice se
+/* 12. Margen y rentabilidad del cierre de campaña (snapshot con PrecioGrano).
+   Columnas nullable/default seguras para reportes históricos existentes. */
+IF COL_LENGTH('dbo.ReporteCierreCampania', 'MargenBrutoARS') IS NULL
+    ALTER TABLE dbo.ReporteCierreCampania ADD MargenBrutoARS DECIMAL(18,2) NULL;
+GO
+
+IF COL_LENGTH('dbo.ReporteCierreCampania', 'MargenBrutoUSD') IS NULL
+    ALTER TABLE dbo.ReporteCierreCampania ADD MargenBrutoUSD DECIMAL(18,2) NULL;
+GO
+
+IF COL_LENGTH('dbo.ReporteCierreCampania', 'RentabilidadProyectada') IS NULL
+    ALTER TABLE dbo.ReporteCierreCampania ADD RentabilidadProyectada DECIMAL(18,2) NULL;
+GO
+
+IF COL_LENGTH('dbo.ReporteCierreCampania', 'PrecioConfigurado') IS NULL
+    ALTER TABLE dbo.ReporteCierreCampania
+        ADD PrecioConfigurado BIT NOT NULL CONSTRAINT DF_ReporteCierreCampania_PrecioConfigurado DEFAULT(0);
+GO
+
+IF COL_LENGTH('dbo.ReporteCierreCampania', 'MargenDisponible') IS NULL
+    ALTER TABLE dbo.ReporteCierreCampania
+        ADD MargenDisponible BIT NOT NULL CONSTRAINT DF_ReporteCierreCampania_MargenDisponible DEFAULT(0);
+GO
+
+IF COL_LENGTH('dbo.ReporteCierreCampania', 'MensajeMargen') IS NULL
+    ALTER TABLE dbo.ReporteCierreCampania ADD MensajeMargen NVARCHAR(300) NULL;
+GO
+
+/* 13. Un único reporte de cierre por campaña. Antes de crear el índice se
    conserva el reporte más reciente por campaña si existieran duplicados
    históricos. Se omite en esquemas mínimos de pruebas que no tienen IdCampania. */
 IF COL_LENGTH('dbo.ReporteCierreCampania', 'IdCampania') IS NOT NULL

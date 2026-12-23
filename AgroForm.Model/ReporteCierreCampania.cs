@@ -35,6 +35,14 @@ namespace AgroForm.Model
 
         public decimal RendimientoPromedioHa { get; set; }
 
+        // Margen y rentabilidad (snapshot con los PrecioGrano de la campaña)
+        public decimal? MargenBrutoARS { get; set; }
+        public decimal? MargenBrutoUSD { get; set; }
+        public decimal? RentabilidadProyectada { get; set; }
+        public bool PrecioConfigurado { get; set; }
+        public bool MargenDisponible { get; set; }
+        public string? MensajeMargen { get; set; }
+
 
         // Cantidad de labores por tipo
         public decimal AnalisisSueloArs { get; set; }

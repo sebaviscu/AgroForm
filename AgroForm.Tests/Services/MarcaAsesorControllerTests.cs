@@ -129,6 +129,47 @@ namespace AgroForm.Tests.Services
         }
 
         [Fact]
+        public void Index_ConSuperAdmin_DevuelveVista()
+        {
+            ConfigurarUsuario(Roles.SuperAdmin);
+
+            Assert.IsType<ViewResult>(_controller.Index());
+        }
+
+        [Theory]
+        [InlineData(Roles.Operador)]
+        [InlineData(null)]
+        public void Index_SinRolAdministrador_EsRechazado(Roles? rol)
+        {
+            ConfigurarUsuario(rol);
+
+            Assert.Throws<AccessViolationException>(() => _controller.Index());
+        }
+
+        [Theory]
+        [InlineData(Roles.Operador)]
+        [InlineData(null)]
+        public async Task Get_SinRolAdministrador_EsRechazado(Roles? rol)
+        {
+            ConfigurarUsuario(rol);
+
+            await Assert.ThrowsAsync<AccessViolationException>(() => _controller.Get());
+            _service.VerifyNoOtherCalls();
+        }
+
+        [Fact]
+        public async Task Get_ConSuperAdmin_Permite()
+        {
+            ConfigurarUsuario(Roles.SuperAdmin);
+            _service.Setup(s => s.ObtenerMarcaAsync())
+                .ReturnsAsync(OperationResult<MarcaAsesorDto>.SuccessResult(CrearDto()));
+
+            var result = await _controller.Get();
+
+            Assert.IsType<OkObjectResult>(result);
+        }
+
+        [Fact]
         public async Task Get_Exitoso_DevuelveGenericResponseConMarca()
         {
             _service.Setup(s => s.ObtenerMarcaAsync())
@@ -536,6 +577,34 @@ namespace AgroForm.Tests.Services
         // ============================================================
         // Logo
         // ============================================================
+
+        [Theory]
+        [InlineData(Roles.Operador)]
+        [InlineData(null)]
+        public async Task Logo_SinRolAdministrador_EsRechazado(Roles? rol)
+        {
+            ConfigurarUsuario(rol);
+
+            await Assert.ThrowsAsync<AccessViolationException>(() => _controller.Logo());
+            _service.VerifyNoOtherCalls();
+        }
+
+        [Fact]
+        public async Task Logo_ConSuperAdmin_Permite()
+        {
+            ConfigurarUsuario(Roles.SuperAdmin);
+            var bytes = new byte[] { 0x89, 0x50, 0x4E, 0x47 };
+            _service.Setup(s => s.ObtenerLogoAsync())
+                .ReturnsAsync(OperationResult<MarcaAsesorLogoDto>.SuccessResult(new MarcaAsesorLogoDto
+                {
+                    Contenido = bytes,
+                    ContentType = "image/png"
+                }));
+
+            var result = await _controller.Logo();
+
+            Assert.IsType<FileContentResult>(result);
+        }
 
         [Fact]
         public async Task Logo_ConLogo_DevuelveArchivoConHeadersDeSeguridad()

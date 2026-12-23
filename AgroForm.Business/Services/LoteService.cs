@@ -117,6 +117,70 @@ namespace AgroForm.Business.Services
             return await base.CreateRangeAsync(entityList);
         }
 
+        public async Task<OperationResult<List<Lote>>> CreateRangeForCampaniaAsync(List<Lote> entityList, int idCampania)
+        {
+            if (entityList == null || entityList.Any(l => l == null))
+            {
+                return OperationResult<List<Lote>>.Failure(
+                    "La lista de lotes contiene un elemento inválido.", "VALIDATION_ERROR");
+            }
+
+            try
+            {
+                using var _ = await PlanLicenciaLock.AdquirirAsync(_userContext.IdLicencia.GetValueOrDefault());
+
+                if (idCampania <= 0 || !await ExisteEnLicenciaAsync<Campania>(idCampania))
+                {
+                    return OperationResult<List<Lote>>.Failure(
+                        "La campaña no existe o no pertenece a su licencia.",
+                        "VALIDATION_ERROR");
+                }
+
+                foreach (var lote in entityList)
+                {
+                    if (!await ExisteEnLicenciaAsync<Campo>(lote.IdCampo))
+                    {
+                        return OperationResult<List<Lote>>.Failure(
+                            "El campo no existe o no pertenece a su licencia.",
+                            "VALIDATION_ERROR");
+                    }
+
+                    // La campaña destino sale del registro actualizado en el servidor,
+                    // no del payload del lote anidado.
+                    lote.IdCampania = idCampania;
+                }
+
+                var validacion = await _planLicenciaService.ValidarCreacionLotesAsync(entityList);
+                if (!validacion.Success)
+                    return OperationResult<List<Lote>>.Failure(validacion.ErrorMessage, validacion.ErrorCode);
+
+                foreach (var lote in entityList)
+                {
+                    var validacionLote = await ValidateAsync(lote);
+                    if (!validacionLote.Success)
+                        return OperationResult<List<Lote>>.Failure(validacionLote.ErrorMessage, validacionLote.ErrorCode);
+
+                    LimpiarNavegaciones(lote);
+                }
+
+                await _repository.AddRangeAsync(entityList);
+                int result = await _unitOfWork.SaveAsync();
+
+                if (result > 0)
+                    return OperationResult<List<Lote>>.SuccessResult(entityList);
+
+                return OperationResult<List<Lote>>.Failure(
+                    "No se pudieron insertar los registros.", "SAVE_FAILED");
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error al insertar {Count} lotes en la campaña {IdCampania}",
+                    entityList.Count, idCampania);
+                return OperationResult<List<Lote>>.Failure(
+                    "No se pudieron insertar los registros.", "DATABASE_ERROR");
+            }
+        }
+
         public override async Task<OperationResult<List<Lote>>> UpdateRangeAsync(List<Lote> entityList)
         {
             if (entityList == null || entityList.Any(l => l == null))

@@ -10,6 +10,8 @@
 
 ## Estado de avance
 
+> **Cierre técnico de olas (22/12/2026):** 0.1, 0.3, 0.4, 0.5, 0.6 y 0.7 implementadas, revisadas, verificadas y commiteadas; 0.2 con código completo (API keys, grants, health, CSP/self-host) y pendientes operativos/UAT del owner; 0.8 y 0.9 pendientes del owner/ambiente. Ver `plans/plan-fase-0-2026-12.md` sección 16.
+
 - **2026-12-21 — Fase 0 iniciada (incremento 1: identidad y presencia base)**
   - **Hecho:** marca **RindeCampo** unificada en UI, login, registro, layout, menú, PDFs, emails, manifest, `appsettings`, tests, landing y documentación viva. Landing inicial reescrita con la propuesta "Que tu campo rinda cuentas", planes tentativos (beta gratuita / Pro y Asesor próximamente), FAQ, datos estructurados (`schema.org`), `robots.txt`, `sitemap.xml` y `llms.txt`. `plans/landing-page-plan.md` marcado como superseded.
   - **Pendiente externo:** verificar/registrar `rindecampo.com.ar` (NIC.ar), marca en INPI (clases 9, 42, 35) y handles de redes; definir WhatsApp comercial y dominio verificado para Resend.
@@ -21,6 +23,7 @@
   - Onboarding de 5 pasos en Home (`_Onboarding.cshtml` + `onboarding.css`) con progreso, enlaces, estado completado y bloque del Plan Gratuito (límites/uso, 1 PDF/campaña, CTA upgrade); `HomeIndexVM.Onboarding` nullable; `OnboardingService` cubre las 9 tablas de labor.
   - Implementado con subagentes backend/frontend disjuntos y revisado en 2 pasadas + residuales por `agroform-reviewer` (3 altos, 4 medios, 4 bajos, 1 alto residual de navegación `Lote.Campo` y 2 bajos corregidos).
   - **Verificación:** build 0 errores/0 advertencias; unitarios **2071/2071**; integración **99/99**; JS **397/397**; typecheck y `security-static` 6/6; cobertura 100% del código nuevo/modificado. Detalle en `docs/producto/implementacion-0.7-onboarding-limites-2026-12-22.md`.
+  - **Validación externa (1.ª pasada):** 2 altos + medios/bajos corregidos (ver `docs/producto/validacion-externa-fase-0-2026-12-22.md`); 2.ª pasada de confirmación en curso.
   - **Pendientes/deuda:** lock de límites por proceso (multi-instancia requiere SQL); carrera residual en `CampaniaController.Update`; sin flujo de pago/upgrade (Fase 1); satélite/IA sin flag de plan; preview de importación no advierte límites; sin DDL/deploy.
 - **2026-12-22 — Sub-etapa 0.3 implementada, revisada y verificada (Ola 3: PWA móvil/offline)**
   - Página `/Offline/Index` standalone mobile-first con cola IndexedDB/localStorage, 5 tipos de operación, unidades con nombre/sigla, GPS opcional, sincronización idempotente contra `/Actividad/CrearLabor` y `/Gasto/Create`, `csrfToken` en memoria, vínculo de campaña, limpieza en logout/login (`Clear-Site-Data` + JS/SW) y Service Worker real con precache/fallback.

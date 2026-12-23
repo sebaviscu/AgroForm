@@ -45,6 +45,7 @@ namespace AgroForm.Business.Services
                 // Agregar secciones
                 AgregarHeader(document, reporte, marca);
                 AgregarIndicadoresPrincipales(document, reporte);
+                AgregarResumenMargen(document, reporte);
 
                 AgregarDatosPorCultivo(document, reporte);
                 AgregarDistribucionCostos(document, reporte);
@@ -277,6 +278,46 @@ namespace AgroForm.Business.Services
             costosTable.AddCell(costoTnCell);
 
             document.Add(costosTable);
+        }
+
+        private void AgregarResumenMargen(Document document, ReporteCierreCampania reporte)
+        {
+            document.Add(CrearTituloSeccion("MARGEN Y RENTABILIDAD"));
+
+            if (reporte.MargenDisponible)
+            {
+                var rentabilidad = reporte.RentabilidadProyectada.HasValue
+                    ? $"{reporte.RentabilidadProyectada.Value:N1}%"
+                    : "No calculada (costo cero)";
+
+                var margenTable = new Table(3)
+                    .SetWidth(UnitValue.CreatePercentValue(100))
+                    .SetMarginBottom(10)
+                    .SetBackgroundColor(_colorFondo)
+                    .SetPadding(10);
+
+                margenTable.AddCell(CrearCeldaResumen(
+                    $"${reporte.MargenBrutoARS.GetValueOrDefault():N0}", "Margen Bruto ARS"));
+                margenTable.AddCell(CrearCeldaResumen(
+                    $"US${reporte.MargenBrutoUSD.GetValueOrDefault():N2}", "Margen Bruto USD"));
+                margenTable.AddCell(CrearCeldaResumen(rentabilidad, "Rentabilidad"));
+
+                document.Add(margenTable);
+                return;
+            }
+
+            var mensaje = string.IsNullOrWhiteSpace(reporte.MensajeMargen)
+                ? "Sin precio configurado para calcular el margen."
+                : reporte.MensajeMargen!;
+
+            var aviso = new Paragraph($"Margen no disponible: {mensaje}")
+                .SetFont(PdfFontFactory.CreateFont(StandardFonts.HELVETICA))
+                .SetFontSize(9)
+                .SetFontColor(_colorSecundario)
+                .SetBackgroundColor(_colorFondo)
+                .SetPadding(8)
+                .SetMarginBottom(10);
+            document.Add(aviso);
         }
 
         private void AgregarDistribucionCostos(Document document, ReporteCierreCampania reporte)
@@ -1252,7 +1293,8 @@ namespace AgroForm.Business.Services
 
         private void AgregarFooter(Document document)
         {
-            var footer = new Paragraph($"Generado por el Sistema de Gestión RindeCampo el {DateTime.Now:dd/MM/yyyy} a las {DateTime.Now:HH:mm}")
+            var ahora = TimeHelper.GetArgentinaTime();
+            var footer = new Paragraph($"Generado por el Sistema de Gestión RindeCampo el {ahora:dd/MM/yyyy} a las {ahora:HH:mm}")
                 .SetFont(PdfFontFactory.CreateFont(StandardFonts.HELVETICA_OBLIQUE))
                 .SetFontSize(8)
                 .SetFontColor(_colorSecundario)

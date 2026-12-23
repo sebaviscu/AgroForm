@@ -1,6 +1,7 @@
 using System.Text;
 using AgroForm.Business.Contracts;
 using AgroForm.Business.Services;
+using AgroForm.Data.DBContext;
 using AgroForm.Model;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
@@ -484,6 +485,129 @@ namespace AgroForm.Tests.Services
 
             Assert.False(result.Success);
             Assert.Equal("NOT_FOUND", result.ErrorCode);
+        }
+
+        // ============================================================
+        // Plan gratuito
+        // ============================================================
+
+        private Task SembrarLicenciaAsync(bool esPlanGratuito)
+            => AddTestDataAsync(new Licencia
+            {
+                Id = 1,
+                RazonSocial = "Licencia test",
+                Activo = true,
+                EsPlanGratuito = esPlanGratuito
+            });
+
+        [Fact]
+        public async Task ObtenerMarcaAsync_PlanGratuito_DevuelveMarcaVaciaAunqueExistaFila()
+        {
+            await SembrarLicenciaAsync(esPlanGratuito: true);
+            await AddTestDataAsync(CrearMarca(1, "Marca configurada"));
+
+            var result = await _service.ObtenerMarcaAsync();
+
+            Assert.True(result.Success);
+            Assert.Equal(string.Empty, result.Data!.NombreComercial);
+            Assert.False(result.Data.TieneLogo);
+        }
+
+        [Fact]
+        public async Task GuardarAsync_PlanGratuito_DevuelvePlanLimitYNoPersiste()
+        {
+            await SembrarLicenciaAsync(esPlanGratuito: true);
+
+            var result = await _service.GuardarAsync(new MarcaAsesorDto { NombreComercial = "Asesor" });
+
+            Assert.False(result.Success);
+            Assert.Equal("PLAN_LIMIT", result.ErrorCode);
+            Assert.Contains("plan", result.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+            Assert.Equal(0, await DbContext.MarcasAsesor.CountAsync());
+        }
+
+        [Fact]
+        public async Task GuardarLogoAsync_PlanGratuito_DevuelvePlanLimitYNoPersiste()
+        {
+            await SembrarLicenciaAsync(esPlanGratuito: true);
+
+            var result = await _service.GuardarLogoAsync(PngValido, "image/png", "logo.png");
+
+            Assert.False(result.Success);
+            Assert.Equal("PLAN_LIMIT", result.ErrorCode);
+            Assert.Equal(0, await DbContext.MarcasAsesor.CountAsync());
+        }
+
+        [Fact]
+        public async Task EliminarLogoAsync_PlanGratuito_DevuelvePlanLimitYNoModifica()
+        {
+            await SembrarLicenciaAsync(esPlanGratuito: true);
+            await AddTestDataAsync(new MarcaAsesor
+            {
+                IdLicencia = 1,
+                NombreComercial = "Asesor",
+                LogoContenido = PngValido,
+                LogoContentType = "image/png"
+            });
+
+            var result = await _service.EliminarLogoAsync();
+
+            Assert.False(result.Success);
+            Assert.Equal("PLAN_LIMIT", result.ErrorCode);
+            var marca = await DbContext.MarcasAsesor.AsNoTracking().SingleAsync();
+            Assert.NotNull(marca.LogoContenido);
+        }
+
+        [Fact]
+        public async Task ObtenerLogoAsync_PlanGratuito_DevuelveNotFoundAunqueExistaLogo()
+        {
+            await SembrarLicenciaAsync(esPlanGratuito: true);
+            await AddTestDataAsync(new MarcaAsesor
+            {
+                IdLicencia = 1,
+                NombreComercial = "Asesor",
+                LogoContenido = PngValido,
+                LogoContentType = "image/png"
+            });
+
+            var result = await _service.ObtenerLogoAsync();
+
+            Assert.False(result.Success);
+            Assert.Equal("NOT_FOUND", result.ErrorCode);
+        }
+
+        [Fact]
+        public async Task PlanNoGratuito_PermiteLeerYGuardarMarca()
+        {
+            await SembrarLicenciaAsync(esPlanGratuito: false);
+            await AddTestDataAsync(CrearMarca(1, "Marca paga"));
+
+            var obtener = await _service.ObtenerMarcaAsync();
+            var guardar = await _service.GuardarAsync(new MarcaAsesorDto { NombreComercial = "Marca paga actualizada" });
+
+            Assert.True(obtener.Success);
+            Assert.Equal("Marca paga", obtener.Data!.NombreComercial);
+            Assert.True(guardar.Success, guardar.ErrorMessage);
+            Assert.Equal("Marca paga actualizada", guardar.Data!.NombreComercial);
+        }
+
+        [Fact]
+        public async Task ObtenerMarcaAsync_SinIdLicenciaEnContexto_NoBloqueaPorPlan()
+        {
+            var user = new Moq.Mock<IUserContext>();
+            user.SetupGet(u => u.IdLicencia).Returns((int?)null);
+            user.SetupGet(u => u.IdCampaña).Returns(1);
+            user.SetupGet(u => u.IdUsuario).Returns(1);
+            user.SetupGet(u => u.UserName).Returns("testuser");
+            var service = new MarcaAsesorService(
+                GetService<IUnitOfWork>(),
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<ServiceBase<MarcaAsesor>>.Instance,
+                user.Object);
+
+            var result = await service.ObtenerMarcaAsync();
+
+            Assert.True(result.Success);
+            Assert.Equal(string.Empty, result.Data!.NombreComercial);
         }
 
         // ============================================================

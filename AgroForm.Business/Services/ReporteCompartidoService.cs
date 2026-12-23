@@ -25,8 +25,8 @@ namespace AgroForm.Business.Services
         public const int DiasVigenciaMaximo = 365;
 
         private const int TokenBytes = 32;
-        private const string BaseUrlDefault = "https://localhost:7001";
         private const string MensajeEnlaceNoDisponible = "El enlace no existe o ya no está disponible.";
+        private const string MensajeUrlNoConfigurada = "No hay una URL pública configurada para generar el enlace compartido.";
         private const string EstadoActivo = "Activo";
         private const string EstadoExpirado = "Expirado";
         private const string EstadoRevocado = "Revocado";
@@ -78,6 +78,15 @@ namespace AgroForm.Business.Services
                     dias = ObtenerDiasVigenciaConfigurados();
                 }
 
+                // El host público sale solo de App:PublicBaseUrl; nunca del
+                // request ni de un fallback a localhost. urlBase queda en la
+                // firma por compatibilidad de contrato y se ignora.
+                _ = urlBase;
+                var baseUrlResult = ResolverBaseUrl();
+                if (!baseUrlResult.Success)
+                    return OperationResult<CrearReporteCompartidoDto>.Failure(
+                        baseUrlResult.ErrorMessage, baseUrlResult.ErrorCode);
+
                 var ahora = TimeHelper.GetArgentinaTime();
                 var token = GenerarToken();
                 var enlace = new ReporteCompartido
@@ -93,7 +102,7 @@ namespace AgroForm.Business.Services
                 await _repository.AddAsync(enlace);
                 await _unitOfWork.SaveAsync();
 
-                var url = $"{ResolverBaseUrl(urlBase)}/ReporteCompartido/Ver/{Uri.EscapeDataString(token)}";
+                var url = $"{baseUrlResult.Data}/ReporteCompartido/Ver/{Uri.EscapeDataString(token)}";
                 return OperationResult<CrearReporteCompartidoDto>.SuccessResult(new CrearReporteCompartidoDto
                 {
                     Id = enlace.Id,
@@ -199,6 +208,12 @@ namespace AgroForm.Business.Services
                 CostoPorHaUsd = reporte.CostoPorHaUsd,
                 CostoPorToneladaArs = reporte.CostoPorToneladaArs,
                 CostoPorToneladaUsd = reporte.CostoPorToneladaUsd,
+                MargenBrutoARS = reporte.MargenBrutoARS,
+                MargenBrutoUSD = reporte.MargenBrutoUSD,
+                RentabilidadProyectada = reporte.RentabilidadProyectada,
+                PrecioConfigurado = reporte.PrecioConfigurado,
+                MargenDisponible = reporte.MargenDisponible,
+                MensajeMargen = reporte.MensajeMargen,
                 Cultivos = DeserializarLista<ResumenCultivo>(reporte.ResumenPorCultivoJson),
                 Campos = DeserializarLista<ResumenCampo>(reporte.ResumenPorCampoJson)
             });
@@ -245,8 +260,13 @@ namespace AgroForm.Business.Services
                     if (reporte == null)
                         return OperationResult<AccesoPublico>.Failure(MensajeEnlaceNoDisponible, "NOT_FOUND");
 
-                    marca = await _unitOfWork.Repository<MarcaAsesor>().Query().AsNoTracking()
+                    var licencia = await _unitOfWork.Repository<Licencia>().Query().AsNoTracking()
+                        .FirstOrDefaultAsync(l => l.Id == idLicencia);
+                    var marcaEncontrada = await _unitOfWork.Repository<MarcaAsesor>().Query().AsNoTracking()
                         .FirstOrDefaultAsync(m => m.IdLicencia == idLicencia);
+
+                    // La marca propia (Pro/Asesor) no se aplica a licencias del Plan Gratuito.
+                    marca = licencia?.EsPlanGratuito == true ? null : marcaEncontrada;
                 }
 
                 return OperationResult<AccesoPublico>.SuccessResult(
@@ -272,14 +292,18 @@ namespace AgroForm.Business.Services
             return DiasVigenciaPorDefecto;
         }
 
-        private string ResolverBaseUrl(string? urlBase)
+        private OperationResult<string> ResolverBaseUrl()
         {
             var configurada = _configuration["App:PublicBaseUrl"];
-            var baseUrl = string.IsNullOrWhiteSpace(configurada) ? urlBase : configurada;
-            if (string.IsNullOrWhiteSpace(baseUrl))
-                baseUrl = BaseUrlDefault;
+            if (string.IsNullOrWhiteSpace(configurada)
+                || !Uri.TryCreate(configurada.Trim(), UriKind.Absolute, out var uri)
+                || (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp))
+            {
+                _logger.LogError("Falta configurar App:PublicBaseUrl válida para generar enlaces compartidos.");
+                return OperationResult<string>.Failure(MensajeUrlNoConfigurada, "CONFIGURATION_ERROR");
+            }
 
-            return baseUrl.Trim().TrimEnd('/');
+            return OperationResult<string>.SuccessResult(configurada.Trim().TrimEnd('/'));
         }
 
         private static string CalcularEstado(ReporteCompartido enlace, DateTime ahora)

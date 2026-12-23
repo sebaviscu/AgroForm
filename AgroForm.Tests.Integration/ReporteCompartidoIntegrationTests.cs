@@ -203,6 +203,14 @@ VALUES
         AssertColumna(reportesColumnas, "RegistrationDate", "datetime", nullable: true);
         AssertColumna(reportesColumnas, "RegistrationUser", "nvarchar", nullable: true, maxLength: 150);
 
+        var cierreColumnas = await ReadColumnasAsync(connection, "ReporteCierreCampania");
+        AssertColumna(cierreColumnas, "MargenBrutoARS", "decimal", nullable: true);
+        AssertColumna(cierreColumnas, "MargenBrutoUSD", "decimal", nullable: true);
+        AssertColumna(cierreColumnas, "RentabilidadProyectada", "decimal", nullable: true);
+        AssertColumna(cierreColumnas, "PrecioConfigurado", "bit", nullable: false);
+        AssertColumna(cierreColumnas, "MargenDisponible", "bit", nullable: false);
+        AssertColumna(cierreColumnas, "MensajeMargen", "nvarchar", nullable: true, maxLength: 300);
+
         var marcasFks = await ReadFksAsync(connection, "MarcasAsesor");
         Assert.True(marcasFks.TryGetValue("FK_MarcasAsesor_Licencias", out var fkMarcasLicencias));
         Assert.Equal("Licencias", fkMarcasLicencias!.Tabla);
@@ -267,6 +275,10 @@ WHERE sp.target_object_id = OBJECT_ID(@Tabla)
         Assert.True(indices.ContainsKey("UX_ReportesCompartidos_TokenHash"));
         Assert.True(indices.ContainsKey("IX_ReportesCompartidos_IdLicencia"));
         Assert.True(indices.ContainsKey("IX_ReportesCompartidos_IdLicencia_IdCampania"));
+        var cierreColumnas = await ReadColumnasAsync(connection, "ReporteCierreCampania");
+        Assert.True(cierreColumnas.ContainsKey("MargenBrutoARS"));
+        Assert.True(cierreColumnas.ContainsKey("MargenDisponible"));
+        Assert.True(cierreColumnas.ContainsKey("MensajeMargen"));
     }
 
     [Fact]
@@ -605,7 +617,16 @@ DELETE FROM dbo.ReportesCompartidos WHERE TokenHash = @Token;
         return userContext.Object;
     }
 
-    private async Task<int> InsertarReporteAsync(int idLicencia, int idCampania, string marca)
+    private async Task<int> InsertarReporteAsync(
+        int idLicencia,
+        int idCampania,
+        string marca,
+        decimal? margenBrutoARS = null,
+        decimal? margenBrutoUSD = null,
+        decimal? rentabilidadProyectada = null,
+        bool precioConfigurado = false,
+        bool margenDisponible = false,
+        string? mensajeMargen = null)
     {
         var accessor = new TenantScopeAccessor();
         using (accessor.BeginSystemScope("seed reporte de cierre integración"))
@@ -635,6 +656,12 @@ DELETE FROM dbo.ReportesCompartidos WHERE TokenHash = @Token;
                 SuperficieTotalHa = 10m,
                 ToneladasProducidas = 35m,
                 RendimientoPromedioHa = 3.5m,
+                MargenBrutoARS = margenBrutoARS,
+                MargenBrutoUSD = margenBrutoUSD,
+                RentabilidadProyectada = rentabilidadProyectada,
+                PrecioConfigurado = precioConfigurado,
+                MargenDisponible = margenDisponible,
+                MensajeMargen = mensajeMargen,
                 ResumenPorCultivoJson = "[]",
                 ResumenPorCampoJson = "[]",
                 ResumenPorLoteJson = "[]",
@@ -663,7 +690,13 @@ DELETE FROM dbo.ReportesCompartidos WHERE TokenHash = @Token;
 
         try
         {
-            var idReportePropio = await InsertarReporteAsync(1, 1, marca + "-propio");
+            var idReportePropio = await InsertarReporteAsync(
+                1, 1, marca + "-propio",
+                margenBrutoARS: 5000m,
+                margenBrutoUSD: 50m,
+                rentabilidadProyectada: 25m,
+                precioConfigurado: true,
+                margenDisponible: true);
             await InsertarReporteAsync(2, 2, marca + "-ajeno");
 
             // 1. Marca del asesor: alta, logo y lectura en la licencia 1.
@@ -763,14 +796,21 @@ DELETE FROM dbo.ReportesCompartidos WHERE TokenHash = @Token;
                 Assert.StartsWith("data:image/png;base64,", dto.Marca.LogoDataUri);
                 Assert.Equal(10m, dto.SuperficieTotalHa);
                 Assert.Equal(35m, dto.ToneladasProducidas);
+                Assert.True(dto.PrecioConfigurado);
+                Assert.True(dto.MargenDisponible);
+                Assert.Equal(5000m, dto.MargenBrutoARS);
+                Assert.Equal(50m, dto.MargenBrutoUSD);
+                Assert.Equal(25m, dto.RentabilidadProyectada);
+                Assert.Null(dto.MensajeMargen);
 
-                // PDF real con marca del asesor.
+                // PDF real con marca del asesor y margen.
                 var pdf = await service.ObtenerPdfAsync(tokenEnClaro);
                 Assert.True(pdf.Success, pdf.ErrorMessage);
                 Assert.Equal(new byte[] { 0x25, 0x50, 0x44, 0x46 }, pdf.Data!.Take(4));
                 var textoPdf = ExtraerTextoCompleto(pdf.Data);
                 Assert.Contains(marca + " Propio", textoPdf);
                 Assert.Contains("Generado por el Sistema de Gestión RindeCampo", textoPdf);
+                Assert.Contains("MARGEN Y RENTABILIDAD", textoPdf);
 
                 // 4. Revocación: el enlace deja de funcionar.
                 using (accessorAnonimo.BeginScope(new TenantScope(1, 1, 1, "test-integracion", esSuperAdmin: false)))

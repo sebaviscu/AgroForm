@@ -1233,5 +1233,329 @@ namespace AgroForm.Tests.Services
 
             Assert.True(result.Success, result.ErrorMessage);
         }
+
+        // ============================================================
+        // Margen/rentabilidad del cierre y marca por plan
+        // ============================================================
+
+        [Fact]
+        public async Task GenerarReporteCierreAsync_ConPrecioConfiguradoYVariosCultivos_CalculaMargenYRentabilidad()
+        {
+            await SembrarBaseCierreAsync();
+            await AgregarCicloConCosechaAsync(
+                idLote: 1, idCiclo: 1, idCosecha: 1, idCultivo: 1, nombreCultivo: "Soja",
+                superficieLote: 10m, rendimiento: 5m, superficieCosechada: 10m,
+                costoArs: 1000m, costoUsd: 100m);
+            await AgregarCicloConCosechaAsync(
+                idLote: 2, idCiclo: 2, idCosecha: 2, idCultivo: 2, nombreCultivo: "Maiz",
+                superficieLote: 5m, rendimiento: 4m, superficieCosechada: null,
+                costoArs: 500m, costoUsd: 50m);
+            await AgregarGastoAsync(id: 1, idCampania: 1, ars: 500m, usd: 5m);
+            await AgregarPrecioAsync(id: 1, idCampania: 1, idCultivo: 1, ars: 100000m, usd: 100m);
+            await AgregarPrecioAsync(id: 2, idCampania: 1, idCultivo: 2, ars: 200000m, usd: 200m);
+
+            var result = await _cierreCampaniaService.GenerarReporteCierreAsync(1);
+
+            Assert.True(result.Success, result.ErrorMessage);
+            var reporte = result.Data!;
+            Assert.True(reporte.PrecioConfigurado);
+            Assert.True(reporte.MargenDisponible);
+            Assert.Null(reporte.MensajeMargen);
+            // Producción: 5*10=50 t a 100.000 = 5.000.000 ARS / 5.000 USD
+            //            4*5=20 t a 200.000 = 4.000.000 ARS / 4.000 USD
+            // Costos: labores 1.500 ARS / 150 USD + gastos 500 ARS / 5 USD
+            Assert.Equal(9000000m - 2000m, reporte.MargenBrutoARS);
+            Assert.Equal(9000m - 155m, reporte.MargenBrutoUSD);
+            Assert.Equal(Math.Round((9000000m - 2000m) / 2000m * 100m, 1), reporte.RentabilidadProyectada);
+        }
+
+        [Fact]
+        public async Task GenerarReporteCierreAsync_SinPrecioConfigurado_NoInventaMargenYMuestraMensaje()
+        {
+            await SembrarBaseCierreAsync();
+            await AgregarCicloConCosechaAsync(
+                idLote: 1, idCiclo: 1, idCosecha: 1, idCultivo: 1, nombreCultivo: "Soja");
+
+            var result = await _cierreCampaniaService.GenerarReporteCierreAsync(1);
+
+            Assert.True(result.Success, result.ErrorMessage);
+            var reporte = result.Data!;
+            Assert.False(reporte.PrecioConfigurado);
+            Assert.False(reporte.MargenDisponible);
+            Assert.Null(reporte.MargenBrutoARS);
+            Assert.Null(reporte.MargenBrutoUSD);
+            Assert.Null(reporte.RentabilidadProyectada);
+            Assert.Equal("Falta configurar el precio de grano para la campaña y cultivo del reporte.", reporte.MensajeMargen);
+        }
+
+        [Fact]
+        public async Task GenerarReporteCierreAsync_SinCosechasConRendimiento_NoCalculaMargen()
+        {
+            await SembrarBaseCierreAsync();
+            await AgregarCicloConCosechaAsync(
+                idLote: 1, idCiclo: 1, idCosecha: 1, idCultivo: 1, nombreCultivo: "Soja",
+                rendimiento: null, superficieCosechada: 10m);
+            await AgregarCicloConCosechaAsync(
+                idLote: 2, idCiclo: 2, idCosecha: 2, idCultivo: 2, nombreCultivo: "Maiz",
+                superficieLote: null, rendimiento: 5m, superficieCosechada: null);
+
+            var result = await _cierreCampaniaService.GenerarReporteCierreAsync(1);
+
+            Assert.True(result.Success, result.ErrorMessage);
+            var reporte = result.Data!;
+            Assert.False(reporte.PrecioConfigurado);
+            Assert.False(reporte.MargenDisponible);
+            Assert.Null(reporte.MargenBrutoARS);
+            Assert.Null(reporte.MargenBrutoUSD);
+            Assert.Null(reporte.RentabilidadProyectada);
+            Assert.Equal("Sin cosechas con rendimiento para calcular el margen.", reporte.MensajeMargen);
+        }
+
+        [Fact]
+        public async Task GenerarReporteCierreAsync_ConCostoCero_CalculaMargenSinRentabilidad()
+        {
+            await SembrarBaseCierreAsync();
+            await AgregarCicloConCosechaAsync(
+                idLote: 1, idCiclo: 1, idCosecha: 1, idCultivo: 1, nombreCultivo: "Soja",
+                superficieLote: 10m, rendimiento: 5m, superficieCosechada: 10m,
+                costoArs: 0m, costoUsd: 0m);
+            await AgregarPrecioAsync(id: 1, idCampania: 1, idCultivo: 1, ars: 40000m, usd: 40m);
+
+            var result = await _cierreCampaniaService.GenerarReporteCierreAsync(1);
+
+            Assert.True(result.Success, result.ErrorMessage);
+            var reporte = result.Data!;
+            Assert.True(reporte.PrecioConfigurado);
+            Assert.True(reporte.MargenDisponible);
+            Assert.Equal(50m * 40000m, reporte.MargenBrutoARS);
+            Assert.Equal(50m * 40m, reporte.MargenBrutoUSD);
+            Assert.Null(reporte.RentabilidadProyectada);
+            Assert.Null(reporte.MensajeMargen);
+        }
+
+        [Fact]
+        public async Task GenerarReporteCierreAsync_CampaniaHistorica_UsaPrecioDeEsaCampania()
+        {
+            await SembrarBaseCierreAsync(idCampania: 1, nombre: "Campaña 2025/26");
+            await SembrarBaseCierreAsync(idCampania: 2, nombre: "Campaña 2024/25", crearCampo: false);
+            await AgregarCicloConCosechaAsync(
+                idLote: 1, idCiclo: 1, idCosecha: 1, idCultivo: 1, idCampania: 2,
+                nombreCultivo: "Soja", superficieLote: 10m, rendimiento: 5m, superficieCosechada: 10m,
+                costoArs: 1000m, costoUsd: 100m);
+            await AgregarPrecioAsync(id: 1, idCampania: 1, idCultivo: 1, ars: 100000m, usd: 100m);
+            await AgregarPrecioAsync(id: 2, idCampania: 2, idCultivo: 1, ars: 300000m, usd: 300m);
+
+            var result = await _cierreCampaniaService.GenerarReporteCierreAsync(2);
+
+            Assert.True(result.Success, result.ErrorMessage);
+            var reporte = result.Data!;
+            Assert.True(reporte.MargenDisponible);
+            Assert.Equal(50m * 300000m - 1000m, reporte.MargenBrutoARS);
+            Assert.Equal(50m * 300m - 100m, reporte.MargenBrutoUSD);
+        }
+
+        [Fact]
+        public async Task GenerarPdfReporteAsync_PlanGratuito_IgnoraMarcaAsesor()
+        {
+            await SembrarLicenciaAsync(esPlanGratuito: true);
+            await SembrarCampaniaAsync();
+            await AddTestDataAsync(new MarcaAsesor
+            {
+                IdLicencia = 1,
+                NombreComercial = "Asesor Pro"
+            });
+
+            MarcaAsesor? marcaCapturada = new MarcaAsesor();
+            PdfServiceMock.Setup(p => p.GenerarPdfCierreCampaniaAsync(
+                    It.IsAny<ReporteCierreCampania>(), It.IsAny<MarcaAsesor?>()))
+                .Callback<ReporteCierreCampania, MarcaAsesor?>((_, marca) => marcaCapturada = marca)
+                .ReturnsAsync(OperationResult<byte[]>.SuccessResult(new byte[] { 1 }));
+            var reporte = new ReporteCierreCampania
+            {
+                Id = 1,
+                NombreCampania = "Campaña 1",
+                IdLicencia = 1,
+                IdCampania = 1,
+                FechaInicio = TimeHelper.GetArgentinaTime().AddMonths(-6),
+                FechaFin = TimeHelper.GetArgentinaTime()
+            };
+
+            var result = await _cierreCampaniaService.GenerarPdfReporteAsync(reporte);
+
+            Assert.True(result.Success, result.ErrorMessage);
+            Assert.Null(marcaCapturada);
+        }
+
+        [Fact]
+        public async Task GenerarPdfReporteAsync_PlanNoGratuito_EnviaMarcaAsesor()
+        {
+            await SembrarLicenciaAsync(esPlanGratuito: false);
+            await SembrarCampaniaAsync();
+            await AddTestDataAsync(new MarcaAsesor
+            {
+                IdLicencia = 1,
+                NombreComercial = "Asesor Pro"
+            });
+
+            MarcaAsesor? marcaCapturada = null;
+            PdfServiceMock.Setup(p => p.GenerarPdfCierreCampaniaAsync(
+                    It.IsAny<ReporteCierreCampania>(), It.IsAny<MarcaAsesor?>()))
+                .Callback<ReporteCierreCampania, MarcaAsesor?>((_, marca) => marcaCapturada = marca)
+                .ReturnsAsync(OperationResult<byte[]>.SuccessResult(new byte[] { 1 }));
+            var reporte = new ReporteCierreCampania
+            {
+                Id = 1,
+                NombreCampania = "Campaña 1",
+                IdLicencia = 1,
+                IdCampania = 1,
+                FechaInicio = TimeHelper.GetArgentinaTime().AddMonths(-6),
+                FechaFin = TimeHelper.GetArgentinaTime()
+            };
+
+            var result = await _cierreCampaniaService.GenerarPdfReporteAsync(reporte);
+
+            Assert.True(result.Success, result.ErrorMessage);
+            Assert.NotNull(marcaCapturada);
+            Assert.Equal("Asesor Pro", marcaCapturada!.NombreComercial);
+        }
+
+        [Fact]
+        public async Task GenerarPdfReporteAsync_ReporteSinLicencia_UsaLaDelContextoParaGateDeMarca()
+        {
+            await SembrarLicenciaAsync(esPlanGratuito: true);
+            await SembrarCampaniaAsync();
+            await AddTestDataAsync(new MarcaAsesor
+            {
+                IdLicencia = 1,
+                NombreComercial = "Asesor Pro"
+            });
+
+            MarcaAsesor? marcaCapturada = new MarcaAsesor();
+            PdfServiceMock.Setup(p => p.GenerarPdfCierreCampaniaAsync(
+                    It.IsAny<ReporteCierreCampania>(), It.IsAny<MarcaAsesor?>()))
+                .Callback<ReporteCierreCampania, MarcaAsesor?>((_, marca) => marcaCapturada = marca)
+                .ReturnsAsync(OperationResult<byte[]>.SuccessResult(new byte[] { 1 }));
+            var reporte = new ReporteCierreCampania
+            {
+                Id = 1,
+                NombreCampania = "Campaña 1",
+                IdLicencia = null,
+                IdCampania = 1,
+                FechaInicio = TimeHelper.GetArgentinaTime().AddMonths(-6),
+                FechaFin = TimeHelper.GetArgentinaTime()
+            };
+
+            var result = await _cierreCampaniaService.GenerarPdfReporteAsync(reporte);
+
+            Assert.True(result.Success, result.ErrorMessage);
+            Assert.Null(marcaCapturada);
+        }
+
+        private async Task SembrarBaseCierreAsync(int idCampania = 1, string nombre = "Campaña 2025/26", bool crearCampo = true)
+        {
+            var ahora = TimeHelper.GetArgentinaTime();
+            if (crearCampo)
+            {
+                await AddTestDataAsync(new Campo
+                {
+                    Id = 1,
+                    Nombre = "Campo Test",
+                    IdLicencia = 1
+                });
+            }
+            await AddTestDataAsync(new Campania
+            {
+                Id = idCampania,
+                Nombre = nombre,
+                IdLicencia = 1,
+                EstadosCampania = EnumClass.EstadosCamapaña.EnCurso,
+                FechaInicio = ahora.AddMonths(-6)
+            });
+        }
+
+        private async Task AgregarCicloConCosechaAsync(
+            int idLote,
+            int idCiclo,
+            int idCosecha,
+            int idCultivo,
+            int idCampania = 1,
+            string nombreCultivo = "Soja",
+            decimal? superficieLote = 10m,
+            decimal? rendimiento = 5m,
+            decimal? superficieCosechada = 10m,
+            decimal costoArs = 1000m,
+            decimal costoUsd = 100m)
+        {
+            var ahora = TimeHelper.GetArgentinaTime();
+            await AddTestDataAsync(new Cultivo
+            {
+                Id = idCultivo,
+                Nombre = nombreCultivo,
+                IdLicencia = 1
+            });
+            await AddTestDataAsync(new Lote
+            {
+                Id = idLote,
+                Nombre = $"Lote {idLote}",
+                IdLicencia = 1,
+                IdCampo = 1,
+                IdCampania = idCampania,
+                SuperficieHectareas = superficieLote
+            });
+            await AddTestDataAsync(new CicloCultivo
+            {
+                Id = idCiclo,
+                IdLicencia = 1,
+                IdLote = idLote,
+                IdCultivo = idCultivo,
+                IdCampania = idCampania,
+                FechaInicio = ahora.AddDays(-90)
+            });
+            await AddTestDataAsync(new Cosecha
+            {
+                Id = idCosecha,
+                IdLicencia = 1,
+                IdCampania = idCampania,
+                IdLote = idLote,
+                IdCultivo = idCultivo,
+                IdCicloCultivo = idCiclo,
+                IdTipoActividad = (int)EnumClass.TipoActividadEnum.Cosecha,
+                IdMoneda = 1,
+                Fecha = ahora.AddDays(-1),
+                Rendimiento = rendimiento,
+                SuperficieCosechada = superficieCosechada,
+                CostoARS = costoArs,
+                CostoUSD = costoUsd
+            });
+        }
+
+        private Task AgregarGastoAsync(int id, int idCampania, decimal ars, decimal usd)
+            => AddTestDataAsync(new Gasto
+            {
+                Id = id,
+                IdLicencia = 1,
+                IdCampania = idCampania,
+                TipoGasto = EnumClass.TipoGastoEnum.Otros,
+                Observacion = "Gasto de cierre",
+                Fecha = DateOnly.FromDateTime(TimeHelper.GetArgentinaTime()),
+                Costo = ars,
+                CostoARS = ars,
+                CostoUSD = usd,
+                IdMoneda = 1
+            });
+
+        private Task AgregarPrecioAsync(int id, int idCampania, int idCultivo, decimal ars, decimal usd)
+            => AddTestDataAsync(new PrecioGrano
+            {
+                Id = id,
+                IdLicencia = 1,
+                IdCampania = idCampania,
+                IdCultivo = idCultivo,
+                IdMoneda = 1,
+                PrecioTonelada = ars,
+                PrecioToneladaARS = ars,
+                PrecioToneladaUSD = usd,
+                FechaVigencia = DateOnly.FromDateTime(TimeHelper.GetArgentinaTime())
+            });
     }
 }

@@ -51,7 +51,9 @@ namespace AgroForm.Web.Controllers
                         gResponse.Success = false;
                         gResponse.Object = null;
                         gResponse.Message = resultado.ErrorMessage;
-                        return BadRequest(gResponse);
+                        return EsErrorTransitorio(resultado.ErrorCode)
+                            ? StatusCode(StatusCodes.Status503ServiceUnavailable, gResponse)
+                            : BadRequest(gResponse);
                     }
 
                     if (resultado.Data!.YaSincronizada)
@@ -78,7 +80,23 @@ namespace AgroForm.Web.Controllers
                 }
 
                 await PrepararGastoAsync(dto, campania.Data!.Id);
-                return await base.Create(dto);
+
+                var entity = MapEntradaSegura(dto, esAlta: true);
+                var result = await _service.CreateAsync(entity);
+                if (!result.Success)
+                {
+                    gResponse.Success = false;
+                    gResponse.Object = null;
+                    gResponse.Message = result.ErrorMessage;
+                    return EsErrorTransitorio(result.ErrorCode)
+                        ? StatusCode(StatusCodes.Status503ServiceUnavailable, gResponse)
+                        : BadRequest(gResponse);
+                }
+
+                gResponse.Success = true;
+                gResponse.Object = Map<Gasto, GastoVM>(result.Data);
+                gResponse.Message = "Registro creado correctamente";
+                return Ok(gResponse);
             }
             catch (AccessViolationException) { throw; }
             catch (Exception ex)
@@ -86,6 +104,9 @@ namespace AgroForm.Web.Controllers
                 return HandleException(ex, "No se pudo crear el gasto.", "Create");
             }
         }
+
+        private static bool EsErrorTransitorio(string? errorCode)
+            => errorCode is "DATABASE_ERROR" or "SAVE_FAILED" or "TIMEOUT" or "TRANSIENT_ERROR";
 
         private async Task<OperationResult<GastoVM>> CrearGastoInternoAsync(GastoVM dto)
         {

@@ -19,6 +19,8 @@ namespace AgroForm.Business.Services
         public const int MaxNombreComercial = 150;
         public const int MaxEmailContacto = 256;
         public const int MaxTelefonoContacto = 50;
+        public const string MensajePlanGratuito =
+            "La marca propia está disponible en los planes Pro y Asesor. Actualizá tu plan para configurarla.";
 
         private static readonly byte[] FirmaPng = { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A };
         private static readonly byte[] FirmaJpeg = { 0xFF, 0xD8, 0xFF };
@@ -37,6 +39,11 @@ namespace AgroForm.Business.Services
         {
             try
             {
+                // En el Plan Gratuito la marca propia no está disponible: la
+                // lectura devuelve una marca vacía y las escrituras/uso se bloquean.
+                if (await EsPlanGratuitoAsync())
+                    return OperationResult<MarcaAsesorDto>.SuccessResult(new MarcaAsesorDto());
+
                 var marca = await GetQuery().AsNoTracking().FirstOrDefaultAsync();
                 return OperationResult<MarcaAsesorDto>.SuccessResult(MapearDto(marca));
             }
@@ -70,6 +77,10 @@ namespace AgroForm.Business.Services
 
             try
             {
+                if (await EsPlanGratuitoAsync())
+                    return OperationResult<MarcaAsesorDto>.Failure(
+                        MensajePlanGratuito, PlanLicenciaService.CodigoLimitePlan);
+
                 var entity = await GetQuery().FirstOrDefaultAsync();
                 if (entity == null)
                 {
@@ -118,6 +129,10 @@ namespace AgroForm.Business.Services
 
             try
             {
+                if (await EsPlanGratuitoAsync())
+                    return OperationResult<MarcaAsesorDto>.Failure(
+                        MensajePlanGratuito, PlanLicenciaService.CodigoLimitePlan);
+
                 var entity = await GetQuery().FirstOrDefaultAsync();
                 if (entity == null)
                 {
@@ -143,6 +158,10 @@ namespace AgroForm.Business.Services
         {
             try
             {
+                if (await EsPlanGratuitoAsync())
+                    return OperationResult<MarcaAsesorDto>.Failure(
+                        MensajePlanGratuito, PlanLicenciaService.CodigoLimitePlan);
+
                 var entity = await GetQuery().FirstOrDefaultAsync();
                 if (entity == null)
                     return OperationResult<MarcaAsesorDto>.SuccessResult(new MarcaAsesorDto());
@@ -165,6 +184,9 @@ namespace AgroForm.Business.Services
         {
             try
             {
+                if (await EsPlanGratuitoAsync())
+                    return OperationResult<MarcaAsesorLogoDto>.Failure("No hay un logo configurado.", "NOT_FOUND");
+
                 var entity = await GetQuery().AsNoTracking().FirstOrDefaultAsync();
                 if (entity?.LogoContenido is not { Length: > 0 } contenido)
                     return OperationResult<MarcaAsesorLogoDto>.Failure("No hay un logo configurado.", "NOT_FOUND");
@@ -183,6 +205,19 @@ namespace AgroForm.Business.Services
                 _logger.LogError(ex, "Error al obtener el logo del asesor");
                 return OperationResult<MarcaAsesorLogoDto>.Failure("No se pudo obtener el logo del asesor.", "DATABASE_ERROR");
             }
+        }
+
+        private async Task<bool> EsPlanGratuitoAsync()
+        {
+            var idLicencia = _userContext.IdLicencia;
+            if (!idLicencia.HasValue)
+                return false;
+
+            var licencia = await _unitOfWork.Repository<Licencia>().Query()
+                .AsNoTracking()
+                .FirstOrDefaultAsync(l => l.Id == idLicencia.Value);
+
+            return licencia?.EsPlanGratuito == true;
         }
 
         private static MarcaAsesorDto MapearDto(MarcaAsesor? entity)
