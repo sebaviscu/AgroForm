@@ -14,5 +14,6 @@ namespace AgroForm.Business.Contracts
         Task<OperationResult<Campania>> GetCurrentByLicencia(int? idLicencia);
         Task<OperationResult<Campania>> IniciarCampania(int id);
         Task<OperationResult<bool>> FinalizarCampaña(int id);
+        Task<OperationResult<Campania>> ActualizarConLotesAsync(int id, Campania entity, IReadOnlyCollection<Lote>? lotes);
     }
 }

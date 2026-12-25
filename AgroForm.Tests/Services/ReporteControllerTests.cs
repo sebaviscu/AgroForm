@@ -15,6 +15,7 @@ namespace AgroForm.Tests.Services
         private readonly Mock<ICierreCampaniaService> _cierreService = new();
         private readonly Mock<ICampoService> _campoService = new();
         private readonly Mock<IReportService> _reportService = new();
+        private readonly Mock<IPlanLicenciaService> _planLicenciaService = new();
         private readonly ReporteController _controller;
 
         public ReporteControllerTests()
@@ -27,7 +28,70 @@ namespace AgroForm.Tests.Services
                 Mock.Of<ICampaniaService>(),
                 Mock.Of<ICultivoService>(),
                 Mock.Of<ILoteService>(),
-                Mock.Of<ICatalogoService>());
+                Mock.Of<ICatalogoService>(),
+                _planLicenciaService.Object);
+        }
+
+        [Fact]
+        public async Task Campo_PlanPermiteSatelite_SeteaViewBagTrue()
+        {
+            _campoService.Setup(s => s.GetAllAsync())
+                .ReturnsAsync(OperationResult<List<Campo>>.SuccessResult(new List<Campo>()));
+            _planLicenciaService.Setup(s => s.ObtenerInfoPlanAsync())
+                .ReturnsAsync(OperationResult<PlanLicenciaDto>.SuccessResult(new PlanLicenciaDto
+                {
+                    PermiteSatelite = true
+                }));
+
+            var result = await _controller.Campo();
+
+            Assert.IsType<ViewResult>(result);
+            Assert.Equal(true, _controller.ViewBag.PermiteSatelite);
+        }
+
+        [Fact]
+        public async Task Campo_PlanNoPermiteSatelite_SeteaViewBagFalse()
+        {
+            _campoService.Setup(s => s.GetAllAsync())
+                .ReturnsAsync(OperationResult<List<Campo>>.SuccessResult(new List<Campo>()));
+            _planLicenciaService.Setup(s => s.ObtenerInfoPlanAsync())
+                .ReturnsAsync(OperationResult<PlanLicenciaDto>.SuccessResult(new PlanLicenciaDto
+                {
+                    PermiteSatelite = false
+                }));
+
+            var result = await _controller.Campo();
+
+            Assert.IsType<ViewResult>(result);
+            Assert.Equal(false, _controller.ViewBag.PermiteSatelite);
+        }
+
+        [Fact]
+        public async Task Campo_ErrorAlObtenerPlan_SeteaViewBagFalse()
+        {
+            _campoService.Setup(s => s.GetAllAsync())
+                .ReturnsAsync(OperationResult<List<Campo>>.SuccessResult(new List<Campo>()));
+            _planLicenciaService.Setup(s => s.ObtenerInfoPlanAsync())
+                .ReturnsAsync(OperationResult<PlanLicenciaDto>.Failure("Error DB", "DATABASE_ERROR"));
+
+            var result = await _controller.Campo();
+
+            Assert.IsType<ViewResult>(result);
+            Assert.Equal(false, _controller.ViewBag.PermiteSatelite);
+        }
+
+        [Fact]
+        public async Task Campo_PlanSinDatos_SeteaViewBagFalse()
+        {
+            _campoService.Setup(s => s.GetAllAsync())
+                .ReturnsAsync(OperationResult<List<Campo>>.SuccessResult(new List<Campo>()));
+            _planLicenciaService.Setup(s => s.ObtenerInfoPlanAsync())
+                .ReturnsAsync(OperationResult<PlanLicenciaDto>.SuccessResult(null!));
+
+            var result = await _controller.Campo();
+
+            Assert.IsType<ViewResult>(result);
+            Assert.Equal(false, _controller.ViewBag.PermiteSatelite);
         }
 
         [Fact]

@@ -65,8 +65,19 @@
 
     var CLAVE_BOOTSTRAP = 'agroform-offline.bootstrap.v1';
     var CLAVE_COLA = 'agroform-offline.cola.v1';
+    var CLAVE_ADJUNTO_PREFIJO = 'agroform-offline.adjunto.';
+    var ACCIONES = ['crear', 'actualizar', 'eliminar'];
+    var MAX_ADJUNTO_BYTES = 307200;
+    var MAX_ADJUNTO_LADO = 1280;
+    var CONTENT_TYPE_ADJUNTO = 'image/jpeg';
+    var MAX_RECIENTES_POR_TIPO = 50;
     var URL_LABOR = '/Actividad/CrearLabor';
     var URL_GASTO = '/Gasto/Create';
+    var URL_EDITAR_LABOR = '/Actividad/EditarLabor';
+    var URL_ACTUALIZAR_GASTO = '/Gasto/Update';
+    var URL_ELIMINAR_LABOR = '/Actividad/Delete';
+    var URL_ELIMINAR_GASTO = '/Gasto/Delete';
+    var URL_ADJUNTO_SUBIR = '/Adjunto/Subir';
 
     function textoPlano(valor) {
         if (valor === null || valor === undefined) {
@@ -181,6 +192,235 @@
             headers['X-CSRF-TOKEN'] = tokenCsrf.trim();
         }
         return headers;
+    }
+
+    function numeroOpcional(valor) {
+        if (valor === null || valor === undefined) {
+            return null;
+        }
+        if (typeof valor === 'number') {
+            return Number.isFinite(valor) ? valor : null;
+        }
+        if (typeof valor === 'string') {
+            var texto = valor.trim();
+            if (texto === '') {
+                return null;
+            }
+            var numero = Number(texto);
+            return Number.isFinite(numero) ? numero : null;
+        }
+        return null;
+    }
+
+    function claveAdjunto(claveIdempotencia) {
+        var clave = textoPlano(claveIdempotencia).trim();
+        if (clave === '') {
+            return null;
+        }
+        return CLAVE_ADJUNTO_PREFIJO + clave;
+    }
+
+    function normalizarAdjunto(valor) {
+        if (!valor || typeof valor !== 'object' || Array.isArray(valor)) {
+            return null;
+        }
+        var nombre = textoPlano(valor.nombreArchivo).trim();
+        if (nombre === '' || nombre.length > 200 || /[\u0000-\u001f<>:"/\\|?*]/.test(nombre)) {
+            return null;
+        }
+        var contentType = textoPlano(valor.contentType).trim().toLowerCase();
+        if (contentType !== 'image/jpeg' && contentType !== 'image/jpg') {
+            return null;
+        }
+        var tamano = enteroPositivo(valor.tamanoBytes);
+        if (tamano === null || tamano > MAX_ADJUNTO_BYTES) {
+            return null;
+        }
+        return {
+            nombreArchivo: nombre,
+            contentType: CONTENT_TYPE_ADJUNTO,
+            tamanoBytes: tamano
+        };
+    }
+
+    function calcularDimensionesFoto(ancho, alto, maxLado) {
+        var anchoNum = numeroOpcional(ancho);
+        var altoNum = numeroOpcional(alto);
+        var maximo = numeroOpcional(maxLado);
+        if (maximo === null || maximo <= 0) {
+            maximo = MAX_ADJUNTO_LADO;
+        }
+        if (anchoNum === null || altoNum === null || anchoNum <= 0 || altoNum <= 0) {
+            return null;
+        }
+        var escala = Math.min(1, maximo / Math.max(anchoNum, altoNum));
+        var anchoFinal = Math.max(1, Math.round(anchoNum * escala));
+        var altoFinal = Math.max(1, Math.round(altoNum * escala));
+        return { ancho: anchoFinal, alto: altoFinal };
+    }
+
+    function normalizarDatosEspecificos(valor) {
+        var origen = objetoPlano(valor);
+        var resultado = {
+            costo: numeroOpcional(origen.costo),
+            esDolar: origen.esDolar === true,
+            idCultivo: enteroPositivo(origen.idCultivo),
+            superficie: numeroOpcional(origen.superficie),
+            idUnidadSuperficie: enteroPositivo(origen.idUnidadSuperficie),
+            densidad: numeroOpcional(origen.densidad),
+            idUnidadDensidad: enteroPositivo(origen.idUnidadDensidad),
+            idMetodoSiembra: enteroPositivo(origen.idMetodoSiembra),
+            volumen: numeroOpcional(origen.volumen),
+            idUnidadVolumen: enteroPositivo(origen.idUnidadVolumen),
+            dosis: numeroOpcional(origen.dosis),
+            idUnidadDosis: enteroPositivo(origen.idUnidadDosis),
+            idProductoAgroquimico: enteroPositivo(origen.idProductoAgroquimico),
+            idProductoStock: enteroPositivo(origen.idProductoStock),
+            cantidadProductoStock: numeroOpcional(origen.cantidadProductoStock),
+            idDepositoStock: enteroPositivo(origen.idDepositoStock),
+            condicionesClimaticas: null,
+            cantidad: numeroOpcional(origen.cantidad),
+            idUnidadCantidad: enteroPositivo(origen.idUnidadCantidad),
+            idNutriente: enteroPositivo(origen.idNutriente),
+            idTipoFertilizante: enteroPositivo(origen.idTipoFertilizante),
+            idMetodoAplicacion: enteroPositivo(origen.idMetodoAplicacion),
+            rendimiento: numeroOpcional(origen.rendimiento),
+            idUnidadRendimiento: enteroPositivo(origen.idUnidadRendimiento),
+            humedadGrano: numeroOpcional(origen.humedadGrano),
+            superficieCosechada: numeroOpcional(origen.superficieCosechada),
+            idUnidadSuperficieCosechada: enteroPositivo(origen.idUnidadSuperficieCosechada)
+        };
+        if (typeof origen.condicionesClimaticas === 'string') {
+            var condiciones = origen.condicionesClimaticas.trim();
+            if (condiciones !== '') {
+                resultado.condicionesClimaticas = condiciones;
+            }
+        }
+        return resultado;
+    }
+
+    function normalizarOperacionReciente(valor) {
+        if (!valor || typeof valor !== 'object' || Array.isArray(valor)) {
+            return null;
+        }
+        var tipo = textoPlano(valor.tipo).trim().toLowerCase();
+        if (TIPOS_OPERACION.indexOf(tipo) === -1) {
+            return null;
+        }
+        var id = enteroPositivo(valor.id);
+        if (id === null) {
+            return null;
+        }
+        var fecha = textoPlano(valor.fecha).trim();
+        if (!esFechaISOValida(fecha)) {
+            return null;
+        }
+        var datosEspecificos = normalizarDatosEspecificos(valor.datosEspecificos);
+        var idTipoActividad = null;
+        var idLote = null;
+        var idCultivo = enteroPositivo(valor.idCultivo);
+        if (idCultivo === null) {
+            idCultivo = datosEspecificos.idCultivo;
+        }
+        var idCicloCultivo = null;
+        var tipoGasto = null;
+        if (tipo === 'gasto') {
+            tipoGasto = enteroNoNegativo(valor.tipoGasto);
+            if (tipoGasto === null) {
+                return null;
+            }
+        } else {
+            idTipoActividad = enteroPositivo(valor.idTipoActividad);
+            if (idTipoActividad === null) {
+                return null;
+            }
+            idLote = enteroPositivo(valor.idLote);
+            if (idLote === null) {
+                return null;
+            }
+            idCicloCultivo = enteroPositivo(valor.idCicloCultivo);
+        }
+        var costo = numeroOpcional(valor.costo);
+        if (costo === null) {
+            costo = datosEspecificos.costo;
+        }
+        var esDolar;
+        if (typeof valor.esDolar === 'boolean') {
+            esDolar = valor.esDolar;
+        } else {
+            esDolar = datosEspecificos.esDolar === true;
+        }
+        return {
+            tipo: tipo,
+            id: id,
+            idTipoActividad: idTipoActividad,
+            etiqueta: textoPlano(valor.etiqueta).trim(),
+            fecha: fecha,
+            costo: costo,
+            esDolar: esDolar,
+            observacion: textoPlano(valor.observacion).trim(),
+            idLote: idLote,
+            idCultivo: idCultivo,
+            idCicloCultivo: idCicloCultivo,
+            tipoGasto: tipoGasto,
+            idAdjunto: enteroPositivo(valor.idAdjunto),
+            datosEspecificos: datosEspecificos
+        };
+    }
+
+    function normalizarOperacionesRecientes(valor) {
+        if (!Array.isArray(valor)) {
+            return [];
+        }
+        var resultado = [];
+        var vistos = [];
+        var conteoPorTipo = {};
+        for (var i = 0; i < valor.length; i++) {
+            var operacion = normalizarOperacionReciente(valor[i]);
+            if (!operacion) {
+                continue;
+            }
+            var claveUnica = operacion.tipo + ':' + operacion.id;
+            if (vistos.indexOf(claveUnica) !== -1) {
+                continue;
+            }
+            var conteo = conteoPorTipo[operacion.tipo] || 0;
+            if (conteo >= MAX_RECIENTES_POR_TIPO) {
+                continue;
+            }
+            conteoPorTipo[operacion.tipo] = conteo + 1;
+            vistos.push(claveUnica);
+            resultado.push(operacion);
+        }
+        return resultado;
+    }
+
+    function etiquetaAccionItem(accion) {
+        var valor = textoPlano(accion).trim().toLowerCase();
+        if (valor === 'actualizar') {
+            return 'Edición';
+        }
+        if (valor === 'eliminar') {
+            return 'Eliminación';
+        }
+        return 'Alta';
+    }
+
+    function buscarAccionPendienteCola(cola, tipo, idEntidad) {
+        var base = normalizarCola(cola);
+        var tipoNorm = textoPlano(tipo).trim().toLowerCase();
+        var id = enteroPositivo(idEntidad);
+        if (id === null) {
+            return null;
+        }
+        for (var i = 0; i < base.length; i++) {
+            var item = base[i];
+            if (item.tipo === tipoNorm && item.idEntidad === id
+                && (item.accion === 'actualizar' || item.accion === 'eliminar')) {
+                return item;
+            }
+        }
+        return null;
     }
 
     function normalizarCatalogo(lista) {
@@ -328,6 +568,7 @@
             lotes: normalizarLotes(valor.lotes),
             cultivos: normalizarCatalogo(valor.cultivos),
             operaciones: normalizarOperaciones(valor.operaciones),
+            operacionesRecientes: normalizarOperacionesRecientes(valor.operacionesRecientes),
             unidades: normalizarUnidades(valor.unidades),
             fechaServidor: esFechaISOValida(valor.fechaServidor) ? valor.fechaServidor : '',
             esDolarDefault: valor.esDolarDefault === true
@@ -563,6 +804,29 @@
                     normalizado.condicionesClimaticas = condiciones;
                 }
             }
+            if (tipoNorm === 'siembra' || tipoNorm === 'pulverizacion' || tipoNorm === 'fertilizacion') {
+                var idProductoStock = leerEnteroOpcional(entrada, {
+                    campo: 'idProductoStock',
+                    etiqueta: 'El producto de stock'
+                }, errores);
+                if (idProductoStock !== null) {
+                    normalizado.idProductoStock = idProductoStock;
+                }
+                var cantidadProductoStock = leerNumeroNoNegativo(entrada, {
+                    campo: 'cantidadProductoStock',
+                    etiqueta: 'La cantidad de producto de stock'
+                }, errores);
+                if (cantidadProductoStock !== null) {
+                    normalizado.cantidadProductoStock = cantidadProductoStock;
+                }
+                var idDepositoStock = leerEnteroOpcional(entrada, {
+                    campo: 'idDepositoStock',
+                    etiqueta: 'El depósito de stock'
+                }, errores);
+                if (idDepositoStock !== null) {
+                    normalizado.idDepositoStock = idDepositoStock;
+                }
+            }
         }
 
         return {
@@ -660,6 +924,15 @@
         if (datos.tipo === 'pulverizacion' && datos.condicionesClimaticas) {
             datosEspecificos.condicionesClimaticas = datos.condicionesClimaticas;
         }
+        if (datos.tipo === 'siembra' || datos.tipo === 'pulverizacion' || datos.tipo === 'fertilizacion') {
+            var camposStock = ['idProductoStock', 'cantidadProductoStock', 'idDepositoStock'];
+            for (var j = 0; j < camposStock.length; j++) {
+                var campoStock = camposStock[j];
+                if (datos[campoStock] !== undefined && datos[campoStock] !== null) {
+                    datosEspecificos[campoStock] = datos[campoStock];
+                }
+            }
+        }
 
         var payload = {
             claveIdempotencia: clave,
@@ -756,20 +1029,220 @@
         if (!armado.valido) {
             return { valido: false, errores: armado.errores, item: null };
         }
+        var datosOperacion = armado.datos;
+        var idTipoActividad = datosOperacion.tipo === 'gasto'
+            ? null
+            : enteroPositivo(armado.payload.tipoIdActividad);
         return {
             valido: true,
             errores: [],
             item: {
                 claveIdempotencia: clave,
-                tipo: armado.datos.tipo,
-                etiqueta: construirEtiquetaItem(armado.datos, armado.bootstrap),
-                fecha: armado.datos.fecha,
+                accion: 'crear',
+                tipo: datosOperacion.tipo,
+                idEntidad: null,
+                idTipoActividad: idTipoActividad,
+                etiqueta: construirEtiquetaItem(datosOperacion, armado.bootstrap),
+                fecha: datosOperacion.fecha,
                 payload: armado.payload,
                 idLicencia: armado.bootstrap.idLicencia,
                 idUsuario: armado.bootstrap.idUsuario,
                 idCampania: armado.bootstrap.idCampania,
                 estado: 'pendiente',
-                error: ''
+                error: '',
+                adjunto: normalizarAdjunto(op.adjunto)
+            }
+        };
+    }
+
+    function generarClaveParaOpciones(opciones) {
+        var op = objetoPlano(opciones);
+        var clave = textoPlano(op.claveIdempotencia).trim();
+        if (clave === '') {
+            clave = generarClaveIdempotencia(op.cryptoImpl);
+        }
+        return clave;
+    }
+
+    function construirItemActualizar(tipo, operacion, datos, bootstrap, opciones) {
+        var tipoNorm = textoPlano(tipo).trim().toLowerCase();
+        if (TIPOS_OPERACION.indexOf(tipoNorm) === -1) {
+            return { valido: false, errores: ['Tipo de operación inválido.'], item: null };
+        }
+        var errores = [];
+        var oper = objetoPlano(operacion);
+        var tipoOperacion = textoPlano(oper.tipo).trim().toLowerCase();
+        if (tipoOperacion !== '' && tipoOperacion !== tipoNorm) {
+            errores.push('La operación no corresponde al tipo seleccionado.');
+        }
+        var idEntidad = enteroPositivo(oper.id);
+        if (idEntidad === null) {
+            errores.push('Falta el identificador de la operación a actualizar.');
+        }
+        var idTipoOperacion = null;
+        if (tipoNorm === 'gasto') {
+            if (tipoOperacion !== '' && tipoOperacion !== 'gasto') {
+                // ya se agregó el error de tipo
+            }
+        } else {
+            idTipoOperacion = enteroPositivo(oper.idTipoActividad);
+            if (idTipoOperacion === null) {
+                errores.push('Falta el tipo de actividad de la operación a actualizar.');
+            }
+        }
+        var op = objetoPlano(opciones);
+        var clave = generarClaveParaOpciones(op);
+        var armado = armarOperacion(tipoNorm, datos, clave, bootstrap);
+        for (var i = 0; i < armado.errores.length; i++) {
+            errores.push(armado.errores[i]);
+        }
+        if (errores.length > 0) {
+            return { valido: false, errores: errores, item: null };
+        }
+        var payloadArmado = armado.payload;
+        var datosNorm = armado.datos;
+        var boot = armado.bootstrap;
+        var payload;
+        var idTipoActividad = null;
+        if (tipoNorm === 'gasto') {
+            payload = {
+                id: idEntidad,
+                tipoGasto: payloadArmado.tipoGasto,
+                observacion: payloadArmado.observacion,
+                fecha: payloadArmado.fecha,
+                costo: payloadArmado.costo,
+                esDolar: payloadArmado.esDolar,
+                claveIdempotencia: clave
+            };
+        } else {
+            if (payloadArmado.tipoIdActividad !== idTipoOperacion) {
+                return {
+                    valido: false,
+                    errores: ['El tipo de actividad no coincide con la operación a actualizar.'],
+                    item: null
+                };
+            }
+            var idLote = payloadArmado.lotesIds[0];
+            var idCicloCultivo = enteroPositivo(oper.idCicloCultivo);
+            if (idCicloCultivo === null && payloadArmado.idCicloCultivo !== undefined) {
+                idCicloCultivo = enteroPositivo(payloadArmado.idCicloCultivo);
+            }
+            if (idCicloCultivo === null) {
+                var loteActualizar = buscarLote(boot, payloadArmado.lotesIds[0]);
+                if (loteActualizar) {
+                    idCicloCultivo = enteroPositivo(loteActualizar.idCicloActivo);
+                }
+            }
+            payload = {
+                idLabor: idEntidad,
+                idLote: idLote,
+                lotesIds: payloadArmado.lotesIds,
+                fecha: payloadArmado.fecha,
+                tipoIdActividad: payloadArmado.tipoIdActividad,
+                observacion: payloadArmado.observacion,
+                idCicloCultivo: idCicloCultivo,
+                claveIdempotencia: clave,
+                datosEspecificos: payloadArmado.datosEspecificos
+            };
+            idTipoActividad = payloadArmado.tipoIdActividad;
+        }
+        return {
+            valido: true,
+            errores: [],
+            item: {
+                claveIdempotencia: clave,
+                accion: 'actualizar',
+                tipo: tipoNorm,
+                idEntidad: idEntidad,
+                idTipoActividad: idTipoActividad,
+                etiqueta: construirEtiquetaItem(datosNorm, boot),
+                fecha: datosNorm.fecha,
+                payload: payload,
+                idLicencia: boot.idLicencia,
+                idUsuario: boot.idUsuario,
+                idCampania: boot.idCampania,
+                estado: 'pendiente',
+                error: '',
+                adjunto: normalizarAdjunto(op.adjunto)
+            }
+        };
+    }
+
+    function construirEtiquetaEliminar(operacion, bootstrap, tipo, fecha) {
+        var etiqueta = textoPlano(operacion.etiqueta).trim();
+        if (etiqueta !== '') {
+            return etiqueta;
+        }
+        var partes = [etiquetaTipoOperacion(tipo)];
+        if (tipo === 'gasto') {
+            var idTipoGasto = enteroNoNegativo(operacion.tipoGasto);
+            var catalogo = bootstrap.operaciones.gasto.tiposGasto;
+            for (var i = 0; i < catalogo.length; i++) {
+                if (catalogo[i].id === idTipoGasto && catalogo[i].nombre !== '') {
+                    partes.push(catalogo[i].nombre);
+                }
+            }
+        } else {
+            var idLote = enteroPositivo(operacion.idLote);
+            var lote = idLote === null ? null : buscarLote(bootstrap, idLote);
+            if (lote && lote.nombre !== '') {
+                partes.push(lote.nombre);
+            }
+        }
+        if (fecha !== '') {
+            partes.push(fecha);
+        }
+        return partes.join(' · ');
+    }
+
+    function construirItemEliminar(operacion, bootstrap, opciones) {
+        var errores = [];
+        var boot = normalizarBootstrap(bootstrap);
+        if (!boot) {
+            errores.push('Los datos offline no están disponibles.');
+        }
+        var oper = objetoPlano(operacion);
+        var tipo = textoPlano(oper.tipo).trim().toLowerCase();
+        if (TIPOS_OPERACION.indexOf(tipo) === -1) {
+            errores.push('Tipo de operación inválido.');
+        }
+        var idEntidad = enteroPositivo(oper.id);
+        if (idEntidad === null) {
+            errores.push('Falta el identificador de la operación a eliminar.');
+        }
+        var fecha = textoPlano(oper.fecha).trim();
+        if (!esFechaISOValida(fecha)) {
+            errores.push('La fecha de la operación no es válida.');
+        }
+        var idTipoActividad = null;
+        if (tipo !== 'gasto' && TIPOS_OPERACION.indexOf(tipo) !== -1) {
+            idTipoActividad = enteroPositivo(oper.idTipoActividad);
+            if (idTipoActividad === null) {
+                errores.push('Falta el tipo de actividad de la operación a eliminar.');
+            }
+        }
+        if (errores.length > 0) {
+            return { valido: false, errores: errores, item: null };
+        }
+        var clave = generarClaveParaOpciones(opciones);
+        return {
+            valido: true,
+            errores: [],
+            item: {
+                claveIdempotencia: clave,
+                accion: 'eliminar',
+                tipo: tipo,
+                idEntidad: idEntidad,
+                idTipoActividad: idTipoActividad,
+                etiqueta: construirEtiquetaEliminar(oper, boot, tipo, fecha),
+                fecha: fecha,
+                payload: {},
+                idLicencia: boot.idLicencia,
+                idUsuario: boot.idUsuario,
+                idCampania: boot.idCampania,
+                estado: 'pendiente',
+                error: '',
+                adjunto: null
             }
         };
     }
@@ -783,7 +1256,15 @@
         if (clave === '' || TIPOS_OPERACION.indexOf(tipo) === -1) {
             return null;
         }
+        var accionBruta = textoPlano(item.accion).trim().toLowerCase();
+        var accion = accionBruta === '' ? 'crear' : accionBruta;
+        if (ACCIONES.indexOf(accion) === -1) {
+            return null;
+        }
         var payload = item.payload;
+        if ((!payload || typeof payload !== 'object' || Array.isArray(payload)) && accion === 'eliminar') {
+            payload = {};
+        }
         if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
             return null;
         }
@@ -793,10 +1274,27 @@
         if (idLicencia === null || idUsuario === null || idCampania === null) {
             return null;
         }
+        var idEntidad = enteroPositivo(item.idEntidad);
+        if (accion !== 'crear' && idEntidad === null) {
+            return null;
+        }
+        var idTipoActividad = enteroPositivo(item.idTipoActividad);
+        if (tipo === 'gasto') {
+            idTipoActividad = null;
+        } else if (idTipoActividad === null) {
+            idTipoActividad = enteroPositivo(payload.tipoIdActividad);
+        }
+        if (accion !== 'crear' && tipo !== 'gasto' && idTipoActividad === null) {
+            return null;
+        }
+        var adjunto = accion === 'eliminar' ? null : normalizarAdjunto(item.adjunto);
         var estado = item.estado === 'error' ? 'error' : 'pendiente';
         return {
             claveIdempotencia: clave,
+            accion: accion,
             tipo: tipo,
+            idEntidad: idEntidad,
+            idTipoActividad: idTipoActividad,
             etiqueta: textoPlano(item.etiqueta),
             fecha: textoPlano(item.fecha),
             payload: payload,
@@ -804,7 +1302,8 @@
             idUsuario: idUsuario,
             idCampania: idCampania,
             estado: estado,
-            error: estado === 'error' ? textoPlano(item.error) : ''
+            error: estado === 'error' ? textoPlano(item.error) : '',
+            adjunto: adjunto
         };
     }
 
@@ -865,7 +1364,141 @@
                 return { cola: base, agregado: false };
             }
         }
-        return { cola: base.concat([normalizado]), agregado: true };
+        var resultado = [];
+        var insertado = false;
+        for (var j = 0; j < base.length; j++) {
+            var actual = base[j];
+            var mismaEntidad = actual.tipo === normalizado.tipo
+                && actual.idEntidad !== null
+                && actual.idEntidad === normalizado.idEntidad;
+            if (normalizado.accion === 'actualizar' && mismaEntidad) {
+                if (actual.accion === 'eliminar') {
+                    return { cola: base, agregado: false };
+                }
+                if (actual.accion === 'actualizar' && !insertado) {
+                    resultado.push(normalizado);
+                    insertado = true;
+                    continue;
+                }
+            }
+            if (normalizado.accion === 'eliminar' && mismaEntidad) {
+                if (actual.accion === 'eliminar') {
+                    return { cola: base, agregado: false };
+                }
+                if (actual.accion === 'actualizar') {
+                    continue;
+                }
+            }
+            resultado.push(actual);
+        }
+        if (!insertado) {
+            resultado.push(normalizado);
+        }
+        return { cola: resultado, agregado: true };
+    }
+
+    function reemplazarItemCola(cola, clave, item) {
+        var base = normalizarCola(cola);
+        var claveNorm = textoPlano(clave).trim();
+        var normalizado = normalizarItemCola(item);
+        if (claveNorm === '' || !normalizado) {
+            return { cola: base, actualizado: false, item: null };
+        }
+        var indice = -1;
+        for (var i = 0; i < base.length; i++) {
+            if (base[i].claveIdempotencia === claveNorm) {
+                indice = i;
+                break;
+            }
+        }
+        if (indice === -1) {
+            return { cola: base, actualizado: false, item: null };
+        }
+        if (normalizado.claveIdempotencia !== claveNorm) {
+            for (var j = 0; j < base.length; j++) {
+                if (j !== indice && base[j].claveIdempotencia === normalizado.claveIdempotencia) {
+                    return { cola: base, actualizado: false, item: null };
+                }
+            }
+        }
+        var nueva = base.slice();
+        nueva[indice] = normalizado;
+        return { cola: nueva, actualizado: true, item: normalizado };
+    }
+
+    function actualizarItemCrearEnCola(cola, clave, tipo, datos, bootstrap, opciones) {
+        var base = normalizarCola(cola);
+        var claveNorm = textoPlano(clave).trim();
+        var existente = null;
+        var indice = -1;
+        for (var i = 0; i < base.length; i++) {
+            if (base[i].claveIdempotencia === claveNorm) {
+                existente = base[i];
+                indice = i;
+                break;
+            }
+        }
+        if (!existente) {
+            return {
+                valido: false,
+                errores: ['La operación pendiente ya no está en la cola local.'],
+                cola: base,
+                item: null
+            };
+        }
+        if (existente.accion !== 'crear') {
+            return {
+                valido: false,
+                errores: ['Solo se pueden editar localmente operaciones de alta pendientes.'],
+                cola: base,
+                item: null
+            };
+        }
+        var boot = normalizarBootstrap(bootstrap);
+        if (!boot) {
+            return {
+                valido: false,
+                errores: ['Los datos offline no están disponibles.'],
+                cola: base,
+                item: null
+            };
+        }
+        if (!esMismaIdentidad(existente, boot)) {
+            return {
+                valido: false,
+                errores: ['La operación pertenece a otra licencia, usuario o campaña.'],
+                cola: base,
+                item: null
+            };
+        }
+        var op = objetoPlano(opciones);
+        var adjunto = Object.prototype.hasOwnProperty.call(op, 'adjunto')
+            ? op.adjunto
+            : existente.adjunto;
+        var armado = construirItemCola(tipo, datos, boot, {
+            claveIdempotencia: claveNorm,
+            adjunto: adjunto
+        });
+        if (!armado.valido) {
+            return {
+                valido: false,
+                errores: armado.errores,
+                cola: base,
+                item: null
+            };
+        }
+        var nueva = base.slice();
+        var itemEditado = armado.item;
+        if (existente.idEntidad !== null) {
+            itemEditado = Object.assign({}, armado.item, { idEntidad: existente.idEntidad });
+        }
+        nueva[indice] = itemEditado;
+        return {
+            valido: true,
+            errores: [],
+            cola: nueva,
+            item: itemEditado
+        };
     }
 
     function marcarItemError(cola, clave, mensaje) {
@@ -992,6 +1625,13 @@
                     return { cambiar: resultado.eliminado, cola: resultado.cola, resultado: resultado };
                 });
             },
+            reemplazar: function (clave, item) {
+                return ejecutarMutacion(function (colaCruda) {
+                    var cola = normalizarCola(colaCruda);
+                    var resultado = reemplazarItemCola(cola, clave, item);
+                    return { cambiar: resultado.actualizado, cola: resultado.cola, resultado: resultado };
+                });
+            },
             limpiar: function () {
                 return escribirCrudo([]);
             }
@@ -1003,13 +1643,175 @@
         if (!normalizado) {
             return null;
         }
+        var headers = construirHeadersCsrf(tokenCsrf);
+        if (normalizado.accion === 'crear') {
+            return {
+                url: normalizado.tipo === 'gasto' ? URL_GASTO : URL_LABOR,
+                type: 'POST',
+                contentType: 'application/json',
+                dataType: 'json',
+                data: JSON.stringify(normalizado.payload),
+                headers: headers
+            };
+        }
+        if (normalizado.accion === 'actualizar') {
+            return {
+                url: normalizado.tipo === 'gasto' ? URL_ACTUALIZAR_GASTO : URL_EDITAR_LABOR,
+                type: normalizado.tipo === 'gasto' ? 'PUT' : 'POST',
+                contentType: 'application/json',
+                dataType: 'json',
+                data: JSON.stringify(normalizado.payload),
+                headers: headers
+            };
+        }
+        var clave = encodeURIComponent(normalizado.claveIdempotencia);
+        if (normalizado.tipo === 'gasto') {
+            return {
+                url: URL_ELIMINAR_GASTO + '/' + normalizado.idEntidad + '?claveIdempotencia=' + clave,
+                type: 'DELETE',
+                dataType: 'json',
+                headers: headers
+            };
+        }
+        var idTipo = normalizado.idTipoActividad !== null ? normalizado.idTipoActividad : '';
         return {
-            url: normalizado.tipo === 'gasto' ? URL_GASTO : URL_LABOR,
-            type: 'POST',
-            contentType: 'application/json',
+            url: URL_ELIMINAR_LABOR + '?id=' + normalizado.idEntidad
+                + '&idTipoActividad=' + idTipo
+                + '&claveIdempotencia=' + clave,
+            type: 'DELETE',
             dataType: 'json',
-            data: JSON.stringify(normalizado.payload),
-            headers: construirHeadersCsrf(tokenCsrf)
+            headers: headers
+        };
+    }
+
+    function construirSolicitudAdjunto(item, idEntidad, archivo, tokenCsrf) {
+        var normalizado = normalizarItemCola(item);
+        var id = enteroPositivo(idEntidad);
+        if (!normalizado || !normalizado.adjunto || id === null || !archivo) {
+            return null;
+        }
+        return {
+            url: URL_ADJUNTO_SUBIR,
+            type: 'POST',
+            dataType: 'json',
+            contentType: false,
+            processData: false,
+            headers: construirHeadersCsrf(tokenCsrf),
+            formData: {
+                archivo: archivo,
+                archivoNombre: normalizado.adjunto.nombreArchivo,
+                tipo: normalizado.tipo,
+                idEntidad: id
+            }
+        };
+    }
+
+    function extraerIdRespuesta(respuesta) {
+        if (!respuesta || typeof respuesta !== 'object' || respuesta.success !== true) {
+            return null;
+        }
+        var objeto = respuesta.object;
+        if (objeto && typeof objeto === 'object' && !Array.isArray(objeto)) {
+            var idObjeto = enteroPositivo(objeto.id);
+            if (idObjeto !== null) {
+                return idObjeto;
+            }
+            idObjeto = enteroPositivo(objeto.idLabor);
+            if (idObjeto !== null) {
+                return idObjeto;
+            }
+            return null;
+        }
+        return enteroPositivo(objeto);
+    }
+
+    async function ejecutarTransporteSincronizacion(transporte, solicitud) {
+        var status = 0;
+        var cuerpo = null;
+        try {
+            var bruto = await transporte(solicitud);
+            if (bruto && typeof bruto === 'object') {
+                status = typeof bruto.status === 'number' && isFinite(bruto.status) ? bruto.status : 0;
+                cuerpo = bruto.response !== undefined ? bruto.response : null;
+            }
+        } catch (error) {
+            status = 0;
+            cuerpo = null;
+        }
+        return { status: status, cuerpo: cuerpo };
+    }
+
+    function mensajeCuerpoRespuesta(cuerpo) {
+        if (!cuerpo || typeof cuerpo !== 'object') {
+            return '';
+        }
+        return textoPlano(cuerpo.message).trim();
+    }
+
+    async function subirAdjuntoDeItem(item, idEntidad, op) {
+        var obtenerAdjunto = typeof op.obtenerAdjunto === 'function' ? op.obtenerAdjunto : null;
+        if (!obtenerAdjunto) {
+            return { estado: 'error', mensaje: 'No se encontró la foto adjunta en este dispositivo.' };
+        }
+        var archivo = null;
+        try {
+            archivo = await obtenerAdjunto(item);
+        } catch (error) {
+            archivo = null;
+        }
+        if (!archivo) {
+            return { estado: 'error', mensaje: 'No se encontró la foto adjunta en este dispositivo.' };
+        }
+        var solicitud = construirSolicitudAdjunto(item, idEntidad, archivo, op.tokenCsrf);
+        if (!solicitud) {
+            return { estado: 'error', mensaje: 'No se pudo preparar la subida de la foto adjunta.' };
+        }
+        var envio = await ejecutarTransporteSincronizacion(op.transporte, solicitud);
+        var status = envio.status;
+        var cuerpo = envio.cuerpo;
+        if (status === 401 || status === 403 || status === 419) {
+            return { estado: 'sesion', mensaje: '' };
+        }
+        if (status === 408 || status === 429) {
+            return {
+                estado: 'red',
+                mensaje: 'No se pudo subir la foto adjunta. El servidor está ocupado o la conexión es lenta. Las operaciones pendientes se reintentarán.'
+            };
+        }
+        if (status >= 400 && status < 500) {
+            var mensajeError = mensajeCuerpoRespuesta(cuerpo);
+            if (mensajeError === '') {
+                mensajeError = 'No se pudo subir la foto adjunta (HTTP ' + status + ').';
+            }
+            return { estado: 'error', mensaje: mensajeError };
+        }
+        if (status >= 200 && status < 300) {
+            if (cuerpo && typeof cuerpo === 'object') {
+                if (cuerpo.success === true) {
+                    return { estado: 'exito', mensaje: '' };
+                }
+                if (cuerpo.success === false) {
+                    var rechazo = mensajeCuerpoRespuesta(cuerpo);
+                    if (rechazo === '') {
+                        rechazo = 'El servidor rechazó la foto adjunta.';
+                    }
+                    return { estado: 'error', mensaje: rechazo };
+                }
+            }
+            return {
+                estado: 'red',
+                mensaje: 'No se pudo interpretar la respuesta del servidor. Se reintentará al recuperar la conexión.'
+            };
+        }
+        if (status >= 500) {
+            return {
+                estado: 'red',
+                mensaje: 'No se pudo subir la foto adjunta. El servidor no está disponible por el momento. Las operaciones pendientes se reintentarán.'
+            };
+        }
+        return {
+            estado: 'red',
+            mensaje: 'No se pudo subir la foto adjunta. No hay conexión con el servidor. Las operaciones pendientes se reintentarán al recuperar la señal.'
         };
     }
 
@@ -1018,6 +1820,7 @@
         var cola = normalizarCola(op.cola);
         var transporte = typeof op.transporte === 'function' ? op.transporte : null;
         var persistir = typeof op.persistir === 'function' ? op.persistir : null;
+        var eliminarAdjunto = typeof op.eliminarAdjunto === 'function' ? op.eliminarAdjunto : null;
         var resultado = {
             ok: true,
             cola: cola,
@@ -1043,6 +1846,56 @@
             return resultado;
         }
 
+        async function marcarErrorItem(item, mensaje) {
+            resultado.cola = marcarItemError(resultado.cola, item.claveIdempotencia, mensaje).cola;
+            resultado.errores += 1;
+            if (persistir) {
+                await persistir({
+                    tipo: 'marcarError',
+                    clave: item.claveIdempotencia,
+                    mensaje: mensaje
+                });
+            }
+        }
+
+        async function finalizarItem(item) {
+            resultado.cola = eliminarItemCola(resultado.cola, item.claveIdempotencia).cola;
+            resultado.exitosos += 1;
+            if (eliminarAdjunto) {
+                try {
+                    await eliminarAdjunto(item.claveIdempotencia);
+                } catch (error) {
+                    // La limpieza del blob es best-effort.
+                }
+            }
+            if (persistir) {
+                await persistir({
+                    tipo: 'eliminar',
+                    clave: item.claveIdempotencia
+                });
+            }
+        }
+
+        async function procesarAdjuntoTrasOperacion(item, idEntidad) {
+            var subida = await subirAdjuntoDeItem(item, idEntidad, op);
+            if (subida.estado === 'exito') {
+                await finalizarItem(item);
+                return 'continuar';
+            }
+            if (subida.estado === 'sesion') {
+                resultado.requiereSesion = true;
+                resultado.mensaje = 'Tu sesión venció o no tenés permisos para sincronizar. Volvé a iniciar sesión.';
+                return 'detener';
+            }
+            if (subida.estado === 'red') {
+                resultado.detenidoPorRed = true;
+                resultado.mensaje = subida.mensaje;
+                return 'detener';
+            }
+            await marcarErrorItem(item, subida.mensaje);
+            return 'continuar';
+        }
+
         var pendientes = listarPendientes(cola);
         for (var i = 0; i < pendientes.length; i++) {
             var item = pendientes[i];
@@ -1065,20 +1918,15 @@
             }
 
             var solicitud = construirSolicitudSync(item, op.tokenCsrf);
-            var status = 0;
-            var cuerpo = null;
-            try {
-                var bruto = await transporte(solicitud);
-                if (bruto && typeof bruto === 'object') {
-                    status = typeof bruto.status === 'number' && isFinite(bruto.status) ? bruto.status : 0;
-                    cuerpo = bruto.response !== undefined ? bruto.response : null;
-                }
-            } catch (error) {
-                status = 0;
-                cuerpo = null;
+            if (!solicitud) {
+                await marcarErrorItem(item, 'No se pudo preparar la operación para sincronizar.');
+                continue;
             }
+            var envio = await ejecutarTransporteSincronizacion(transporte, solicitud);
+            var status = envio.status;
+            var cuerpo = envio.cuerpo;
 
-            if (status === 401 || status === 403) {
+            if (status === 401 || status === 403 || status === 419) {
                 resultado.requiereSesion = true;
                 resultado.mensaje = 'Tu sesión venció o no tenés permisos para sincronizar. Volvé a iniciar sesión.';
                 break;
@@ -1090,51 +1938,116 @@
                 break;
             }
 
+            if (item.accion === 'eliminar') {
+                if (status === 404) {
+                    await finalizarItem(item);
+                    continue;
+                }
+                if (status >= 200 && status < 300) {
+                    if (cuerpo && typeof cuerpo === 'object' && cuerpo.success === false) {
+                        var rechazoEliminar = mensajeCuerpoRespuesta(cuerpo);
+                        if (rechazoEliminar === '') {
+                            rechazoEliminar = 'El servidor rechazó la operación.';
+                        }
+                        await marcarErrorItem(item, rechazoEliminar);
+                        continue;
+                    }
+                    await finalizarItem(item);
+                    continue;
+                }
+                if (status >= 400 && status < 500) {
+                    var errorEliminar = mensajeCuerpoRespuesta(cuerpo);
+                    if (errorEliminar === '') {
+                        errorEliminar = 'El servidor rechazó la operación (HTTP ' + status + ').';
+                    }
+                    await marcarErrorItem(item, errorEliminar);
+                    continue;
+                }
+                resultado.detenidoPorRed = true;
+                resultado.mensaje = status >= 500
+                    ? 'El servidor no está disponible por el momento. Las operaciones pendientes se reintentarán.'
+                    : 'No hay conexión con el servidor. Las operaciones pendientes se reintentarán al recuperar la señal.';
+                break;
+            }
+
             if (status >= 400 && status < 500) {
-                var esObjetoError = cuerpo && typeof cuerpo === 'object';
-                var mensajeError = esObjetoError ? textoPlano(cuerpo.message).trim() : '';
-                if (mensajeError === '') {
-                    mensajeError = 'El servidor rechazó la operación (HTTP ' + status + ').';
+                var mensajeError;
+                if (item.accion === 'actualizar' && status === 404) {
+                    mensajeError = 'La operación ya no existe en el servidor o fue eliminada. Eliminá esta actualización de la cola.';
+                } else if (item.accion === 'actualizar' && status === 409) {
+                    mensajeError = 'La operación fue modificada en el servidor (conflicto). Eliminá o reintentá esta actualización.';
+                } else {
+                    mensajeError = mensajeCuerpoRespuesta(cuerpo);
+                    if (mensajeError === '') {
+                        mensajeError = 'El servidor rechazó la operación (HTTP ' + status + ').';
+                    }
                 }
-                resultado.cola = marcarItemError(resultado.cola, item.claveIdempotencia, mensajeError).cola;
-                resultado.errores += 1;
-                if (persistir) {
-                    await persistir({
-                        tipo: 'marcarError',
-                        clave: item.claveIdempotencia,
-                        mensaje: mensajeError
-                    });
-                }
+                await marcarErrorItem(item, mensajeError);
                 continue;
             }
 
             if (status >= 200 && status < 300) {
                 var esObjetoCuerpo = cuerpo && typeof cuerpo === 'object';
                 if (esObjetoCuerpo && cuerpo.success === true) {
-                    resultado.cola = eliminarItemCola(resultado.cola, item.claveIdempotencia).cola;
-                    resultado.exitosos += 1;
-                    if (persistir) {
-                        await persistir({
-                            tipo: 'eliminar',
-                            clave: item.claveIdempotencia
-                        });
+                    if (item.accion === 'crear') {
+                        if (item.adjunto) {
+                            var idRespuesta = extraerIdRespuesta(cuerpo);
+                            var idEntidad = idRespuesta !== null ? idRespuesta : item.idEntidad;
+                            if (idEntidad === null) {
+                                await marcarErrorItem(item, 'No se pudo obtener el identificador de la operación para subir la foto adjunta.');
+                                continue;
+                            }
+                            var itemConId = item;
+                            if (item.idEntidad !== idEntidad) {
+                                var reemplazo = reemplazarItemCola(
+                                    resultado.cola,
+                                    item.claveIdempotencia,
+                                    Object.assign({}, item, { idEntidad: idEntidad })
+                                );
+                                itemConId = reemplazo.item || Object.assign({}, item, { idEntidad: idEntidad });
+                                if (reemplazo.actualizado) {
+                                    resultado.cola = reemplazo.cola;
+                                }
+                                if (persistir) {
+                                    await persistir({
+                                        tipo: 'actualizarItem',
+                                        clave: item.claveIdempotencia,
+                                        item: itemConId
+                                    });
+                                }
+                            }
+                            var accionAdjunto = await procesarAdjuntoTrasOperacion(itemConId, idEntidad);
+                            if (accionAdjunto === 'detener') {
+                                break;
+                            }
+                            continue;
+                        }
+                        await finalizarItem(item);
+                        continue;
                     }
-                    continue;
+                    if (item.accion === 'actualizar') {
+                        if (item.adjunto) {
+                            var idActualizar = enteroPositivo(item.idEntidad);
+                            if (idActualizar === null) {
+                                await marcarErrorItem(item, 'No se pudo obtener el identificador de la operación para subir la foto adjunta.');
+                                continue;
+                            }
+                            var accionAdjuntoActualizar = await procesarAdjuntoTrasOperacion(item, idActualizar);
+                            if (accionAdjuntoActualizar === 'detener') {
+                                break;
+                            }
+                            continue;
+                        }
+                        await finalizarItem(item);
+                        continue;
+                    }
                 }
                 if (esObjetoCuerpo && cuerpo.success === false) {
-                    var mensajeRechazo = textoPlano(cuerpo.message).trim();
+                    var mensajeRechazo = mensajeCuerpoRespuesta(cuerpo);
                     if (mensajeRechazo === '') {
                         mensajeRechazo = 'El servidor rechazó la operación.';
                     }
-                    resultado.cola = marcarItemError(resultado.cola, item.claveIdempotencia, mensajeRechazo).cola;
-                    resultado.errores += 1;
-                    if (persistir) {
-                        await persistir({
-                            tipo: 'marcarError',
-                            clave: item.claveIdempotencia,
-                            mensaje: mensajeRechazo
-                        });
-                    }
+                    await marcarErrorItem(item, mensajeRechazo);
                     continue;
                 }
                 resultado.detenidoPorRed = true;
@@ -1206,23 +2119,37 @@
     }
 
     return {
+        ACCIONES: ACCIONES,
+        CLAVE_ADJUNTO_PREFIJO: CLAVE_ADJUNTO_PREFIJO,
         CLAVE_BOOTSTRAP: CLAVE_BOOTSTRAP,
         CLAVE_COLA: CLAVE_COLA,
+        CONTENT_TYPE_ADJUNTO: CONTENT_TYPE_ADJUNTO,
+        MAX_ADJUNTO_BYTES: MAX_ADJUNTO_BYTES,
+        MAX_ADJUNTO_LADO: MAX_ADJUNTO_LADO,
         TIPOS_OPERACION: TIPOS_OPERACION,
+        actualizarItemCrearEnCola: actualizarItemCrearEnCola,
         agregarGpsAObservacion: agregarGpsAObservacion,
         agregarItemCola: agregarItemCola,
+        buscarAccionPendienteCola: buscarAccionPendienteCola,
+        calcularDimensionesFoto: calcularDimensionesFoto,
         claseBadgeEstadoItem: claseBadgeEstadoItem,
+        claveAdjunto: claveAdjunto,
         construirHeadersCsrf: construirHeadersCsrf,
+        construirItemActualizar: construirItemActualizar,
         construirItemCola: construirItemCola,
+        construirItemEliminar: construirItemEliminar,
         construirPayloadOperacion: construirPayloadOperacion,
+        construirSolicitudAdjunto: construirSolicitudAdjunto,
         construirSolicitudSync: construirSolicitudSync,
         contarEstadosCola: contarEstadosCola,
         crearAlmacenCola: crearAlmacenCola,
         eliminarItemCola: eliminarItemCola,
         esFechaISOValida: esFechaISOValida,
         esMismaIdentidad: esMismaIdentidad,
+        etiquetaAccionItem: etiquetaAccionItem,
         etiquetaEstadoItem: etiquetaEstadoItem,
         etiquetaTipoOperacion: etiquetaTipoOperacion,
+        extraerIdRespuesta: extraerIdRespuesta,
         fechaLocalISO: fechaLocalISO,
         filtrarColaPorIdentidad: filtrarColaPorIdentidad,
         formatearMonto: formatearMonto,
@@ -1233,11 +2160,16 @@
         listarPendientes: listarPendientes,
         marcarItemError: marcarItemError,
         marcarItemPendiente: marcarItemPendiente,
+        normalizarAdjunto: normalizarAdjunto,
         normalizarBootstrap: normalizarBootstrap,
         normalizarCola: normalizarCola,
+        normalizarDatosEspecificos: normalizarDatosEspecificos,
         normalizarFormulario: normalizarFormulario,
         normalizarItemCola: normalizarItemCola,
+        normalizarOperacionReciente: normalizarOperacionReciente,
+        normalizarOperacionesRecientes: normalizarOperacionesRecientes,
         procesarRespuestaDatos: procesarRespuestaDatos,
+        reemplazarItemCola: reemplazarItemCola,
         requiereLimpiarPorCambioIdentidad: requiereLimpiarPorCambioIdentidad,
         sincronizarCola: sincronizarCola
     };

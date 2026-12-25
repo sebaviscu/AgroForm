@@ -177,6 +177,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.Usuarios TO agroform_app_role;
 GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.TokensUsuario TO agroform_app_role;
 GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.PreciosGrano TO agroform_app_role;
 GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.MarcasAsesor TO agroform_app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.AdjuntoOperacion TO agroform_app_role;
 GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.ReportesCompartidos TO agroform_app_role;
 GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.SuscripcionesMercadoPago TO agroform_app_role;
 GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.PagosSuscripcion TO agroform_app_role;
@@ -483,6 +484,7 @@ CREATE SECURITY POLICY dbo.TenantPolicy
     ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.VentasGrano,
     ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.EnlacesPortalPublico,
     ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.NotasLicencia,
+    ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.AdjuntoOperacion,
 
     -- Escrituras: ninguna fila puede nacer, quedar asignada ni borrarse
     -- fuera de la licencia de la sesión o de un scope de sistema.
@@ -618,7 +620,10 @@ CREATE SECURITY POLICY dbo.TenantPolicy
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.EnlacesPortalPublico BEFORE DELETE,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.NotasLicencia AFTER INSERT,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.NotasLicencia AFTER UPDATE,
-    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.NotasLicencia BEFORE DELETE
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.NotasLicencia BEFORE DELETE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.AdjuntoOperacion AFTER INSERT,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.AdjuntoOperacion AFTER UPDATE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.AdjuntoOperacion BEFORE DELETE
     WITH (STATE = ON);
 GO
 

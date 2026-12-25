@@ -4,6 +4,7 @@ using AgroForm.Model;
 using AgroForm.Model.Satelital;
 using AgroForm.Model.Tenancy;
 using AgroForm.Web.Controllers;
+using AgroForm.Web.Utilities;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
@@ -28,6 +29,8 @@ namespace AgroForm.Tests.Services
         private readonly Mock<ILoteService> _loteService = new();
         private readonly Mock<ICampoService> _campoService = new();
         private readonly Mock<IApiKeyService> _apiKeyService = new();
+        private readonly Mock<IUserContext> _userContext = new();
+        private readonly Mock<IPlanLicenciaService> _planLicenciaService = new();
         private readonly TenantScopeAccessor _accessor = new();
         private readonly IMemoryCache _cache = new MemoryCache(new MemoryCacheOptions());
         private readonly SateliteController _controller;
@@ -45,6 +48,11 @@ namespace AgroForm.Tests.Services
                 .Setup(s => s.ValidarAsync(It.IsAny<string?>()))
                 .ReturnsAsync(OperationResult<ApiKeyValidadaDto>.Failure(
                     "API key inválida.", "API_KEY_INVALID"));
+
+            _userContext.SetupGet(u => u.IdLicencia).Returns(1);
+            _planLicenciaService
+                .Setup(s => s.PermiteSateliteAsync(It.IsAny<int>()))
+                .ReturnsAsync(OperationResult<bool>.SuccessResult(true));
 
             // El endpoint con cookie exige rol administrativo. [Authorize] ya
             // rechaza anónimos en el pipeline; los tests invocan la acción
@@ -66,6 +74,8 @@ namespace AgroForm.Tests.Services
                 config,
                 _cache,
                 Mock.Of<ILogger<SateliteController>>(),
+                _userContext.Object,
+                _planLicenciaService.Object,
                 _apiKeyService.Object)
             {
                 ControllerContext = new ControllerContext
@@ -73,6 +83,27 @@ namespace AgroForm.Tests.Services
                     HttpContext = httpContext
                 }
             };
+        }
+
+        private static void AssertPlanLimit(IActionResult result)
+        {
+            var error = Assert.IsType<ObjectResult>(result);
+            Assert.Equal(StatusCodes.Status403Forbidden, error.StatusCode);
+            var json = System.Text.Json.JsonSerializer.Serialize(error.Value);
+            Assert.Contains("\"success\":false", json);
+            Assert.Contains("\"code\":\"PLAN_LIMIT\"", json);
+            Assert.Contains("Tu plan actual no incluye la funcionalidad satelital", json);
+        }
+
+        private static void AssertServicioNoDisponible(IActionResult result)
+        {
+            var error = Assert.IsType<ObjectResult>(result);
+            Assert.Equal(StatusCodes.Status503ServiceUnavailable, error.StatusCode);
+            var json = System.Text.Json.JsonSerializer.Serialize(error.Value);
+            Assert.Contains("\"success\":false", json);
+            Assert.Contains("\"code\":\"SERVICE_UNAVAILABLE\"", json);
+            Assert.Contains("No se pudo verificar el plan en este momento", json);
+            Assert.DoesNotContain("Error DB", json);
         }
 
         private void ConApiKey(string? valor)
@@ -398,7 +429,9 @@ namespace AgroForm.Tests.Services
                 _accessor,
                 new ConfigurationBuilder().Build(),
                 _cache,
-                Mock.Of<ILogger<SateliteController>>())
+                Mock.Of<ILogger<SateliteController>>(),
+                _userContext.Object,
+                _planLicenciaService.Object)
             {
                 ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
             };
@@ -456,6 +489,228 @@ namespace AgroForm.Tests.Services
 
             Assert.IsType<OkObjectResult>(result);
             _sateliteService.Verify(s => s.GetLotesPendientesAsync(5, null), Times.Once);
+        }
+
+        [Fact]
+        public async Task GetTile_ConPlanPermitido_DevuelveTileYValidaParametros()
+        {
+            _sateliteService
+                .Setup(s => s.GetTileAsync(10, 1, 2, "NDVI", "2026-01-01"))
+                .ReturnsAsync(new byte[] { 1, 2, 3 });
+
+            var ok = await _controller.GetTile(10, 1, 2, "NDVI", "2026-01-01");
+            var file = Assert.IsType<FileContentResult>(ok);
+            Assert.Equal("image/png", file.ContentType);
+            Assert.Equal(new byte[] { 1, 2, 3 }, file.FileContents);
+
+            Assert.IsType<BadRequestObjectResult>(await _controller.GetTile(10, 1, 2, "NDVI", ""));
+            Assert.IsType<BadRequestObjectResult>(await _controller.GetTile(10, 1, 2, "INVALIDO", "2026-01-01"));
+
+            _sateliteService
+                .Setup(s => s.GetTileAsync(10, 1, 2, "NDWI", "2026-01-01"))
+                .ReturnsAsync((byte[]?)null);
+            Assert.IsType<NotFoundResult>(await _controller.GetTile(10, 1, 2, "NDWI", "2026-01-01"));
+        }
+
+        [Fact]
+        public async Task GetTile_ErrorDelServicio_Devuelve500SinExponerDetalle()
+        {
+            _sateliteService
+                .Setup(s => s.GetTileAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<string>()))
+                .ThrowsAsync(new InvalidOperationException("detalle interno tile"));
+
+            var result = await _controller.GetTile(10, 1, 2, "NDVI", "2026-01-01");
+
+            var error = Assert.IsType<ObjectResult>(result);
+            Assert.Equal(StatusCodes.Status500InternalServerError, error.StatusCode);
+            var json = System.Text.Json.JsonSerializer.Serialize(error.Value);
+            Assert.DoesNotContain("detalle interno tile", json);
+        }
+
+        [Fact]
+        public async Task GetIndicesLote_ConPlanPermitido_DevuelveDatosONoData()
+        {
+            _loteService
+                .Setup(s => s.GetByIdAsync(5))
+                .ReturnsAsync(OperationResult<Lote>.SuccessResult(new Lote { Id = 5, IdLicencia = 1 }));
+            _sateliteService
+                .Setup(s => s.GetIndicesLoteAsync(5, null))
+                .ReturnsAsync(new IndicesSatelitalesLoteDto { NDVIPromedio = 0.5m });
+
+            var ok = Assert.IsType<OkObjectResult>(await _controller.GetIndicesLote(5));
+            var response = Assert.IsType<GenericResponse<IndicesSatelitalesLoteDto>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal(0.5m, response.Object!.NDVIPromedio);
+
+            _sateliteService
+                .Setup(s => s.GetIndicesLoteAsync(5, null))
+                .ReturnsAsync((IndicesSatelitalesLoteDto?)null);
+            var sinDatos = Assert.IsType<OkObjectResult>(await _controller.GetIndicesLote(5));
+            Assert.False(((GenericResponse<IndicesSatelitalesLoteDto>)sinDatos.Value!).Success);
+
+            _loteService
+                .Setup(s => s.GetByIdAsync(6))
+                .ReturnsAsync(OperationResult<Lote>.Failure("No existe", "NOT_FOUND"));
+            var ajeno = Assert.IsType<OkObjectResult>(await _controller.GetIndicesLote(6));
+            Assert.False(((GenericResponse<IndicesSatelitalesLoteDto>)ajeno.Value!).Success);
+        }
+
+        [Fact]
+        public async Task GetIndicesCampo_ConPlanPermitido_DevuelveDatosONoData()
+        {
+            _campoService
+                .Setup(s => s.GetByIdAsync(3))
+                .ReturnsAsync(OperationResult<Campo>.SuccessResult(new Campo { Id = 3, IdLicencia = 1 }));
+            _sateliteService
+                .Setup(s => s.GetIndicesCampoAsync(3, null))
+                .ReturnsAsync(new IndicesSatelitalesLoteDto { NDWIPromedio = 0.25m });
+
+            var ok = Assert.IsType<OkObjectResult>(await _controller.GetIndicesCampo(3));
+            var response = Assert.IsType<GenericResponse<IndicesSatelitalesLoteDto>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal(0.25m, response.Object!.NDWIPromedio);
+
+            _sateliteService
+                .Setup(s => s.GetIndicesCampoAsync(3, null))
+                .ReturnsAsync((IndicesSatelitalesLoteDto?)null);
+            var sinDatos = Assert.IsType<OkObjectResult>(await _controller.GetIndicesCampo(3));
+            Assert.False(((GenericResponse<IndicesSatelitalesLoteDto>)sinDatos.Value!).Success);
+
+            _campoService
+                .Setup(s => s.GetByIdAsync(4))
+                .ReturnsAsync(OperationResult<Campo>.Failure("No existe", "NOT_FOUND"));
+            var ajeno = Assert.IsType<OkObjectResult>(await _controller.GetIndicesCampo(4));
+            Assert.False(((GenericResponse<IndicesSatelitalesLoteDto>)ajeno.Value!).Success);
+        }
+
+        [Fact]
+        public async Task EndpointsConCookie_SinCapacidadSatelital_DevuelvePlanLimit()
+        {
+            _planLicenciaService
+                .Setup(s => s.PermiteSateliteAsync(1))
+                .ReturnsAsync(OperationResult<bool>.SuccessResult(false));
+
+            AssertPlanLimit(await _controller.GetTile(10, 1, 2, "NDVI", "2026-01-01"));
+            AssertPlanLimit(await _controller.GetIndicesLote(5));
+            AssertPlanLimit(await _controller.GetIndicesCampo(3));
+            AssertPlanLimit(await _controller.GetLotesPendientes(5));
+            AssertPlanLimit(await _controller.ActualizarIndicesLote(5));
+
+            _sateliteService.Verify(
+                s => s.GetTileAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<string>()),
+                Times.Never);
+            _sateliteService.Verify(
+                s => s.GetLotesPendientesAsync(It.IsAny<int>(), It.IsAny<int?>()),
+                Times.Never);
+            _sateliteService.Verify(
+                s => s.ActualizarIndicesLoteAsync(It.IsAny<int>(), It.IsAny<DateTime?>(), It.IsAny<DateTime?>()),
+                Times.Never);
+            _loteService.Verify(s => s.GetByIdAsync(It.IsAny<int>()), Times.Never);
+            _campoService.Verify(s => s.GetByIdAsync(It.IsAny<int>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task EndpointsConCookie_SinLicenciaEnContexto_DevuelvePlanLimit()
+        {
+            _userContext.SetupGet(u => u.IdLicencia).Returns((int?)null);
+
+            AssertPlanLimit(await _controller.GetIndicesLote(5));
+
+            _planLicenciaService.Verify(s => s.PermiteSateliteAsync(It.IsAny<int>()), Times.Never);
+            _loteService.Verify(s => s.GetByIdAsync(It.IsAny<int>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task EndpointsConApiKey_SinCapacidadSatelital_DevuelvePlanLimitConScopeSistema()
+        {
+            _controller.HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity());
+            ConApiKeyValida(idLicencia: 2);
+            var scopeSistema = false;
+            _planLicenciaService
+                .Setup(s => s.PermiteSateliteAsync(2))
+                .Callback(() => scopeSistema = _accessor.Current?.EsScopeSistema == true)
+                .ReturnsAsync(OperationResult<bool>.SuccessResult(false));
+
+            AssertPlanLimit(await _controller.GetLotesPendientes(5));
+            AssertPlanLimit(await _controller.ActualizarIndicesLoteApi(5));
+
+            Assert.True(scopeSistema);
+            _planLicenciaService.Verify(s => s.PermiteSateliteAsync(2), Times.Exactly(2));
+            _planLicenciaService.Verify(s => s.PermiteSateliteAsync(1), Times.Never);
+            _sateliteService.Verify(
+                s => s.GetLotesPendientesAsync(It.IsAny<int>(), It.IsAny<int?>()),
+                Times.Never);
+            _sateliteService.Verify(
+                s => s.ActualizarIndicesLoteAsync(It.IsAny<int>(), It.IsAny<DateTime?>(), It.IsAny<DateTime?>()),
+                Times.Never);
+            _loteService.Verify(s => s.GetByIdAsync(It.IsAny<int>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task Health_SinCapacidadSatelital_SigueRespondiendoSinConsultarPlan()
+        {
+            _planLicenciaService
+                .Setup(s => s.PermiteSateliteAsync(It.IsAny<int>()))
+                .ReturnsAsync(OperationResult<bool>.SuccessResult(false));
+            _sateliteService.Setup(s => s.HealthCheckAsync()).ReturnsAsync(true);
+
+            var result = await _controller.Health();
+
+            Assert.IsType<OkObjectResult>(result);
+            _planLicenciaService.Verify(s => s.PermiteSateliteAsync(It.IsAny<int>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task EndpointsConCookie_ErrorAlValidarPlan_Devuelve503FailClosed()
+        {
+            _planLicenciaService
+                .Setup(s => s.PermiteSateliteAsync(1))
+                .ReturnsAsync(OperationResult<bool>.Failure("Error DB", "DATABASE_ERROR"));
+
+            AssertServicioNoDisponible(await _controller.GetTile(10, 1, 2, "NDVI", "2026-01-01"));
+            AssertServicioNoDisponible(await _controller.GetIndicesLote(5));
+            AssertServicioNoDisponible(await _controller.GetIndicesCampo(3));
+            AssertServicioNoDisponible(await _controller.GetLotesPendientes(5));
+            AssertServicioNoDisponible(await _controller.ActualizarIndicesLote(5));
+
+            _planLicenciaService.Verify(s => s.PermiteSateliteAsync(1), Times.Exactly(5));
+            _loteService.Verify(s => s.GetByIdAsync(It.IsAny<int>()), Times.Never);
+            _campoService.Verify(s => s.GetByIdAsync(It.IsAny<int>()), Times.Never);
+            _sateliteService.Verify(
+                s => s.GetTileAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<string>()),
+                Times.Never);
+            _sateliteService.Verify(
+                s => s.GetLotesPendientesAsync(It.IsAny<int>(), It.IsAny<int?>()),
+                Times.Never);
+            _sateliteService.Verify(
+                s => s.ActualizarIndicesLoteAsync(It.IsAny<int>(), It.IsAny<DateTime?>(), It.IsAny<DateTime?>()),
+                Times.Never);
+        }
+
+        [Fact]
+        public async Task EndpointsConApiKey_ErrorAlValidarPlan_Devuelve503FailClosed()
+        {
+            _controller.HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity());
+            ConApiKeyValida(idLicencia: 2);
+            var scopeSistema = false;
+            _planLicenciaService
+                .Setup(s => s.PermiteSateliteAsync(2))
+                .Callback(() => scopeSistema = _accessor.Current?.EsScopeSistema == true)
+                .ReturnsAsync(OperationResult<bool>.Failure("Error DB", "DATABASE_ERROR"));
+
+            AssertServicioNoDisponible(await _controller.GetLotesPendientes(5));
+            AssertServicioNoDisponible(await _controller.ActualizarIndicesLoteApi(5));
+
+            Assert.True(scopeSistema);
+            _planLicenciaService.Verify(s => s.PermiteSateliteAsync(2), Times.Exactly(2));
+            _planLicenciaService.Verify(s => s.PermiteSateliteAsync(1), Times.Never);
+            _loteService.Verify(s => s.GetByIdAsync(It.IsAny<int>()), Times.Never);
+            _sateliteService.Verify(
+                s => s.GetLotesPendientesAsync(It.IsAny<int>(), It.IsAny<int?>()),
+                Times.Never);
+            _sateliteService.Verify(
+                s => s.ActualizarIndicesLoteAsync(It.IsAny<int>(), It.IsAny<DateTime?>(), It.IsAny<DateTime?>()),
+                Times.Never);
         }
     }
 }

@@ -47,6 +47,7 @@ namespace AgroForm.Web.Controllers
         private readonly ICatalogoService _catalogoService;
         private readonly IUnidadMedidaService _unidadMedidaService;
         private readonly IAntiforgery _antiforgery;
+        private readonly IOfflineRecentService _offlineRecentService;
 
         public OfflineController(
             ILogger<OfflineController> logger,
@@ -56,7 +57,8 @@ namespace AgroForm.Web.Controllers
             ICultivoService cultivoService,
             ICatalogoService catalogoService,
             IUnidadMedidaService unidadMedidaService,
-            IAntiforgery antiforgery)
+            IAntiforgery antiforgery,
+            IOfflineRecentService offlineRecentService)
         {
             _logger = logger;
             _campaniaService = campaniaService;
@@ -66,6 +68,7 @@ namespace AgroForm.Web.Controllers
             _catalogoService = catalogoService;
             _unidadMedidaService = unidadMedidaService;
             _antiforgery = antiforgery;
+            _offlineRecentService = offlineRecentService;
         }
 
         [HttpGet]
@@ -194,6 +197,17 @@ namespace AgroForm.Web.Controllers
                     });
                 }
 
+                var recientesResult = await _offlineRecentService.ObtenerRecientesAsync(
+                    campania.Id, HttpContext.RequestAborted);
+                if (!recientesResult.Success)
+                {
+                    return BadRequest(new GenericResponse<OfflineDatosVM>
+                    {
+                        Success = false,
+                        Message = recientesResult.ErrorMessage
+                    });
+                }
+
                 var unidades = await CargarUnidadesAsync();
                 var csrfToken = _antiforgery.GetAndStoreTokens(HttpContext).RequestToken ?? string.Empty;
 
@@ -213,6 +227,7 @@ namespace AgroForm.Web.Controllers
                         .ToList(),
                     Unidades = unidades,
                     Operaciones = operacionesResult.Data!,
+                    OperacionesRecientes = recientesResult.Data ?? new List<OperacionRecienteOfflineDto>(),
                     FechaServidor = TimeHelper.GetArgentinaTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                     EsDolarDefault = user.Moneda == Monedas.DolarOficial,
                     CsrfToken = csrfToken

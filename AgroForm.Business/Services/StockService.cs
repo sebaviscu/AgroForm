@@ -152,7 +152,6 @@ namespace AgroForm.Business.Services
             decimal cantidad,
             string? observacion)
         {
-            IDbContextTransaction? transaccion = null;
             try
             {
                 if (cantidad == 0)
@@ -163,63 +162,52 @@ namespace AgroForm.Business.Services
                     return OperationResult<MovimientoStock>.Failure(
                         "El motivo del ajuste es obligatorio.", "VALIDATION_ERROR");
 
-                var productoResult = await ValidarProductoAsync(idProducto);
-                if (!productoResult.Success)
-                    return OperationResult<MovimientoStock>.Failure(productoResult.ErrorMessage, productoResult.ErrorCode);
+                return await EfTransactionHelper.ExecuteAsync(_unitOfWork.Context, async () =>
+                {
+                    var productoResult = await ValidarProductoAsync(idProducto);
+                    if (!productoResult.Success)
+                        return OperationResult<MovimientoStock>.Failure(productoResult.ErrorMessage, productoResult.ErrorCode);
 
-                var depositoResult = await ResolverDepositoAsync(idDeposito);
-                if (!depositoResult.Success)
-                    return OperationResult<MovimientoStock>.Failure(depositoResult.ErrorMessage, depositoResult.ErrorCode);
+                    var depositoResult = await ResolverDepositoAsync(idDeposito);
+                    if (!depositoResult.Success)
+                        return OperationResult<MovimientoStock>.Failure(depositoResult.ErrorMessage, depositoResult.ErrorCode);
 
-                var campaniaResult = await ObtenerCampaniaActivaAsync();
-                if (!campaniaResult.Success)
-                    return OperationResult<MovimientoStock>.Failure(campaniaResult.ErrorMessage, campaniaResult.ErrorCode);
+                    var campaniaResult = await ObtenerCampaniaActivaAsync();
+                    if (!campaniaResult.Success)
+                        return OperationResult<MovimientoStock>.Failure(campaniaResult.ErrorMessage, campaniaResult.ErrorCode);
 
-                transaccion = _unitOfWork.Context.Database.IsRelational()
-                    && _unitOfWork.Context.Database.CurrentTransaction == null
-                    ? await _unitOfWork.Context.Database.BeginTransactionAsync()
-                    : null;
+                    var producto = productoResult.Data;
+                    var deposito = depositoResult.Data;
+                    var campania = campaniaResult.Data;
 
-                var producto = productoResult.Data;
-                var deposito = depositoResult.Data;
-                var campania = campaniaResult.Data;
+                    var stock = await ObtenerStockParaActualizarAsync(producto.Id, deposito.Id);
+                    stock.Cantidad += cantidad;
 
-                var stock = await ObtenerStockParaActualizarAsync(producto.Id, deposito.Id);
-                stock.Cantidad += cantidad;
+                    var costo = await ObtenerCostoUnitarioAsync(producto);
+                    var movimiento = await AgregarMovimientoAsync(
+                        producto,
+                        deposito.Id,
+                        TipoMovimientoStockEnum.Ajuste,
+                        cantidad,
+                        campania,
+                        DateOnly.FromDateTime(TimeHelper.GetArgentinaTime()),
+                        costo,
+                        (int)_userContext.User.Moneda,
+                        observacion!.Trim(),
+                        idLabor: null,
+                        idTipoActividad: null,
+                        idCompraProducto: null,
+                        idCompraDetalle: null);
 
-                var costo = await ObtenerCostoUnitarioAsync(producto);
-                var movimiento = await AgregarMovimientoAsync(
-                    producto,
-                    deposito.Id,
-                    TipoMovimientoStockEnum.Ajuste,
-                    cantidad,
-                    campania,
-                    DateOnly.FromDateTime(TimeHelper.GetArgentinaTime()),
-                    costo,
-                    (int)_userContext.User.Moneda,
-                    observacion!.Trim(),
-                    idLabor: null,
-                    idTipoActividad: null,
-                    idCompraProducto: null,
-                    idCompraDetalle: null);
-
-                await _unitOfWork.SaveAsync();
-
-                if (transaccion != null)
-                    await transaccion.CommitAsync();
-
-                return OperationResult<MovimientoStock>.SuccessResult(movimiento);
+                    await _unitOfWork.SaveAsync();
+                    return OperationResult<MovimientoStock>.SuccessResult(movimiento);
+                });
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al registrar ajuste de stock para producto {IdProducto}", idProducto);
                 return OperationResult<MovimientoStock>.Failure(
                     "No se pudo registrar el ajuste de stock.", "DATABASE_ERROR");
-            }
-            finally
-            {
-                if (transaccion != null)
-                    await transaccion.DisposeAsync();
             }
         }
 
@@ -230,7 +218,6 @@ namespace AgroForm.Business.Services
             decimal cantidad,
             string? observacion)
         {
-            IDbContextTransaction? transaccion = null;
             try
             {
                 if (cantidad <= 0)
@@ -245,87 +232,77 @@ namespace AgroForm.Business.Services
                         "Los depósitos de origen y destino deben ser distintos y válidos.", "VALIDATION_ERROR");
                 }
 
-                var productoResult = await ValidarProductoAsync(idProducto);
-                if (!productoResult.Success)
-                    return OperationResult<List<MovimientoStock>>.Failure(productoResult.ErrorMessage, productoResult.ErrorCode);
+                return await EfTransactionHelper.ExecuteAsync(_unitOfWork.Context, async () =>
+                {
+                    var productoResult = await ValidarProductoAsync(idProducto);
+                    if (!productoResult.Success)
+                        return OperationResult<List<MovimientoStock>>.Failure(productoResult.ErrorMessage, productoResult.ErrorCode);
 
-                var origenResult = await ResolverDepositoAsync(idDepositoOrigen);
-                if (!origenResult.Success)
-                    return OperationResult<List<MovimientoStock>>.Failure(origenResult.ErrorMessage, origenResult.ErrorCode);
+                    var origenResult = await ResolverDepositoAsync(idDepositoOrigen);
+                    if (!origenResult.Success)
+                        return OperationResult<List<MovimientoStock>>.Failure(origenResult.ErrorMessage, origenResult.ErrorCode);
 
-                var destinoResult = await ResolverDepositoAsync(idDepositoDestino);
-                if (!destinoResult.Success)
-                    return OperationResult<List<MovimientoStock>>.Failure(destinoResult.ErrorMessage, destinoResult.ErrorCode);
+                    var destinoResult = await ResolverDepositoAsync(idDepositoDestino);
+                    if (!destinoResult.Success)
+                        return OperationResult<List<MovimientoStock>>.Failure(destinoResult.ErrorMessage, destinoResult.ErrorCode);
 
-                var campaniaResult = await ObtenerCampaniaActivaAsync();
-                if (!campaniaResult.Success)
-                    return OperationResult<List<MovimientoStock>>.Failure(campaniaResult.ErrorMessage, campaniaResult.ErrorCode);
+                    var campaniaResult = await ObtenerCampaniaActivaAsync();
+                    if (!campaniaResult.Success)
+                        return OperationResult<List<MovimientoStock>>.Failure(campaniaResult.ErrorMessage, campaniaResult.ErrorCode);
 
-                transaccion = _unitOfWork.Context.Database.IsRelational()
-                    && _unitOfWork.Context.Database.CurrentTransaction == null
-                    ? await _unitOfWork.Context.Database.BeginTransactionAsync()
-                    : null;
+                    var producto = productoResult.Data;
+                    var origen = origenResult.Data;
+                    var destino = destinoResult.Data;
+                    var campania = campaniaResult.Data;
+                    var fecha = DateOnly.FromDateTime(TimeHelper.GetArgentinaTime());
+                    var monedaId = (int)_userContext.User.Moneda;
+                    var costo = await ObtenerCostoUnitarioAsync(producto);
+                    var motivo = string.IsNullOrWhiteSpace(observacion)
+                        ? "Transferencia entre depósitos"
+                        : observacion!.Trim();
 
-                var producto = productoResult.Data;
-                var origen = origenResult.Data;
-                var destino = destinoResult.Data;
-                var campania = campaniaResult.Data;
-                var fecha = DateOnly.FromDateTime(TimeHelper.GetArgentinaTime());
-                var monedaId = (int)_userContext.User.Moneda;
-                var costo = await ObtenerCostoUnitarioAsync(producto);
-                var motivo = string.IsNullOrWhiteSpace(observacion)
-                    ? "Transferencia entre depósitos"
-                    : observacion!.Trim();
+                    // Bloquear siempre en orden de IdDeposito para evitar deadlocks
+                    // entre transferencias cruzadas concurrentes.
+                    var idPrimero = Math.Min(origen.Id, destino.Id);
+                    var idSegundo = Math.Max(origen.Id, destino.Id);
+                    var stockPrimero = await ObtenerStockParaActualizarAsync(producto.Id, idPrimero);
+                    var stockSegundo = await ObtenerStockParaActualizarAsync(producto.Id, idSegundo);
+                    var stockOrigen = origen.Id == idPrimero ? stockPrimero : stockSegundo;
+                    var stockDestino = destino.Id == idPrimero ? stockPrimero : stockSegundo;
+                    stockOrigen.Cantidad -= cantidad;
+                    stockDestino.Cantidad += cantidad;
 
-                // Bloquear siempre en orden de IdDeposito para evitar deadlocks
-                // entre transferencias cruzadas concurrentes.
-                var idPrimero = Math.Min(origen.Id, destino.Id);
-                var idSegundo = Math.Max(origen.Id, destino.Id);
-                var stockPrimero = await ObtenerStockParaActualizarAsync(producto.Id, idPrimero);
-                var stockSegundo = await ObtenerStockParaActualizarAsync(producto.Id, idSegundo);
-                var stockOrigen = origen.Id == idPrimero ? stockPrimero : stockSegundo;
-                var stockDestino = destino.Id == idPrimero ? stockPrimero : stockSegundo;
-                stockOrigen.Cantidad -= cantidad;
-                stockDestino.Cantidad += cantidad;
+                    var salida = await AgregarMovimientoAsync(
+                        producto,
+                        origen.Id,
+                        TipoMovimientoStockEnum.Transferencia,
+                        -cantidad,
+                        campania,
+                        fecha,
+                        costo,
+                        monedaId,
+                        motivo);
+                    var entrada = await AgregarMovimientoAsync(
+                        producto,
+                        destino.Id,
+                        TipoMovimientoStockEnum.Transferencia,
+                        cantidad,
+                        campania,
+                        fecha,
+                        costo,
+                        monedaId,
+                        motivo);
 
-                var salida = await AgregarMovimientoAsync(
-                    producto,
-                    origen.Id,
-                    TipoMovimientoStockEnum.Transferencia,
-                    -cantidad,
-                    campania,
-                    fecha,
-                    costo,
-                    monedaId,
-                    motivo);
-                var entrada = await AgregarMovimientoAsync(
-                    producto,
-                    destino.Id,
-                    TipoMovimientoStockEnum.Transferencia,
-                    cantidad,
-                    campania,
-                    fecha,
-                    costo,
-                    monedaId,
-                    motivo);
-
-                await _unitOfWork.SaveAsync();
-
-                if (transaccion != null)
-                    await transaccion.CommitAsync();
-
-                return OperationResult<List<MovimientoStock>>.SuccessResult(new List<MovimientoStock> { salida, entrada });
+                    await _unitOfWork.SaveAsync();
+                    return OperationResult<List<MovimientoStock>>.SuccessResult(
+                        new List<MovimientoStock> { salida, entrada });
+                });
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al transferir stock del producto {IdProducto}", idProducto);
                 return OperationResult<List<MovimientoStock>>.Failure(
                     "No se pudo registrar la transferencia de stock.", "DATABASE_ERROR");
-            }
-            finally
-            {
-                if (transaccion != null)
-                    await transaccion.DisposeAsync();
             }
         }
 

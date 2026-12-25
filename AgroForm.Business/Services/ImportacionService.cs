@@ -27,110 +27,22 @@ namespace AgroForm.Business.Services
         private const string EstadoError = "Error";
         private const string EstadoCreada = "Creada";
 
-        // Serializa las confirmaciones por licencia+campaña dentro de esta
-        // instancia y libera las entradas cuando no quedan referencias.
-        // Deuda conocida: en multi-instancia se requiere un índice único o
-        // transacción en SQL para garantizar la idempotencia global.
-        private static readonly object ConfirmacionesSync = new();
-        private static readonly Dictionary<string, EntradaConfirmacion> ConfirmacionesEnCurso = new();
+        private const string PrefijoRecursoImportacion = "importacion:";
 
-        private sealed class EntradaConfirmacion
-        {
-            public SemaphoreSlim Semaforo { get; } = new(1, 1);
-            public int Referencias { get; set; }
-        }
-
-        private sealed class LiberadorConfirmacion : IDisposable
-        {
-            private readonly string _clave;
-            private readonly EntradaConfirmacion _entrada;
-
-            public LiberadorConfirmacion(string clave, EntradaConfirmacion entrada)
-            {
-                _clave = clave;
-                _entrada = entrada;
-            }
-
-            public void Dispose()
-            {
-                LiberarEntradaConfirmacion(_clave, _entrada, liberarSemaforo: true);
-            }
-        }
-
-        internal static int ConfirmacionesActivas
-        {
-            get
-            {
-                lock (ConfirmacionesSync)
-                    return ConfirmacionesEnCurso.Count;
-            }
-        }
+        // El semáforo por proceso vive en PlanLicenciaLock (fallback InMemory y
+        // serialización local). La idempotencia multi-instancia se garantiza con
+        // sp_getapplock sobre "importacion:{idLicencia}:{idCampania}" dentro de
+        // la transacción de confirmación.
+        internal static int ConfirmacionesActivas =>
+            PlanLicenciaLock.ContarRecursosActivos(PrefijoRecursoImportacion);
 
         internal static int ReferenciasConfirmacion(string clave)
-        {
-            lock (ConfirmacionesSync)
-            {
-                return ConfirmacionesEnCurso.TryGetValue(clave, out var entrada)
-                    ? entrada.Referencias
-                    : 0;
-            }
-        }
-
-        private static async Task<IDisposable> AdquirirLockConfirmacionAsync(string clave, CancellationToken cancellationToken)
-        {
-            EntradaConfirmacion entrada;
-
-            lock (ConfirmacionesSync)
-            {
-                if (!ConfirmacionesEnCurso.TryGetValue(clave, out var existente))
-                {
-                    existente = new EntradaConfirmacion();
-                    ConfirmacionesEnCurso[clave] = existente;
-                }
-
-                entrada = existente;
-                entrada.Referencias++;
-            }
-
-            try
-            {
-                await entrada.Semaforo.WaitAsync(cancellationToken);
-            }
-            catch
-            {
-                LiberarEntradaConfirmacion(clave, entrada, liberarSemaforo: false);
-                throw;
-            }
-
-            return new LiberadorConfirmacion(clave, entrada);
-        }
-
-        private static void LiberarEntradaConfirmacion(
-            string clave,
-            EntradaConfirmacion entrada,
-            bool liberarSemaforo)
-        {
-            if (liberarSemaforo)
-                entrada.Semaforo.Release();
-
-            var eliminar = false;
-            lock (ConfirmacionesSync)
-            {
-                entrada.Referencias--;
-                if (entrada.Referencias == 0)
-                {
-                    ConfirmacionesEnCurso.Remove(clave);
-                    eliminar = true;
-                }
-            }
-
-            if (eliminar)
-                entrada.Semaforo.Dispose();
-        }
+            => PlanLicenciaLock.ReferenciasRecurso(PrefijoRecursoImportacion + clave);
 
         private readonly IUnitOfWork _unitOfWork;
         private readonly ICampoService _campoService;
         private readonly ILoteService _loteService;
+        private readonly IPlanLicenciaService _planLicenciaService;
         private readonly IUserContext _userContext;
         private readonly ILogger<ImportacionService> _logger;
 
@@ -141,6 +53,7 @@ namespace AgroForm.Business.Services
             IUnitOfWork unitOfWork,
             ICampoService campoService,
             ILoteService loteService,
+            IPlanLicenciaService planLicenciaService,
             IUserContext userContext,
             IConfiguration configuration,
             ILogger<ImportacionService> logger)
@@ -148,6 +61,7 @@ namespace AgroForm.Business.Services
             _unitOfWork = unitOfWork;
             _campoService = campoService;
             _loteService = loteService;
+            _planLicenciaService = planLicenciaService;
             _userContext = userContext;
             _logger = logger;
 
@@ -195,6 +109,8 @@ namespace AgroForm.Business.Services
                     Filas = filas.Select(MapFila).ToList()
                 };
 
+                await AplicarProyeccionPlanAsync(preview, resultado);
+
                 return OperationResult<ImportacionPreviewDto>.SuccessResult(preview);
             }
             catch (Exception ex)
@@ -204,6 +120,142 @@ namespace AgroForm.Business.Services
                     "No se pudo analizar el archivo.", "DATABASE_ERROR");
             }
         }
+
+        /// <summary>
+        /// Proyecta el uso de campos/lotes/superficie contra los límites del
+        /// plan activo sin persistir ni bloquear la vista previa. La proyección
+        /// replica la creación de ConfirmarAsync: las filas con lote suman su
+        /// superficie y las filas sin lote sólo suman si son la primera fila
+        /// válida que crea el campo nuevo (las siguientes quedan omitidas al
+        /// confirmar). Si la consulta del plan falla, se degrada a una
+        /// proyección sin límites para no romper la vista previa; la
+        /// confirmación sigue validando el plan.
+        /// </summary>
+        private async Task AplicarProyeccionPlanAsync(
+            ImportacionPreviewDto preview,
+            PreparacionImportacion preparacion)
+        {
+            var (camposNuevos, lotesNuevos, hectareasNuevas) = CalcularNuevosImportacion(preparacion);
+            var info = await ObtenerInfoPlanParaPreviewAsync();
+
+            var camposActuales = info?.CamposActuales ?? 0;
+            var lotesActuales = info?.LotesActuales ?? 0;
+            var hectareasActuales = info?.HectareasActuales ?? 0m;
+            // En PlanLicenciaDto los Max* valen 0 cuando la entidad no tiene
+            // límite configurado (null en PlanLicencia); acá se expone null.
+            var maxCampos = info != null && info.MaxCampos > 0 ? info.MaxCampos : (int?)null;
+            var maxLotes = info != null && info.MaxLotes > 0 ? info.MaxLotes : (int?)null;
+            var maxHectareas = info != null && info.MaxHectareas > 0 ? info.MaxHectareas : (decimal?)null;
+
+            var uso = new UsoProyectadoImportacionDto
+            {
+                CamposActuales = camposActuales,
+                CamposNuevos = camposNuevos,
+                CamposProyectados = camposActuales + camposNuevos,
+                MaxCampos = maxCampos,
+                LotesActuales = lotesActuales,
+                LotesNuevos = lotesNuevos,
+                LotesProyectados = lotesActuales + lotesNuevos,
+                MaxLotes = maxLotes,
+                HectareasActuales = hectareasActuales,
+                HectareasNuevas = hectareasNuevas,
+                HectareasProyectadas = Math.Round(
+                    hectareasActuales + hectareasNuevas, 2, MidpointRounding.AwayFromZero),
+                MaxHectareas = maxHectareas,
+                EsPlanGratuito = info?.EsPlanGratuito ?? false,
+                PlanNombre = info?.PlanNombre
+            };
+
+            preview.PlanCodigo = info?.PlanCodigo;
+            preview.UsoProyectado = uso;
+
+            var excedidos = new List<string>();
+            if (maxCampos.HasValue && uso.CamposProyectados > maxCampos.Value)
+                excedidos.Add(
+                    $"campos {uso.CamposProyectados.ToString(CultureInfo.InvariantCulture)}/{maxCampos.Value.ToString(CultureInfo.InvariantCulture)}");
+            if (maxLotes.HasValue && uso.LotesProyectados > maxLotes.Value)
+                excedidos.Add(
+                    $"lotes {uso.LotesProyectados.ToString(CultureInfo.InvariantCulture)}/{maxLotes.Value.ToString(CultureInfo.InvariantCulture)}");
+            if (maxHectareas.HasValue && uso.HectareasProyectadas > maxHectareas.Value)
+                excedidos.Add(
+                    $"superficie {FormatearHectareas(uso.HectareasProyectadas)}/{FormatearHectareas(maxHectareas.Value)} ha");
+
+            preview.ExcedeLimites = excedidos.Count > 0;
+            preview.AdvertenciaPlan = excedidos.Count == 0
+                ? null
+                : ConstruirAdvertenciaPlan(info!, excedidos);
+        }
+
+        private static (int CamposNuevos, int LotesNuevos, decimal HectareasNuevas) CalcularNuevosImportacion(
+            PreparacionImportacion preparacion)
+        {
+            var camposNuevos = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var lotesNuevos = 0;
+            var hectareasNuevas = 0m;
+
+            foreach (var fila in preparacion.Resultado.Filas)
+            {
+                if (fila.Estado != EstadoValida)
+                    continue;
+
+                var nombreCampo = fila.CampoNombre!.Trim();
+                var nombreLote = fila.LoteNombre!.Trim();
+
+                var campoCreadoAhora = !preparacion.CamposExistentes.ContainsKey(nombreCampo)
+                    && camposNuevos.Add(nombreCampo);
+
+                if (nombreLote.Length == 0)
+                {
+                    if (campoCreadoAhora)
+                        hectareasNuevas += fila.SuperficieHectareas ?? 0m;
+                    continue;
+                }
+
+                lotesNuevos++;
+                hectareasNuevas += fila.SuperficieHectareas ?? 0m;
+            }
+
+            return (
+                camposNuevos.Count,
+                lotesNuevos,
+                Math.Round(hectareasNuevas, 2, MidpointRounding.AwayFromZero));
+        }
+
+        private async Task<PlanLicenciaDto?> ObtenerInfoPlanParaPreviewAsync()
+        {
+            try
+            {
+                var info = await _planLicenciaService.ObtenerInfoPlanAsync();
+                if (info.Success)
+                    return info.Data;
+
+                _logger.LogWarning(
+                    "No se pudo obtener el plan para la vista previa de importación ({ErrorCode}): {ErrorMessage}",
+                    info.ErrorCode,
+                    info.ErrorMessage);
+                return null;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "No se pudo obtener el plan para la vista previa de importación");
+                return null;
+            }
+        }
+
+        private static string ConstruirAdvertenciaPlan(PlanLicenciaDto info, List<string> excedidos)
+        {
+            var nombrePlan = info.PlanNombre?.Trim();
+            if (string.IsNullOrWhiteSpace(nombrePlan))
+                nombrePlan = info.PlanCodigo?.Trim();
+            if (string.IsNullOrWhiteSpace(nombrePlan))
+                nombrePlan = "actual";
+
+            return $"El archivo supera los límites de tu plan {nombrePlan}: {string.Join(", ", excedidos)}. " +
+                   "Podés previsualizar, pero al confirmar las filas que excedan el plan serán rechazadas.";
+        }
+
+        private static string FormatearHectareas(decimal valor)
+            => valor.ToString("0.##", CultureInfo.GetCultureInfo("es-AR"));
 
         public async Task<OperationResult<ImportacionResumenDto>> ConfirmarAsync(
             string nombreArchivo,
@@ -227,9 +279,12 @@ namespace AgroForm.Business.Services
                 }
 
                 var claveLock = $"{_userContext.IdLicencia.Value}:{idCampania.Value}";
-                using var liberador = await AdquirirLockConfirmacionAsync(claveLock, cancellationToken);
-                return await ConfirmarBloqueadoAsync(
-                    nombreArchivo, contenido, campoPorDefecto, cancellationToken);
+                await using var bloqueo = await PlanLicenciaLock.AdquirirRecursoAsync(
+                    _unitOfWork, PrefijoRecursoImportacion + claveLock, cancellationToken);
+                return await bloqueo.EjecutarAsync(
+                    () => ConfirmarBloqueadoAsync(
+                        nombreArchivo, contenido, campoPorDefecto, cancellationToken),
+                    cancellationToken);
             }
             catch (Exception ex)
             {
@@ -353,7 +408,13 @@ namespace AgroForm.Business.Services
                     {
                         DesprenderEntidad(campoCreado);
                         DesprenderEntidad(loteCreado);
-                        await CompensarFilaAsync(campoCreadoEnFila, null);
+                        var compensada = await CompensarFilaAsync(campoCreadoEnFila, null);
+                        if (!compensada)
+                        {
+                            throw new InvalidOperationException(
+                                $"No se pudo compensar la importación de la fila {fila.NumeroFila}.");
+                        }
+
                         dto.Estado = EstadoError;
                         dto.Mensaje = resultadoLote.ErrorMessage;
                         dto.CampoId = null;
@@ -395,18 +456,14 @@ namespace AgroForm.Business.Services
                         ? "Lote creado con geometría."
                         : "Lote creado.";
                 }
-                catch (Exception ex)
+                catch (Exception ex) when (ex is not OperationCanceledException)
                 {
                     _logger.LogError(ex, "Error al importar la fila {NumeroFila}", fila.NumeroFila);
                     DesprenderEntidad(campoCreado);
                     DesprenderEntidad(loteCreado);
                     DesprenderEntidad(geometriaCreada);
                     await CompensarFilaAsync(campoCreadoEnFila, loteCreadoEnFila);
-                    dto.Estado = EstadoError;
-                    dto.Mensaje = "No se pudo crear el registro.";
-                    dto.CampoId = null;
-                    dto.LoteId = null;
-                    resumen.Errores++;
+                    throw;
                 }
                 finally
                 {
@@ -419,7 +476,7 @@ namespace AgroForm.Business.Services
             return OperationResult<ImportacionResumenDto>.SuccessResult(resumen);
         }
 
-        private async Task CompensarFilaAsync(int? idCampo, int? idLote)
+        private async Task<bool> CompensarFilaAsync(int? idCampo, int? idLote)
         {
             var entidadesEliminadas = new List<object>();
 
@@ -455,10 +512,13 @@ namespace AgroForm.Business.Services
 
                 if (huboCambios)
                     await _unitOfWork.SaveAsync();
+
+                return true;
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al compensar la importación de una fila");
+                return false;
             }
             finally
             {

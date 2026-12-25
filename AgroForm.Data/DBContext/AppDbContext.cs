@@ -79,6 +79,7 @@ namespace AgroForm.Data.DBContext
         public DbSet<Gasto> Gastos { get; set; }
         public DbSet<PrecioGrano> PreciosGrano { get; set; }
         public DbSet<OperacionIdempotente> OperacionesIdempotentes { get; set; }
+        public DbSet<AdjuntoOperacion> AdjuntosOperacion { get; set; }
         public DbSet<MarcaAsesor> MarcasAsesor { get; set; }
         public DbSet<ReporteCompartido> ReportesCompartidos { get; set; }
 
@@ -130,6 +131,29 @@ namespace AgroForm.Data.DBContext
                     .HasDatabaseName("UX_ApiKeysLicencia_Prefijo");
                 entity.HasIndex(e => e.IdLicencia)
                     .HasDatabaseName("IX_ApiKeysLicencia_IdLicencia");
+
+                entity.HasOne<Licencia>()
+                    .WithMany()
+                    .HasForeignKey(e => e.IdLicencia)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            // Foto opcional por operación offline (labor o gasto). La unicidad
+            // por licencia/tipo/entidad garantiza una sola foto por operación.
+            modelBuilder.Entity<AdjuntoOperacion>(entity =>
+            {
+                entity.ToTable("AdjuntoOperacion");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.TipoEntidad).IsRequired().HasMaxLength(20);
+                entity.Property(e => e.NombreArchivo).IsRequired().HasMaxLength(255);
+                entity.Property(e => e.ContentType).IsRequired().HasMaxLength(100);
+                entity.Property(e => e.Contenido).IsRequired().HasColumnType("varbinary(max)");
+
+                entity.HasIndex(e => new { e.IdLicencia, e.TipoEntidad, e.IdEntidad })
+                    .IsUnique()
+                    .HasDatabaseName("UX_AdjuntoOperacion_IdLicencia_TipoEntidad_IdEntidad");
+                entity.HasIndex(e => e.IdLicencia)
+                    .HasDatabaseName("IX_AdjuntoOperacion_IdLicencia");
 
                 entity.HasOne<Licencia>()
                     .WithMany()

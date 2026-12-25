@@ -364,7 +364,7 @@ public class Program
             builder.Services.AddHostedService<SuscripcionVigenciaBackgroundService>();
             builder.Services.AddScoped<IUserContext, UserContext>();
             builder.Services.AddTransient(typeof(IGenericRepository<>), typeof(GenericRepository<>));
-            builder.Services.AddApplicationServices();
+            builder.Services.AddApplicationServices(builder.Configuration);
 
             // Cliente HTTP de Mercado Pago Suscripciones (typed HttpClient; la
             // clase no termina en Service para no colisionar con la convención).

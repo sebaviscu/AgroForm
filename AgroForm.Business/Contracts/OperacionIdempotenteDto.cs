@@ -13,5 +13,6 @@ namespace AgroForm.Business.Contracts
     {
         public bool YaSincronizada { get; set; }
         public T Data { get; set; } = default!;
+        public int? IdResultado { get; set; }
     }
 }

@@ -37,14 +37,14 @@ namespace AgroForm.Business.Services
 
         private static OperationResult<string> ValidarTipo(string? tipo)
         {
-            if (tipo != TiposOperacionIdempotente.Labor && tipo != TiposOperacionIdempotente.Gasto)
+            if (!TiposOperacionIdempotente.EsValido(tipo))
             {
                 return OperationResult<string>.Failure(
                     "El tipo de operación idempotente no es válido.",
                     "VALIDATION_ERROR");
             }
 
-            return OperationResult<string>.SuccessResult(tipo);
+            return OperationResult<string>.SuccessResult(tipo!);
         }
 
         public async Task<OperationResult<OperacionIdempotenteDto?>> BuscarAsync(string clave, string tipo)
@@ -157,12 +157,18 @@ namespace AgroForm.Business.Services
 
                     var existente = await GetQuery()
                         .AsNoTracking()
-                        .AnyAsync(o => o.Tipo == tipo && o.ClaveIdempotencia == claveLimpia, cancellationToken);
+                        .Where(o => o.Tipo == tipo && o.ClaveIdempotencia == claveLimpia)
+                        .Select(o => new { o.IdResultado })
+                        .FirstOrDefaultAsync(cancellationToken);
 
-                    if (existente)
+                    if (existente != null)
                     {
                         return OperationResult<IdempotenciaResultado<T>>.SuccessResult(
-                            new IdempotenciaResultado<T> { YaSincronizada = true });
+                            new IdempotenciaResultado<T>
+                            {
+                                YaSincronizada = true,
+                                IdResultado = existente.IdResultado
+                            });
                     }
 
                     await using var transaccion = context.Database.IsRelational()
@@ -190,8 +196,17 @@ namespace AgroForm.Business.Services
                             // Otra transacción ganó la carrera por la misma
                             // (licencia, tipo, clave): no se crea la entidad.
                             await RevertirReclamoAsync(0, transaccion, cancellationToken);
+                            var idResultadoExistente = await GetQuery()
+                                .AsNoTracking()
+                                .Where(o => o.Tipo == tipo && o.ClaveIdempotencia == claveLimpia)
+                                .Select(o => o.IdResultado)
+                                .FirstOrDefaultAsync(cancellationToken);
                             return OperationResult<IdempotenciaResultado<T>>.SuccessResult(
-                                new IdempotenciaResultado<T> { YaSincronizada = true });
+                                new IdempotenciaResultado<T>
+                                {
+                                    YaSincronizada = true,
+                                    IdResultado = idResultadoExistente
+                                });
                         }
 
                         var operacionResultado = await operacion();
@@ -213,7 +228,11 @@ namespace AgroForm.Business.Services
                             await transaccion.CommitAsync(cancellationToken);
 
                         return OperationResult<IdempotenciaResultado<T>>.SuccessResult(
-                            new IdempotenciaResultado<T> { Data = operacionResultado.Data });
+                            new IdempotenciaResultado<T>
+                            {
+                                Data = operacionResultado.Data,
+                                IdResultado = idResultado
+                            });
                     }
                     catch
                     {

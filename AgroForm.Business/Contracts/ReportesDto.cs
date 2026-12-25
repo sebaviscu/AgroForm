@@ -32,9 +32,23 @@ namespace AgroForm.Business.Contracts
         public decimal? CostoPorHaARS { get; set; }
         public decimal? CostoPorHaUSD { get; set; }
 
-        // Margen bruto (estimado)
+        // Ingreso y margen bruto (estimado con precio de grano configurado)
+        public decimal? IngresoEstimadoARS { get; set; }
+        public decimal? IngresoEstimadoUSD { get; set; }
         public decimal? MargenBrutoARS { get; set; }
         public decimal? MargenBrutoUSD { get; set; }
+
+        /// <summary>
+        /// Indica si el margen bruto pudo calcularse (hay cosecha con rendimiento,
+        /// superficie y precio de grano configurado para la campaña y cultivo).
+        /// </summary>
+        public bool MargenDisponible { get; set; }
+
+        /// <summary>
+        /// Motivo legible cuando no hay margen disponible (sin cosecha con
+        /// rendimiento o sin precio de grano configurado para la campaña/cultivo).
+        /// </summary>
+        public string? MensajeMargen { get; set; }
 
         // Cantidad de labores
         public int CantidadLabores { get; set; }

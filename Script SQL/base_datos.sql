@@ -29,6 +29,8 @@ CREATE TABLE PlanesLicencia (
     MaxCampanias INT NULL,
     MaxPdfPorCampania INT NULL,
     PermiteMarcaAsesor BIT NOT NULL DEFAULT 0,
+    PermiteSatelite BIT NOT NULL DEFAULT 0,
+    PermiteIA BIT NOT NULL DEFAULT 0,
     Activo BIT NOT NULL DEFAULT 1,
     Orden INT NOT NULL DEFAULT 0,
     MercadoPagoPreapprovalPlanId NVARCHAR(100) NULL,
@@ -1038,6 +1040,31 @@ CREATE TABLE ApiKeysLicencia (
 CREATE UNIQUE INDEX UX_ApiKeysLicencia_Prefijo ON ApiKeysLicencia (Prefijo);
 CREATE INDEX IX_ApiKeysLicencia_IdLicencia ON ApiKeysLicencia (IdLicencia);
 
+-- ============================================
+-- TABLA: AdjuntoOperacion (foto opcional por operación offline, 1 por operación)
+-- ============================================
+CREATE TABLE AdjuntoOperacion (
+    Id INT IDENTITY(1,1) PRIMARY KEY,
+    IdLicencia INT NOT NULL,
+    TipoEntidad NVARCHAR(20) NOT NULL,
+    IdEntidad INT NOT NULL,
+    NombreArchivo NVARCHAR(255) NOT NULL,
+    ContentType NVARCHAR(100) NOT NULL,
+    TamanoBytes INT NOT NULL,
+    Contenido VARBINARY(MAX) NOT NULL,
+    RegistrationDate DATETIME NULL,
+    RegistrationUser NVARCHAR(150) NULL,
+    ModificationDate DATETIME NULL,
+    ModificationUser NVARCHAR(150) NULL,
+
+    CONSTRAINT FK_AdjuntoOperacion_Licencias FOREIGN KEY (IdLicencia)
+        REFERENCES Licencias(Id) ON DELETE CASCADE
+);
+
+CREATE UNIQUE INDEX UX_AdjuntoOperacion_IdLicencia_TipoEntidad_IdEntidad
+    ON AdjuntoOperacion (IdLicencia, TipoEntidad, IdEntidad);
+CREATE INDEX IX_AdjuntoOperacion_IdLicencia ON AdjuntoOperacion (IdLicencia);
+
 GO
 
 
@@ -1480,20 +1507,20 @@ CREATE INDEX IX_AuditoriaAdmin_Fecha ON AuditoriaAdmin(Fecha);
 -- ============================================
 IF NOT EXISTS (SELECT 1 FROM PlanesLicencia WHERE Codigo = N'Gratuito')
     INSERT INTO PlanesLicencia (Codigo, Nombre, Descripcion, PrecioMensual, PeriodicidadMeses, DiasPrueba,
-        MaxCampos, MaxHectareas, MaxLotes, MaxUsuarios, MaxCampanias, MaxPdfPorCampania, PermiteMarcaAsesor, Activo, Orden)
+        MaxCampos, MaxHectareas, MaxLotes, MaxUsuarios, MaxCampanias, MaxPdfPorCampania, PermiteMarcaAsesor, PermiteSatelite, PermiteIA, Activo, Orden)
     VALUES (N'Gratuito', N'Gratuito', N'Plan gratuito Campo Único: 1 campo, hasta 200 ha, 10 lotes, 1 usuario y 1 campaña.',
-        0, 1, 0, 1, 200, 10, 1, 1, 1, 0, 1, 1);
+        0, 1, 0, 1, 200, 10, 1, 1, 1, 0, 0, 0, 1, 1);
 
 IF NOT EXISTS (SELECT 1 FROM PlanesLicencia WHERE Codigo = N'Premium')
     INSERT INTO PlanesLicencia (Codigo, Nombre, Descripcion, PrecioMensual, PeriodicidadMeses, DiasPrueba,
-        MaxCampos, MaxHectareas, MaxLotes, MaxUsuarios, MaxCampanias, MaxPdfPorCampania, PermiteMarcaAsesor, Activo, Orden)
+        MaxCampos, MaxHectareas, MaxLotes, MaxUsuarios, MaxCampanias, MaxPdfPorCampania, PermiteMarcaAsesor, PermiteSatelite, PermiteIA, Activo, Orden)
     VALUES (N'Premium', N'Premium', N'Plan Premium para productores: sin límites del plan gratuito y marca del asesor.',
-        29900, 1, 30, NULL, NULL, NULL, NULL, NULL, NULL, 1, 1, 2);
+        29900, 1, 30, NULL, NULL, NULL, NULL, NULL, NULL, 1, 1, 1, 1, 2);
 
 IF NOT EXISTS (SELECT 1 FROM PlanesLicencia WHERE Codigo = N'AsesorEmpresa')
     INSERT INTO PlanesLicencia (Codigo, Nombre, Descripcion, PrecioMensual, PeriodicidadMeses, DiasPrueba,
-        MaxCampos, MaxHectareas, MaxLotes, MaxUsuarios, MaxCampanias, MaxPdfPorCampania, PermiteMarcaAsesor, Activo, Orden)
+        MaxCampos, MaxHectareas, MaxLotes, MaxUsuarios, MaxCampanias, MaxPdfPorCampania, PermiteMarcaAsesor, PermiteSatelite, PermiteIA, Activo, Orden)
     VALUES (N'AsesorEmpresa', N'Asesor/Empresa', N'Plan Asesor/Empresa para agronomías, asesores y equipos.',
-        59900, 1, 30, NULL, NULL, NULL, NULL, NULL, NULL, 1, 1, 3);
+        59900, 1, 30, NULL, NULL, NULL, NULL, NULL, NULL, 1, 1, 1, 1, 3);
 GO
 

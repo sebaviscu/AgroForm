@@ -30,6 +30,8 @@ namespace AgroForm.Tests.Services
             int? maxCampanias = 1,
             int? maxPdf = 1,
             bool permiteMarca = false,
+            bool permiteSatelite = false,
+            bool permiteIA = false,
             bool activo = true)
             => new()
             {
@@ -47,6 +49,8 @@ namespace AgroForm.Tests.Services
                 MaxCampanias = maxCampanias,
                 MaxPdfPorCampania = maxPdf,
                 PermiteMarcaAsesor = permiteMarca,
+                PermiteSatelite = permiteSatelite,
+                PermiteIA = permiteIA,
                 Activo = activo,
                 Orden = id
             };
@@ -83,6 +87,59 @@ namespace AgroForm.Tests.Services
             Assert.Equal(8, result.Data.MaxCampanias);
             Assert.Equal(20, result.Data.MaxPdfPorCampania);
             Assert.True(result.Data.PermiteMarcaAsesor);
+        }
+
+        [Fact]
+        public async Task ObtenerInfoPlanAsync_ExponeFlagsSateliteEIA()
+        {
+            await SembrarLicenciaConPlanAsync(Plan(
+                codigo: PlanLicencia.CodigoPremium, nombre: "Premium", precio: 29900,
+                permiteMarca: true, permiteSatelite: true, permiteIA: true));
+
+            var result = await _service.ObtenerInfoPlanAsync();
+
+            Assert.True(result.Success);
+            Assert.True(result.Data!.PermiteSatelite);
+            Assert.True(result.Data.PermiteIA);
+        }
+
+        [Fact]
+        public async Task Planes_AltaYEdicion_GuardanFlagsSateliteEIAYAuditan()
+        {
+            var creado = await _service.CreatePlanAsync(Plan(
+                id: 0, codigo: "SateliteIA", nombre: "Satelite IA", precio: 1000,
+                permiteSatelite: true, permiteIA: true));
+
+            Assert.True(creado.Success, creado.ErrorMessage);
+            Assert.True(creado.Data!.PermiteSatelite);
+            Assert.True(creado.Data.PermiteIA);
+            var auditoriaAlta = await DbContext.AuditoriasAdmin.AsNoTracking()
+                .OrderByDescending(a => a.Id).FirstAsync();
+            Assert.Contains("satelite=True", auditoriaAlta.Detalle);
+            Assert.Contains("ia=True", auditoriaAlta.Detalle);
+
+            var actualizado = await _service.UpdatePlanAsync(new PlanLicencia
+            {
+                Id = creado.Data.Id,
+                Nombre = "Satelite IA editado",
+                PrecioMensual = 2000,
+                PermiteSatelite = false,
+                PermiteIA = true,
+                Activo = true
+            });
+
+            Assert.True(actualizado.Success, actualizado.ErrorMessage);
+            Assert.False(actualizado.Data!.PermiteSatelite);
+            Assert.True(actualizado.Data.PermiteIA);
+            DbContext.ChangeTracker.Clear();
+            var guardado = await DbContext.PlanesLicencia.AsNoTracking()
+                .SingleAsync(p => p.Id == creado.Data.Id);
+            Assert.False(guardado.PermiteSatelite);
+            Assert.True(guardado.PermiteIA);
+            var auditoriaEdicion = await DbContext.AuditoriasAdmin.AsNoTracking()
+                .OrderByDescending(a => a.Id).FirstAsync();
+            Assert.Contains("satelite=False", auditoriaEdicion.Detalle);
+            Assert.Contains("ia=True", auditoriaEdicion.Detalle);
         }
 
         [Fact]

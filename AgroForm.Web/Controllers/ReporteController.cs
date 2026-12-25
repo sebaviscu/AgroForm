@@ -21,6 +21,7 @@ public class ReporteController : Controller
     private readonly ICultivoService _cultivoService;
     private readonly ILoteService _loteService;
     private readonly ICatalogoService _catalogoService;
+    private readonly IPlanLicenciaService _planLicenciaService;
 
     public ReporteController(
         ILogger<ReporteController> logger,
@@ -30,7 +31,8 @@ public class ReporteController : Controller
         ICampaniaService campaniaService,
         ICultivoService cultivoService,
         ILoteService loteService,
-        ICatalogoService catalogoService)
+        ICatalogoService catalogoService,
+        IPlanLicenciaService planLicenciaService)
     {
         _logger = logger;
         _cierreCampaniaService = cierreCampaniaService;
@@ -40,12 +42,15 @@ public class ReporteController : Controller
         _cultivoService = cultivoService;
         _loteService = loteService;
         _catalogoService = catalogoService;
+        _planLicenciaService = planLicenciaService;
     }
 
     [HttpGet("[action]")]
     public async Task<IActionResult> Campo()
     {
         var campos = await _campoService.GetAllAsync();
+        var info = await _planLicenciaService.ObtenerInfoPlanAsync();
+        ViewBag.PermiteSatelite = info.Success && info.Data != null && info.Data.PermiteSatelite;
         return View();
     }
 

@@ -478,6 +478,8 @@ BEGIN
         MaxCampanias INT NULL,
         MaxPdfPorCampania INT NULL,
         PermiteMarcaAsesor BIT NOT NULL DEFAULT 0,
+        PermiteSatelite BIT NOT NULL DEFAULT 0,
+        PermiteIA BIT NOT NULL DEFAULT 0,
         Activo BIT NOT NULL DEFAULT 1,
         Orden INT NOT NULL DEFAULT 0,
         MercadoPagoPreapprovalPlanId NVARCHAR(100) NULL,
@@ -492,6 +494,26 @@ GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_PlanesLicencia_Codigo' AND object_id = OBJECT_ID(N'dbo.PlanesLicencia'))
    AND OBJECT_ID(N'dbo.PlanesLicencia', N'U') IS NOT NULL
     CREATE UNIQUE INDEX UX_PlanesLicencia_Codigo ON dbo.PlanesLicencia(Codigo);
+GO
+
+/* 14.1 Flags de capacidades de plan (satélite/IA): columnas idempotentes + backfill.
+   Si la columna ya existe no se tocan valores personalizados desde SuperAdmin. */
+IF OBJECT_ID(N'dbo.PlanesLicencia', N'U') IS NOT NULL
+   AND COL_LENGTH('dbo.PlanesLicencia', 'PermiteSatelite') IS NULL
+BEGIN
+    ALTER TABLE dbo.PlanesLicencia ADD PermiteSatelite BIT NOT NULL CONSTRAINT DF_PlanesLicencia_PermiteSatelite DEFAULT 0;
+    EXEC(N'UPDATE dbo.PlanesLicencia SET PermiteSatelite = 1 WHERE Codigo IN (N''Premium'', N''AsesorEmpresa'');');
+    EXEC(N'UPDATE dbo.PlanesLicencia SET PermiteSatelite = 0 WHERE Codigo = N''Gratuito'';');
+END
+GO
+
+IF OBJECT_ID(N'dbo.PlanesLicencia', N'U') IS NOT NULL
+   AND COL_LENGTH('dbo.PlanesLicencia', 'PermiteIA') IS NULL
+BEGIN
+    ALTER TABLE dbo.PlanesLicencia ADD PermiteIA BIT NOT NULL CONSTRAINT DF_PlanesLicencia_PermiteIA DEFAULT 0;
+    EXEC(N'UPDATE dbo.PlanesLicencia SET PermiteIA = 1 WHERE Codigo IN (N''Premium'', N''AsesorEmpresa'');');
+    EXEC(N'UPDATE dbo.PlanesLicencia SET PermiteIA = 0 WHERE Codigo = N''Gratuito'';');
+END
 GO
 
 IF COL_LENGTH('dbo.Licencias', 'IdPlan') IS NULL
@@ -633,21 +655,21 @@ IF OBJECT_ID(N'dbo.PlanesLicencia', N'U') IS NOT NULL
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM dbo.PlanesLicencia WHERE Codigo = N'Gratuito')
         INSERT INTO dbo.PlanesLicencia (Codigo, Nombre, Descripcion, PrecioMensual, PeriodicidadMeses, DiasPrueba,
-            MaxCampos, MaxHectareas, MaxLotes, MaxUsuarios, MaxCampanias, MaxPdfPorCampania, PermiteMarcaAsesor, Activo, Orden)
+            MaxCampos, MaxHectareas, MaxLotes, MaxUsuarios, MaxCampanias, MaxPdfPorCampania, PermiteMarcaAsesor, PermiteSatelite, PermiteIA, Activo, Orden)
         VALUES (N'Gratuito', N'Gratuito', N'Plan gratuito Campo Único: 1 campo, hasta 200 ha, 10 lotes, 1 usuario y 1 campaña.',
-            0, 1, 0, 1, 200, 10, 1, 1, 1, 0, 1, 1);
+            0, 1, 0, 1, 200, 10, 1, 1, 1, 0, 0, 0, 1, 1);
 
     IF NOT EXISTS (SELECT 1 FROM dbo.PlanesLicencia WHERE Codigo = N'Premium')
         INSERT INTO dbo.PlanesLicencia (Codigo, Nombre, Descripcion, PrecioMensual, PeriodicidadMeses, DiasPrueba,
-            MaxCampos, MaxHectareas, MaxLotes, MaxUsuarios, MaxCampanias, MaxPdfPorCampania, PermiteMarcaAsesor, Activo, Orden)
+            MaxCampos, MaxHectareas, MaxLotes, MaxUsuarios, MaxCampanias, MaxPdfPorCampania, PermiteMarcaAsesor, PermiteSatelite, PermiteIA, Activo, Orden)
         VALUES (N'Premium', N'Premium', N'Plan Premium para productores: sin límites del plan gratuito y marca del asesor.',
-            29900, 1, 30, NULL, NULL, NULL, NULL, NULL, NULL, 1, 1, 2);
+            29900, 1, 30, NULL, NULL, NULL, NULL, NULL, NULL, 1, 1, 1, 1, 2);
 
     IF NOT EXISTS (SELECT 1 FROM dbo.PlanesLicencia WHERE Codigo = N'AsesorEmpresa')
         INSERT INTO dbo.PlanesLicencia (Codigo, Nombre, Descripcion, PrecioMensual, PeriodicidadMeses, DiasPrueba,
-            MaxCampos, MaxHectareas, MaxLotes, MaxUsuarios, MaxCampanias, MaxPdfPorCampania, PermiteMarcaAsesor, Activo, Orden)
+            MaxCampos, MaxHectareas, MaxLotes, MaxUsuarios, MaxCampanias, MaxPdfPorCampania, PermiteMarcaAsesor, PermiteSatelite, PermiteIA, Activo, Orden)
         VALUES (N'AsesorEmpresa', N'Asesor/Empresa', N'Plan Asesor/Empresa para agronomías, asesores y equipos.',
-            59900, 1, 30, NULL, NULL, NULL, NULL, NULL, NULL, 1, 1, 3);
+            59900, 1, 30, NULL, NULL, NULL, NULL, NULL, NULL, 1, 1, 1, 1, 3);
 
     /* Backfill: licencias gratuitas existentes apuntan al plan Gratuito. */
     UPDATE l
@@ -1110,5 +1132,41 @@ IF OBJECT_ID(N'dbo.AuditoriaAdmin', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 F
 GO
 IF OBJECT_ID(N'dbo.AuditoriaAdmin', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_AuditoriaAdmin_Fecha' AND object_id = OBJECT_ID(N'dbo.AuditoriaAdmin'))
     CREATE INDEX IX_AuditoriaAdmin_Fecha ON dbo.AuditoriaAdmin(Fecha);
+GO
+
+/* Ola 3: fotos opcionales por operación offline (AdjuntoOperacion).
+   Tabla nueva: no requiere backfill y tolera reaplicaciones. */
+IF OBJECT_ID(N'dbo.AdjuntoOperacion', N'U') IS NULL
+   AND OBJECT_ID(N'dbo.Licencias', N'U') IS NOT NULL
+BEGIN
+    CREATE TABLE dbo.AdjuntoOperacion (
+        Id INT IDENTITY(1,1) PRIMARY KEY,
+        IdLicencia INT NOT NULL,
+        TipoEntidad NVARCHAR(20) NOT NULL,
+        IdEntidad INT NOT NULL,
+        NombreArchivo NVARCHAR(255) NOT NULL,
+        ContentType NVARCHAR(100) NOT NULL,
+        TamanoBytes INT NOT NULL,
+        Contenido VARBINARY(MAX) NOT NULL,
+        RegistrationDate DATETIME NULL,
+        RegistrationUser NVARCHAR(150) NULL,
+        ModificationDate DATETIME NULL,
+        ModificationUser NVARCHAR(150) NULL,
+
+        CONSTRAINT FK_AdjuntoOperacion_Licencias FOREIGN KEY (IdLicencia)
+            REFERENCES dbo.Licencias(Id) ON DELETE CASCADE
+    );
+END
+GO
+
+IF OBJECT_ID(N'dbo.AdjuntoOperacion', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_AdjuntoOperacion_IdLicencia_TipoEntidad_IdEntidad' AND object_id = OBJECT_ID(N'dbo.AdjuntoOperacion'))
+    CREATE UNIQUE INDEX UX_AdjuntoOperacion_IdLicencia_TipoEntidad_IdEntidad
+        ON dbo.AdjuntoOperacion(IdLicencia, TipoEntidad, IdEntidad);
+GO
+
+IF OBJECT_ID(N'dbo.AdjuntoOperacion', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_AdjuntoOperacion_IdLicencia' AND object_id = OBJECT_ID(N'dbo.AdjuntoOperacion'))
+    CREATE INDEX IX_AdjuntoOperacion_IdLicencia ON dbo.AdjuntoOperacion(IdLicencia);
 GO
 

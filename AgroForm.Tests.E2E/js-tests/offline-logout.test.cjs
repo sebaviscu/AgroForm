@@ -486,4 +486,22 @@ describe('layout.js: identidad offline al cargar páginas autenticadas', () => {
     assert.match(vista, /data-licencia-id="@UserContext\.IdLicencia"/);
     assert.match(vista, /data-campania-id="@UserContext\.IdCampaña"/);
   });
+
+  it('logout borra también adjuntos offline guardados en localStorage y elimina la base IndexedDB completa', async () => {
+    const entorno = crearEntornoLogout({
+      localStorageInicial: {
+        'agroform-offline.adjunto.clave-1': 'data:image/jpeg;base64,AAAA'
+      }
+    });
+    entorno.state.formHandlers.submit({
+      preventDefault() {
+        entorno.state.preventDefault += 1;
+      }
+    });
+    await flush();
+    assert.equal(entorno.localStorage._datos.has('agroform-offline.adjunto.clave-1'), false);
+    assert.equal(entorno.localStorage._datos.has('otra.clave'), true);
+    assert.deepEqual(entorno.state.dbBorradas, ['agroform-offline']);
+    assert.equal(entorno.state.formSubmit, 1);
+  });
 });

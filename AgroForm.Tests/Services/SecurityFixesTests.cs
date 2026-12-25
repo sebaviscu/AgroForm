@@ -223,7 +223,8 @@ namespace AgroForm.Tests.Services
                 Mock.Of<ICampaniaService>(),
                 Mock.Of<ICultivoService>(),
                 Mock.Of<ILoteService>(),
-                Mock.Of<ICatalogoService>()
+                Mock.Of<ICatalogoService>(),
+                Mock.Of<IPlanLicenciaService>()
             );
 
             var result = await controller.Aplicaciones();

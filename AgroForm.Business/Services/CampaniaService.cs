@@ -33,49 +33,54 @@ namespace AgroForm.Business.Services
 
             try
             {
-                using var _ = await PlanLicenciaLock.AdquirirAsync(_userContext.IdLicencia.GetValueOrDefault());
+                await using var bloqueo = await PlanLicenciaLock.AdquirirAsync(
+                    _unitOfWork, _userContext.IdLicencia.GetValueOrDefault());
 
-                var validationResult = await ValidateAsync(entity);
-                if (!validationResult.Success)
-                    return OperationResult<Campania>.Failure(validationResult.ErrorMessage);
-
-                var validacionCampaniaPlan = await _planLicenciaService.ValidarCreacionCampaniaAsync(entity);
-                if (!validacionCampaniaPlan.Success)
+                return await bloqueo.EjecutarAsync(async () =>
                 {
-                    return OperationResult<Campania>.Failure(
-                        validacionCampaniaPlan.ErrorMessage, validacionCampaniaPlan.ErrorCode);
-                }
+                    entity.Id = 0;
 
-                var lotesAnidados = entity.Lotes?.ToList() ?? new List<Lote>();
-                if (lotesAnidados.Count > 0)
-                {
-                    var validacionCampos = await _planLicenciaService.ValidarCamposDeLotesAsync(lotesAnidados);
-                    if (!validacionCampos.Success)
+                    var validationResult = await ValidateAsync(entity);
+                    if (!validationResult.Success)
+                        return OperationResult<Campania>.Failure(validationResult.ErrorMessage);
+
+                    var validacionCampaniaPlan = await _planLicenciaService.ValidarCreacionCampaniaAsync(entity);
+                    if (!validacionCampaniaPlan.Success)
                     {
                         return OperationResult<Campania>.Failure(
-                            validacionCampos.ErrorMessage, validacionCampos.ErrorCode);
+                            validacionCampaniaPlan.ErrorMessage, validacionCampaniaPlan.ErrorCode);
                     }
 
-                    var validacionPlan = await _planLicenciaService.ValidarCreacionLotesAsync(lotesAnidados);
-                    if (!validacionPlan.Success)
+                    var lotesAnidados = entity.Lotes?.ToList() ?? new List<Lote>();
+                    if (lotesAnidados.Count > 0)
                     {
-                        return OperationResult<Campania>.Failure(
-                            validacionPlan.ErrorMessage, validacionPlan.ErrorCode);
+                        var validacionCampos = await _planLicenciaService.ValidarCamposDeLotesAsync(lotesAnidados);
+                        if (!validacionCampos.Success)
+                        {
+                            return OperationResult<Campania>.Failure(
+                                validacionCampos.ErrorMessage, validacionCampos.ErrorCode);
+                        }
+
+                        var validacionPlan = await _planLicenciaService.ValidarCreacionLotesAsync(lotesAnidados);
+                        if (!validacionPlan.Success)
+                        {
+                            return OperationResult<Campania>.Failure(
+                                validacionPlan.ErrorMessage, validacionPlan.ErrorCode);
+                        }
                     }
-                }
 
-                foreach (var item in lotesAnidados)
-                {
-                    LoteService.LimpiarNavegaciones(item);
-                    item.Id = 0;
-                    item.IdCampania = 0; // EF completa la FK con la campaña nueva
-                    item.IdLicencia = _userContext.IdLicencia;
-                }
+                    foreach (var item in lotesAnidados)
+                    {
+                        LoteService.LimpiarNavegaciones(item);
+                        item.Id = 0;
+                        item.IdCampania = 0; // EF completa la FK con la campaña nueva
+                        item.IdLicencia = _userContext.IdLicencia;
+                    }
 
-                LimpiarNavegacionesCampania(entity);
+                    LimpiarNavegacionesCampania(entity);
 
-                return await base.CreateAsync(entity);
-
+                    return await base.CreateAsync(entity);
+                });
             }
             catch (Exception ex)
             {
@@ -94,51 +99,57 @@ namespace AgroForm.Business.Services
 
             try
             {
-                using var _ = await PlanLicenciaLock.AdquirirAsync(_userContext.IdLicencia.GetValueOrDefault());
+                await using var bloqueo = await PlanLicenciaLock.AdquirirAsync(
+                    _unitOfWork, _userContext.IdLicencia.GetValueOrDefault());
 
-                var validacionCampaniasPlan = await _planLicenciaService.ValidarCreacionCampaniasAsync(entityList);
-                if (!validacionCampaniasPlan.Success)
+                return await bloqueo.EjecutarAsync(async () =>
                 {
-                    return OperationResult<List<Campania>>.Failure(
-                        validacionCampaniasPlan.ErrorMessage, validacionCampaniasPlan.ErrorCode);
-                }
-
-                var lotesAnidados = entityList
-                    .Where(c => c.Lotes != null)
-                    .SelectMany(c => c.Lotes!)
-                    .ToList();
-
-                if (lotesAnidados.Count > 0)
-                {
-                    var validacionCampos = await _planLicenciaService.ValidarCamposDeLotesAsync(lotesAnidados);
-                    if (!validacionCampos.Success)
+                    var validacionCampaniasPlan = await _planLicenciaService.ValidarCreacionCampaniasAsync(entityList);
+                    if (!validacionCampaniasPlan.Success)
                     {
                         return OperationResult<List<Campania>>.Failure(
-                            validacionCampos.ErrorMessage, validacionCampos.ErrorCode);
+                            validacionCampaniasPlan.ErrorMessage, validacionCampaniasPlan.ErrorCode);
                     }
 
-                    var validacionPlan = await _planLicenciaService.ValidarCreacionLotesAsync(lotesAnidados);
-                    if (!validacionPlan.Success)
+                    var lotesAnidados = entityList
+                        .Where(c => c.Lotes != null)
+                        .SelectMany(c => c.Lotes!)
+                        .ToList();
+
+                    if (lotesAnidados.Count > 0)
                     {
-                        return OperationResult<List<Campania>>.Failure(
-                            validacionPlan.ErrorMessage, validacionPlan.ErrorCode);
-                    }
-                }
+                        var validacionCampos = await _planLicenciaService.ValidarCamposDeLotesAsync(lotesAnidados);
+                        if (!validacionCampos.Success)
+                        {
+                            return OperationResult<List<Campania>>.Failure(
+                                validacionCampos.ErrorMessage, validacionCampos.ErrorCode);
+                        }
 
-                foreach (var campania in entityList)
-                {
-                    foreach (var item in campania.Lotes ?? new List<Lote>())
+                        var validacionPlan = await _planLicenciaService.ValidarCreacionLotesAsync(lotesAnidados);
+                        if (!validacionPlan.Success)
+                        {
+                            return OperationResult<List<Campania>>.Failure(
+                                validacionPlan.ErrorMessage, validacionPlan.ErrorCode);
+                        }
+                    }
+
+                    foreach (var campania in entityList)
                     {
-                        LoteService.LimpiarNavegaciones(item);
-                        item.Id = 0;
-                        item.IdCampania = 0;
-                        item.IdLicencia = _userContext.IdLicencia;
+                        campania.Id = 0;
+
+                        foreach (var item in campania.Lotes ?? new List<Lote>())
+                        {
+                            LoteService.LimpiarNavegaciones(item);
+                            item.Id = 0;
+                            item.IdCampania = 0;
+                            item.IdLicencia = _userContext.IdLicencia;
+                        }
+
+                        LimpiarNavegacionesCampania(campania);
                     }
 
-                    LimpiarNavegacionesCampania(campania);
-                }
-
-                return await base.CreateRangeAsync(entityList);
+                    return await base.CreateRangeAsync(entityList);
+                });
             }
             catch (Exception ex)
             {
@@ -146,6 +157,110 @@ namespace AgroForm.Business.Services
                 return OperationResult<List<Campania>>.Failure(
                     "Ocurrió un problema al insertar los registros.", "DATABASE_ERROR");
             }
+        }
+
+        public async Task<OperationResult<Campania>> ActualizarConLotesAsync(
+            int id,
+            Campania entity,
+            IReadOnlyCollection<Lote>? lotes)
+        {
+            if (entity == null)
+                return OperationResult<Campania>.Failure("La campaña es inválida.", "VALIDATION_ERROR");
+
+            if (lotes != null && lotes.Any(l => l == null))
+            {
+                return OperationResult<Campania>.Failure(
+                    "La lista de lotes contiene un lote inválido.", "VALIDATION_ERROR");
+            }
+
+            try
+            {
+                await using var bloqueo = await PlanLicenciaLock.AdquirirAsync(
+                    _unitOfWork, _userContext.IdLicencia.GetValueOrDefault());
+
+                return await bloqueo.EjecutarAsync(async () =>
+                {
+                    var existente = await _repository.Query()
+                        .FirstOrDefaultAsync(c => c.Id == id);
+                    if (existente == null)
+                    {
+                        return OperationResult<Campania>.Failure(
+                            "No se encontró la campaña", "NOT_FOUND");
+                    }
+
+                    // Estado y cierre solo cambian por Iniciar/Finalizar: se toman
+                    // del registro actual dentro del lock para evitar carreras.
+                    entity.Id = id;
+                    entity.EstadosCampania = existente.EstadosCampania;
+                    entity.FechaFin = existente.FechaFin;
+
+                    var lotesNuevos = lotes?.ToList() ?? new List<Lote>();
+                    if (lotesNuevos.Count > 0)
+                    {
+                        var validacionReferencias = await _planLicenciaService.ValidarCamposDeLotesAsync(lotesNuevos);
+                        if (!validacionReferencias.Success)
+                        {
+                            return OperationResult<Campania>.Failure(
+                                validacionReferencias.ErrorMessage, validacionReferencias.ErrorCode);
+                        }
+
+                        var validacionPlan = await _planLicenciaService.ValidarCreacionLotesAsync(lotesNuevos);
+                        if (!validacionPlan.Success)
+                        {
+                            return OperationResult<Campania>.Failure(
+                                validacionPlan.ErrorMessage, validacionPlan.ErrorCode);
+                        }
+
+                        foreach (var lote in lotesNuevos)
+                        {
+                            var validacionLote = await ValidarLoteNuevoAsync(lote);
+                            if (!validacionLote.Success)
+                            {
+                                return OperationResult<Campania>.Failure(
+                                    validacionLote.ErrorMessage, validacionLote.ErrorCode);
+                            }
+
+                            LoteService.LimpiarNavegaciones(lote);
+                            lote.Id = 0;
+                            lote.IdCampania = id;
+                        }
+                    }
+
+                    var updateResult = await base.UpdateAsync(entity);
+                    if (!updateResult.Success)
+                        return updateResult;
+
+                    if (lotesNuevos.Count > 0)
+                    {
+                        await _unitOfWork.Repository<Lote>().AddRangeAsync(lotesNuevos);
+                        var guardados = await _unitOfWork.SaveAsync();
+                        if (guardados <= 0)
+                        {
+                            return OperationResult<Campania>.Failure(
+                                "No se pudieron insertar los registros.", "SAVE_FAILED");
+                        }
+                    }
+
+                    return OperationResult<Campania>.SuccessResult(updateResult.Data);
+                });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error al actualizar la campaña {Id} con sus lotes", id);
+                return OperationResult<Campania>.Failure(
+                    "Ocurrió un problema al actualizar la campaña.", "DATABASE_ERROR");
+            }
+        }
+
+        private static Task<OperationResult> ValidarLoteNuevoAsync(Lote lote)
+        {
+            if (lote.SuperficieHectareas.HasValue && lote.SuperficieHectareas.Value <= 0m)
+            {
+                return Task.FromResult(OperationResult.Failure(
+                    "La superficie del lote debe ser mayor a cero.", "VALIDATION_ERROR"));
+            }
+
+            return Task.FromResult(OperationResult.SuccessResult());
         }
 
         private static void LimpiarNavegacionesCampania(Campania campania)

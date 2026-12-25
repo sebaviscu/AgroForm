@@ -29,5 +29,6 @@ namespace AgroForm.Business.Contracts
         Task<OperationResult> DeactivatePlanAsync(int id);
         Task<OperationResult> CambiarPlanLicenciaAsync(int idLicencia, int idPlan);
         Task<OperationResult<PlanLicencia>> ObtenerPlanLicenciaAsync(int idLicencia);
+        Task<OperationResult<bool>> PermiteSateliteAsync(int idLicencia);
     }
 }

@@ -77,6 +77,13 @@ namespace AgroForm.Business.Services
                 var lotes = await lotesQuery.ToListAsync();
 
                 var result = new List<ReporteComparativaCampoDto>();
+                var pendientesMargen = new List<(
+                    ReporteComparativaCampoDto Dto,
+                    int IdCampania,
+                    int? IdCultivo,
+                    decimal? RendimientoTotalTon,
+                    decimal CostoARS,
+                    decimal CostoUSD)>();
 
                 foreach (var lote in lotes)
                 {
@@ -159,10 +166,7 @@ namespace AgroForm.Business.Services
                         + todosLosAnalisisSuelos.Count
                         + todasLasOtrasLabores.Count;
 
-                    decimal? margenBrutoARS = null;
-                    decimal? margenBrutoUSD = null;
-
-                    result.Add(new ReporteComparativaCampoDto
+                    var item = new ReporteComparativaCampoDto
                     {
                         IdCampo = lote.Campo?.Id ?? 0,
                         Campo = lote.Campo?.Nombre ?? "Sin campo",
@@ -187,11 +191,68 @@ namespace AgroForm.Business.Services
                         CostoPorHaARS = costoPorHaARS > 0 ? Math.Round(costoPorHaARS, 2) : null,
                         CostoPorHaUSD = costoPorHaUSD > 0 ? Math.Round(costoPorHaUSD, 2) : null,
 
-                        MargenBrutoARS = margenBrutoARS,
-                        MargenBrutoUSD = margenBrutoUSD,
-
                         CantidadLabores = cantidadLabores
-                    });
+                    };
+
+                    result.Add(item);
+                    pendientesMargen.Add((
+                        item,
+                        lote.IdCampania,
+                        ultimaSiembra?.IdCultivo,
+                        rendimientoTotal,
+                        costosARS,
+                        costosUSD));
+                }
+
+                // Margen estimado: producción total valuada al precio de grano
+                // configurado para la campaña y cultivo del lote, menos los costos
+                // ya calculados (mismo criterio que los reportes integrales).
+                var clavesPrecio = pendientesMargen
+                    .Where(p => p.RendimientoTotalTon.HasValue && p.IdCultivo.HasValue)
+                    .Select(p => (IdCampania: p.IdCampania, IdCultivo: p.IdCultivo.GetValueOrDefault()))
+                    .Distinct()
+                    .ToList();
+
+                var preciosPorClave = new Dictionary<(int IdCampania, int IdCultivo), PrecioGrano>();
+                if (clavesPrecio.Count > 0)
+                {
+                    var campanias = clavesPrecio.Select(k => k.IdCampania).Distinct().ToList();
+                    var cultivos = clavesPrecio.Select(k => k.IdCultivo).Distinct().ToList();
+                    var precios = await _unitOfWork.Repository<PrecioGrano>().Query()
+                        .AsNoTracking()
+                        .Where(p => campanias.Contains(p.IdCampania) && cultivos.Contains(p.IdCultivo))
+                        .ToListAsync();
+
+                    foreach (var precio in precios)
+                        preciosPorClave[(precio.IdCampania, precio.IdCultivo)] = precio;
+                }
+
+                foreach (var pendiente in pendientesMargen)
+                {
+                    if (!pendiente.RendimientoTotalTon.HasValue)
+                    {
+                        pendiente.Dto.MargenDisponible = false;
+                        pendiente.Dto.MensajeMargen = "Sin cosecha con rendimiento para calcular el margen.";
+                        continue;
+                    }
+
+                    if (!pendiente.IdCultivo.HasValue
+                        || !preciosPorClave.TryGetValue((pendiente.IdCampania, pendiente.IdCultivo.Value), out var precio))
+                    {
+                        pendiente.Dto.MargenDisponible = false;
+                        pendiente.Dto.MensajeMargen = "Falta configurar el precio de grano para la campaña y cultivo.";
+                        continue;
+                    }
+
+                    var ingresoARS = pendiente.RendimientoTotalTon.Value * precio.PrecioToneladaARS;
+                    var ingresoUSD = pendiente.RendimientoTotalTon.Value * precio.PrecioToneladaUSD;
+
+                    pendiente.Dto.IngresoEstimadoARS = Math.Round(ingresoARS, 2);
+                    pendiente.Dto.IngresoEstimadoUSD = Math.Round(ingresoUSD, 2);
+                    pendiente.Dto.MargenBrutoARS = Math.Round(ingresoARS - pendiente.CostoARS, 2);
+                    pendiente.Dto.MargenBrutoUSD = Math.Round(ingresoUSD - pendiente.CostoUSD, 2);
+                    pendiente.Dto.MargenDisponible = true;
+                    pendiente.Dto.MensajeMargen = null;
                 }
 
                 var conRendimiento = result

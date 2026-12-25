@@ -12,23 +12,37 @@ const RUTA_JS = path.join(RAIZ_WEB, 'wwwroot', 'js', 'views', 'offline.js');
 const RUTA_VISTA = path.join(RAIZ_WEB, 'Views', 'Offline', 'Index.cshtml');
 
 const EXPORTS_ESPERADOS = [
+  'ACCIONES',
+  'CLAVE_ADJUNTO_PREFIJO',
   'CLAVE_BOOTSTRAP',
   'CLAVE_COLA',
+  'CONTENT_TYPE_ADJUNTO',
+  'MAX_ADJUNTO_BYTES',
+  'MAX_ADJUNTO_LADO',
   'TIPOS_OPERACION',
+  'actualizarItemCrearEnCola',
   'agregarGpsAObservacion',
   'agregarItemCola',
+  'buscarAccionPendienteCola',
+  'calcularDimensionesFoto',
   'claseBadgeEstadoItem',
+  'claveAdjunto',
   'construirHeadersCsrf',
+  'construirItemActualizar',
   'construirItemCola',
+  'construirItemEliminar',
   'construirPayloadOperacion',
+  'construirSolicitudAdjunto',
   'construirSolicitudSync',
   'contarEstadosCola',
   'crearAlmacenCola',
   'eliminarItemCola',
   'esFechaISOValida',
   'esMismaIdentidad',
+  'etiquetaAccionItem',
   'etiquetaEstadoItem',
   'etiquetaTipoOperacion',
+  'extraerIdRespuesta',
   'fechaLocalISO',
   'filtrarColaPorIdentidad',
   'formatearMonto',
@@ -39,11 +53,16 @@ const EXPORTS_ESPERADOS = [
   'listarPendientes',
   'marcarItemError',
   'marcarItemPendiente',
+  'normalizarAdjunto',
   'normalizarBootstrap',
   'normalizarCola',
+  'normalizarDatosEspecificos',
   'normalizarFormulario',
   'normalizarItemCola',
+  'normalizarOperacionReciente',
+  'normalizarOperacionesRecientes',
   'procesarRespuestaDatos',
+  'reemplazarItemCola',
   'requiereLimpiarPorCambioIdentidad',
   'sincronizarCola'
 ];
@@ -154,9 +173,24 @@ describe('UMD', () => {
     assert.deepEqual(Object.keys(core).sort(), EXPORTS_ESPERADOS);
     assert.equal(core.CLAVE_BOOTSTRAP, 'agroform-offline.bootstrap.v1');
     assert.equal(core.CLAVE_COLA, 'agroform-offline.cola.v1');
+    assert.equal(core.CLAVE_ADJUNTO_PREFIJO, 'agroform-offline.adjunto.');
+    assert.equal(core.MAX_ADJUNTO_BYTES, 307200);
+    assert.equal(core.MAX_ADJUNTO_LADO, 1280);
+    assert.equal(core.CONTENT_TYPE_ADJUNTO, 'image/jpeg');
+    assert.deepEqual(core.ACCIONES, ['crear', 'actualizar', 'eliminar']);
     assert.deepEqual(core.TIPOS_OPERACION, ['siembra', 'pulverizacion', 'fertilizacion', 'cosecha', 'gasto']);
+    const CONSTANTES = [
+      'ACCIONES',
+      'CLAVE_ADJUNTO_PREFIJO',
+      'CLAVE_BOOTSTRAP',
+      'CLAVE_COLA',
+      'CONTENT_TYPE_ADJUNTO',
+      'MAX_ADJUNTO_BYTES',
+      'MAX_ADJUNTO_LADO',
+      'TIPOS_OPERACION'
+    ];
     for (const nombre of EXPORTS_ESPERADOS) {
-      if (['CLAVE_BOOTSTRAP', 'CLAVE_COLA', 'TIPOS_OPERACION'].includes(nombre)) continue;
+      if (CONSTANTES.includes(nombre)) continue;
       assert.equal(typeof core[nombre], 'function', `${nombre} debe ser una función`);
     }
   });
@@ -413,6 +447,7 @@ describe('bootstrap, respuesta de datos e identidad', () => {
         cosecha: { idTipoActividad: null },
         gasto: { tiposGasto: [] }
       },
+      operacionesRecientes: [],
       unidades: {
         superficie: null,
         densidad: null,
@@ -1411,7 +1446,10 @@ describe('construirItemCola, normalizarItemCola y cola', () => {
     }));
     assert.deepEqual(limpio, {
       claveIdempotencia: 'clave-x',
+      accion: 'crear',
       tipo: 'gasto',
+      idEntidad: null,
+      idTipoActividad: null,
       etiqueta: '',
       fecha: '',
       payload: itemBase().payload,
@@ -1419,7 +1457,8 @@ describe('construirItemCola, normalizarItemCola y cola', () => {
       idUsuario: 9,
       idCampania: 3,
       estado: 'error',
-      error: 'Falta costo'
+      error: 'Falta costo',
+      adjunto: null
     });
 
     const pendiente = core.normalizarItemCola(itemBase({ estado: 'otro', error: 'ignorado' }));
@@ -1759,7 +1798,7 @@ describe('sincronizarCola', () => {
       assert.equal(resultado.mensaje, 'No se pudo validar la licencia, el usuario o la campaña para sincronizar.');
       assert.equal(resultado.exitosos, 0);
       assert.equal(llamadas, 0);
-      assert.deepEqual(resultado.cola, cola);
+      assert.deepEqual(resultado.cola, core.normalizarCola(cola));
     }
   });
 
@@ -2074,6 +2113,68 @@ describe('sincronizarCola', () => {
     assert.equal(agregado2.agregado, false);
     assert.equal(agregado2.cola.length, 1);
     await flush();
+  });
+});
+
+describe('consumo de stock en datos específicos offline', () => {
+  it('conserva idProductoStock, cantidadProductoStock e idDepositoStock al normalizar y armar payloads', () => {
+    const de = core.normalizarDatosEspecificos({
+      idProductoStock: '7',
+      cantidadProductoStock: '12.5',
+      idDepositoStock: 3
+    });
+    assert.equal(de.idProductoStock, 7);
+    assert.equal(de.cantidadProductoStock, 12.5);
+    assert.equal(de.idDepositoStock, 3);
+    assert.equal(core.normalizarDatosEspecificos({ idProductoStock: 0 }).idProductoStock, null);
+
+    for (const [tipo, extra] of [
+      ['siembra', { idCultivo: 7 }],
+      ['pulverizacion', {}],
+      ['fertilizacion', {}]
+    ]) {
+      const conStock = core.construirPayloadOperacion(
+        tipo,
+        {
+          fecha: '2026-12-22',
+          idLote: 10,
+          ...extra,
+          idProductoStock: 7,
+          cantidadProductoStock: 12.5,
+          idDepositoStock: 3
+        },
+        'clave-stock',
+        bootstrapBase()
+      );
+      assert.equal(conStock.valido, true, tipo);
+      assert.equal(conStock.payload.datosEspecificos.idProductoStock, 7);
+      assert.equal(conStock.payload.datosEspecificos.cantidadProductoStock, 12.5);
+      assert.equal(conStock.payload.datosEspecificos.idDepositoStock, 3);
+
+      const sinStock = core.construirPayloadOperacion(
+        tipo,
+        { fecha: '2026-12-22', idLote: 10, ...extra },
+        'clave-sin-stock',
+        bootstrapBase()
+      );
+      assert.equal(sinStock.valido, true, tipo);
+      assert.equal('idProductoStock' in sinStock.payload.datosEspecificos, false);
+      assert.equal('cantidadProductoStock' in sinStock.payload.datosEspecificos, false);
+      assert.equal('idDepositoStock' in sinStock.payload.datosEspecificos, false);
+
+      const invalido = core.normalizarFormulario(tipo, {
+        fecha: '2026-12-22',
+        idLote: 10,
+        ...extra,
+        idProductoStock: 'x',
+        cantidadProductoStock: -1,
+        idDepositoStock: 0
+      });
+      assert.equal(invalido.valido, false, tipo);
+      assert.equal(invalido.errores.includes('El producto de stock es inválido.'), true);
+      assert.equal(invalido.errores.includes('La cantidad de producto de stock no puede ser negativo.'), true);
+      assert.equal(invalido.errores.includes('El depósito de stock es inválido.'), true);
+    }
   });
 });
 

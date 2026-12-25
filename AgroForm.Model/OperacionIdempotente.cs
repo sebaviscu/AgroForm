@@ -16,5 +16,22 @@ namespace AgroForm.Model
     {
         public const string Labor = "Labor";
         public const string Gasto = "Gasto";
+        public const string LaborActualizar = "LaborActualizar";
+        public const string GastoActualizar = "GastoActualizar";
+        public const string LaborEliminar = "LaborEliminar";
+        public const string GastoEliminar = "GastoEliminar";
+
+        public static readonly IReadOnlyList<string> Todos = new[]
+        {
+            Labor,
+            Gasto,
+            LaborActualizar,
+            GastoActualizar,
+            LaborEliminar,
+            GastoEliminar
+        };
+
+        public static bool EsValido(string? tipo)
+            => !string.IsNullOrWhiteSpace(tipo) && Todos.Contains(tipo, StringComparer.Ordinal);
     }
 }

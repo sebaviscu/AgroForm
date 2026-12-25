@@ -281,6 +281,8 @@ namespace AgroForm.Business.Services
                     PrecioMensual = limites.PrecioMensual,
                     PeriodicidadMeses = limites.PeriodicidadMeses,
                     PermiteMarcaAsesor = limites.PermiteMarcaAsesor,
+                    PermiteSatelite = limites.PermiteSatelite,
+                    PermiteIA = limites.PermiteIA,
                     MaxCampos = limites.MaxCampos ?? 0,
                     MaxLotes = limites.MaxLotes ?? 0,
                     MaxHectareas = limites.MaxHectareas ?? 0m,
@@ -370,7 +372,7 @@ namespace AgroForm.Business.Services
                 await AgregarAuditoriaPlanAsync(
                     null,
                     "Plan creado",
-                    $"Código {plan.Codigo}; nombre {plan.Nombre}; precio {plan.PrecioMensual}; periodicidad {plan.PeriodicidadMeses} mes(es).",
+                    $"Código {plan.Codigo}; nombre {plan.Nombre}; precio {plan.PrecioMensual}; periodicidad {plan.PeriodicidadMeses} mes(es); satelite={plan.PermiteSatelite}; ia={plan.PermiteIA}.",
                     plan.RegistrationDate.Value);
                 await _unitOfWork.SaveAsync();
                 return OperationResult<PlanLicencia>.SuccessResult(plan);
@@ -412,6 +414,8 @@ namespace AgroForm.Business.Services
                 original.MaxCampanias = plan.MaxCampanias;
                 original.MaxPdfPorCampania = plan.MaxPdfPorCampania;
                 original.PermiteMarcaAsesor = plan.PermiteMarcaAsesor;
+                original.PermiteSatelite = plan.PermiteSatelite;
+                original.PermiteIA = plan.PermiteIA;
                 original.Activo = plan.Activo;
                 original.Orden = plan.Orden;
                 original.MercadoPagoPreapprovalPlanId = plan.MercadoPagoPreapprovalPlanId;
@@ -421,7 +425,7 @@ namespace AgroForm.Business.Services
                 await AgregarAuditoriaPlanAsync(
                     null,
                     "Plan actualizado",
-                    $"Plan {original.Id} ({original.Codigo}): precio {original.PrecioMensual}; límites campos={original.MaxCampos}, ha={original.MaxHectareas}, lotes={original.MaxLotes}, usuarios={original.MaxUsuarios}, campañas={original.MaxCampanias}, pdf={original.MaxPdfPorCampania}, marca={original.PermiteMarcaAsesor}, activo={original.Activo}.",
+                    $"Plan {original.Id} ({original.Codigo}): precio {original.PrecioMensual}; límites campos={original.MaxCampos}, ha={original.MaxHectareas}, lotes={original.MaxLotes}, usuarios={original.MaxUsuarios}, campañas={original.MaxCampanias}, pdf={original.MaxPdfPorCampania}, marca={original.PermiteMarcaAsesor}, satelite={original.PermiteSatelite}, ia={original.PermiteIA}, activo={original.Activo}.",
                     original.ModificationDate.Value);
                 await _unitOfWork.SaveAsync();
                 return OperationResult<PlanLicencia>.SuccessResult(original);
@@ -519,6 +523,24 @@ namespace AgroForm.Business.Services
             }
         }
 
+        public async Task<OperationResult<bool>> PermiteSateliteAsync(int idLicencia)
+        {
+            try
+            {
+                var licencia = await _unitOfWork.Repository<Licencia>().Query()
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(l => l.Id == idLicencia);
+                var permite = await PlanCapacidades.PermiteSateliteAsync(_unitOfWork, licencia);
+                return OperationResult<bool>.SuccessResult(permite);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error al validar la capacidad satelital de la licencia {IdLicencia}", idLicencia);
+                return OperationResult<bool>.Failure(
+                    "No se pudo validar la capacidad satelital del plan.", "DATABASE_ERROR");
+            }
+        }
+
         private async Task AgregarAuditoriaPlanAsync(
             int? idLicenciaAfectada,
             string accion,
@@ -555,6 +577,8 @@ namespace AgroForm.Business.Services
                         PrecioMensual = plan.PrecioMensual,
                         PeriodicidadMeses = plan.PeriodicidadMeses,
                         PermiteMarcaAsesor = plan.PermiteMarcaAsesor,
+                        PermiteSatelite = plan.PermiteSatelite,
+                        PermiteIA = plan.PermiteIA,
                         MaxCampos = plan.MaxCampos,
                         MaxHectareas = plan.MaxHectareas,
                         MaxLotes = plan.MaxLotes,
@@ -575,6 +599,8 @@ namespace AgroForm.Business.Services
                     PrecioMensual = 0,
                     PeriodicidadMeses = 1,
                     PermiteMarcaAsesor = false,
+                    PermiteSatelite = false,
+                    PermiteIA = false,
                     MaxCampos = MaxCampos,
                     MaxHectareas = MaxHectareas,
                     MaxLotes = MaxLotes,
@@ -853,6 +879,8 @@ namespace AgroForm.Business.Services
             public decimal PrecioMensual { get; init; }
             public int PeriodicidadMeses { get; init; } = 1;
             public bool PermiteMarcaAsesor { get; init; }
+            public bool PermiteSatelite { get; init; }
+            public bool PermiteIA { get; init; }
             public int? MaxCampos { get; init; }
             public decimal? MaxHectareas { get; init; }
             public int? MaxLotes { get; init; }

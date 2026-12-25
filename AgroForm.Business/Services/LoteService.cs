@@ -32,29 +32,34 @@ namespace AgroForm.Business.Services
             if (entity == null)
                 return OperationResult<Lote>.Failure("El lote es inválido.", "VALIDATION_ERROR");
 
-            using var _ = await PlanLicenciaLock.AdquirirAsync(_userContext.IdLicencia.GetValueOrDefault());
+            await using var bloqueo = await PlanLicenciaLock.AdquirirAsync(
+                _unitOfWork, _userContext.IdLicencia.GetValueOrDefault());
 
-            if (!await ExisteEnLicenciaAsync<Campo>(entity.IdCampo))
+            return await bloqueo.EjecutarAsync(async () =>
             {
-                return OperationResult<Lote>.Failure(
-                    "El campo no existe o no pertenece a su licencia.",
-                    "VALIDATION_ERROR");
-            }
+                if (!await ExisteEnLicenciaAsync<Campo>(entity.IdCampo))
+                {
+                    return OperationResult<Lote>.Failure(
+                        "El campo no existe o no pertenece a su licencia.",
+                        "VALIDATION_ERROR");
+                }
 
-            if (entity.IdCampania > 0 && !await ExisteEnLicenciaAsync<Campania>(entity.IdCampania))
-            {
-                return OperationResult<Lote>.Failure(
-                    "La campaña no existe o no pertenece a su licencia.",
-                    "VALIDATION_ERROR");
-            }
+                if (entity.IdCampania > 0 && !await ExisteEnLicenciaAsync<Campania>(entity.IdCampania))
+                {
+                    return OperationResult<Lote>.Failure(
+                        "La campaña no existe o no pertenece a su licencia.",
+                        "VALIDATION_ERROR");
+                }
 
-            var validacion = await _planLicenciaService.ValidarCreacionLoteAsync(entity);
-            if (!validacion.Success)
-                return OperationResult<Lote>.Failure(validacion.ErrorMessage, validacion.ErrorCode);
+                var validacion = await _planLicenciaService.ValidarCreacionLoteAsync(entity);
+                if (!validacion.Success)
+                    return OperationResult<Lote>.Failure(validacion.ErrorMessage, validacion.ErrorCode);
 
-            LimpiarNavegaciones(entity);
+                entity.Id = 0;
+                LimpiarNavegaciones(entity);
 
-            return await base.CreateAsync(entity);
+                return await base.CreateAsync(entity);
+            });
         }
 
         public override async Task<OperationResult<Lote>> UpdateAsync(Lote entity)
@@ -62,22 +67,26 @@ namespace AgroForm.Business.Services
             if (entity == null)
                 return OperationResult<Lote>.Failure("El lote es inválido.", "VALIDATION_ERROR");
 
-            using var _ = await PlanLicenciaLock.AdquirirAsync(_userContext.IdLicencia.GetValueOrDefault());
+            await using var bloqueo = await PlanLicenciaLock.AdquirirAsync(
+                _unitOfWork, _userContext.IdLicencia.GetValueOrDefault());
 
-            if (!await ExisteEnLicenciaAsync<Campo>(entity.IdCampo))
+            return await bloqueo.EjecutarAsync(async () =>
             {
-                return OperationResult<Lote>.Failure(
-                    "El campo no existe o no pertenece a su licencia.",
-                    "VALIDATION_ERROR");
-            }
+                if (!await ExisteEnLicenciaAsync<Campo>(entity.IdCampo))
+                {
+                    return OperationResult<Lote>.Failure(
+                        "El campo no existe o no pertenece a su licencia.",
+                        "VALIDATION_ERROR");
+                }
 
-            var validacion = await _planLicenciaService.ValidarActualizacionLoteAsync(entity);
-            if (!validacion.Success)
-                return OperationResult<Lote>.Failure(validacion.ErrorMessage, validacion.ErrorCode);
+                var validacion = await _planLicenciaService.ValidarActualizacionLoteAsync(entity);
+                if (!validacion.Success)
+                    return OperationResult<Lote>.Failure(validacion.ErrorMessage, validacion.ErrorCode);
 
-            LimpiarNavegaciones(entity);
+                LimpiarNavegaciones(entity);
 
-            return await base.UpdateAsync(entity);
+                return await base.UpdateAsync(entity);
+            });
         }
 
         public override async Task<OperationResult<List<Lote>>> CreateRangeAsync(List<Lote> entityList)
@@ -88,33 +97,40 @@ namespace AgroForm.Business.Services
                     "La lista de lotes contiene un elemento inválido.", "VALIDATION_ERROR");
             }
 
-            using var _ = await PlanLicenciaLock.AdquirirAsync(_userContext.IdLicencia.GetValueOrDefault());
+            await using var bloqueo = await PlanLicenciaLock.AdquirirAsync(
+                _unitOfWork, _userContext.IdLicencia.GetValueOrDefault());
 
-            foreach (var lote in entityList)
+            return await bloqueo.EjecutarAsync(async () =>
             {
-                if (!await ExisteEnLicenciaAsync<Campo>(lote.IdCampo))
+                foreach (var lote in entityList)
                 {
-                    return OperationResult<List<Lote>>.Failure(
-                        "El campo no existe o no pertenece a su licencia.",
-                        "VALIDATION_ERROR");
+                    if (!await ExisteEnLicenciaAsync<Campo>(lote.IdCampo))
+                    {
+                        return OperationResult<List<Lote>>.Failure(
+                            "El campo no existe o no pertenece a su licencia.",
+                            "VALIDATION_ERROR");
+                    }
+
+                    if (lote.IdCampania > 0 && !await ExisteEnLicenciaAsync<Campania>(lote.IdCampania))
+                    {
+                        return OperationResult<List<Lote>>.Failure(
+                            "La campaña no existe o no pertenece a su licencia.",
+                            "VALIDATION_ERROR");
+                    }
                 }
 
-                if (lote.IdCampania > 0 && !await ExisteEnLicenciaAsync<Campania>(lote.IdCampania))
+                var validacion = await _planLicenciaService.ValidarCreacionLotesAsync(entityList);
+                if (!validacion.Success)
+                    return OperationResult<List<Lote>>.Failure(validacion.ErrorMessage, validacion.ErrorCode);
+
+                foreach (var lote in entityList)
                 {
-                    return OperationResult<List<Lote>>.Failure(
-                        "La campaña no existe o no pertenece a su licencia.",
-                        "VALIDATION_ERROR");
+                    lote.Id = 0;
+                    LimpiarNavegaciones(lote);
                 }
-            }
 
-            var validacion = await _planLicenciaService.ValidarCreacionLotesAsync(entityList);
-            if (!validacion.Success)
-                return OperationResult<List<Lote>>.Failure(validacion.ErrorMessage, validacion.ErrorCode);
-
-            foreach (var lote in entityList)
-                LimpiarNavegaciones(lote);
-
-            return await base.CreateRangeAsync(entityList);
+                return await base.CreateRangeAsync(entityList);
+            });
         }
 
         public async Task<OperationResult<List<Lote>>> CreateRangeForCampaniaAsync(List<Lote> entityList, int idCampania)
@@ -127,50 +143,55 @@ namespace AgroForm.Business.Services
 
             try
             {
-                using var _ = await PlanLicenciaLock.AdquirirAsync(_userContext.IdLicencia.GetValueOrDefault());
+                await using var bloqueo = await PlanLicenciaLock.AdquirirAsync(
+                    _unitOfWork, _userContext.IdLicencia.GetValueOrDefault());
 
-                if (idCampania <= 0 || !await ExisteEnLicenciaAsync<Campania>(idCampania))
+                return await bloqueo.EjecutarAsync(async () =>
                 {
-                    return OperationResult<List<Lote>>.Failure(
-                        "La campaña no existe o no pertenece a su licencia.",
-                        "VALIDATION_ERROR");
-                }
-
-                foreach (var lote in entityList)
-                {
-                    if (!await ExisteEnLicenciaAsync<Campo>(lote.IdCampo))
+                    if (idCampania <= 0 || !await ExisteEnLicenciaAsync<Campania>(idCampania))
                     {
                         return OperationResult<List<Lote>>.Failure(
-                            "El campo no existe o no pertenece a su licencia.",
+                            "La campaña no existe o no pertenece a su licencia.",
                             "VALIDATION_ERROR");
                     }
 
-                    // La campaña destino sale del registro actualizado en el servidor,
-                    // no del payload del lote anidado.
-                    lote.IdCampania = idCampania;
-                }
+                    foreach (var lote in entityList)
+                    {
+                        if (!await ExisteEnLicenciaAsync<Campo>(lote.IdCampo))
+                        {
+                            return OperationResult<List<Lote>>.Failure(
+                                "El campo no existe o no pertenece a su licencia.",
+                                "VALIDATION_ERROR");
+                        }
 
-                var validacion = await _planLicenciaService.ValidarCreacionLotesAsync(entityList);
-                if (!validacion.Success)
-                    return OperationResult<List<Lote>>.Failure(validacion.ErrorMessage, validacion.ErrorCode);
+                        // La campaña destino sale del registro actualizado en el servidor,
+                        // no del payload del lote anidado.
+                        lote.IdCampania = idCampania;
+                    }
 
-                foreach (var lote in entityList)
-                {
-                    var validacionLote = await ValidateAsync(lote);
-                    if (!validacionLote.Success)
-                        return OperationResult<List<Lote>>.Failure(validacionLote.ErrorMessage, validacionLote.ErrorCode);
+                    var validacion = await _planLicenciaService.ValidarCreacionLotesAsync(entityList);
+                    if (!validacion.Success)
+                        return OperationResult<List<Lote>>.Failure(validacion.ErrorMessage, validacion.ErrorCode);
 
-                    LimpiarNavegaciones(lote);
-                }
+                    foreach (var lote in entityList)
+                    {
+                        var validacionLote = await ValidateAsync(lote);
+                        if (!validacionLote.Success)
+                            return OperationResult<List<Lote>>.Failure(validacionLote.ErrorMessage, validacionLote.ErrorCode);
 
-                await _repository.AddRangeAsync(entityList);
-                int result = await _unitOfWork.SaveAsync();
+                        lote.Id = 0;
+                        LimpiarNavegaciones(lote);
+                    }
 
-                if (result > 0)
-                    return OperationResult<List<Lote>>.SuccessResult(entityList);
+                    await _repository.AddRangeAsync(entityList);
+                    int result = await _unitOfWork.SaveAsync();
 
-                return OperationResult<List<Lote>>.Failure(
-                    "No se pudieron insertar los registros.", "SAVE_FAILED");
+                    if (result > 0)
+                        return OperationResult<List<Lote>>.SuccessResult(entityList);
+
+                    return OperationResult<List<Lote>>.Failure(
+                        "No se pudieron insertar los registros.", "SAVE_FAILED");
+                });
             }
             catch (Exception ex)
             {
@@ -189,26 +210,30 @@ namespace AgroForm.Business.Services
                     "La lista de lotes contiene un elemento inválido.", "VALIDATION_ERROR");
             }
 
-            using var _ = await PlanLicenciaLock.AdquirirAsync(_userContext.IdLicencia.GetValueOrDefault());
+            await using var bloqueo = await PlanLicenciaLock.AdquirirAsync(
+                _unitOfWork, _userContext.IdLicencia.GetValueOrDefault());
 
-            foreach (var lote in entityList)
+            return await bloqueo.EjecutarAsync(async () =>
             {
-                if (!await ExisteEnLicenciaAsync<Campo>(lote.IdCampo))
+                foreach (var lote in entityList)
                 {
-                    return OperationResult<List<Lote>>.Failure(
-                        "El campo no existe o no pertenece a su licencia.",
-                        "VALIDATION_ERROR");
+                    if (!await ExisteEnLicenciaAsync<Campo>(lote.IdCampo))
+                    {
+                        return OperationResult<List<Lote>>.Failure(
+                            "El campo no existe o no pertenece a su licencia.",
+                            "VALIDATION_ERROR");
+                    }
                 }
-            }
 
-            var validacion = await _planLicenciaService.ValidarActualizacionLotesAsync(entityList);
-            if (!validacion.Success)
-                return OperationResult<List<Lote>>.Failure(validacion.ErrorMessage, validacion.ErrorCode);
+                var validacion = await _planLicenciaService.ValidarActualizacionLotesAsync(entityList);
+                if (!validacion.Success)
+                    return OperationResult<List<Lote>>.Failure(validacion.ErrorMessage, validacion.ErrorCode);
 
-            foreach (var lote in entityList)
-                LimpiarNavegaciones(lote);
+                foreach (var lote in entityList)
+                    LimpiarNavegaciones(lote);
 
-            return await base.UpdateRangeAsync(entityList);
+                return await base.UpdateRangeAsync(entityList);
+            });
         }
 
         public override Task<OperationResult> ValidateAsync(Lote entity)

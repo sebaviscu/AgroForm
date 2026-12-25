@@ -8,6 +8,7 @@
  * - Nunca cachea POST, /Offline/Datos, JSON de negocio ni páginas privadas.
  * - No intercepta pedidos cross-origin.
  * La lógica de decisión vive en offline-sw-core.js (testeable en Node).
+ * Versión de caché offline: v4 (ver VERSION_CACHE en offline-sw-core.js).
  */
 /* global OfflineSwCore */
 importScripts('/js/views/offline-sw-core.js');

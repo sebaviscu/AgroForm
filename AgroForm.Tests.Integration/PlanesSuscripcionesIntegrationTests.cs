@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using AgroForm.Business.Contracts;
 using AgroForm.Business.Services;
 using AgroForm.Data.DBContext;
@@ -84,6 +85,41 @@ public sealed class PlanesSuscripcionesIntegrationTests
             _fixture.AppConnectionString,
             "SELECT CONCAT(MaxCampos, '|', MaxHectareas, '|', MaxLotes, '|', MaxUsuarios, '|', MaxCampanias, '|', MaxPdfPorCampania, '|', PermiteMarcaAsesor) FROM dbo.PlanesLicencia WHERE Codigo = N'Gratuito'");
         Assert.Equal("1|200.00|10|1|1|1|0", Convert.ToString(limitesGratuito));
+
+        var flagsGratuito = await ScalarAsync(
+            _fixture.AppConnectionString,
+            "SELECT CONCAT(PermiteSatelite, '|', PermiteIA) FROM dbo.PlanesLicencia WHERE Codigo = N'Gratuito'");
+        Assert.Equal("0|0", Convert.ToString(flagsGratuito));
+
+        foreach (var codigo in new[] { "Premium", "AsesorEmpresa" })
+        {
+            var flags = await ScalarAsync(
+                _fixture.AppConnectionString,
+                "SELECT CONCAT(PermiteSatelite, '|', PermiteIA) FROM dbo.PlanesLicencia WHERE Codigo = @Codigo",
+                ("@Codigo", codigo));
+            Assert.Equal("1|1", Convert.ToString(flags));
+        }
+
+        var columnasFlags = await ScalarAsync(
+            _fixture.AdminConnectionString,
+            """
+SELECT COUNT(*)
+FROM sys.columns c
+INNER JOIN sys.types t ON t.user_type_id = c.user_type_id
+INNER JOIN sys.default_constraints dc
+    ON dc.parent_object_id = c.object_id AND dc.parent_column_id = c.column_id
+WHERE c.object_id = OBJECT_ID(N'dbo.PlanesLicencia')
+  AND c.name IN (N'PermiteSatelite', N'PermiteIA')
+  AND t.name = N'bit'
+  AND c.is_nullable = 0
+  AND dc.definition LIKE N'%(0)%';
+""");
+        Assert.Equal(2, Convert.ToInt32(columnasFlags));
+
+        var columnasExistentes = await ScalarAsync(
+            _fixture.AdminConnectionString,
+            "SELECT CONCAT(CASE WHEN COL_LENGTH('dbo.PlanesLicencia','PermiteSatelite') IS NULL THEN 0 ELSE 1 END, '|', CASE WHEN COL_LENGTH('dbo.PlanesLicencia','PermiteIA') IS NULL THEN 0 ELSE 1 END)");
+        Assert.Equal("1|1", Convert.ToString(columnasExistentes));
 
         var sufijo = Guid.NewGuid().ToString("N")[..8];
         var licenciaA = Convert.ToInt32(await ScalarAsync(
@@ -351,6 +387,128 @@ DELETE FROM dbo.EventosWebhookMercadoPago WHERE ResourceId = @Pre;
 DELETE FROM dbo.SuscripcionesMercadoPago WHERE PreapprovalId = @Pre;
 DELETE FROM dbo.Licencias WHERE Id = @L;
 """, ("@Pre", preapprovalId), ("@L", idLicencia));
+        }
+    }
+
+    [Fact]
+    public async Task Migracion_FlagsSateliteIA_AgregaColumnasBackfillYNoSobrescribePersonalizados()
+    {
+        var dbName = new SqlConnectionStringBuilder(_fixture.AdminConnectionString).InitialCatalog;
+        var script = LeerScript("migracion_2026_12.sql")
+            .Replace("AgroForm", dbName, StringComparison.Ordinal);
+
+        try
+        {
+            // Simula una base anterior a la tarea 2.5: sin las columnas de flags.
+            await EjecutarAsync(_fixture.AdminConnectionString, """
+DECLARE @sql NVARCHAR(MAX) = N'';
+SELECT @sql += N'ALTER TABLE dbo.PlanesLicencia DROP CONSTRAINT [' + dc.name + N'];'
+FROM sys.default_constraints dc
+INNER JOIN sys.columns c ON c.object_id = dc.parent_object_id AND c.column_id = dc.parent_column_id
+WHERE dc.parent_object_id = OBJECT_ID(N'dbo.PlanesLicencia')
+  AND c.name IN (N'PermiteSatelite', N'PermiteIA');
+IF @sql <> N'' EXEC(@sql);
+
+IF COL_LENGTH('dbo.PlanesLicencia', 'PermiteSatelite') IS NOT NULL
+    ALTER TABLE dbo.PlanesLicencia DROP COLUMN PermiteSatelite;
+IF COL_LENGTH('dbo.PlanesLicencia', 'PermiteIA') IS NOT NULL
+    ALTER TABLE dbo.PlanesLicencia DROP COLUMN PermiteIA;
+""");
+
+            await using (var admin = new SqlConnection(_fixture.AdminConnectionString))
+            {
+                await admin.OpenAsync();
+                await EjecutarScriptAsync(admin, script);
+            }
+
+            async Task<string> FlagsAsync(string codigo)
+                => Convert.ToString(await ScalarAsync(
+                    _fixture.AdminConnectionString,
+                    "SELECT CONCAT(PermiteSatelite, '|', PermiteIA) FROM dbo.PlanesLicencia WHERE Codigo = @Codigo",
+                    ("@Codigo", codigo))) ?? string.Empty;
+
+            Assert.Equal("0|0", await FlagsAsync("Gratuito"));
+            Assert.Equal("1|1", await FlagsAsync("Premium"));
+            Assert.Equal("1|1", await FlagsAsync("AsesorEmpresa"));
+
+            var columnas = await ScalarAsync(
+                _fixture.AdminConnectionString,
+                "SELECT CONCAT(CASE WHEN COL_LENGTH('dbo.PlanesLicencia','PermiteSatelite') IS NULL THEN 0 ELSE 1 END, '|', CASE WHEN COL_LENGTH('dbo.PlanesLicencia','PermiteIA') IS NULL THEN 0 ELSE 1 END)");
+            Assert.Equal("1|1", Convert.ToString(columnas));
+
+            var defaults = await ScalarAsync(
+                _fixture.AdminConnectionString,
+                """
+SELECT COUNT(*)
+FROM sys.default_constraints dc
+INNER JOIN sys.columns c ON c.object_id = dc.parent_object_id AND c.column_id = dc.parent_column_id
+WHERE dc.parent_object_id = OBJECT_ID(N'dbo.PlanesLicencia')
+  AND c.name IN (N'PermiteSatelite', N'PermiteIA')
+  AND dc.definition LIKE N'%(0)%';
+""");
+            Assert.Equal(2, Convert.ToInt32(defaults));
+
+            // Reaplicar la migración no debe sobrescribir valores personalizados.
+            await EjecutarAsync(
+                _fixture.AdminConnectionString,
+                "UPDATE dbo.PlanesLicencia SET PermiteSatelite = 0, PermiteIA = 0 WHERE Codigo = N'Premium';");
+            await using (var admin = new SqlConnection(_fixture.AdminConnectionString))
+            {
+                await admin.OpenAsync();
+                await EjecutarScriptAsync(admin, script);
+            }
+            Assert.Equal("0|0", await FlagsAsync("Premium"));
+            Assert.Equal("0|0", await FlagsAsync("Gratuito"));
+            Assert.Equal("1|1", await FlagsAsync("AsesorEmpresa"));
+        }
+        finally
+        {
+            try
+            {
+                await using (var admin = new SqlConnection(_fixture.AdminConnectionString))
+                {
+                    await admin.OpenAsync();
+                    await EjecutarScriptAsync(admin, script);
+                }
+
+                await EjecutarAsync(_fixture.AdminConnectionString, """
+UPDATE dbo.PlanesLicencia
+SET PermiteSatelite = CASE WHEN Codigo IN (N'Premium', N'AsesorEmpresa') THEN 1 ELSE 0 END,
+    PermiteIA = CASE WHEN Codigo IN (N'Premium', N'AsesorEmpresa') THEN 1 ELSE 0 END
+WHERE Codigo IN (N'Gratuito', N'Premium', N'AsesorEmpresa');
+""");
+            }
+            catch
+            {
+                // La limpieza no debe ocultar el resultado del test.
+            }
+        }
+    }
+
+    private static string LeerScript(string fileName)
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root != null)
+        {
+            var candidate = Path.Combine(root.FullName, "Script SQL", fileName);
+            if (File.Exists(candidate))
+                return File.ReadAllText(candidate);
+            root = root.Parent;
+        }
+
+        throw new FileNotFoundException($"No se encontró Script SQL/{fileName}");
+    }
+
+    private static async Task EjecutarScriptAsync(SqlConnection connection, string script)
+    {
+        var batches = Regex.Split(script, @"(?im)^\s*GO\s*$")
+            .Where(b => !string.IsNullOrWhiteSpace(b));
+        foreach (var batch in batches)
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = batch;
+            command.CommandTimeout = 120;
+            await command.ExecuteNonQueryAsync();
         }
     }
 }

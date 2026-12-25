@@ -1,7 +1,10 @@
 using Microsoft.EntityFrameworkCore;
 using AgroForm.Business.Services;
 using AgroForm.Business.Contracts;
+using AgroForm.Data.DBContext;
+using AgroForm.Data.Repository;
 using AgroForm.Model;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace AgroForm.Tests.Services
@@ -356,6 +359,97 @@ namespace AgroForm.Tests.Services
         }
 
         [Fact]
+        public async Task DeleteAsync_EliminaAdjuntosDeLaOperacionYRespetaLicencia()
+        {
+            await AddTestDataAsync(new Gasto
+            {
+                Id = 1,
+                TipoGasto = EnumClass.TipoGastoEnum.Otros,
+                Observacion = "Con adjuntos",
+                Costo = 100,
+                IdLicencia = 1,
+                IdCampania = 1
+            });
+            await AddTestDataAsync(new AdjuntoOperacion
+            {
+                Id = 10,
+                IdLicencia = 1,
+                TipoEntidad = TiposAdjuntoOperacion.Gasto,
+                IdEntidad = 1,
+                NombreArchivo = "propia.jpg",
+                ContentType = "image/jpeg",
+                TamanoBytes = 3,
+                Contenido = new byte[] { 0xFF, 0xD8, 0xFF }
+            });
+            await AddTestDataAsync(new AdjuntoOperacion
+            {
+                Id = 11,
+                IdLicencia = 2,
+                TipoEntidad = TiposAdjuntoOperacion.Gasto,
+                IdEntidad = 1,
+                NombreArchivo = "ajena.jpg",
+                ContentType = "image/jpeg",
+                TamanoBytes = 3,
+                Contenido = new byte[] { 0xFF, 0xD8, 0xFF }
+            });
+            await AddTestDataAsync(new AdjuntoOperacion
+            {
+                Id = 12,
+                IdLicencia = 1,
+                TipoEntidad = TiposAdjuntoOperacion.Siembra,
+                IdEntidad = 1,
+                NombreArchivo = "otro-tipo.jpg",
+                ContentType = "image/jpeg",
+                TamanoBytes = 3,
+                Contenido = new byte[] { 0xFF, 0xD8, 0xFF }
+            });
+
+            var result = await _gastoService.DeleteAsync(1);
+
+            Assert.True(result.Success);
+            var adjuntos = await DbContext.AdjuntosOperacion
+                .IgnoreQueryFilters()
+                .Select(a => a.Id)
+                .ToListAsync();
+            Assert.DoesNotContain(10, adjuntos);
+            Assert.Contains(11, adjuntos);
+            Assert.Contains(12, adjuntos);
+        }
+
+        [Fact]
+        public async Task DeleteAsync_CuandoSaveDevuelveCero_DevuelveSaveFailed()
+        {
+            await AddTestDataAsync(new Gasto
+            {
+                Id = 1,
+                TipoGasto = EnumClass.TipoGastoEnum.Otros,
+                Observacion = "Save fallido",
+                Costo = 100,
+                IdLicencia = 1,
+                IdCampania = 1
+            });
+            var uow = new UnitOfWorkQueDevuelveCero(GetService<IUnitOfWork>());
+            var service = new GastoService(uow, NullLogger<GastoService>.Instance, GetService<IUserContext>());
+
+            var result = await service.DeleteAsync(1);
+
+            Assert.False(result.Success);
+            Assert.Equal("SAVE_FAILED", result.ErrorCode);
+        }
+
+        [Fact]
+        public async Task DeleteAsync_ErrorDeBase_DevuelveDatabaseError()
+        {
+            var service = _gastoService;
+            DbContext.Dispose();
+
+            var result = await service.DeleteAsync(1);
+
+            Assert.False(result.Success);
+            Assert.Equal("DATABASE_ERROR", result.ErrorCode);
+        }
+
+        [Fact]
         public async Task ExistsAsync_DebeRetornarTrue_CuandoExiste()
         {
             // Arrange
@@ -422,6 +516,19 @@ namespace AgroForm.Tests.Services
             var resultados = await query.ToListAsync();
             Assert.Single(resultados); // Solo el de licencia 1
             Assert.Equal(1, resultados[0].IdLicencia);
+        }
+
+        private sealed class UnitOfWorkQueDevuelveCero : IUnitOfWork
+        {
+            private readonly IUnitOfWork _inner;
+
+            public UnitOfWorkQueDevuelveCero(IUnitOfWork inner) => _inner = inner;
+
+            public DbContext Context => _inner.Context;
+
+            public IGenericRepository<T> Repository<T>() where T : class => _inner.Repository<T>();
+
+            public Task<int> SaveAsync() => Task.FromResult(0);
         }
     }
 }

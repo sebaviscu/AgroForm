@@ -322,5 +322,382 @@ namespace AgroForm.Tests.Services
                 Assert.Contains(registros, r => r.IdLicencia == 2);
             }
         }
+
+        // ============================================================
+        // Update / Delete idempotentes (cola offline v2)
+        // ============================================================
+
+        private async Task SembrarGastoAsync(int id = 5, string observacion = "Original")
+        {
+            await AddTestDataAsync(new Gasto
+            {
+                Id = id,
+                IdLicencia = 1,
+                IdCampania = 1,
+                IdMoneda = (int)Monedas.Peso,
+                TipoGasto = TipoGastoEnum.Combustible,
+                Observacion = observacion,
+                Fecha = DateOnly.FromDateTime(TimeHelper.GetArgentinaTime()),
+                Costo = 10m,
+                RegistrationDate = TimeHelper.GetArgentinaTime(),
+                RegistrationUser = "testuser"
+            });
+        }
+
+        private GastoController CrearControllerConServicios(
+            IGastoService service,
+            IMonedaService? monedaService = null)
+        {
+            return new GastoController(
+                Mock.Of<ILogger<GastoController>>(),
+                service,
+                monedaService ?? _monedaService,
+                _actividadService.Object,
+                _idempotenciaService,
+                _campaniaService.Object)
+            {
+                ControllerContext = _controller.ControllerContext
+            };
+        }
+
+        private static void ConfigurarClaveQuery(GastoController controller, string? clave)
+        {
+            controller.ControllerContext.HttpContext.Request.QueryString = clave == null
+                ? QueryString.Empty
+                : new QueryString("?claveIdempotencia=" + Uri.EscapeDataString(clave));
+        }
+
+        private static GastoVM CrearVmGasto(
+            int id,
+            string? clave = null,
+            string observacion = "Editado",
+            decimal costo = 20m) => new()
+            {
+                Id = id,
+                TipoGasto = TipoGastoEnum.Combustible,
+                Observacion = observacion,
+                Fecha = DateOnly.FromDateTime(TimeHelper.GetArgentinaTime()),
+                Costo = costo,
+                EsDolar = false,
+                ClaveIdempotencia = clave
+            };
+
+        [Fact]
+        public async Task Update_ConMismaClaveDosVeces_ActualizaUnaVezYDevuelveSincronizada()
+        {
+            await SembrarMonedaAsync();
+            await SembrarGastoAsync(5);
+            var vm = CrearVmGasto(5, "clave-update-gasto");
+
+            var primero = LeerRespuesta(await _controller.Update(vm));
+            var primerMensaje = primero.Message;
+            var primerObjeto = primero.Object;
+            var primerEstado = primero.Success;
+            vm.Observacion = "Segundo intento";
+            var segundo = LeerRespuesta(await _controller.Update(vm));
+
+            Assert.True(primerEstado);
+            Assert.Equal("Registro actualizado correctamente", primerMensaje);
+            Assert.Equal(5, primerObjeto!.Id);
+            Assert.Equal("Editado", primerObjeto.Observacion);
+            Assert.True(segundo.Success);
+            Assert.Equal("Operación ya sincronizada.", segundo.Message);
+            Assert.Equal(5, segundo.Object!.Id);
+
+            var guardado = await DbContext.Gastos.SingleAsync();
+            Assert.Equal("Editado", guardado.Observacion);
+            var registro = await DbContext.OperacionesIdempotentes.SingleAsync();
+            Assert.Equal(TiposOperacionIdempotente.GastoActualizar, registro.Tipo);
+            Assert.Equal("clave-update-gasto", registro.ClaveIdempotencia);
+            Assert.Equal(5, registro.IdResultado);
+            Assert.Equal(1, registro.IdLicencia);
+            Assert.Equal("testuser", registro.RegistrationUser);
+        }
+
+        [Fact]
+        public async Task Update_SinClave_ActualizaYDevuelveOk()
+        {
+            await SembrarMonedaAsync();
+            await SembrarGastoAsync(5);
+
+            var resultado = LeerRespuesta(await _controller.Update(CrearVmGasto(5)));
+
+            Assert.True(resultado.Success);
+            Assert.Equal("Registro actualizado correctamente", resultado.Message);
+            Assert.Equal("Editado", (await DbContext.Gastos.SingleAsync()).Observacion);
+        }
+
+        [Fact]
+        public async Task Update_SinClave_GastoInexistente_DevuelveNotFound()
+        {
+            await SembrarMonedaAsync();
+
+            var result = await _controller.Update(CrearVmGasto(999));
+
+            var notFound = Assert.IsType<NotFoundObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<GastoVM>>(notFound.Value);
+            Assert.False(response.Success);
+            Assert.Equal("El registro que intenta actualizar no existe.", response.Message);
+        }
+
+        [Theory]
+        [InlineData("NOT_FOUND", StatusCodes.Status404NotFound)]
+        [InlineData("VALIDATION_ERROR", StatusCodes.Status400BadRequest)]
+        [InlineData("DATABASE_ERROR", StatusCodes.Status503ServiceUnavailable)]
+        public async Task Update_ConClave_CuandoServicioFalla_MapeaEstadoYRevierteClave(
+            string errorCode,
+            int status)
+        {
+            var monedaMock = new Mock<IMonedaService>();
+            monedaMock.Setup(s => s.ObtenerTipoCambioActualAsync())
+                .ReturnsAsync(new Moneda { Id = 1, TipoCambioReferencia = 1m });
+            var gastoMock = new Mock<IGastoService>();
+            gastoMock.Setup(s => s.UpdateAsync(It.IsAny<Gasto>()))
+                .ReturnsAsync(OperationResult<Gasto>.Failure("Error controlado", errorCode));
+            var controller = CrearControllerConServicios(gastoMock.Object, monedaMock.Object);
+
+            var result = await controller.Update(CrearVmGasto(5, "clave-update-falla"));
+
+            var objectResult = Assert.IsAssignableFrom<ObjectResult>(result);
+            Assert.Equal(status, objectResult.StatusCode);
+            var response = Assert.IsType<GenericResponse<GastoVM>>(objectResult.Value);
+            Assert.False(response.Success);
+            Assert.Equal("Error controlado", response.Message);
+            Assert.Equal(0, await DbContext.OperacionesIdempotentes.CountAsync());
+        }
+
+        [Fact]
+        public async Task Update_ConClaveVacia_DevuelveBadRequestSinActualizar()
+        {
+            var result = await _controller.Update(CrearVmGasto(5, ""));
+
+            var bad = Assert.IsType<BadRequestObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<GastoVM>>(bad.Value);
+            Assert.False(response.Success);
+            Assert.Contains("clave de idempotencia", response.Message);
+            Assert.Equal(0, await DbContext.OperacionesIdempotentes.CountAsync());
+            Assert.Equal(0, await DbContext.Gastos.CountAsync());
+        }
+
+        [Theory]
+        [InlineData("VALIDATION_ERROR", StatusCodes.Status400BadRequest)]
+        [InlineData("DATABASE_ERROR", StatusCodes.Status503ServiceUnavailable)]
+        public async Task Update_SinClave_CuandoServicioFalla_MapeaEstado(string errorCode, int status)
+        {
+            var monedaMock = new Mock<IMonedaService>();
+            monedaMock.Setup(s => s.ObtenerTipoCambioActualAsync())
+                .ReturnsAsync(new Moneda { Id = 1, TipoCambioReferencia = 1m });
+            var gastoMock = new Mock<IGastoService>();
+            gastoMock.Setup(s => s.UpdateAsync(It.IsAny<Gasto>()))
+                .ReturnsAsync(OperationResult<Gasto>.Failure("Error controlado", errorCode));
+            var controller = CrearControllerConServicios(gastoMock.Object, monedaMock.Object);
+
+            var result = await controller.Update(CrearVmGasto(5));
+
+            var objectResult = Assert.IsAssignableFrom<ObjectResult>(result);
+            Assert.Equal(status, objectResult.StatusCode);
+            var response = Assert.IsType<GenericResponse<GastoVM>>(objectResult.Value);
+            Assert.False(response.Success);
+            Assert.Equal("Error controlado", response.Message);
+        }
+
+        [Fact]
+        public async Task Update_SinClave_ConEsDolarTrue_AsignaMonedaDolar()
+        {
+            await SembrarMonedaAsync();
+            await SembrarGastoAsync(5);
+            var vm = CrearVmGasto(5);
+            vm.EsDolar = true;
+            vm.Costo = 10m;
+
+            var resultado = LeerRespuesta(await _controller.Update(vm));
+
+            Assert.True(resultado.Success);
+            var guardado = await DbContext.Gastos.SingleAsync();
+            Assert.Equal((int)Monedas.DolarOficial, guardado.IdMoneda);
+        }
+
+        [Fact]
+        public async Task Update_CuandoServicioLanzaAccessViolation_SePropaga()
+        {
+            var monedaMock = new Mock<IMonedaService>();
+            monedaMock.Setup(s => s.ObtenerTipoCambioActualAsync())
+                .ReturnsAsync(new Moneda { Id = 1, TipoCambioReferencia = 1m });
+            var gastoMock = new Mock<IGastoService>();
+            gastoMock.Setup(s => s.UpdateAsync(It.IsAny<Gasto>()))
+                .ThrowsAsync(new AccessViolationException("sin permiso"));
+            var controller = CrearControllerConServicios(gastoMock.Object, monedaMock.Object);
+
+            await Assert.ThrowsAsync<AccessViolationException>(
+                () => controller.Update(CrearVmGasto(5)));
+        }
+
+        [Fact]
+        public async Task Update_CuandoMonedaFalla_Devuelve500()
+        {
+            var monedaMock = new Mock<IMonedaService>();
+            monedaMock.Setup(s => s.ObtenerTipoCambioActualAsync())
+                .ThrowsAsync(new InvalidOperationException("detalle interno"));
+            var controller = CrearControllerConServicios(_gastoService, monedaMock.Object);
+
+            var result = await controller.Update(CrearVmGasto(5));
+
+            var objectResult = Assert.IsType<ObjectResult>(result);
+            Assert.Equal(StatusCodes.Status500InternalServerError, objectResult.StatusCode);
+            var response = Assert.IsType<GenericResponse<object>>(objectResult.Value);
+            Assert.False(response.Success);
+            Assert.Equal("No se pudo actualizar el gasto.", response.Message);
+        }
+
+        [Fact]
+        public async Task Delete_SinClave_EliminaYDevuelveOk()
+        {
+            await SembrarGastoAsync(5);
+
+            var result = await _controller.Delete(5);
+
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<GastoVM>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Registro eliminado correctamente", response.Message);
+            Assert.Equal(0, await DbContext.Gastos.CountAsync());
+        }
+
+        [Fact]
+        public async Task Delete_SinClave_GastoInexistente_DevuelveNotFound()
+        {
+            var result = await _controller.Delete(999);
+
+            var notFound = Assert.IsType<NotFoundObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<GastoVM>>(notFound.Value);
+            Assert.False(response.Success);
+            Assert.Equal("El registro que intenta eliminar no existe.", response.Message);
+        }
+
+        [Theory]
+        [InlineData("VALIDATION_ERROR", StatusCodes.Status400BadRequest)]
+        [InlineData("DATABASE_ERROR", StatusCodes.Status503ServiceUnavailable)]
+        [InlineData("SAVE_FAILED", StatusCodes.Status503ServiceUnavailable)]
+        [InlineData("TIMEOUT", StatusCodes.Status503ServiceUnavailable)]
+        [InlineData("TRANSIENT_ERROR", StatusCodes.Status503ServiceUnavailable)]
+        public async Task Delete_SinClave_CuandoServicioFalla_MapeaEstado(string errorCode, int status)
+        {
+            var gastoMock = new Mock<IGastoService>();
+            gastoMock.Setup(s => s.DeleteAsync(5))
+                .ReturnsAsync(OperationResult.Failure("Error controlado", errorCode));
+            var controller = CrearControllerConServicios(gastoMock.Object, Mock.Of<IMonedaService>());
+
+            var result = await controller.Delete(5);
+
+            var objectResult = Assert.IsAssignableFrom<ObjectResult>(result);
+            Assert.Equal(status, objectResult.StatusCode);
+            var response = Assert.IsType<GenericResponse<GastoVM>>(objectResult.Value);
+            Assert.False(response.Success);
+            Assert.Equal("Error controlado", response.Message);
+        }
+
+        [Fact]
+        public async Task Delete_CuandoServicioLanzaAccessViolation_SePropaga()
+        {
+            var gastoMock = new Mock<IGastoService>();
+            gastoMock.Setup(s => s.DeleteAsync(5))
+                .ThrowsAsync(new AccessViolationException("sin permiso"));
+            var controller = CrearControllerConServicios(gastoMock.Object, Mock.Of<IMonedaService>());
+
+            await Assert.ThrowsAsync<AccessViolationException>(() => controller.Delete(5));
+        }
+
+        [Fact]
+        public async Task Delete_CuandoServicioLanzaExcepcion_Devuelve500()
+        {
+            var gastoMock = new Mock<IGastoService>();
+            gastoMock.Setup(s => s.DeleteAsync(5))
+                .ThrowsAsync(new InvalidOperationException("detalle"));
+            var controller = CrearControllerConServicios(gastoMock.Object, Mock.Of<IMonedaService>());
+
+            var result = await controller.Delete(5);
+
+            var objectResult = Assert.IsType<ObjectResult>(result);
+            Assert.Equal(StatusCodes.Status500InternalServerError, objectResult.StatusCode);
+            var response = Assert.IsType<GenericResponse<object>>(objectResult.Value);
+            Assert.False(response.Success);
+            Assert.Equal("No se pudo eliminar el gasto.", response.Message);
+        }
+
+        [Fact]
+        public async Task Delete_ConMismaClaveDosVeces_EliminaUnaVezYDevuelveSincronizada()
+        {
+            await SembrarGastoAsync(5);
+            ConfigurarClaveQuery(_controller, "clave-delete-gasto");
+
+            var primero = LeerRespuesta(await _controller.Delete(5));
+            var primerEstado = primero.Success;
+            var primerMensaje = primero.Message;
+            var segundo = LeerRespuesta(await _controller.Delete(5));
+
+            Assert.True(primerEstado);
+            Assert.Equal("Registro eliminado correctamente", primerMensaje);
+            Assert.True(segundo.Success);
+            Assert.Equal("Operación ya sincronizada.", segundo.Message);
+            Assert.Equal(0, await DbContext.Gastos.CountAsync());
+            var registro = await DbContext.OperacionesIdempotentes.SingleAsync();
+            Assert.Equal(TiposOperacionIdempotente.GastoEliminar, registro.Tipo);
+            Assert.Equal("clave-delete-gasto", registro.ClaveIdempotencia);
+            Assert.Null(registro.IdResultado);
+        }
+
+        [Fact]
+        public async Task Delete_ConClave_GastoInexistente_Devuelve404YNoRegistraClave()
+        {
+            ConfigurarClaveQuery(_controller, "clave-delete-notfound");
+
+            var primero = await _controller.Delete(999);
+            var segundo = await _controller.Delete(999);
+
+            foreach (var result in new[] { primero, segundo })
+            {
+                var notFound = Assert.IsType<NotFoundObjectResult>(result);
+                var response = Assert.IsType<GenericResponse<GastoVM>>(notFound.Value);
+                Assert.False(response.Success);
+            }
+            Assert.Equal(0, await DbContext.OperacionesIdempotentes.CountAsync());
+        }
+
+        [Fact]
+        public async Task Delete_ConClaveVacia_DevuelveBadRequest()
+        {
+            ConfigurarClaveQuery(_controller, "");
+
+            var result = await _controller.Delete(5);
+
+            var bad = Assert.IsType<BadRequestObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<GastoVM>>(bad.Value);
+            Assert.False(response.Success);
+            Assert.Contains("clave de idempotencia", response.Message);
+            Assert.Equal(0, await DbContext.OperacionesIdempotentes.CountAsync());
+        }
+
+        [Theory]
+        [InlineData("VALIDATION_ERROR", StatusCodes.Status400BadRequest)]
+        [InlineData("DATABASE_ERROR", StatusCodes.Status503ServiceUnavailable)]
+        public async Task Delete_ConClave_CuandoServicioFalla_MapeaEstadoYRevierteClave(
+            string errorCode,
+            int status)
+        {
+            var gastoMock = new Mock<IGastoService>();
+            gastoMock.Setup(s => s.DeleteAsync(5))
+                .ReturnsAsync(OperationResult.Failure("Error controlado", errorCode));
+            var controller = CrearControllerConServicios(gastoMock.Object, Mock.Of<IMonedaService>());
+            ConfigurarClaveQuery(controller, "clave-delete-falla");
+
+            var result = await controller.Delete(5);
+
+            var objectResult = Assert.IsAssignableFrom<ObjectResult>(result);
+            Assert.Equal(status, objectResult.StatusCode);
+            var response = Assert.IsType<GenericResponse<GastoVM>>(objectResult.Value);
+            Assert.False(response.Success);
+            Assert.Equal("Error controlado", response.Message);
+            Assert.Equal(0, await DbContext.OperacionesIdempotentes.CountAsync());
+        }
     }
 }

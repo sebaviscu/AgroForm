@@ -426,6 +426,10 @@ function inicializarDataTable() {
                 render: function (data, type, row) {
                     return `
                         <div class="btn-group btn-group-sm">
+                            <button type="button" class="btn btn-outline-secondary btn-foto"
+                                    title="Ver foto" data-id="${escapeHtml(data)}">
+                                <i class="ph ph-camera"></i>
+                            </button>
                             <button type="button" class="btn btn-outline-primary btn-edit" 
                                     title="Editar gasto" data-id="${escapeHtml(data)}">
                                 <i class="ph ph-pencil"></i>
@@ -446,6 +450,11 @@ function inicializarDataTable() {
 }
 
 function configurarEventosGrilla() {
+    $('#tblGasto tbody').on('click', '.btn-foto', function () {
+        var id = $(this).data('id');
+        mostrarFotoGasto(id);
+    });
+
     $('#tblGasto tbody').on('click', '.btn-edit', function () {
         var id = $(this).data('id');
         cargarRegistroGastoParaEditar(id);
@@ -454,6 +463,46 @@ function configurarEventosGrilla() {
     $('#tblGasto tbody').on('click', '.btn-delete', function () {
         var id = $(this).data('id');
         eliminarGasto(id);
+    });
+}
+
+function mostrarModalFotoGasto(idAdjunto, mensajeSinFoto) {
+    var $imagen = $('#fotoOperacionImagen');
+    var $sinFoto = $('#fotoOperacionSinFoto');
+    $sinFoto.text(mensajeSinFoto || 'Sin foto asociada.');
+    if (idAdjunto) {
+        $imagen.attr('src', '/Adjunto/Descargar/' + idAdjunto).removeClass('d-none');
+        $sinFoto.addClass('d-none');
+    } else {
+        $imagen.attr('src', '').addClass('d-none');
+        $sinFoto.removeClass('d-none');
+    }
+    var elemento = document.getElementById('modalFotoOperacion');
+    if (elemento && window.bootstrap && typeof window.bootstrap.Modal === 'function') {
+        window.bootstrap.Modal.getOrCreateInstance(elemento).show();
+    }
+}
+
+function mostrarFotoGasto(id) {
+    $.ajax({
+        url: '/Adjunto/ObtenerPorOperacion',
+        type: 'GET',
+        dataType: 'json',
+        data: { tipo: 'gasto', idEntidad: id },
+        success: function (response) {
+            if (response && response.success && response.object && response.object.id) {
+                mostrarModalFotoGasto(response.object.id);
+            } else {
+                mostrarModalFotoGasto(null, 'Sin foto asociada.');
+            }
+        },
+        error: function (xhr) {
+            if (xhr && xhr.status === 404) {
+                mostrarModalFotoGasto(null, 'Sin foto asociada.');
+                return;
+            }
+            mostrarError('No se pudo consultar la foto del gasto.');
+        }
     });
 }
 

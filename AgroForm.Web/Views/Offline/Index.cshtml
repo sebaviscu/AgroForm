@@ -48,7 +48,7 @@
                 <div class="card offline-card mb-3" id="offlineFormCard">
                     <div class="card-header bg-white">
                         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
-                            <h2 class="h5 mb-0"><i class="ph ph-plus-circle me-1"></i>Nueva operación</h2>
+                            <h2 class="h5 mb-0"><i class="ph ph-plus-circle me-1"></i><span id="offlineFormTitulo">Nueva operación</span></h2>
                             <small class="offline-subtitle" id="offlineCampaniaInfo"></small>
                         </div>
                     </div>
@@ -62,6 +62,9 @@
                             <input type="hidden" id="offlineUnidadCantidadId" value="" />
                             <input type="hidden" id="offlineUnidadRendimientoId" value="" />
                             <input type="hidden" id="offlineUnidadSuperficieCosechadaId" value="" />
+                            <input type="hidden" id="offlineIdProductoStock" value="" />
+                            <input type="hidden" id="offlineCantidadProductoStock" value="" />
+                            <input type="hidden" id="offlineIdDepositoStock" value="" />
 
                             <div class="mb-3">
                                 <label for="offlineTipoOperacion" class="form-label">Tipo de operación</label>
@@ -205,6 +208,27 @@
                             </div>
 
                             <div class="mb-3">
+                                <label for="offlineFoto" class="form-label">Foto (opcional)</label>
+                                <input type="file" class="form-control" id="offlineFoto" accept="image/*" capture="environment" />
+                                <div class="form-text">
+                                    Una foto por operación. Se comprime a JPEG de hasta 300 KB y 1280 px de lado mayor antes de guardarla en este dispositivo.
+                                </div>
+                                <div class="mt-2 d-none" id="offlineFotoPreviewWrap">
+                                    <img id="offlineFotoPreview" class="img-fluid rounded border d-none" alt="Vista previa de la foto" />
+                                    <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
+                                        <small class="text-muted" id="offlineFotoInfo"></small>
+                                        <button type="button" class="btn btn-outline-danger btn-sm" id="btnOfflineQuitarFoto">Quitar foto</button>
+                                    </div>
+                                </div>
+                                <div class="mt-2 d-none" id="offlineFotoActualWrap">
+                                    <a id="offlineFotoActual" href="#" target="_blank" rel="noopener" class="btn btn-outline-secondary btn-sm">
+                                        <i class="ph ph-image me-1"></i>Ver foto actual
+                                    </a>
+                                    <small class="text-muted ms-1">Si cargás una foto nueva, reemplazará a la actual al sincronizar.</small>
+                                </div>
+                            </div>
+
+                            <div class="mb-3">
                                 <label for="offlineObservacion" class="form-label">Observación (opcional)</label>
                                 <textarea class="form-control" id="offlineObservacion" rows="2" maxlength="1000" placeholder="Notas de la labor o gasto"></textarea>
                                 <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
@@ -218,15 +242,19 @@
                                 </div>
                             </div>
 
-                            <button type="submit" class="btn btn-success btn-lg w-100" id="btnOfflineEncolar">
-                                <i class="ph ph-plus-circle me-1"></i>Guardar en cola
-                            </button>
+                            <div class="d-grid gap-2">
+                                <button type="submit" class="btn btn-success btn-lg w-100" id="btnOfflineEncolar">
+                                    <i class="ph ph-plus-circle me-1"></i>Guardar en cola
+                                </button>
+                                <button type="button" class="btn btn-outline-secondary d-none" id="btnOfflineCancelarEdicion">
+                                    Cancelar edición
+                                </button>
+                            </div>
                         </form>
 
                         <div class="alert alert-light border small mt-3 mb-0" role="note">
                             <i class="ph ph-camera me-1 text-muted"></i>
-                            La captura de fotos adjuntas queda prevista para una próxima iteración; por ahora podés
-                            cargar la labor o el gasto con su observación y ubicación GPS opcional.
+                            La foto es opcional: se guarda comprimida en el dispositivo y se sube al sincronizar la operación.
                         </div>
                     </div>
                 </div>
@@ -267,6 +295,37 @@
                                     </tr>
                                 </thead>
                                 <tbody id="offlineColaBody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card offline-card mt-3" id="offlineRecientesCard">
+                    <div class="card-header bg-white">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                            <div>
+                                <h2 class="h5 mb-0"><i class="ph ph-clock-counter-clockwise me-1"></i>Operaciones recientes</h2>
+                                <small class="offline-subtitle">Últimos 7 días · hasta 50 por tipo · editables sin conexión</small>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="card-body p-0">
+                        <div id="offlineRecientesVacio" class="offline-queue-empty text-center py-4">
+                            <i class="ph ph-calendar me-1"></i>
+                            No hay operaciones recientes para editar o eliminar.
+                        </div>
+                        <div class="table-responsive">
+                            <table class="table table-sm table-hover align-middle mb-0 d-none" id="tblOfflineRecientes">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Fecha</th>
+                                        <th>Operación</th>
+                                        <th class="text-end">Costo</th>
+                                        <th class="text-center">Foto</th>
+                                        <th class="text-end">Acciones</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="offlineRecientesBody"></tbody>
                             </table>
                         </div>
                     </div>

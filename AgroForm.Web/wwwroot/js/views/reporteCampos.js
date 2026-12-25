@@ -6,6 +6,86 @@ let reporteData = null;
 let charts = {};
 let currentCampoId = 0;
 
+var MENSAJE_SATELITE_NO_DISPONIBLE = 'Las capas satelitales no están disponibles en tu plan actual. Actualizá tu plan para acceder.';
+
+function parsearBooleanoEstricto(valor) {
+    return valor === true || valor === 'true';
+}
+
+function atributoSatelite(origen) {
+    if (!origen) {
+        return undefined;
+    }
+    if (typeof origen.attr === 'function') {
+        var valor = origen.attr('data-permite-satelite');
+        if (typeof valor === 'string' || typeof valor === 'boolean' || typeof valor === 'number') {
+            return valor;
+        }
+        return undefined;
+    }
+    if (typeof origen.getAttribute === 'function') {
+        var valorDom = origen.getAttribute('data-permite-satelite');
+        return valorDom === null || valorDom === undefined ? undefined : valorDom;
+    }
+    return undefined;
+}
+
+function satelitePermitido(origen) {
+    return parsearBooleanoEstricto(atributoSatelite(origen));
+}
+
+function permisoSateliteVista() {
+    var valor = atributoSatelite($('#reportContent'));
+    if (valor === undefined) {
+        valor = atributoSatelite($('#reportData'));
+    }
+    return parsearBooleanoEstricto(valor);
+}
+
+function permisoSateliteMapa(mapEl) {
+    var valor = atributoSatelite($(mapEl));
+    if (valor === undefined && mapEl && typeof mapEl.getAttribute === 'function') {
+        valor = atributoSatelite(mapEl);
+    }
+    if (valor === undefined) {
+        valor = atributoSatelite($('#reportMapContainer'));
+    }
+    if (valor === undefined) {
+        valor = atributoSatelite($('#reportContent'));
+    }
+    if (valor === undefined) {
+        valor = atributoSatelite($('#reportData'));
+    }
+    return parsearBooleanoEstricto(valor);
+}
+
+function mostrarAvisoSateliteNoDisponible(mostrar) {
+    var $aviso = $('#reporteSateliteAviso');
+    if (mostrar === true) {
+        $aviso.text(MENSAJE_SATELITE_NO_DISPONIBLE).removeClass('d-none');
+    } else {
+        $aviso.addClass('d-none').text('');
+    }
+}
+
+function actualizarControlesSatelite(permiteSatelite) {
+    var permitido = permiteSatelite === true;
+    var $controles = $('#reporteSateliteControles');
+    var $btnNdvi = $('#btnToggleNDVI');
+    var $btnNdwi = $('#btnToggleNDWI');
+    if (permitido) {
+        $controles.removeClass('d-none');
+        $btnNdvi.prop('disabled', false).removeClass('d-none');
+        $btnNdwi.prop('disabled', false).removeClass('d-none');
+        mostrarAvisoSateliteNoDisponible(false);
+    } else {
+        $controles.addClass('d-none');
+        $btnNdvi.prop('disabled', true).addClass('d-none').removeClass('active');
+        $btnNdwi.prop('disabled', true).addClass('d-none').removeClass('active');
+        mostrarAvisoSateliteNoDisponible(true);
+    }
+}
+
 $(document).ready(function () {
     cargarCampos();
     $('#btnAyudaReporteCampo').on('click', mostrarAyudaReporte);
@@ -260,6 +340,10 @@ function renderizarResumenEjecutivo(r) {
     }
 
     var hasMapData = (r.coordenadasPoligono && r.coordenadasPoligono !== '[]') || (r.latitud && r.longitud);
+    var permiteSateliteVista = permisoSateliteVista();
+    var claseControlesSatelite = permiteSateliteVista ? '' : ' d-none';
+    var atributoDisabledSatelite = permiteSateliteVista ? '' : ' disabled';
+    var claseNdviActiva = permiteSateliteVista ? ' active' : '';
 
     var html = `
         <div class="row g-3">
@@ -357,13 +441,13 @@ function renderizarResumenEjecutivo(r) {
                     <div class="card border h-100">
                         <div class="card-header bg-transparent border-bottom d-flex align-items-center justify-content-between p-2">
                             <h6 class="mb-0 ms-1 fw-semibold fs-sm">Capas Satelitales</h6>
-                            <div class="btn-group btn-group-sm" role="group">
-                                <button type="button" id="btnToggleNDVI" class="btn btn-outline-success active" title="Vigor vegetal">NDVI</button>
-                                <button type="button" id="btnToggleNDWI" class="btn btn-outline-primary" title="Estrés hídrico">NDWI</button>
+                            <div class="btn-group btn-group-sm${claseControlesSatelite}" role="group" id="reporteSateliteControles">
+                                <button type="button" id="btnToggleNDVI" class="btn btn-outline-success${claseNdviActiva}" title="Vigor vegetal"${atributoDisabledSatelite}>NDVI</button>
+                                <button type="button" id="btnToggleNDWI" class="btn btn-outline-primary" title="Estrés hídrico"${atributoDisabledSatelite}>NDWI</button>
                             </div>
                         </div>
                         <div class="card-body p-0">
-                            <div id="reportMapContainer" class="report-map-container" style="height:100%; min-height:280px; position:relative; z-index:1;"></div>
+                            <div id="reportMapContainer" class="report-map-container" data-permite-satelite="${permiteSateliteVista ? 'true' : 'false'}" style="height:100%; min-height:280px; position:relative; z-index:1;"></div>
                         </div>
                     </div>
                 ` : '<div class="card border h-100 d-flex align-items-center justify-content-center"><div class="card-body text-center text-muted"><i class="ph ph-map-pin display-4 mb-2 d-block"></i>Sin datos de ubicación</div></div>'}
@@ -372,6 +456,7 @@ function renderizarResumenEjecutivo(r) {
     `;
 
     $('#resumenEjecutivoContent').html(html);
+    mostrarAvisoSateliteNoDisponible(hasMapData && !permiteSateliteVista);
 
     // Renderizar mapa si hay datos
     if (hasMapData) {
@@ -403,6 +488,9 @@ function renderizarMapa(r) {
         var mapEl = document.getElementById('reportMapContainer');
         if (!mapEl) return;
 
+        var permiteSatelite = permisoSateliteMapa(mapEl);
+        actualizarControlesSatelite(permiteSatelite);
+
         // Destroy previous map if exists
         if (mapEl._leaflet_map) {
             mapEl._leaflet_map.remove();
@@ -431,29 +519,6 @@ function renderizarMapa(r) {
         // Add OSM as default
         osmLayer.addTo(map);
 
-        // ==========================================
-        // FASE 0: Capas satelitales NDVI / NDWI
-        // ==========================================
-        // Usan el proxy de tiles de Sentinel Hub a través del backend
-        // Formato: /satelite/tiles/{z}/{x}/{y}.png?indice=NDVI&fecha=YYYY-MM-DD
-        // ==========================================
-
-        var sateliteFecha = obtenerFechaSateliteDefecto();
-
-        // Capa NDVI (índice de vegetación)
-        var ndviLayer = L.tileLayer('/satelite/tiles/{z}/{x}/{y}.png?indice=NDVI&fecha=' + sateliteFecha, {
-            maxZoom: 18,
-            opacity: 0.7,
-            attribution: 'NDVI &copy; <a href="https://dataspace.copernicus.eu">Copernicus EU</a>'
-        });
-
-        // Capa NDWI (índice de agua / estrés hídrico)
-        var ndwiLayer = L.tileLayer('/satelite/tiles/{z}/{x}/{y}.png?indice=NDWI&fecha=' + sateliteFecha, {
-            maxZoom: 18,
-            opacity: 0.7,
-            attribution: 'NDWI &copy; <a href="https://dataspace.copernicus.eu">Copernicus EU</a>'
-        });
-
         // Grupo de capas base (cambiar entre callejero y satelital)
         var baseMaps = {
             '<span style="color:#666">●</span> Callejero': osmLayer,
@@ -463,33 +528,59 @@ function renderizarMapa(r) {
         // --- Control de capas Leaflet (solo base map switcher) ---
         L.control.layers(baseMaps, null, { position: 'topright' }).addTo(map);
 
-        // --- Control personalizado de botones externos ---
-        // Por defecto activamos NDVI
-        ndviLayer.addTo(map);
+        // ==========================================
+        // FASE 0: Capas satelitales NDVI / NDWI
+        // ==========================================
+        // Usan el proxy de tiles de Sentinel Hub a través del backend
+        // Formato: /satelite/tiles/{z}/{x}/{y}.png?indice=NDVI&fecha=YYYY-MM-DD
+        // Solo se crean si el plan del usuario permite satélite (fail-closed).
+        // ==========================================
 
-        $('#btnToggleNDVI').off('click').on('click', function() {
-            if ($(this).hasClass('active')) {
-                map.removeLayer(ndviLayer);
-                $(this).removeClass('active');
-            } else {
-                map.addLayer(ndviLayer);
-                map.removeLayer(ndwiLayer); // mutually exclusive
-                $(this).addClass('active');
-                $('#btnToggleNDWI').removeClass('active');
-            }
-        });
+        if (permiteSatelite) {
+            var sateliteFecha = obtenerFechaSateliteDefecto();
 
-        $('#btnToggleNDWI').off('click').on('click', function() {
-            if ($(this).hasClass('active')) {
-                map.removeLayer(ndwiLayer);
-                $(this).removeClass('active');
-            } else {
-                map.addLayer(ndwiLayer);
-                map.removeLayer(ndviLayer); // mutually exclusive
-                $(this).addClass('active');
-                $('#btnToggleNDVI').removeClass('active');
-            }
-        });
+            // Capa NDVI (índice de vegetación)
+            var ndviLayer = L.tileLayer('/satelite/tiles/{z}/{x}/{y}.png?indice=NDVI&fecha=' + sateliteFecha, {
+                maxZoom: 18,
+                opacity: 0.7,
+                attribution: 'NDVI &copy; <a href="https://dataspace.copernicus.eu">Copernicus EU</a>'
+            });
+
+            // Capa NDWI (índice de agua / estrés hídrico)
+            var ndwiLayer = L.tileLayer('/satelite/tiles/{z}/{x}/{y}.png?indice=NDWI&fecha=' + sateliteFecha, {
+                maxZoom: 18,
+                opacity: 0.7,
+                attribution: 'NDWI &copy; <a href="https://dataspace.copernicus.eu">Copernicus EU</a>'
+            });
+
+            // --- Control personalizado de botones externos ---
+            // Por defecto activamos NDVI
+            ndviLayer.addTo(map);
+
+            $('#btnToggleNDVI').off('click').on('click', function() {
+                if ($(this).hasClass('active')) {
+                    map.removeLayer(ndviLayer);
+                    $(this).removeClass('active');
+                } else {
+                    map.addLayer(ndviLayer);
+                    map.removeLayer(ndwiLayer); // mutually exclusive
+                    $(this).addClass('active');
+                    $('#btnToggleNDWI').removeClass('active');
+                }
+            });
+
+            $('#btnToggleNDWI').off('click').on('click', function() {
+                if ($(this).hasClass('active')) {
+                    map.removeLayer(ndwiLayer);
+                    $(this).removeClass('active');
+                } else {
+                    map.addLayer(ndwiLayer);
+                    map.removeLayer(ndviLayer); // mutually exclusive
+                    $(this).addClass('active');
+                    $('#btnToggleNDVI').removeClass('active');
+                }
+            });
+        }
 
         // --- Field polygon ---
         var polygonAdded = false;

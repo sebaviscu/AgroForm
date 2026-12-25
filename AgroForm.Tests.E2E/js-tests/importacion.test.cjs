@@ -18,13 +18,35 @@ const FUNCIONES_CORE = [
   'formatearNumeroCorto',
   'interpretarConfirmacion',
   'interpretarPreview',
+  'mensajeAdvertenciaPlan',
   'normalizarExtension',
   'normalizarTipoMime',
+  'normalizarUsoProyectado',
   'obtenerMensajeError',
   'resumirConfirmacion',
   'resumirPreview',
+  'resumirUsoProyectado',
   'validarArchivo'
 ];
+
+function usoProyectadoVacio() {
+  return {
+    camposActuales: 0,
+    camposNuevos: 0,
+    camposProyectados: 0,
+    maxCampos: null,
+    lotesActuales: 0,
+    lotesNuevos: 0,
+    lotesProyectados: 0,
+    maxLotes: null,
+    hectareasActuales: 0,
+    hectareasNuevas: 0,
+    hectareasProyectadas: 0,
+    maxHectareas: null,
+    esPlanGratuito: false,
+    planNombre: ''
+  };
+}
 
 const core = require(RUTA_CORE);
 const fuenteCore = fs.readFileSync(RUTA_CORE, 'utf8');
@@ -65,6 +87,8 @@ describe('UMD', () => {
     assert.equal(core.MAX_BYTES_POR_DEFECTO, 2 * 1024 * 1024);
     assert.equal(core.MIME_GENERICO, 'application/octet-stream');
     assert.equal(typeof core.TIPOS_MIME, 'object');
+    assert.equal(typeof core.MENSAJE_EXCEDE_LIMITES, 'string');
+    assert.ok(core.MENSAJE_EXCEDE_LIMITES.length > 0);
   });
 
   it('adjunta la API a globalThis al cargar como CommonJS', () => {
@@ -334,7 +358,11 @@ describe('interpretarPreview', () => {
     filasValidas: 0,
     filasOmitidas: 0,
     filasConError: 0,
-    filas: []
+    filas: [],
+    excedeLimites: false,
+    advertenciaPlan: '',
+    planCodigo: '',
+    usoProyectado: usoProyectadoVacio()
   };
 
   it('rechaza respuestas inválidas o success false con mensaje', () => {
@@ -375,6 +403,10 @@ describe('interpretarPreview', () => {
       filasValidas: 2,
       filasOmitidas: 1,
       filasConError: 0,
+      excedeLimites: false,
+      advertenciaPlan: '',
+      planCodigo: '',
+      usoProyectado: usoProyectadoVacio(),
       filas: [
         {
           numeroFila: 2,
@@ -422,6 +454,10 @@ describe('interpretarPreview', () => {
     assert.equal(sinObject.mensaje, 'Archivo analizado correctamente.');
     assert.equal(sinObject.formato, '');
     assert.deepEqual(sinObject.filas, []);
+    assert.equal(sinObject.excedeLimites, false);
+    assert.equal(sinObject.advertenciaPlan, '');
+    assert.equal(sinObject.planCodigo, '');
+    assert.deepEqual(sinObject.usoProyectado, usoProyectadoVacio());
 
     const objectInvalido = core.interpretarPreview({
       success: true,
@@ -440,10 +476,15 @@ describe('interpretarPreview', () => {
     assert.equal(objectInvalido.filasOmitidas, 0);
     assert.equal(objectInvalido.filasConError, 0);
     assert.deepEqual(objectInvalido.filas, []);
+    assert.equal(objectInvalido.excedeLimites, false);
+    assert.equal(objectInvalido.advertenciaPlan, '');
+    assert.equal(objectInvalido.planCodigo, '');
+    assert.deepEqual(objectInvalido.usoProyectado, usoProyectadoVacio());
 
     const objectNull = core.interpretarPreview({ success: true, object: null });
     assert.equal(objectNull.ok, true);
     assert.deepEqual(objectNull.filas, []);
+    assert.deepEqual(objectNull.usoProyectado, usoProyectadoVacio());
   });
 });
 

@@ -443,6 +443,197 @@ namespace AgroForm.Tests.Services
             Assert.Equal(90, siembraResult.Densidad);
         }
 
+        [Theory]
+        [InlineData(0)]
+        [InlineData(-5)]
+        public async Task UpdateActividadAsync_SiembraSinCicloPositivo_PreservaCicloOriginal(int idCicloEntrante)
+        {
+            var campania = new Campania { Id = 1, Nombre = "Campaña 2024", IdLicencia = 1 };
+            var campo = new Campo { Id = 1, Nombre = "Campo Test", IdLicencia = 1 };
+            var lote = new Lote { Id = 1, Nombre = "Lote Test", IdCampo = 1, IdLicencia = 1 };
+            var cultivo = new Cultivo { Id = 1, Nombre = "Soja" };
+            var tipoActividad = new TipoActividad { Id = 1, Nombre = "Siembra" };
+            var ciclo = new CicloCultivo
+            {
+                Id = 10,
+                IdLicencia = 1,
+                IdCampania = 1,
+                IdLote = 1,
+                IdCultivo = 1
+            };
+
+            await AddTestDataAsync(campania);
+            await AddTestDataAsync(campo);
+            await AddTestDataAsync(lote);
+            await AddTestDataAsync(cultivo);
+            await AddTestDataAsync(tipoActividad);
+            await AddTestDataAsync(ciclo);
+            await AddTestDataAsync(new Siembra
+            {
+                Id = 1,
+                IdCampania = 1,
+                IdLote = 1,
+                IdCultivo = 1,
+                IdCicloCultivo = 10,
+                IdTipoActividad = (int)TipoActividadEnum.Siembra,
+                Fecha = TimeHelper.GetArgentinaTime(),
+                Superficie = 100,
+                IdLicencia = 1
+            });
+
+            var cambios = new Siembra
+            {
+                Id = 1,
+                IdCampania = 1,
+                IdLote = 1,
+                IdCultivo = 1,
+                IdCicloCultivo = idCicloEntrante,
+                IdTipoActividad = (int)TipoActividadEnum.Siembra,
+                Fecha = TimeHelper.GetArgentinaTime(),
+                Superficie = 150
+            };
+
+            var result = await _actividadService.UpdateActividadAsync(cambios);
+
+            Assert.True(result.Success, result.ErrorMessage);
+            var actualizada = Assert.IsType<Siembra>(result.Data);
+            Assert.Equal(10, actualizada.IdCicloCultivo);
+            Assert.Equal(150, actualizada.Superficie);
+            DbContext.ChangeTracker.Clear();
+            var persistida = await DbContext.Siembras.AsNoTracking().SingleAsync(s => s.Id == 1);
+            Assert.Equal(10, persistida.IdCicloCultivo);
+        }
+
+        [Fact]
+        public async Task UpdateActividadAsync_SiembraConCicloPositivoValido_ActualizaCiclo()
+        {
+            var campania = new Campania { Id = 1, Nombre = "Campaña 2024", IdLicencia = 1 };
+            var campo = new Campo { Id = 1, Nombre = "Campo Test", IdLicencia = 1 };
+            var lote = new Lote { Id = 1, Nombre = "Lote Test", IdCampo = 1, IdLicencia = 1 };
+            var cultivo = new Cultivo { Id = 1, Nombre = "Soja" };
+            var tipoActividad = new TipoActividad { Id = 1, Nombre = "Siembra" };
+            var ciclo10 = new CicloCultivo
+            {
+                Id = 10,
+                IdLicencia = 1,
+                IdCampania = 1,
+                IdLote = 1,
+                IdCultivo = 1
+            };
+            var ciclo20 = new CicloCultivo
+            {
+                Id = 20,
+                IdLicencia = 1,
+                IdCampania = 1,
+                IdLote = 1,
+                IdCultivo = 1
+            };
+
+            await AddTestDataAsync(campania);
+            await AddTestDataAsync(campo);
+            await AddTestDataAsync(lote);
+            await AddTestDataAsync(cultivo);
+            await AddTestDataAsync(tipoActividad);
+            await AddTestDataAsync(ciclo10);
+            await AddTestDataAsync(ciclo20);
+            await AddTestDataAsync(new Siembra
+            {
+                Id = 1,
+                IdCampania = 1,
+                IdLote = 1,
+                IdCultivo = 1,
+                IdCicloCultivo = 10,
+                IdTipoActividad = (int)TipoActividadEnum.Siembra,
+                Fecha = TimeHelper.GetArgentinaTime(),
+                Superficie = 100,
+                IdLicencia = 1
+            });
+
+            var cambios = new Siembra
+            {
+                Id = 1,
+                IdCampania = 1,
+                IdLote = 1,
+                IdCultivo = 1,
+                IdCicloCultivo = 20,
+                IdTipoActividad = (int)TipoActividadEnum.Siembra,
+                Fecha = TimeHelper.GetArgentinaTime(),
+                Superficie = 100
+            };
+
+            var result = await _actividadService.UpdateActividadAsync(cambios);
+
+            Assert.True(result.Success, result.ErrorMessage);
+            Assert.Equal(20, Assert.IsType<Siembra>(result.Data).IdCicloCultivo);
+        }
+
+        [Fact]
+        public async Task UpdateActividadAsync_SiembraConCicloPositivoAjeno_DevuelveValidationError()
+        {
+            var campania = new Campania { Id = 1, Nombre = "Campaña 2024", IdLicencia = 1 };
+            var campo = new Campo { Id = 1, Nombre = "Campo Test", IdLicencia = 1 };
+            var lote = new Lote { Id = 1, Nombre = "Lote Test", IdCampo = 1, IdLicencia = 1 };
+            var cultivo = new Cultivo { Id = 1, Nombre = "Soja" };
+            var tipoActividad = new TipoActividad { Id = 1, Nombre = "Siembra" };
+            var cicloPropio = new CicloCultivo
+            {
+                Id = 10,
+                IdLicencia = 1,
+                IdCampania = 1,
+                IdLote = 1,
+                IdCultivo = 1
+            };
+            var cicloAjeno = new CicloCultivo
+            {
+                Id = 99,
+                IdLicencia = 2,
+                IdCampania = 1,
+                IdLote = 1,
+                IdCultivo = 1
+            };
+
+            await AddTestDataAsync(campania);
+            await AddTestDataAsync(campo);
+            await AddTestDataAsync(lote);
+            await AddTestDataAsync(cultivo);
+            await AddTestDataAsync(tipoActividad);
+            await AddTestDataAsync(cicloPropio);
+            await AddTestDataAsync(cicloAjeno);
+            await AddTestDataAsync(new Siembra
+            {
+                Id = 1,
+                IdCampania = 1,
+                IdLote = 1,
+                IdCultivo = 1,
+                IdCicloCultivo = 10,
+                IdTipoActividad = (int)TipoActividadEnum.Siembra,
+                Fecha = TimeHelper.GetArgentinaTime(),
+                Superficie = 100,
+                IdLicencia = 1
+            });
+
+            var cambios = new Siembra
+            {
+                Id = 1,
+                IdCampania = 1,
+                IdLote = 1,
+                IdCultivo = 1,
+                IdCicloCultivo = 99,
+                IdTipoActividad = (int)TipoActividadEnum.Siembra,
+                Fecha = TimeHelper.GetArgentinaTime(),
+                Superficie = 100
+            };
+
+            var result = await _actividadService.UpdateActividadAsync(cambios);
+
+            Assert.False(result.Success);
+            Assert.Equal("VALIDATION_ERROR", result.ErrorCode);
+            Assert.Contains("ciclo de cultivo", result.ErrorMessage);
+            DbContext.ChangeTracker.Clear();
+            var persistida = await DbContext.Siembras.AsNoTracking().SingleAsync(s => s.Id == 1);
+            Assert.Equal(10, persistida.IdCicloCultivo);
+        }
+
         [Fact]
         public async Task DeteleActividadAsync_DebeEliminarActividad_CuandoExiste()
         {

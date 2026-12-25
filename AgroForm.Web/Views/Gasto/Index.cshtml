@@ -130,6 +130,21 @@
     </div>
 </div>
 
+<div class="modal fade" id="modalFotoOperacion" tabindex="-1" aria-labelledby="modalFotoOperacionLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="modalFotoOperacionLabel">Foto de la operación</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body text-center">
+                <div id="fotoOperacionSinFoto" class="text-muted d-none">Sin foto asociada.</div>
+                <img id="fotoOperacionImagen" class="img-fluid rounded d-none" alt="Foto de la operación" />
+            </div>
+        </div>
+    </div>
+</div>
+
 @section Scripts {
     <script src="~/lib/apexcharts/8.10.1/apexcharts.min.js" asp-append-version="true"></script>
     <script src="~/js/views/gasto.js" asp-append-version="true"></script>

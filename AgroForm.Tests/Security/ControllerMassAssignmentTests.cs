@@ -127,9 +127,11 @@ namespace AgroForm.Tests.Security
                     IdLicencia = 1,
                     EstadosCampania = EstadosCamapaña.Planificada
                 }));
-            service.Setup(s => s.UpdateAsync(It.IsAny<Campania>()))
-                .Callback<Campania>(e => capturada = e)
-                .ReturnsAsync((Campania e) => OperationResult<Campania>.SuccessResult(e));
+            service.Setup(s => s.ActualizarConLotesAsync(
+                    5, It.IsAny<Campania>(), It.IsAny<IReadOnlyCollection<Lote>?>()))
+                .Callback<int, Campania, IReadOnlyCollection<Lote>?>((id, e, lotes) => capturada = e)
+                .ReturnsAsync((int id, Campania e, IReadOnlyCollection<Lote>? lotes) =>
+                    OperationResult<Campania>.SuccessResult(e));
 
             var controller = new CampaniaController(
                 Mock.Of<ILogger<CampaniaController>>(),
@@ -173,14 +175,14 @@ namespace AgroForm.Tests.Security
                     IdLicencia = 1,
                     EstadosCampania = EstadosCamapaña.Planificada
                 }));
-            service.Setup(s => s.UpdateAsync(It.IsAny<Campania>()))
-                .ReturnsAsync((Campania e) => OperationResult<Campania>.SuccessResult(e));
-
             List<Lote>? lotesCreados = null;
+            service.Setup(s => s.ActualizarConLotesAsync(
+                    5, It.IsAny<Campania>(), It.IsAny<IReadOnlyCollection<Lote>?>()))
+                .Callback<int, Campania, IReadOnlyCollection<Lote>?>((id, e, lotes) => lotesCreados = lotes?.ToList())
+                .ReturnsAsync((int id, Campania e, IReadOnlyCollection<Lote>? lotes) =>
+                    OperationResult<Campania>.SuccessResult(e));
+
             var loteService = new Mock<ILoteService>(MockBehavior.Strict);
-            loteService.Setup(s => s.CreateRangeForCampaniaAsync(It.IsAny<List<Lote>>(), It.IsAny<int>()))
-                .Callback<List<Lote>, int>((lotes, _) => lotesCreados = lotes)
-                .ReturnsAsync((List<Lote> lotes, int _) => OperationResult<List<Lote>>.SuccessResult(lotes));
 
             var planLicenciaService = new Mock<IPlanLicenciaService>();
             planLicenciaService

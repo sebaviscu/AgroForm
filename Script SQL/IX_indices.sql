@@ -445,3 +445,13 @@ IF OBJECT_ID(N'dbo.AuditoriaAdmin', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 F
     CREATE INDEX IX_AuditoriaAdmin_Fecha ON dbo.AuditoriaAdmin(Fecha);
 GO
 
+-- Ola 3: fotos opcionales por operación offline
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_AdjuntoOperacion_IdLicencia_TipoEntidad_IdEntidad' AND object_id = OBJECT_ID(N'dbo.AdjuntoOperacion'))
+    AND OBJECT_ID(N'dbo.AdjuntoOperacion', N'U') IS NOT NULL
+    CREATE UNIQUE INDEX UX_AdjuntoOperacion_IdLicencia_TipoEntidad_IdEntidad ON dbo.AdjuntoOperacion(IdLicencia, TipoEntidad, IdEntidad);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_AdjuntoOperacion_IdLicencia' AND object_id = OBJECT_ID(N'dbo.AdjuntoOperacion'))
+    AND OBJECT_ID(N'dbo.AdjuntoOperacion', N'U') IS NOT NULL
+    CREATE INDEX IX_AdjuntoOperacion_IdLicencia ON dbo.AdjuntoOperacion(IdLicencia);
+GO
+

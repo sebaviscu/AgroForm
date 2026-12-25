@@ -16,6 +16,8 @@ namespace AgroForm.Web.Models
         public int? MaxCampanias { get; set; }
         public int? MaxPdfPorCampania { get; set; }
         public bool PermiteMarcaAsesor { get; set; }
+        public bool PermiteSatelite { get; set; }
+        public bool PermiteIA { get; set; }
         public bool Activo { get; set; } = true;
         public int Orden { get; set; }
         public string? MercadoPagoPreapprovalPlanId { get; set; }

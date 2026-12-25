@@ -214,6 +214,7 @@ VALUES (@IdLicencia, @Estado, @Nombre, GETDATE(), @FechaFin);
                     unitOfWork,
                     campoService,
                     loteService,
+                    plan,
                     userContext,
                     Mock.Of<IConfiguration>(),
                     NullLogger<ImportacionService>.Instance);

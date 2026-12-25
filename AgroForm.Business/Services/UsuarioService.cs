@@ -76,16 +76,22 @@ namespace AgroForm.Business.Services
                 return OperationResult<Usuario>.Failure("El email ingresado, ya existe");
             }
 
-            using var _ = await PlanLicenciaLock.AdquirirAsync(_userContext.IdLicencia.GetValueOrDefault());
+            await using var bloqueo = await PlanLicenciaLock.AdquirirAsync(
+                _unitOfWork, _userContext.IdLicencia.GetValueOrDefault());
 
-            var validacionPlan = await _planLicenciaService.ValidarCreacionUsuarioAsync(entity);
-            if (!validacionPlan.Success)
+            return await bloqueo.EjecutarAsync(async () =>
             {
-                return OperationResult<Usuario>.Failure(
-                    validacionPlan.ErrorMessage, validacionPlan.ErrorCode);
-            }
+                entity.Id = 0;
 
-            return await base.CreateAsync(entity);
+                var validacionPlan = await _planLicenciaService.ValidarCreacionUsuarioAsync(entity);
+                if (!validacionPlan.Success)
+                {
+                    return OperationResult<Usuario>.Failure(
+                        validacionPlan.ErrorMessage, validacionPlan.ErrorCode);
+                }
+
+                return await base.CreateAsync(entity);
+            });
         }
 
         public override async Task<OperationResult<List<Usuario>>> CreateRangeAsync(List<Usuario> entityList)
@@ -116,16 +122,23 @@ namespace AgroForm.Business.Services
                 }
             }
 
-            using var _ = await PlanLicenciaLock.AdquirirAsync(_userContext.IdLicencia.GetValueOrDefault());
+            await using var bloqueo = await PlanLicenciaLock.AdquirirAsync(
+                _unitOfWork, _userContext.IdLicencia.GetValueOrDefault());
 
-            var validacionPlan = await _planLicenciaService.ValidarCreacionUsuariosAsync(entityList);
-            if (!validacionPlan.Success)
+            return await bloqueo.EjecutarAsync(async () =>
             {
-                return OperationResult<List<Usuario>>.Failure(
-                    validacionPlan.ErrorMessage, validacionPlan.ErrorCode);
-            }
+                foreach (var entity in entityList)
+                    entity.Id = 0;
 
-            return await base.CreateRangeAsync(entityList);
+                var validacionPlan = await _planLicenciaService.ValidarCreacionUsuariosAsync(entityList);
+                if (!validacionPlan.Success)
+                {
+                    return OperationResult<List<Usuario>>.Failure(
+                        validacionPlan.ErrorMessage, validacionPlan.ErrorCode);
+                }
+
+                return await base.CreateRangeAsync(entityList);
+            });
         }
 
         public override async Task<OperationResult<Usuario>> UpdateAsync(Usuario entity)

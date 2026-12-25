@@ -104,6 +104,25 @@ namespace AgroForm.Tests.Services
             Assert.Equal("VALIDATION_ERROR", result.ErrorCode);
         }
 
+        [Theory]
+        [InlineData(TiposOperacionIdempotente.LaborActualizar)]
+        [InlineData(TiposOperacionIdempotente.GastoActualizar)]
+        [InlineData(TiposOperacionIdempotente.LaborEliminar)]
+        [InlineData(TiposOperacionIdempotente.GastoEliminar)]
+        public async Task RegistrarAsync_TiposV2Permitidos_RegistraYBusca(string tipo)
+        {
+            var servicio = CrearServicio();
+
+            var registro = await servicio.RegistrarAsync("clave-v2", tipo, 9);
+            var busqueda = await servicio.BuscarAsync("clave-v2", tipo);
+
+            Assert.True(registro.Success, registro.ErrorMessage);
+            Assert.Equal(tipo, registro.Data!.Tipo);
+            Assert.True(busqueda.Success);
+            Assert.NotNull(busqueda.Data);
+            Assert.Equal(9, busqueda.Data!.IdResultado);
+        }
+
         [Fact]
         public async Task RegistrarAsync_ClaveInvalida_DevuelveValidationError()
         {
@@ -367,9 +386,9 @@ namespace AgroForm.Tests.Services
         }
 
         [Fact]
-        public async Task Ejecutar_ClaveExistenteMismoTipo_DevuelveYaSincronizadaSinOperacion()
+        public async Task Ejecutar_ClaveExistenteMismoTipo_DevuelveYaSincronizadaConIdResultado()
         {
-            await AddTestDataAsync(CrearRegistro(1, 1, "clave-existente", TipoLabor));
+            await AddTestDataAsync(CrearRegistro(1, 1, "clave-existente", TipoLabor, idResultado: 33));
             var invocada = false;
 
             var result = await CrearServicio().EjecutarConIdempotenciaAsync(
@@ -379,6 +398,7 @@ namespace AgroForm.Tests.Services
 
             Assert.True(result.Success);
             Assert.True(result.Data!.YaSincronizada);
+            Assert.Equal(33, result.Data.IdResultado);
             Assert.False(invocada);
             Assert.Equal(1, await DbContext.OperacionesIdempotentes.CountAsync());
         }
@@ -419,6 +439,7 @@ namespace AgroForm.Tests.Services
             Assert.True(result.Success);
             Assert.False(result.Data!.YaSincronizada);
             Assert.Equal(42, result.Data.Data);
+            Assert.Equal(42, result.Data.IdResultado);
             Assert.Equal(1, called);
 
             var registro = await DbContext.OperacionesIdempotentes.SingleAsync();
@@ -438,6 +459,8 @@ namespace AgroForm.Tests.Services
                 () => Task.FromResult(OperationResult<bool>.SuccessResult(true)));
 
             Assert.True(result.Success);
+            Assert.False(result.Data!.YaSincronizada);
+            Assert.Null(result.Data.IdResultado);
             var registro = await DbContext.OperacionesIdempotentes.SingleAsync();
             Assert.Null(registro.IdResultado);
         }

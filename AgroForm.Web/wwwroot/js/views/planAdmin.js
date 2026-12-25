@@ -30,6 +30,12 @@
         return String(valor) + (sufijo || '');
     }
 
+    function renderBadgeSiNo(habilitado) {
+        return habilitado === true
+            ? '<span class="badge bg-success">Sí</span>'
+            : '<span class="badge bg-secondary">No</span>';
+    }
+
     function renderLimites(data) {
         var partes = [];
         partes.push('Campos: ' + textoLimite(data.maxCampos));
@@ -59,7 +65,9 @@
                 { data: 'periodicidadMeses', className: 'text-center', render: function (data) { return escapeHtml(String(data || 1)) + ' mes(es)'; } },
                 { data: 'diasPrueba', className: 'text-center', render: function (data) { return escapeHtml(String(data || 0)) + ' días'; } },
                 { data: null, render: function (data) { return renderLimites(data); } },
-                { data: 'permiteMarcaAsesor', className: 'text-center', render: function (data) { return data ? '<span class="badge bg-success">Sí</span>' : '<span class="badge bg-secondary">No</span>'; } },
+                { data: 'permiteMarcaAsesor', className: 'text-center', render: function (data) { return renderBadgeSiNo(data); } },
+                { data: 'permiteSatelite', className: 'text-center', render: function (data) { return renderBadgeSiNo(data); } },
+                { data: 'permiteIA', className: 'text-center', render: function (data) { return renderBadgeSiNo(data); } },
                 { data: 'activo', className: 'text-center', render: function (data) { return data ? '<span class="badge bg-success">Activo</span>' : '<span class="badge bg-danger">Inactivo</span>'; } },
                 { data: 'orden', className: 'text-center', render: DataTable.render.text() },
                 {
@@ -74,7 +82,7 @@
                     }
                 }
             ],
-            order: [[8, 'asc']],
+            order: [[10, 'asc']],
             pageLength: 25,
             responsive: true
         });
@@ -91,6 +99,8 @@
         $('#ordenPlan').val('0');
         $('#activoPlan').prop('checked', true);
         $('#permiteMarcaPlan').prop('checked', false);
+        $('#permiteSatelitePlan').prop('checked', false);
+        $('#permiteIAPlan').prop('checked', false);
     }
 
     function abrirModalNuevo() {
@@ -129,6 +139,8 @@
                 $('#ordenPlan').val(plan.orden || 0);
                 $('#mpPlanId').val(plan.mercadoPagoPreapprovalPlanId || '');
                 $('#permiteMarcaPlan').prop('checked', plan.permiteMarcaAsesor === true);
+                $('#permiteSatelitePlan').prop('checked', plan.permiteSatelite === true);
+                $('#permiteIAPlan').prop('checked', plan.permiteIA === true);
                 $('#activoPlan').prop('checked', plan.activo === true);
                 $('#modalPlanLabel').text('Editar plan');
                 $('#btnGuardarPlan').text('Guardar cambios');
@@ -164,6 +176,8 @@
             maxCampanias: numeroOpcional('#maxCampaniasPlan'),
             maxPdfPorCampania: numeroOpcional('#maxPdfPlan'),
             permiteMarcaAsesor: $('#permiteMarcaPlan').is(':checked'),
+            permiteSatelite: $('#permiteSatelitePlan').is(':checked'),
+            permiteIA: $('#permiteIAPlan').is(':checked'),
             activo: $('#activoPlan').is(':checked'),
             orden: Number($('#ordenPlan').val() || 0),
             mercadoPagoPreapprovalPlanId: String($('#mpPlanId').val() || '').trim() || null

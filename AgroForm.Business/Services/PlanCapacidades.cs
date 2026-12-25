@@ -11,7 +11,19 @@ namespace AgroForm.Business.Services
     /// </summary>
     public static class PlanCapacidades
     {
+        public static async Task<bool> PermiteIAAsync(IUnitOfWork unitOfWork, Licencia? licencia)
+            => await PermiteCapacidadAsync(unitOfWork, licencia, plan => plan.PermiteIA);
+
         public static async Task<bool> PermiteMarcaAsesorAsync(IUnitOfWork unitOfWork, Licencia? licencia)
+            => await PermiteCapacidadAsync(unitOfWork, licencia, plan => plan.PermiteMarcaAsesor);
+
+        public static async Task<bool> PermiteSateliteAsync(IUnitOfWork unitOfWork, Licencia? licencia)
+            => await PermiteCapacidadAsync(unitOfWork, licencia, plan => plan.PermiteSatelite);
+
+        private static async Task<bool> PermiteCapacidadAsync(
+            IUnitOfWork unitOfWork,
+            Licencia? licencia,
+            Func<PlanLicencia, bool> capacidadDelPlan)
         {
             if (licencia == null)
                 return false;
@@ -22,7 +34,7 @@ namespace AgroForm.Business.Services
                 var plan = await unitOfWork.Repository<PlanLicencia>().Query()
                     .AsNoTracking()
                     .FirstOrDefaultAsync(p => p.Id == idPlan);
-                return plan?.PermiteMarcaAsesor == true;
+                return plan != null && capacidadDelPlan(plan);
             }
 
             return !licencia.EsPlanGratuito;

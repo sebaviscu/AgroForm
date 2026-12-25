@@ -57,7 +57,7 @@
     </div>
 
     <!-- Report Content -->
-    <div id="reportContent">
+    <div id="reportContent" data-permite-satelite="@(ViewBag.PermiteSatelite == true ? "true" : "false")">
         <!-- Loading State -->
         <div class="report-loading text-center" id="reportLoading">
             <div class="text-center">
@@ -69,6 +69,8 @@
 
         <!-- Data State (hidden by default) -->
         <div id="reportData" style="display:none;">
+            <div id="reporteSateliteAviso" class="alert alert-warning d-none" role="alert"></div>
+
             <!-- Resumen Ejecutivo - Always visible on top -->
             <div class="card shadow-sm mb-4" id="section-resumen">
                 <div class="card-body" id="resumenEjecutivoContent">

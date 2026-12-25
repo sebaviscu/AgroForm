@@ -72,7 +72,9 @@ function getSortKey(colIndex) {
         'totalPulverizacionesLtsHa', // 10: Pulv.
         'cantidadLabores', // 11: Labores
         'costoTotalARS', // 12: Costo Total
-        'costoPorHaARS'  // 13: Costo/Ha
+        'costoPorHaARS', // 13: Costo/Ha
+        'ingresoEstimadoARS', // 14: Ingreso Estimado
+        'margenBrutoARS'  // 15: Margen Bruto
     ];
     return keys[colIndex] || null;
 }
@@ -96,6 +98,13 @@ function ordenarDatos() {
             if (valA < valB) return sortConfig.asc ? -1 : 1;
             if (valA > valB) return sortConfig.asc ? 1 : -1;
             return 0;
+        }
+        // Ingreso/Margen: si el margen no está disponible, ordenar como sin dato
+        else if (sortConfig.col === 'ingresoEstimadoARS' || sortConfig.col === 'margenBrutoARS') {
+            valA = a.margenDisponible === true ? valA : null;
+            valB = b.margenDisponible === true ? valB : null;
+            valA = valA ?? (sortConfig.asc ? Infinity : -Infinity);
+            valB = valB ?? (sortConfig.asc ? Infinity : -Infinity);
         }
         // Números
         else {
@@ -181,8 +190,9 @@ function cargarLotes(idCampo) {
 
 function renderizarDatos(datos) {
     if (!datos || datos.length === 0) {
-        $('#tablaBody').html('<tr><td colspan="14" class="text-center text-muted py-4">No se encontraron datos con los filtros seleccionados</td></tr>');
+        $('#tablaBody').html('<tr><td colspan="16" class="text-center text-muted py-4">No se encontraron datos con los filtros seleccionados</td></tr>');
         $('#heatmapContainer').html('<div class="text-center text-muted py-3">Sin datos para mostrar</div>');
+        renderizarAvisoMargen([]);
         limpiarResumen();
         limpiarGraficos();
         return;
@@ -190,6 +200,9 @@ function renderizarDatos(datos) {
 
     // Renderizar tabla
     renderizarTabla(datos);
+
+    // Aviso de margen no disponible (sin precio de grano o sin rendimiento)
+    renderizarAvisoMargen(datos);
 
     // Renderizar heatmap
     renderizarHeatmap(datos);
@@ -199,6 +212,48 @@ function renderizarDatos(datos) {
 
     // Renderizar gráficos
     renderizarGraficos(datos);
+}
+
+function renderizarAvisoMargen(datos) {
+    var aviso = $('#avisoMargen');
+    if (!aviso || aviso.length === 0) return;
+
+    var hayNoDisponibles = false;
+    var mensajes = [];
+
+    $.each(datos || [], function (i, item) {
+        if (!item || item.margenDisponible === true) return;
+        hayNoDisponibles = true;
+        var mensaje = item.mensajeMargen ? String(item.mensajeMargen).trim() : '';
+        if (mensaje && mensajes.indexOf(mensaje) === -1) {
+            mensajes.push(mensaje);
+        }
+    });
+
+    if (!hayNoDisponibles) {
+        aviso.addClass('d-none').html('');
+        return;
+    }
+
+    var html = '<i class="ph ph-info me-1"></i>';
+    if (mensajes.length > 0) {
+        html += '<strong>Margen no disponible:</strong> ' +
+            mensajes.map(function (m) { return escapeHtml(m); }).join(' · ');
+    } else {
+        html += 'Margen no calculable para algunos lotes.';
+    }
+
+    aviso.removeClass('d-none').html(html);
+}
+
+function renderCeldaMargen(valorARS, valorUSD, margenDisponible, mensajeMargen) {
+    if (margenDisponible !== true) {
+        var title = mensajeMargen ? ' title="' + escapeHtml(mensajeMargen) + '"' : '';
+        return '<span class="text-muted"' + title + '>-</span>';
+    }
+
+    return '<span class="valor-ars">' + formatMoney(valorARS, 'ARS') + '</span>' +
+        '<span class="valor-usd" style="display: none;">' + formatMoney(valorUSD, 'USD') + '</span>';
 }
 
 function renderizarTabla(datos) {
@@ -229,12 +284,18 @@ function renderizarTabla(datos) {
             '<td class="text-end">' + formatNum(item.totalPulverizacionesLtsHa, 1) + '</td>' +
             '<td class="text-center">' + (item.cantidadLabores || 0) + '</td>' +
             '<td class="text-end">' +
-            '   <span class="valor-ars">' + formatMoney(item.costoTotalARS) + '</span>' +
-            '   <span class="valor-usd" style="display: none;">' + formatMoney(item.costoTotalUSD) + '</span>' +
+            '   <span class="valor-ars">' + formatMoney(item.costoTotalARS, 'ARS') + '</span>' +
+            '   <span class="valor-usd" style="display: none;">' + formatMoney(item.costoTotalUSD, 'USD') + '</span>' +
             '</td>' +
             '<td class="text-end">' +
-            '   <span class="valor-ars">' + formatMoney(item.costoPorHaARS) + '</span>' +
-            '   <span class="valor-usd" style="display: none;">' + formatMoney(item.costoPorHaUSD) + '</span>' +
+            '   <span class="valor-ars">' + formatMoney(item.costoPorHaARS, 'ARS') + '</span>' +
+            '   <span class="valor-usd" style="display: none;">' + formatMoney(item.costoPorHaUSD, 'USD') + '</span>' +
+            '</td>' +
+            '<td class="text-end">' +
+            renderCeldaMargen(item.ingresoEstimadoARS, item.ingresoEstimadoUSD, item.margenDisponible === true, item.mensajeMargen) +
+            '</td>' +
+            '<td class="text-end fw-semibold">' +
+            renderCeldaMargen(item.margenBrutoARS, item.margenBrutoUSD, item.margenDisponible === true, item.mensajeMargen) +
             '</td>' +
             '</tr>';
 
@@ -460,23 +521,71 @@ function limpiarGraficos() {
     if (chartCostos) { chartCostos.destroy(); chartCostos = null; }
 }
 
+function construirFilasExportacion(datos, moneda) {
+    var monedaUsar = moneda || monedaActual;
+    var esARS = monedaUsar === 'ARS';
+    var sufijo = esARS ? '($)' : '(US$)';
+
+    var filas = [[
+        'Campo',
+        'Lote',
+        'Superficie (Ha)',
+        'Cultivo',
+        'Siembra',
+        'Cosecha',
+        'Rend. (tn/ha)',
+        'Rend. Total (tn)',
+        'Fert. (kg/ha)',
+        'Pulv. (L/ha)',
+        'Labores',
+        'Costo Total ' + sufijo,
+        'Costo/Ha ' + sufijo,
+        'Ingreso Estimado ' + sufijo,
+        'Margen Bruto ' + sufijo
+    ]];
+
+    $.each(datos || [], function (i, item) {
+        var margenDisponible = item && item.margenDisponible === true;
+        var ingreso = margenDisponible
+            ? formatMoney(esARS ? item.ingresoEstimadoARS : item.ingresoEstimadoUSD, monedaUsar)
+            : 'No calculable';
+        var margen = margenDisponible
+            ? formatMoney(esARS ? item.margenBrutoARS : item.margenBrutoUSD, monedaUsar)
+            : 'No calculable';
+
+        filas.push([
+            item.campo || '',
+            item.lote || '',
+            formatNum(item.superficieHa, 2),
+            item.cultivo || '',
+            formatDate(item.fechaSiembra),
+            formatDate(item.fechaCosecha),
+            formatNum(item.rendimientoTonHa, 2),
+            formatNum(item.rendimientoTotalTon, 2),
+            formatNum(item.totalFertilizantesKgHa, 1),
+            formatNum(item.totalPulverizacionesLtsHa, 1),
+            item.cantidadLabores || 0,
+            formatMoney(esARS ? item.costoTotalARS : item.costoTotalUSD, monedaUsar),
+            formatMoney(esARS ? item.costoPorHaARS : item.costoPorHaUSD, monedaUsar),
+            ingreso,
+            margen
+        ]);
+    });
+
+    return filas;
+}
+
 function exportarExcel() {
-    var table = document.getElementById('tblComparativa');
-    if (!table) return;
+    var filas = construirFilasExportacion(datosActuales, monedaActual);
+    var ws = XLSX.utils.aoa_to_sheet(filas);
+    ws['!cols'] = [
+        { wch: 20 }, { wch: 18 }, { wch: 12 }, { wch: 16 }, { wch: 12 }, { wch: 12 },
+        { wch: 12 }, { wch: 14 }, { wch: 12 }, { wch: 12 }, { wch: 8 }, { wch: 16 },
+        { wch: 14 }, { wch: 18 }, { wch: 18 }
+    ];
 
-    // Clonar la tabla para no modificar la original
-    var clone = table.cloneNode(true);
-    // Quitar la columna de ranking (primera columna)
-    $(clone).find('tr').each(function () {
-        $(this).find('th:first, td:first').remove();
-    });
-    // Quitar indicadores de sort de los encabezados
-    $(clone).find('thead th').each(function () {
-        $(this).removeClass('sort-asc sort-desc');
-        $(this).html($(this).html().replace(/\s*[▲▼]\s*$/, ''));
-    });
-
-    var wb = XLSX.utils.table_to_book(clone, { sheet: 'Comparativa' });
+    var wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Comparativa');
     XLSX.writeFile(wb, 'Comparativa_Campos_Lotes.xlsx');
 }
 
@@ -489,9 +598,10 @@ function formatNum(val, decimals) {
     });
 }
 
-function formatMoney(val) {
-    if (val == null) return '-';
-    var esARS = monedaActual === 'ARS';
+function formatMoney(val, moneda) {
+    if (val == null || isNaN(Number(val))) return '-';
+    var monedaUsar = moneda || monedaActual;
+    var esARS = monedaUsar === 'ARS';
     var prefix = esARS ? '$' : 'US$';
     var decimals = esARS ? 0 : 2;
     return prefix + ' ' + Number(val).toLocaleString('es-AR', {

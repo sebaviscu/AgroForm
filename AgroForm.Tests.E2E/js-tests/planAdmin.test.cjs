@@ -258,6 +258,8 @@ function plan(overrides = {}) {
     maxCampanias: 1,
     maxPdfPorCampania: 1,
     permiteMarcaAsesor: true,
+    permiteSatelite: true,
+    permiteIA: true,
     activo: true,
     orden: 2,
     mercadoPagoPreapprovalPlanId: 'mp-plan',
@@ -294,22 +296,36 @@ describe('planAdmin.js: tabla y render', () => {
     assert.match(limitesNull, /Sin límite/);
     assert.match(cols[6].render(true), /Sí/);
     assert.match(cols[6].render(false), /No/);
-    assert.match(cols[7].render(true), /Activo/);
-    assert.match(cols[7].render(false), /Inactivo/);
-    assert.equal(cols[8].render(2), '2');
-    assert.match(cols[9].render(1, null, plan()), /btn-editar-plan/);
-    assert.match(cols[9].render(1, null, plan()), /btn-desactivar-plan/);
-    assert.doesNotMatch(cols[9].render(1, null, plan({ codigo: 'Gratuito' })), /btn-desactivar-plan/);
-    assert.doesNotMatch(cols[9].render(1, null, plan({ activo: false })), /btn-desactivar-plan/);
+    assert.match(cols[7].render(true), /badge bg-success[^>]*>Sí/);
+    assert.match(cols[7].render(false), /badge bg-secondary[^>]*>No/);
+    assert.match(cols[7].render(undefined), /No/);
+    assert.match(cols[8].render(true), /badge bg-success[^>]*>Sí/);
+    assert.match(cols[8].render(false), /badge bg-secondary[^>]*>No/);
+    assert.match(cols[8].render(undefined), /No/);
+    assert.match(cols[9].render(true), /Activo/);
+    assert.match(cols[9].render(false), /Inactivo/);
+    assert.equal(cols[10].render(2), '2');
+    assert.match(cols[11].render(1, null, plan()), /btn-editar-plan/);
+    assert.match(cols[11].render(1, null, plan()), /btn-desactivar-plan/);
+    assert.doesNotMatch(cols[11].render(1, null, plan({ codigo: 'Gratuito' })), /btn-desactivar-plan/);
+    assert.doesNotMatch(cols[11].render(1, null, plan({ activo: false })), /btn-desactivar-plan/);
+    assert.equal(config.order[0][0], 10);
+    assert.equal(config.order[0][1], 'asc');
   });
 
   it('abre modal nuevo y limpia campos; tolera ausencia de bootstrap', () => {
     const env = crearEntorno();
+    env.estado('#permiteMarcaPlan').checked = true;
+    env.estado('#permiteSatelitePlan').checked = true;
+    env.estado('#permiteIAPlan').checked = true;
     env.click('#btnNuevoPlan');
     assert.equal(env.state.modalShow, 1);
     assert.equal(env.estado('#codigoPlan').props.disabled, false);
     assert.equal(env.estado('#periodicidadPlan').valor, '1');
     assert.equal(env.estado('#activoPlan').checked, true);
+    assert.equal(env.estado('#permiteMarcaPlan').checked, false);
+    assert.equal(env.estado('#permiteSatelitePlan').checked, false);
+    assert.equal(env.estado('#permiteIAPlan').checked, false);
 
     const sinBootstrap = crearEntorno({ bootstrap: false });
     sinBootstrap.click('#btnNuevoPlan');
@@ -327,7 +343,24 @@ describe('planAdmin.js: tabla y render', () => {
     assert.equal(env.estado('#nombrePlan').valor, 'Premium');
     assert.equal(env.estado('#maxCamposPlan').valor, 1);
     assert.equal(env.estado('#permiteMarcaPlan').checked, true);
+    assert.equal(env.estado('#permiteSatelitePlan').checked, true);
+    assert.equal(env.estado('#permiteIAPlan').checked, true);
     assert.equal(env.state.modalShow, 1);
+
+    respuesta = { ok: { success: true, object: plan({ permiteMarcaAsesor: false, permiteSatelite: false, permiteIA: false }) } };
+    env.clickDelegado('#tblPlanes tbody', '.btn-editar-plan', { id: 1 });
+    assert.equal(env.estado('#permiteMarcaPlan').checked, false);
+    assert.equal(env.estado('#permiteSatelitePlan').checked, false);
+    assert.equal(env.estado('#permiteIAPlan').checked, false);
+    assert.equal(env.state.modalShow, 2);
+
+    const planSinFlags = plan();
+    delete planSinFlags.permiteSatelite;
+    delete planSinFlags.permiteIA;
+    respuesta = { ok: { success: true, object: planSinFlags } };
+    env.clickDelegado('#tblPlanes tbody', '.btn-editar-plan', { id: 1 });
+    assert.equal(env.estado('#permiteSatelitePlan').checked, false);
+    assert.equal(env.estado('#permiteIAPlan').checked, false);
 
     respuesta = { ok: { success: true, object: plan({ maxCampos: null, maxHectareas: null, maxLotes: null, maxUsuarios: null, maxCampanias: null, maxPdfPorCampania: null, descripcion: null, mercadoPagoPreapprovalPlanId: null }) } };
     env.clickDelegado('#tblPlanes tbody', '.btn-editar-plan', { id: 1 });
@@ -380,6 +413,8 @@ describe('planAdmin.js: guardar y desactivar', () => {
     env.estado('#maxCampaniasPlan').valor = '3';
     env.estado('#maxPdfPlan').valor = '4';
     env.estado('#mpPlanId').valor = 'mp-1';
+    env.estado('#permiteSatelitePlan').checked = true;
+    env.estado('#permiteIAPlan').checked = false;
     env.submit();
 
     assert.equal(env.state.ajax[0].url, '/Plan/Create');
@@ -391,6 +426,8 @@ describe('planAdmin.js: guardar y desactivar', () => {
     assert.equal(payload.maxHectareas, null);
     assert.equal(payload.maxLotes, 5);
     assert.equal(payload.mercadoPagoPreapprovalPlanId, 'mp-1');
+    assert.equal(payload.permiteSatelite, true);
+    assert.equal(payload.permiteIA, false);
     assert.equal(env.state.reload, 1);
     assert.equal(env.state.modalHide, 1);
     assert.equal(env.state.exitos[0], 'Plan creado');
@@ -410,10 +447,15 @@ describe('planAdmin.js: guardar y desactivar', () => {
 
     env.estado('#idPlan').valor = '7';
     env.estado('#codigoPlan').valor = 'Premium';
+    env.estado('#permiteSatelitePlan').checked = false;
+    env.estado('#permiteIAPlan').checked = true;
     respuesta = { ok: { success: true, message: 'Actualizado' } };
     env.submit();
     assert.equal(env.state.ajax[env.state.ajax.length - 1].url, '/Plan/Update');
     assert.equal(env.state.ajax[env.state.ajax.length - 1].type, 'PUT');
+    const payloadUpdate = JSON.parse(env.state.ajax[env.state.ajax.length - 1].data);
+    assert.equal(payloadUpdate.permiteSatelite, false);
+    assert.equal(payloadUpdate.permiteIA, true);
   });
 
   it('desactiva con confirmación, éxito y errores', async () => {

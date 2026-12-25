@@ -84,7 +84,9 @@ namespace AgroForm.Tests.Services
             bool activo = true,
             int orden = 1,
             string? mpPlanId = null,
-            int? maxCampos = null)
+            int? maxCampos = null,
+            bool permiteSatelite = false,
+            bool permiteIA = false)
         {
             return AddTestDataAsync(new PlanLicencia
             {
@@ -102,6 +104,8 @@ namespace AgroForm.Tests.Services
                 MaxCampanias = null,
                 MaxPdfPorCampania = null,
                 PermiteMarcaAsesor = true,
+                PermiteSatelite = permiteSatelite,
+                PermiteIA = permiteIA,
                 Activo = activo,
                 Orden = orden,
                 MercadoPagoPreapprovalPlanId = mpPlanId,

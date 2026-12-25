@@ -17,6 +17,7 @@ namespace AgroForm.Business.Contracts
         Task<OperationResult<List<LaborDTO>>> GetLaboresByAsyncLegacy(int? IdCampania = null, int? IdLote = null, List<int> IdsLotes = null);
         Task<OperationResult<bool>> SaveActividadAsync(List<ILabor> actividades);
         Task DeteleActividadAsync(int idActividad, TipoActividadEnum IdTipoActividad);
+        Task<OperationResult> EliminarActividadAsync(int idActividad, TipoActividadEnum idTipoActividad);
         Task<object> GetLaboresByAsync(int idActividad, TipoActividadEnum idTipoActividad);
         Task<OperationResult<ILabor>> UpdateActividadAsync(ILabor actividad);
         Task<OperationResult<List<Siembra>>> GetSiembrasAsync();

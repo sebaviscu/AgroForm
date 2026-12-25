@@ -27,6 +27,15 @@
             .text('');
     }
 
+    function limpiarAdvertenciaPlan() {
+        $('#previewAdvertenciaPlan')
+            .addClass('d-none')
+            .text('');
+        $('#previewUsoProyectado')
+            .addClass('d-none')
+            .text('');
+    }
+
     function notificarError(mensaje) {
         var texto = mensaje || 'Ocurrió un error al procesar la importación.';
         mostrarAlerta(texto, 'danger');
@@ -109,6 +118,7 @@
         $('#previewBody').empty();
         $('#resultadoBody').empty();
         $('#btnConfirmar').prop('disabled', true);
+        limpiarAdvertenciaPlan();
         ocultarAlerta();
     }
 
@@ -184,6 +194,20 @@
         $('#previewOmitidas').text(resultado.filasOmitidas);
         $('#previewErrores').text(resultado.filasConError);
 
+        var mensajePlan = api.mensajeAdvertenciaPlan(resultado);
+        if (mensajePlan) {
+            $('#previewAdvertenciaPlan').removeClass('d-none').text(mensajePlan);
+        } else {
+            $('#previewAdvertenciaPlan').addClass('d-none').text('');
+        }
+
+        var resumenUso = api.resumirUsoProyectado(resultado.usoProyectado);
+        if (resumenUso) {
+            $('#previewUsoProyectado').removeClass('d-none').text(resumenUso);
+        } else {
+            $('#previewUsoProyectado').addClass('d-none').text('');
+        }
+
         var $tbody = $('#previewBody').empty();
         for (var i = 0; i < resultado.filas.length; i++) {
             $tbody.append(crearFila(resultado.filas[i]));
@@ -226,6 +250,7 @@
         ocultarAlerta();
         $('#seccionPreview').addClass('d-none');
         $('#previewBody').empty();
+        limpiarAdvertenciaPlan();
         $('#seccionResultado').addClass('d-none');
         $('#resultadoBody').empty();
         bloquearControles(true);
@@ -245,6 +270,7 @@
                     ultimaPrevisualizacion = null;
                     $('#seccionPreview').addClass('d-none');
                     $('#previewBody').empty();
+                    limpiarAdvertenciaPlan();
                     bloquearControles(false);
                     notificarError(resultado.mensaje);
                     return;
@@ -265,6 +291,7 @@
                 ultimaPrevisualizacion = null;
                 $('#seccionPreview').addClass('d-none');
                 $('#previewBody').empty();
+                limpiarAdvertenciaPlan();
                 bloquearControles(false);
                 notificarError(api.obtenerMensajeError(xhr, 'No se pudo analizar el archivo.'));
             }
@@ -335,6 +362,10 @@
         var mensaje = 'Se importarán ' + ultimaPrevisualizacion.filasValidas
             + ' filas válidas de ' + ultimaPrevisualizacion.totalFilas
             + ' totales. ¿Confirmás?';
+
+        if (ultimaPrevisualizacion.excedeLimites === true) {
+            mensaje = api.MENSAJE_EXCEDE_LIMITES + ' ' + mensaje;
+        }
 
         if (typeof window.mostrarConfirmacion !== 'function') {
             ejecutarConfirmacion(formDataResultado.formData);

@@ -230,7 +230,8 @@ namespace AgroForm.Tests.Services
             var response = Assert.IsType<GenericResponse<GastoVM>>(ok.Value);
             Assert.True(response.Success);
             Assert.Equal("Operación ya sincronizada.", response.Message);
-            Assert.Null(response.Object);
+            Assert.NotNull(response.Object);
+            Assert.Equal(0, response.Object!.Id);
             _service.Verify(s => s.CreateAsync(It.IsAny<Gasto>()), Times.Never);
         }
 

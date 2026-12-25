@@ -1,6 +1,7 @@
 using AgroForm.Business.Contracts;
 using AgroForm.Business.Services;
 using AgroForm.Model;
+using AgroForm.Model.Configuracion;
 using AgroForm.Web.Models;
 using AgroForm.Web.Utilities;
 using Mapster;
@@ -59,7 +60,7 @@ namespace AgroForm.Web.Controllers
                     if (resultado.Data!.YaSincronizada)
                     {
                         gResponse.Success = true;
-                        gResponse.Object = null;
+                        gResponse.Object = new GastoVM { Id = resultado.Data.IdResultado ?? 0 };
                         gResponse.Message = "Operación ya sincronizada.";
                         return Ok(gResponse);
                     }
@@ -156,6 +157,70 @@ namespace AgroForm.Web.Controllers
         {
             var user = ValidarAutorizacion(new[] { Roles.Administrador });
 
+            try
+            {
+                if (dto.ClaveIdempotencia != null)
+                {
+                    var resultado = await _operacionIdempotenteService.EjecutarConIdempotenciaAsync<GastoVM>(
+                        dto.ClaveIdempotencia,
+                        TiposOperacionIdempotente.GastoActualizar,
+                        () => ActualizarGastoInternoAsync(dto, user),
+                        gasto => gasto.Id,
+                        HttpContext.RequestAborted);
+
+                    if (!resultado.Success)
+                    {
+                        gResponse.Success = false;
+                        gResponse.Object = null;
+                        gResponse.Message = resultado.ErrorMessage;
+                        return resultado.ErrorCode == "NOT_FOUND"
+                            ? NotFound(gResponse)
+                            : EsErrorTransitorio(resultado.ErrorCode)
+                                ? StatusCode(StatusCodes.Status503ServiceUnavailable, gResponse)
+                                : BadRequest(gResponse);
+                    }
+
+                    gResponse.Success = true;
+                    if (resultado.Data!.YaSincronizada)
+                    {
+                        gResponse.Object = new GastoVM { Id = resultado.Data.IdResultado ?? 0 };
+                        gResponse.Message = "Operación ya sincronizada.";
+                    }
+                    else
+                    {
+                        gResponse.Object = resultado.Data.Data;
+                        gResponse.Message = "Registro actualizado correctamente";
+                    }
+                    return Ok(gResponse);
+                }
+
+                var actualizacion = await ActualizarGastoInternoAsync(dto, user);
+                if (!actualizacion.Success)
+                {
+                    gResponse.Success = false;
+                    gResponse.Object = null;
+                    gResponse.Message = actualizacion.ErrorMessage;
+                    return actualizacion.ErrorCode == "NOT_FOUND"
+                        ? NotFound(gResponse)
+                        : EsErrorTransitorio(actualizacion.ErrorCode)
+                            ? StatusCode(StatusCodes.Status503ServiceUnavailable, gResponse)
+                            : BadRequest(gResponse);
+                }
+
+                gResponse.Success = true;
+                gResponse.Object = actualizacion.Data;
+                gResponse.Message = "Registro actualizado correctamente";
+                return Ok(gResponse);
+            }
+            catch (AccessViolationException) { throw; }
+            catch (Exception ex)
+            {
+                return HandleException(ex, "No se pudo actualizar el gasto.", "Update");
+            }
+        }
+
+        private async Task<OperationResult<GastoVM>> ActualizarGastoInternoAsync(GastoVM dto, UserAuth user)
+        {
             var tipoCambioUSD = await _monedaService.ObtenerTipoCambioActualAsync();
 
             dto.CostoARS = UtilidadService.CalcularCostoARS(dto.Costo, dto.EsDolar, tipoCambioUSD.TipoCambioReferencia);
@@ -163,13 +228,75 @@ namespace AgroForm.Web.Controllers
             dto.IdMoneda = dto.EsDolar ? (int)Monedas.DolarOficial : (int)Monedas.Peso;
             dto.IdCampania = user.IdCampaña.GetValueOrDefault();
 
-            return await base.Update(dto);
+            var entity = MapEntradaSegura(dto, esAlta: false);
+            var result = await _service.UpdateAsync(entity);
+            if (!result.Success)
+                return OperationResult<GastoVM>.Failure(result.ErrorMessage, result.ErrorCode);
+
+            return OperationResult<GastoVM>.SuccessResult(Map<Gasto, GastoVM>(result.Data));
         }
 
         public override async Task<IActionResult> Delete(int id)
         {
             ValidarAutorizacion(new[] { Roles.Administrador });
-            return await base.Delete(id);
+
+            try
+            {
+                var claveIdempotencia = HttpContext.Request.Query["claveIdempotencia"].FirstOrDefault();
+                if (claveIdempotencia != null)
+                {
+                    var resultado = await _operacionIdempotenteService.EjecutarConIdempotenciaAsync<bool>(
+                        claveIdempotencia,
+                        TiposOperacionIdempotente.GastoEliminar,
+                        async () =>
+                        {
+                            var eliminacion = await _service.DeleteAsync(id);
+                            return eliminacion.Success
+                                ? OperationResult<bool>.SuccessResult(true)
+                                : OperationResult<bool>.Failure(eliminacion.ErrorMessage, eliminacion.ErrorCode);
+                        },
+                        obtenerIdResultado: null,
+                        HttpContext.RequestAborted);
+
+                    if (!resultado.Success)
+                    {
+                        gResponse.Success = false;
+                        gResponse.Message = resultado.ErrorMessage;
+                        return resultado.ErrorCode == "NOT_FOUND"
+                            ? NotFound(gResponse)
+                            : EsErrorTransitorio(resultado.ErrorCode)
+                                ? StatusCode(StatusCodes.Status503ServiceUnavailable, gResponse)
+                                : BadRequest(gResponse);
+                    }
+
+                    gResponse.Success = true;
+                    gResponse.Message = resultado.Data!.YaSincronizada
+                        ? "Operación ya sincronizada."
+                        : "Registro eliminado correctamente";
+                    return Ok(gResponse);
+                }
+
+                var result = await _service.DeleteAsync(id);
+                if (!result.Success)
+                {
+                    gResponse.Success = false;
+                    gResponse.Message = result.ErrorMessage;
+                    return result.ErrorCode == "NOT_FOUND"
+                        ? NotFound(gResponse)
+                        : EsErrorTransitorio(result.ErrorCode)
+                            ? StatusCode(StatusCodes.Status503ServiceUnavailable, gResponse)
+                            : BadRequest(gResponse);
+                }
+
+                gResponse.Success = true;
+                gResponse.Message = "Registro eliminado correctamente";
+                return Ok(gResponse);
+            }
+            catch (AccessViolationException) { throw; }
+            catch (Exception ex)
+            {
+                return HandleException(ex, "No se pudo eliminar el gasto.", "Delete");
+            }
         }
 
         [HttpGet]

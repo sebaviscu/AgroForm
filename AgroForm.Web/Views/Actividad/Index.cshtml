@@ -98,6 +98,9 @@
                                 </td>
                                 <td class="text-center">
                                     <div class="btn-group btn-group-sm">
+                                        <button type="button" class="btn btn-outline-secondary btn-foto" data-id="@actividad.Id" data-idTipoActividad="@actividad.IdTipoActividad" data-tipo-actividad="@actividad.TipoActividad" title="Ver foto">
+                                            <i class="ph ph-camera"></i>
+                                        </button>
                                         <button type="button" class="btn btn-outline-primary btn-edit" data-id="@actividad.Id" data-idTipoActividad="@actividad.IdTipoActividad">
                                             <i class="ph ph-pencil"></i>
                                         </button>
@@ -110,6 +113,21 @@
                         }
                     </tbody>
                 </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="modalFotoOperacion" tabindex="-1" aria-labelledby="modalFotoOperacionLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="modalFotoOperacionLabel">Foto de la labor</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body text-center">
+                <div id="fotoOperacionSinFoto" class="text-muted d-none">Sin foto asociada.</div>
+                <img id="fotoOperacionImagen" class="img-fluid rounded d-none" alt="Foto de la labor" />
             </div>
         </div>
     </div>

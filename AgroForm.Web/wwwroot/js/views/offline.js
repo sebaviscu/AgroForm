@@ -12,6 +12,7 @@
     var TIENDA = 'estado';
     var PREFIJO_CACHE_OFFLINE = 'agroform-offline-';
     var PREFIJO_CLAVES_OFFLINE = 'agroform-offline';
+    var PREFIJO_ADJUNTO_LOCAL = 'agroform-offline.adjunto.';
     var CLAVE_IDENTIDAD_OFFLINE = 'agroform-offline.identidad.v1';
     var NOMBRE_COOKIE_IDENTIDAD_OFFLINE = 'rindecampo_offline_identity';
 
@@ -34,6 +35,12 @@
     var sincronizando = false;
     var idbPromesa = null;
     var cadenaAlmacen = Promise.resolve();
+    var editando = null;
+    var fotoSeleccionada = null;
+    var fotoQuitada = false;
+    var promesaFoto = null;
+    var previewUrl = null;
+    var secuenciaFoto = 0;
 
     function core() {
         return window.OfflineCore || null;
@@ -193,6 +200,62 @@
         });
     }
 
+    function idbListarClaves() {
+        if (!indexedDbDisponible()) {
+            return Promise.resolve([]);
+        }
+        return abrirBase().then(function (db) {
+            return new Promise(function (resolve) {
+                try {
+                    var transaccion = db.transaction(TIENDA, 'readonly');
+                    var tienda = transaccion.objectStore(TIENDA);
+                    if (typeof tienda.getAllKeys === 'function') {
+                        var solicitud = tienda.getAllKeys();
+                        solicitud.onsuccess = function () {
+                            resolve(Array.isArray(solicitud.result) ? solicitud.result.slice() : []);
+                        };
+                        solicitud.onerror = function () {
+                            resolve([]);
+                        };
+                        return;
+                    }
+                    if (typeof tienda.openCursor === 'function') {
+                        var claves = [];
+                        var cursorSolicitud = tienda.openCursor();
+                        cursorSolicitud.onsuccess = function () {
+                            var cursor = cursorSolicitud.result;
+                            if (cursor) {
+                                claves.push(cursor.key);
+                                cursor.continue();
+                            } else {
+                                resolve(claves);
+                            }
+                        };
+                        cursorSolicitud.onerror = function () {
+                            resolve(claves);
+                        };
+                        return;
+                    }
+                    var sonda = typeof tienda.get === 'function' ? tienda.get('__agroform_probe__') : null;
+                    if (sonda) {
+                        sonda.onsuccess = function () {
+                            resolve([]);
+                        };
+                        sonda.onerror = function () {
+                            resolve([]);
+                        };
+                    } else {
+                        resolve([]);
+                    }
+                } catch (error) {
+                    resolve([]);
+                }
+            });
+        }).catch(function () {
+            return [];
+        });
+    }
+
     function idbActualizar(mutar) {
         return abrirBase().then(function (db) {
             return new Promise(function (resolve, reject) {
@@ -284,6 +347,212 @@
             return window.navigator.locks.request('agroform-offline-cola', ejecutar);
         }
         return ejecutar();
+    }
+
+    /*
+     * Persistencia de la foto opcional:
+     * - IndexedDB: base 'agroform-offline', tienda 'estado', clave
+     *   'agroform-offline.adjunto.<claveIdempotencia>' con el Blob comprimido.
+     * - Fallback sin IndexedDB: localStorage con la misma clave y el contenido
+     *   como data URL base64 (se limpia por el prefijo 'agroform-offline').
+     * - Si tampoco hay localStorage se informa un error claro y la operación
+     *   se guarda sin foto. El token CSRF nunca se persiste.
+     */
+    function claveAdjuntoOffline(claveIdempotencia) {
+        var c = core();
+        if (c && typeof c.claveAdjunto === 'function') {
+            return c.claveAdjunto(claveIdempotencia);
+        }
+        var clave = String(claveIdempotencia === null || claveIdempotencia === undefined
+            ? ''
+            : claveIdempotencia).trim();
+        if (clave === '') {
+            return null;
+        }
+        return PREFIJO_ADJUNTO_LOCAL + clave;
+    }
+
+    function blobADataUrl(blob) {
+        return new Promise(function (resolve, reject) {
+            if (!window.FileReader) {
+                reject(new Error('No se puede leer la foto en este dispositivo.'));
+                return;
+            }
+            try {
+                var lector = new window.FileReader();
+                lector.onload = function () {
+                    resolve(String(lector.result || ''));
+                };
+                lector.onerror = function () {
+                    reject(new Error('No se pudo leer la foto seleccionada.'));
+                };
+                lector.readAsDataURL(blob);
+            } catch (error) {
+                reject(new Error('No se pudo leer la foto seleccionada.'));
+            }
+        });
+    }
+
+    function dataUrlABlob(dataUrl) {
+        var texto = String(dataUrl || '');
+        var partes = texto.split(',');
+        if (partes.length < 2) {
+            throw new Error('La foto guardada no es válida.');
+        }
+        if (!window.atob || !window.Blob) {
+            throw new Error('No se puede recuperar la foto en este dispositivo.');
+        }
+        var tipo = 'image/jpeg';
+        var coincidencia = /^data:([^;]+);base64$/i.exec(partes[0]);
+        if (coincidencia) {
+            tipo = coincidencia[1];
+        }
+        var binario = window.atob(partes[1]);
+        var bytes = new Uint8Array(binario.length);
+        for (var i = 0; i < binario.length; i++) {
+            bytes[i] = binario.charCodeAt(i);
+        }
+        return new window.Blob([bytes], { type: tipo });
+    }
+
+    function leerAdjuntoLocal(claveCompleta) {
+        try {
+            if (!window.localStorage) {
+                return null;
+            }
+            var crudo = window.localStorage.getItem(claveCompleta);
+            if (!crudo || String(crudo).indexOf('data:') !== 0) {
+                return null;
+            }
+            return dataUrlABlob(crudo);
+        } catch (error) {
+            return null;
+        }
+    }
+
+    function guardarAdjuntoLocal(claveCompleta, blob) {
+        return blobADataUrl(blob).then(function (dataUrl) {
+            if (!window.localStorage) {
+                throw new Error('No hay almacenamiento local para la foto.');
+            }
+            window.localStorage.setItem(claveCompleta, dataUrl);
+            return true;
+        });
+    }
+
+    function leerAdjunto(claveIdempotencia) {
+        var claveCompleta = claveAdjuntoOffline(claveIdempotencia);
+        if (!claveCompleta) {
+            return Promise.resolve(null);
+        }
+        if (!indexedDbDisponible()) {
+            return Promise.resolve(leerAdjuntoLocal(claveCompleta));
+        }
+        return idbLeer(claveCompleta).then(function (valor) {
+            if (valor) {
+                if (typeof valor === 'string' && valor.indexOf('data:') === 0) {
+                    return dataUrlABlob(valor);
+                }
+                return valor;
+            }
+            return leerAdjuntoLocal(claveCompleta);
+        }).catch(function () {
+            return leerAdjuntoLocal(claveCompleta);
+        });
+    }
+
+    function guardarAdjunto(claveIdempotencia, blob) {
+        var claveCompleta = claveAdjuntoOffline(claveIdempotencia);
+        if (!claveCompleta) {
+            return Promise.reject(new Error('Falta la clave de la operación para guardar la foto.'));
+        }
+        if (!blob) {
+            return Promise.reject(new Error('La foto seleccionada no es válida.'));
+        }
+        if (!indexedDbDisponible()) {
+            return guardarAdjuntoLocal(claveCompleta, blob);
+        }
+        return idbEscribir(claveCompleta, blob).then(function () {
+            return true;
+        }).catch(function () {
+            return guardarAdjuntoLocal(claveCompleta, blob);
+        });
+    }
+
+    function eliminarAdjunto(claveIdempotencia) {
+        var claveCompleta = claveAdjuntoOffline(claveIdempotencia);
+        if (!claveCompleta) {
+            return Promise.resolve();
+        }
+        var tareas = [];
+        if (indexedDbDisponible()) {
+            tareas.push(idbEscribir(claveCompleta, null).catch(function () {
+                return null;
+            }));
+        }
+        try {
+            if (window.localStorage) {
+                window.localStorage.removeItem(claveCompleta);
+            }
+        } catch (error) {
+            // Sin localStorage disponible.
+        }
+        return Promise.all(tareas).then(function () {});
+    }
+
+    function limpiarAdjuntosOffline(clavesConocidas) {
+        var prefijo = PREFIJO_ADJUNTO_LOCAL;
+        var c = core();
+        if (c && typeof c.CLAVE_ADJUNTO_PREFIJO === 'string' && c.CLAVE_ADJUNTO_PREFIJO !== '') {
+            prefijo = c.CLAVE_ADJUNTO_PREFIJO;
+        }
+        var claves = [];
+        if (Array.isArray(clavesConocidas)) {
+            for (var i = 0; i < clavesConocidas.length; i++) {
+                var conocida = claveAdjuntoOffline(clavesConocidas[i]);
+                if (conocida && claves.indexOf(conocida) === -1) {
+                    claves.push(conocida);
+                }
+            }
+        }
+        try {
+            if (window.localStorage) {
+                var locales = [];
+                for (var j = 0; j < window.localStorage.length; j++) {
+                    var claveLocal = window.localStorage.key(j);
+                    if (claveLocal && claveLocal.indexOf(prefijo) === 0) {
+                        locales.push(claveLocal);
+                    }
+                }
+                for (var k = 0; k < locales.length; k++) {
+                    window.localStorage.removeItem(locales[k]);
+                    if (claves.indexOf(locales[k]) === -1) {
+                        claves.push(locales[k]);
+                    }
+                }
+            }
+        } catch (error) {
+            // Sin localStorage disponible.
+        }
+        return idbListarClaves().then(function (todas) {
+            for (var i = 0; i < todas.length; i++) {
+                var clave = todas[i];
+                if (typeof clave === 'string' && clave.indexOf(prefijo) === 0
+                    && claves.indexOf(clave) === -1) {
+                    claves.push(clave);
+                }
+            }
+            if (!indexedDbDisponible()) {
+                return null;
+            }
+            return Promise.all(claves.map(function (claveIdb) {
+                return idbEscribir(claveIdb, null).catch(function () {
+                    return null;
+                });
+            }));
+        }).catch(function () {
+            return null;
+        });
     }
 
     function obtenerAlmacen() {
@@ -462,6 +731,7 @@
         if (!colaActual || colaActual.length === 0) {
             $('#offlineColaVacia').removeClass('d-none');
             $('#tblOfflineCola').addClass('d-none');
+            renderRecientes();
             return;
         }
         $('#offlineColaVacia').addClass('d-none');
@@ -494,6 +764,12 @@
             if (item.estado === 'error' && item.error) {
                 $estado.append($('<div>').addClass('small text-danger mt-1').text(item.error));
             }
+            var accion = item.accion || 'crear';
+            var textoAccion = core().etiquetaAccionItem(accion);
+            if (item.adjunto) {
+                textoAccion += ' · Con foto';
+            }
+            $estado.append($('<div>').addClass('small text-muted mt-1').text(textoAccion));
             $fila.append($estado);
 
             var $acciones = $('<td>').addClass('text-end');
@@ -506,6 +782,15 @@
                         .text('Reintentar')
                 );
             }
+            if (accion !== 'eliminar') {
+                $acciones.append(
+                    $('<button>')
+                        .attr('type', 'button')
+                        .addClass('btn btn-outline-primary btn-sm btn-offline-editar me-1')
+                        .attr('data-clave', item.claveIdempotencia)
+                        .text('Editar')
+                );
+            }
             $acciones.append(
                 $('<button>')
                     .attr('type', 'button')
@@ -513,6 +798,87 @@
                     .attr('data-clave', item.claveIdempotencia)
                     .text('Eliminar')
             );
+            $fila.append($acciones);
+            $body.append($fila);
+        }
+        renderRecientes();
+    }
+
+    function renderRecientes() {
+        var $body = $('#offlineRecientesBody');
+        $body.empty();
+        var recientes = bootstrapActual && Array.isArray(bootstrapActual.operacionesRecientes)
+            ? bootstrapActual.operacionesRecientes
+            : [];
+        if (recientes.length === 0) {
+            $('#offlineRecientesVacio').removeClass('d-none');
+            $('#tblOfflineRecientes').addClass('d-none');
+            return;
+        }
+        $('#offlineRecientesVacio').addClass('d-none');
+        $('#tblOfflineRecientes').removeClass('d-none');
+        for (var i = 0; i < recientes.length; i++) {
+            var operacion = recientes[i];
+            var pendiente = core().buscarAccionPendienteCola(colaActual, operacion.tipo, operacion.id);
+            var $fila = $('<tr>')
+                .attr('data-tipo', operacion.tipo)
+                .attr('data-id', String(operacion.id));
+            $fila.append($('<td>').text(operacion.fecha));
+            var $operacion = $('<td>');
+            $operacion.append(
+                $('<div>').text(operacion.etiqueta !== ''
+                    ? operacion.etiqueta
+                    : core().etiquetaTipoOperacion(operacion.tipo))
+            );
+            if (pendiente) {
+                var esEliminacion = pendiente.accion === 'eliminar';
+                $operacion.append(
+                    $('<span>')
+                        .addClass('badge ms-1 ' + (esEliminacion ? 'bg-danger' : 'bg-info text-dark'))
+                        .text(esEliminacion ? 'Eliminación pendiente' : 'Edición pendiente')
+                );
+            }
+            $fila.append($operacion);
+            var costoTexto = operacion.costo !== null && operacion.costo !== undefined
+                ? core().formatearMonto(operacion.costo, operacion.esDolar === true)
+                : '-';
+            $fila.append($('<td>').addClass('text-end').text(costoTexto));
+            var $foto = $('<td>').addClass('text-center');
+            if (operacion.idAdjunto !== null && operacion.idAdjunto !== undefined) {
+                $foto.append(
+                    $('<a>')
+                        .addClass('btn btn-outline-secondary btn-sm btn-offline-ver-foto')
+                        .attr('href', '/Adjunto/Descargar/' + operacion.idAdjunto)
+                        .attr('target', '_blank')
+                        .attr('rel', 'noopener')
+                        .text('Foto')
+                );
+            } else {
+                $foto.text('-');
+            }
+            $fila.append($foto);
+            var $acciones = $('<td>').addClass('text-end');
+            var pendienteEliminacion = pendiente && pendiente.accion === 'eliminar';
+            var $btnEditar = $('<button>')
+                .attr('type', 'button')
+                .addClass('btn btn-outline-primary btn-sm btn-offline-editar-reciente me-1')
+                .attr('data-tipo', operacion.tipo)
+                .attr('data-id', String(operacion.id))
+                .text('Editar');
+            if (pendienteEliminacion) {
+                $btnEditar.prop('disabled', true);
+            }
+            var $btnEliminar = $('<button>')
+                .attr('type', 'button')
+                .addClass('btn btn-outline-danger btn-sm btn-offline-eliminar-reciente')
+                .attr('data-tipo', operacion.tipo)
+                .attr('data-id', String(operacion.id))
+                .text('Eliminar');
+            if (pendienteEliminacion) {
+                $btnEliminar.prop('disabled', true);
+            }
+            $acciones.append($btnEditar);
+            $acciones.append($btnEliminar);
             $fila.append($acciones);
             $body.append($fila);
         }
@@ -544,7 +910,7 @@
         if (mensaje !== '') {
             return mensaje;
         }
-        if (status === 401 || status === 403) {
+        if (status === 401 || status === 403 || status === 419) {
             return 'Tu sesión venció o no tenés permisos. Volvé a iniciar sesión.';
         }
         return 'No se pudieron cargar los datos offline. Conectate y recargá la página.';
@@ -572,12 +938,32 @@
     }
 
     function limpiarDatosOfflineLocales() {
-        return ejecutarEnAlmacen(function () {
-            return obtenerAlmacen().limpiar();
+        var clavesAdjuntos = [];
+        function recordarClaves(colaCruda) {
+            var normalizada = core() && typeof core().normalizarCola === 'function'
+                ? core().normalizarCola(colaCruda)
+                : [];
+            for (var i = 0; i < normalizada.length; i++) {
+                if (clavesAdjuntos.indexOf(normalizada[i].claveIdempotencia) === -1) {
+                    clavesAdjuntos.push(normalizada[i].claveIdempotencia);
+                }
+            }
+        }
+        if (Array.isArray(colaActual)) {
+            recordarClaves(colaActual);
+        }
+        return Promise.resolve().then(function () {
+            return leerValor(core().CLAVE_COLA).then(recordarClaves, function () {});
+        }).then(function () {
+            return ejecutarEnAlmacen(function () {
+                return obtenerAlmacen().limpiar();
+            });
         }).catch(function () {
             return null;
         }).then(function () {
             return limpiarCachePersistido();
+        }).then(function () {
+            return limpiarAdjuntosOffline(clavesAdjuntos);
         }).then(function () {
             return limpiarCachesOffline();
         }).then(function () {
@@ -637,10 +1023,21 @@
                 actualizarContador();
                 if (filtrada.length !== cola.length) {
                     return obtenerAlmacen().guardar(filtrada).then(function () {
-                        return filtrada;
+                        return true;
                     }, function () {
                         mostrarAlerta('No se pudieron actualizar los datos de la cola local.', 'warning');
-                        return filtrada;
+                        return false;
+                    }).then(function () {
+                        return Promise.resolve()
+                            .then(function () {
+                                return limpiarAdjuntosRemovidos(cola, filtrada);
+                            })
+                            .catch(function () {
+                                return null;
+                            })
+                            .then(function () {
+                                return filtrada;
+                            });
                     });
                 }
                 return filtrada;
@@ -836,6 +1233,20 @@
             datos.superficieCosechada = valorInput('#offlineCosechaSuperficie');
             datos.idUnidadSuperficieCosechada = valorInput('#offlineUnidadSuperficieCosechadaId');
         }
+        if (tipo === 'siembra' || tipo === 'pulverizacion' || tipo === 'fertilizacion') {
+            var idProductoStock = valorInput('#offlineIdProductoStock');
+            var cantidadProductoStock = valorInput('#offlineCantidadProductoStock');
+            var idDepositoStock = valorInput('#offlineIdDepositoStock');
+            if (idProductoStock !== '') {
+                datos.idProductoStock = idProductoStock;
+            }
+            if (cantidadProductoStock !== '') {
+                datos.cantidadProductoStock = cantidadProductoStock;
+            }
+            if (idDepositoStock !== '') {
+                datos.idDepositoStock = idDepositoStock;
+            }
+        }
         return datos;
     }
 
@@ -844,8 +1255,1002 @@
         $('#offlineObservacion').val('');
         $('#offlineGpsEstado').text('');
         $('#offlinePulverizacionCondiciones').val('');
+        $('#offlineIdProductoStock').val('');
+        $('#offlineCantidadProductoStock').val('');
+        $('#offlineIdDepositoStock').val('');
         $('.offline-campos-tipo input[type="number"]').val('');
         $('.offline-campos-tipo select').val('');
+    }
+
+    /* ---------- Edición, foto opcional y formulario ---------- */
+
+    function esIdPositivoOffline(valor) {
+        if (typeof valor === 'number') {
+            return Number.isSafeInteger(valor) && valor > 0;
+        }
+        var texto = String(valor === null || valor === undefined ? '' : valor).trim();
+        if (!/^[1-9]\d*$/.test(texto)) {
+            return false;
+        }
+        var numero = Number(texto);
+        return Number.isSafeInteger(numero) && numero > 0;
+    }
+
+    function valorInputNumero(valor) {
+        if (valor === null || valor === undefined) {
+            return '';
+        }
+        return String(valor);
+    }
+
+    function seleccionarValor(selector, valor) {
+        var $select = $(selector);
+        var texto = valor === null || valor === undefined ? '' : String(valor);
+        $select.val(texto);
+        var elemento = $select[0];
+        if (texto !== '' && elemento && typeof elemento.querySelector === 'function') {
+            var encontrado = null;
+            try {
+                encontrado = elemento.querySelector('option[value="' + texto.replace(/["\\]/g, '\\$&') + '"]');
+            } catch (error) {
+                encontrado = null;
+            }
+            if (!encontrado) {
+                $select.append($('<option>').attr('value', texto).text(texto));
+                $select.val(texto);
+            }
+        }
+    }
+
+    function actualizarVisualEdicion() {
+        if (editando) {
+            var titulo = editando.origen === 'reciente'
+                ? 'Editar operación reciente'
+                : (editando.accion === 'actualizar' ? 'Editar actualización pendiente' : 'Editar operación pendiente');
+            $('#offlineFormTitulo').text(titulo);
+            $('#btnOfflineEncolar').text(editando.origen === 'reciente'
+                ? 'Guardar actualización en cola'
+                : 'Guardar cambios en cola');
+            $('#btnOfflineCancelarEdicion').removeClass('d-none');
+        } else {
+            $('#offlineFormTitulo').text('Nueva operación');
+            $('#btnOfflineEncolar').text('Guardar en cola');
+            $('#btnOfflineCancelarEdicion').addClass('d-none');
+        }
+    }
+
+    function revocarPreview() {
+        if (previewUrl) {
+            try {
+                if (window.URL && typeof window.URL.revokeObjectURL === 'function') {
+                    window.URL.revokeObjectURL(previewUrl);
+                }
+            } catch (error) {
+                // Sin URL disponible.
+            }
+            previewUrl = null;
+        }
+    }
+
+    function mostrarPreview(blob, adjunto) {
+        revocarPreview();
+        var tieneUrl = false;
+        if (window.URL && typeof window.URL.createObjectURL === 'function') {
+            try {
+                previewUrl = window.URL.createObjectURL(blob);
+                tieneUrl = true;
+            } catch (error) {
+                previewUrl = null;
+            }
+        }
+        var $imagen = $('#offlineFotoPreview');
+        if (tieneUrl) {
+            $imagen.attr('src', previewUrl).removeClass('d-none');
+        } else {
+            $imagen.attr('src', '').addClass('d-none');
+        }
+        var kb = Math.max(1, Math.round((adjunto.tamanoBytes || 0) / 1024));
+        $('#offlineFotoInfo').text((adjunto.nombreArchivo || 'foto.jpg') + ' · ' + kb + ' KB');
+        $('#offlineFotoPreviewWrap').removeClass('d-none');
+    }
+
+    function ocultarPreview() {
+        revocarPreview();
+        $('#offlineFotoPreview').attr('src', '').addClass('d-none');
+        $('#offlineFotoInfo').text('');
+        $('#offlineFotoPreviewWrap').addClass('d-none');
+    }
+
+    function mostrarAdjuntoExistente(adjunto) {
+        revocarPreview();
+        $('#offlineFotoPreview').attr('src', '').addClass('d-none');
+        var kb = Math.max(1, Math.round((adjunto.tamanoBytes || 0) / 1024));
+        $('#offlineFotoInfo').text((adjunto.nombreArchivo || 'foto.jpg') + ' · ' + kb + ' KB');
+        $('#offlineFotoPreviewWrap').removeClass('d-none');
+    }
+
+    function ocultarFotoActual() {
+        $('#offlineFotoActual').attr('href', '#');
+        $('#offlineFotoActualWrap').addClass('d-none');
+    }
+
+    function mostrarFotoActual(idAdjunto) {
+        if (esIdPositivoOffline(idAdjunto)) {
+            $('#offlineFotoActual').attr('href', '/Adjunto/Descargar/' + String(idAdjunto));
+            $('#offlineFotoActualWrap').removeClass('d-none');
+        } else {
+            ocultarFotoActual();
+        }
+    }
+
+    function limpiarInputFoto() {
+        $('#offlineFoto').val('');
+    }
+
+    function limpiarFotoFormulario() {
+        secuenciaFoto += 1;
+        fotoSeleccionada = null;
+        fotoQuitada = false;
+        promesaFoto = null;
+        limpiarInputFoto();
+        ocultarPreview();
+        ocultarFotoActual();
+    }
+
+    function restaurarVistaFoto() {
+        if (!editando) {
+            ocultarPreview();
+            ocultarFotoActual();
+            return;
+        }
+        if (editando.adjuntoActual && !fotoQuitada) {
+            mostrarAdjuntoExistente(editando.adjuntoActual);
+        } else {
+            ocultarPreview();
+        }
+        if (editando.idAdjunto) {
+            mostrarFotoActual(editando.idAdjunto);
+        } else {
+            ocultarFotoActual();
+        }
+    }
+
+    function validarArchivoFoto(archivo) {
+        if (!archivo || typeof archivo !== 'object') {
+            return { valido: false, mensaje: 'Seleccioná una foto válida.' };
+        }
+        var tipo = String(archivo.type || '').toLowerCase();
+        if (!/^image\/(jpeg|jpg|png|webp|bmp|gif|heic|heif)$/.test(tipo)) {
+            return { valido: false, mensaje: 'El archivo seleccionado no es una imagen compatible.' };
+        }
+        var tamano = typeof archivo.size === 'number' ? archivo.size : 0;
+        if (!Number.isFinite(tamano) || tamano <= 0) {
+            return { valido: false, mensaje: 'La foto seleccionada está vacía.' };
+        }
+        return { valido: true, mensaje: '', tipo: tipo, tamano: tamano };
+    }
+
+    function nombreArchivoJpeg(archivo) {
+        var original = archivo && typeof archivo.name === 'string' ? archivo.name : 'foto';
+        var sinRuta = original.replace(/^.*[\\/]/, '');
+        var base = sinRuta
+            .replace(/\.[^.]+$/, '')
+            .replace(/[^\w\u00C0-\u017F .-]+/g, '_')
+            .trim()
+            .slice(0, 120);
+        if (base === '') {
+            base = 'foto';
+        }
+        return base + '.jpg';
+    }
+
+    function comprimirFoto(archivo, dependencias) {
+        var validacion = validarArchivoFoto(archivo);
+        if (!validacion.valido) {
+            return Promise.reject(new Error(validacion.mensaje));
+        }
+        var deps = dependencias && typeof dependencias === 'object' ? dependencias : {};
+        var maxBytes = 307200;
+        var maxLado = 1280;
+        if (core() && core().MAX_ADJUNTO_BYTES) {
+            maxBytes = core().MAX_ADJUNTO_BYTES;
+        }
+        if (core() && core().MAX_ADJUNTO_LADO) {
+            maxLado = core().MAX_ADJUNTO_LADO;
+        }
+
+        function cargarImagen() {
+            if (typeof deps.cargarImagen === 'function') {
+                return Promise.resolve().then(function () {
+                    return deps.cargarImagen(archivo);
+                });
+            }
+            if (!window.URL || typeof window.URL.createObjectURL !== 'function'
+                || typeof window.Image !== 'function') {
+                return Promise.reject(new Error('No se puede procesar la foto en este dispositivo.'));
+            }
+            var url = window.URL.createObjectURL(archivo);
+            return new Promise(function (resolve, reject) {
+                var imagen = new window.Image();
+                function revocar() {
+                    try {
+                        if (window.URL && typeof window.URL.revokeObjectURL === 'function') {
+                            window.URL.revokeObjectURL(url);
+                        }
+                    } catch (error) {
+                        // Sin URL disponible.
+                    }
+                }
+                imagen.onload = function () {
+                    revocar();
+                    resolve({
+                        imagen: imagen,
+                        ancho: imagen.naturalWidth || imagen.width,
+                        alto: imagen.naturalHeight || imagen.height
+                    });
+                };
+                imagen.onerror = function () {
+                    revocar();
+                    reject(new Error('No se pudo leer la imagen seleccionada.'));
+                };
+                imagen.src = url;
+            });
+        }
+
+        function normalizarImagenCargada(cargada) {
+            if (!cargada || typeof cargada !== 'object') {
+                return null;
+            }
+            if (cargada.ancho !== undefined && cargada.alto !== undefined) {
+                return {
+                    imagen: cargada.imagen || cargada,
+                    ancho: Number(cargada.ancho),
+                    alto: Number(cargada.alto)
+                };
+            }
+            var img = cargada.imagen || cargada;
+            var ancho = img.naturalWidth !== undefined ? img.naturalWidth
+                : (img.width !== undefined ? img.width : img.videoWidth);
+            var alto = img.naturalHeight !== undefined ? img.naturalHeight
+                : (img.height !== undefined ? img.height : img.videoHeight);
+            return { imagen: img, ancho: Number(ancho), alto: Number(alto) };
+        }
+
+        function crearLienzo(ancho, alto, imagen) {
+            if (typeof deps.crearLienzo === 'function') {
+                return deps.crearLienzo(ancho, alto, imagen);
+            }
+            if (typeof document === 'undefined' || !document || typeof document.createElement !== 'function') {
+                throw new Error('No se puede comprimir la foto en este dispositivo.');
+            }
+            var lienzo = document.createElement('canvas');
+            lienzo.width = ancho;
+            lienzo.height = alto;
+            if (!lienzo || typeof lienzo.getContext !== 'function') {
+                throw new Error('No se puede comprimir la foto en este dispositivo.');
+            }
+            var contexto = lienzo.getContext('2d');
+            if (!contexto || typeof contexto.drawImage !== 'function') {
+                throw new Error('No se puede comprimir la foto en este dispositivo.');
+            }
+            contexto.drawImage(imagen, 0, 0, ancho, alto);
+            return lienzo;
+        }
+
+        function blobDesdeLienzo(lienzo, calidad) {
+            if (typeof deps.blobDesdeLienzo === 'function') {
+                return Promise.resolve().then(function () {
+                    return deps.blobDesdeLienzo(lienzo, calidad);
+                });
+            }
+            if (!lienzo || typeof lienzo.toBlob !== 'function') {
+                return Promise.reject(new Error('No se puede comprimir la foto en este dispositivo.'));
+            }
+            return new Promise(function (resolve, reject) {
+                lienzo.toBlob(function (blob) {
+                    if (blob) {
+                        resolve(blob);
+                    } else {
+                        reject(new Error('No se pudo comprimir la foto seleccionada.'));
+                    }
+                }, 'image/jpeg', calidad);
+            });
+        }
+
+        return cargarImagen().then(function (cargada) {
+            var origen = normalizarImagenCargada(cargada);
+            if (!origen || !Number.isFinite(origen.ancho) || !Number.isFinite(origen.alto)
+                || origen.ancho <= 0 || origen.alto <= 0) {
+                throw new Error('No se pudo leer la imagen seleccionada.');
+            }
+            var base = core() && typeof core().calcularDimensionesFoto === 'function'
+                ? core().calcularDimensionesFoto(origen.ancho, origen.alto, maxLado)
+                : null;
+            if (!base) {
+                throw new Error('No se pudo comprimir la foto seleccionada.');
+            }
+            var factor = 1;
+            var calidad = 0.82;
+            var nombre = nombreArchivoJpeg(archivo);
+            var intento = 0;
+            function siguienteIntento() {
+                if (intento >= 24) {
+                    return Promise.reject(new Error('No se pudo comprimir la foto por debajo de 300 KB. Probá con otra imagen.'));
+                }
+                intento += 1;
+                var dimensiones = {
+                    ancho: Math.max(1, Math.round(base.ancho * factor)),
+                    alto: Math.max(1, Math.round(base.alto * factor))
+                };
+                var lienzo;
+                try {
+                    lienzo = crearLienzo(dimensiones.ancho, dimensiones.alto, origen.imagen);
+                } catch (error) {
+                    return Promise.reject(error);
+                }
+                return blobDesdeLienzo(lienzo, calidad).then(function (blob) {
+                    if (!blob || typeof blob.size !== 'number' || blob.size <= 0) {
+                        throw new Error('No se pudo comprimir la foto seleccionada.');
+                    }
+                    if (blob.size <= maxBytes) {
+                        var adjunto = core().normalizarAdjunto({
+                            nombreArchivo: nombre,
+                            contentType: 'image/jpeg',
+                            tamanoBytes: blob.size
+                        });
+                        if (!adjunto) {
+                            throw new Error('No se pudo validar la foto comprimida.');
+                        }
+                        return { blob: blob, adjunto: adjunto };
+                    }
+                    if (calidad > 0.35) {
+                        calidad = Math.max(0.35, calidad - 0.12);
+                    } else {
+                        factor *= 0.8;
+                        calidad = 0.72;
+                    }
+                    return siguienteIntento();
+                });
+            }
+            return siguienteIntento();
+        });
+    }
+
+    function seleccionarFoto(archivo, dependencias) {
+        secuenciaFoto += 1;
+        var secuencia = secuenciaFoto;
+        return comprimirFoto(archivo, dependencias).then(function (resultado) {
+            if (secuencia !== secuenciaFoto) {
+                return null;
+            }
+            fotoSeleccionada = resultado;
+            fotoQuitada = false;
+            mostrarPreview(resultado.blob, resultado.adjunto);
+            return resultado;
+        }).catch(function (error) {
+            if (secuencia !== secuenciaFoto) {
+                return null;
+            }
+            fotoSeleccionada = null;
+            limpiarInputFoto();
+            mostrarAlerta((error && error.message) || 'No se pudo procesar la foto seleccionada.', 'danger');
+            restaurarVistaFoto();
+            return null;
+        });
+    }
+
+    function quitarFotoSeleccionada() {
+        secuenciaFoto += 1;
+        fotoSeleccionada = null;
+        fotoQuitada = true;
+        promesaFoto = null;
+        limpiarInputFoto();
+        ocultarPreview();
+        if (editando && editando.idAdjunto) {
+            mostrarFotoActual(editando.idAdjunto);
+        } else {
+            ocultarFotoActual();
+        }
+    }
+
+    function aplicarUnidadesEdicion(unidades) {
+        if (!unidades || typeof unidades !== 'object') {
+            return;
+        }
+        var mapa = [
+            { origen: 'idUnidadSuperficie', input: '#offlineUnidadSuperficieId', clave: 'superficie', etiqueta: '#offlineUnidadSuperficie' },
+            { origen: 'idUnidadDensidad', input: '#offlineUnidadDensidadId', clave: 'densidad', etiqueta: '#offlineUnidadDensidad' },
+            { origen: 'idUnidadVolumen', input: '#offlineUnidadVolumenId', clave: 'volumen', etiqueta: '#offlineUnidadVolumen' },
+            { origen: 'idUnidadDosis', input: '#offlineUnidadDosisPulverizacionId', clave: 'dosisPulverizacion', etiqueta: '#offlineUnidadDosisPulv' },
+            { origen: 'idUnidadDosis', input: '#offlineUnidadDosisFertilizacionId', clave: 'dosisFertilizacion', etiqueta: '#offlineUnidadDosisFert' },
+            { origen: 'idUnidadCantidad', input: '#offlineUnidadCantidadId', clave: 'cantidad', etiqueta: '#offlineUnidadCantidad' },
+            { origen: 'idUnidadRendimiento', input: '#offlineUnidadRendimientoId', clave: 'rendimiento', etiqueta: '#offlineUnidadRendimiento' },
+            { origen: 'idUnidadSuperficieCosechada', input: '#offlineUnidadSuperficieCosechadaId', clave: 'superficieCosechada', etiqueta: '#offlineUnidadSuperficieCosechada' }
+        ];
+        for (var i = 0; i < mapa.length; i++) {
+            var def = mapa[i];
+            var valor = unidades[def.origen];
+            if (!esIdPositivoOffline(valor)) {
+                continue;
+            }
+            $(def.input).val(String(Number(valor)));
+            var unidad = bootstrapActual && bootstrapActual.unidades ? bootstrapActual.unidades[def.clave] : null;
+            if (unidad) {
+                $(def.etiqueta).text(textoUnidad(unidad));
+            }
+        }
+    }
+
+    function poblarFormularioDesdeDatos(tipo, datos, unidades) {
+        var tipoNorm = String(tipo || '').trim().toLowerCase();
+        var entrada = datos || {};
+        $('#offlineTipoOperacion').val(tipoNorm);
+        actualizarCamposPorTipo();
+        $('#offlineFecha').val(entrada.fecha || '');
+        $('#offlineCosto').val(valorInputNumero(entrada.costo));
+        $('#offlineEsDolar').prop('checked', entrada.esDolar === true);
+        actualizarMoneda();
+        $('#offlineObservacion').val(entrada.observacion || '');
+        $('#offlineIdProductoStock').val(valorInputNumero(entrada.idProductoStock));
+        $('#offlineCantidadProductoStock').val(valorInputNumero(entrada.cantidadProductoStock));
+        $('#offlineIdDepositoStock').val(valorInputNumero(entrada.idDepositoStock));
+        if (bootstrapActual) {
+            poblarUnidades(bootstrapActual);
+        }
+        aplicarUnidadesEdicion(unidades);
+        if (tipoNorm === 'gasto') {
+            seleccionarValor('#offlineGasto', entrada.tipoGasto);
+            return;
+        }
+        seleccionarValor('#offlineLote', entrada.idLote);
+        if (tipoNorm === 'siembra' || tipoNorm === 'cosecha') {
+            seleccionarValor('#offlineCultivo', entrada.idCultivo);
+        }
+        if (tipoNorm === 'siembra') {
+            seleccionarValor('#offlineSiembraMetodo', entrada.idMetodoSiembra);
+            $('#offlineSiembraSuperficie').val(valorInputNumero(entrada.superficie));
+            $('#offlineSiembraDensidad').val(valorInputNumero(entrada.densidad));
+        } else if (tipoNorm === 'pulverizacion') {
+            seleccionarValor('#offlinePulverizacionProducto', entrada.idProductoAgroquimico);
+            $('#offlinePulverizacionVolumen').val(valorInputNumero(entrada.volumen));
+            $('#offlinePulverizacionDosis').val(valorInputNumero(entrada.dosis));
+            $('#offlinePulverizacionCondiciones').val(entrada.condicionesClimaticas || '');
+        } else if (tipoNorm === 'fertilizacion') {
+            seleccionarValor('#offlineFertilizacionNutriente', entrada.idNutriente);
+            seleccionarValor('#offlineFertilizacionTipo', entrada.idTipoFertilizante);
+            seleccionarValor('#offlineFertilizacionMetodo', entrada.idMetodoAplicacion);
+            $('#offlineFertilizacionDosis').val(valorInputNumero(entrada.dosis));
+            $('#offlineFertilizacionCantidad').val(valorInputNumero(entrada.cantidad));
+        } else if (tipoNorm === 'cosecha') {
+            $('#offlineCosechaRendimiento').val(valorInputNumero(entrada.rendimiento));
+            $('#offlineCosechaHumedad').val(valorInputNumero(entrada.humedadGrano));
+            $('#offlineCosechaSuperficie').val(valorInputNumero(entrada.superficieCosechada));
+        }
+    }
+
+    function datosFormularioDesdeReciente(reciente) {
+        var de = reciente.datosEspecificos || {};
+        var costo = reciente.costo !== null && reciente.costo !== undefined
+            ? reciente.costo
+            : (de.costo !== null && de.costo !== undefined ? de.costo : '');
+        var datos = {
+            fecha: reciente.fecha || '',
+            observacion: reciente.observacion || '',
+            costo: costo,
+            esDolar: reciente.esDolar === true
+        };
+        if (reciente.tipo === 'gasto') {
+            datos.tipoGasto = reciente.tipoGasto;
+            return { datos: datos, unidades: de };
+        }
+        datos.idLote = reciente.idLote;
+        datos.idCultivo = reciente.idCultivo !== null && reciente.idCultivo !== undefined
+            ? reciente.idCultivo
+            : de.idCultivo;
+        datos.idMetodoSiembra = de.idMetodoSiembra;
+        datos.superficie = de.superficie;
+        datos.densidad = de.densidad;
+        datos.idProductoAgroquimico = de.idProductoAgroquimico;
+        datos.volumen = de.volumen;
+        datos.dosis = de.dosis;
+        datos.condicionesClimaticas = de.condicionesClimaticas || '';
+        datos.idNutriente = de.idNutriente;
+        datos.idTipoFertilizante = de.idTipoFertilizante;
+        datos.idMetodoAplicacion = de.idMetodoAplicacion;
+        datos.cantidad = de.cantidad;
+        datos.rendimiento = de.rendimiento;
+        datos.humedadGrano = de.humedadGrano;
+        datos.superficieCosechada = de.superficieCosechada;
+        datos.idProductoStock = de.idProductoStock;
+        datos.cantidadProductoStock = de.cantidadProductoStock;
+        datos.idDepositoStock = de.idDepositoStock;
+        return { datos: datos, unidades: de };
+    }
+
+    function datosFormularioDesdeItem(item) {
+        var payload = item.payload || {};
+        var tipo = item.tipo;
+        var datos = {
+            fecha: payload.fecha || item.fecha || '',
+            observacion: payload.observacion || '',
+            costo: '',
+            esDolar: false
+        };
+        var de = {};
+        if (tipo === 'gasto') {
+            datos.tipoGasto = payload.tipoGasto;
+            datos.costo = payload.costo !== null && payload.costo !== undefined ? payload.costo : '';
+            datos.esDolar = payload.esDolar === true;
+            return { datos: datos, unidades: de };
+        }
+        de = payload.datosEspecificos && typeof payload.datosEspecificos === 'object'
+            ? payload.datosEspecificos
+            : {};
+        datos.idLote = payload.idLote !== null && payload.idLote !== undefined
+            ? payload.idLote
+            : (Array.isArray(payload.lotesIds) ? payload.lotesIds[0] : '');
+        datos.idCultivo = de.idCultivo;
+        datos.costo = de.costo !== null && de.costo !== undefined ? de.costo : '';
+        datos.esDolar = de.esDolar === true;
+        datos.idMetodoSiembra = de.idMetodoSiembra;
+        datos.superficie = de.superficie;
+        datos.densidad = de.densidad;
+        datos.idProductoAgroquimico = de.idProductoAgroquimico;
+        datos.volumen = de.volumen;
+        datos.dosis = de.dosis;
+        datos.condicionesClimaticas = de.condicionesClimaticas || '';
+        datos.idNutriente = de.idNutriente;
+        datos.idTipoFertilizante = de.idTipoFertilizante;
+        datos.idMetodoAplicacion = de.idMetodoAplicacion;
+        datos.cantidad = de.cantidad;
+        datos.rendimiento = de.rendimiento;
+        datos.humedadGrano = de.humedadGrano;
+        datos.superficieCosechada = de.superficieCosechada;
+        datos.idProductoStock = de.idProductoStock;
+        datos.cantidadProductoStock = de.cantidadProductoStock;
+        datos.idDepositoStock = de.idDepositoStock;
+        return { datos: datos, unidades: de };
+    }
+
+    function encontrarReciente(tipo, id) {
+        if (!bootstrapActual || !Array.isArray(bootstrapActual.operacionesRecientes)) {
+            return null;
+        }
+        var tipoNorm = String(tipo || '').trim().toLowerCase();
+        var idNum = Number(id);
+        if (!Number.isSafeInteger(idNum) || idNum <= 0) {
+            return null;
+        }
+        for (var i = 0; i < bootstrapActual.operacionesRecientes.length; i++) {
+            var operacion = bootstrapActual.operacionesRecientes[i];
+            if (operacion.tipo === tipoNorm && operacion.id === idNum) {
+                return operacion;
+            }
+        }
+        return null;
+    }
+
+    function buscarItemCola(clave) {
+        var claveNorm = String(clave || '').trim();
+        for (var i = 0; i < colaActual.length; i++) {
+            if (colaActual[i].claveIdempotencia === claveNorm) {
+                return colaActual[i];
+            }
+        }
+        return null;
+    }
+
+    function clavesDeCola(cola) {
+        var claves = [];
+        var normalizada = core() && typeof core().normalizarCola === 'function'
+            ? core().normalizarCola(cola)
+            : [];
+        for (var i = 0; i < normalizada.length; i++) {
+            claves.push(normalizada[i].claveIdempotencia);
+        }
+        return claves;
+    }
+
+    function limpiarAdjuntosRemovidos(colaAntes, colaDespues, claveConservada) {
+        var anteriores = core() && typeof core().normalizarCola === 'function'
+            ? core().normalizarCola(colaAntes)
+            : [];
+        var despuesClaves = clavesDeCola(colaDespues);
+        var tareas = [];
+        for (var i = 0; i < anteriores.length; i++) {
+            var clave = anteriores[i].claveIdempotencia;
+            if (clave === claveConservada) {
+                continue;
+            }
+            if (despuesClaves.indexOf(clave) === -1) {
+                tareas.push(eliminarAdjunto(clave));
+            }
+        }
+        return Promise.all(tareas).then(function () {});
+    }
+
+    function moverAdjunto(claveOrigen, claveDestino) {
+        if (!claveOrigen || !claveDestino || claveOrigen === claveDestino) {
+            return Promise.resolve(true);
+        }
+        return leerAdjunto(claveOrigen).then(function (blob) {
+            if (!blob) {
+                return false;
+            }
+            return guardarAdjunto(claveDestino, blob).then(function () {
+                return true;
+            });
+        }).catch(function () {
+            return false;
+        });
+    }
+
+    function reiniciarModoNuevo() {
+        editando = null;
+        limpiarFotoFormulario();
+        if (core() && bootstrapActual) {
+            poblarUnidades(bootstrapActual);
+            $('#offlineFecha').val(core().fechaLocalISO());
+            $('#offlineEsDolar').prop('checked', bootstrapActual.esDolarDefault === true);
+            actualizarMoneda();
+        }
+        limpiarCamposOperacion();
+        $('#offlineLote').val('');
+        $('#offlineCultivo').val('');
+        $('#offlineGasto').val('');
+        actualizarVisualEdicion();
+        actualizarCamposPorTipo();
+    }
+
+    function iniciarEdicionReciente(reciente) {
+        if (!reciente || !bootstrapActual) {
+            return false;
+        }
+        var view = datosFormularioDesdeReciente(reciente);
+        limpiarFotoFormulario();
+        editando = {
+            origen: 'reciente',
+            tipo: reciente.tipo,
+            accion: 'actualizar',
+            idEntidad: reciente.id,
+            idTipoActividad: reciente.idTipoActividad,
+            idAdjunto: reciente.idAdjunto,
+            adjuntoActual: null
+        };
+        var pendiente = core().buscarAccionPendienteCola(colaActual, reciente.tipo, reciente.id);
+        if (pendiente && pendiente.accion === 'actualizar' && pendiente.adjunto) {
+            editando.adjuntoActual = pendiente.adjunto;
+            editando.clavePendiente = pendiente.claveIdempotencia;
+            mostrarAdjuntoExistente(pendiente.adjunto);
+        } else {
+            ocultarPreview();
+        }
+        mostrarFotoActual(reciente.idAdjunto);
+        poblarFormularioDesdeDatos(reciente.tipo, view.datos, view.unidades);
+        actualizarVisualEdicion();
+        return true;
+    }
+
+    function iniciarEdicionItemCola(clave) {
+        if (!bootstrapActual) {
+            mostrarAlerta('No hay datos offline disponibles.', 'warning');
+            return false;
+        }
+        var item = buscarItemCola(clave);
+        if (!item) {
+            mostrarAlerta('La operación ya no está en la cola local.', 'warning');
+            return false;
+        }
+        if (!item.accion || item.accion === 'eliminar') {
+            mostrarAlerta('Esta operación no se puede editar.', 'warning');
+            return false;
+        }
+        var reciente = item.accion === 'actualizar'
+            ? encontrarReciente(item.tipo, item.idEntidad)
+            : null;
+        var view = datosFormularioDesdeItem(item);
+        limpiarFotoFormulario();
+        editando = {
+            origen: 'cola',
+            tipo: item.tipo,
+            accion: item.accion,
+            clave: item.claveIdempotencia,
+            idEntidad: item.idEntidad,
+            idTipoActividad: item.idTipoActividad,
+            idCicloCultivo: item.payload && item.payload.idCicloCultivo
+                ? item.payload.idCicloCultivo
+                : (reciente ? reciente.idCicloCultivo : null),
+            idAdjunto: reciente ? reciente.idAdjunto : null,
+            adjuntoActual: item.adjunto || null
+        };
+        if (editando.adjuntoActual) {
+            mostrarAdjuntoExistente(editando.adjuntoActual);
+        } else {
+            ocultarPreview();
+        }
+        if (editando.idAdjunto) {
+            mostrarFotoActual(editando.idAdjunto);
+        } else {
+            ocultarFotoActual();
+        }
+        poblarFormularioDesdeDatos(item.tipo, view.datos, view.unidades);
+        actualizarVisualEdicion();
+        return true;
+    }
+
+    function editarItemCola(clave) {
+        return Promise.resolve(iniciarEdicionItemCola(clave));
+    }
+
+    function editarReciente(tipo, id) {
+        var reciente = encontrarReciente(tipo, id);
+        if (!reciente) {
+            mostrarAlerta('La operación reciente ya no está disponible.', 'warning');
+            return Promise.resolve(false);
+        }
+        return Promise.resolve(iniciarEdicionReciente(reciente));
+    }
+
+    function cancelarEdicion() {
+        reiniciarModoNuevo();
+        return Promise.resolve(true);
+    }
+
+    function esperarFotoPendiente() {
+        if (!promesaFoto) {
+            return Promise.resolve();
+        }
+        var pendiente = promesaFoto;
+        return Promise.resolve(pendiente).catch(function () {
+            return null;
+        }).then(function () {
+            if (promesaFoto === pendiente) {
+                promesaFoto = null;
+            }
+            return null;
+        });
+    }
+
+    function guardarNuevaOperacion() {
+        var tipo = tipoSeleccionado();
+        var datos = recolectarFormulario();
+        var opciones = fotoSeleccionada ? { adjunto: fotoSeleccionada.adjunto } : undefined;
+        var armado = opciones
+            ? core().construirItemCola(tipo, datos, bootstrapActual, opciones)
+            : core().construirItemCola(tipo, datos, bootstrapActual);
+        if (!armado.valido) {
+            mostrarAlerta(armado.errores.join(' '), 'danger');
+            return Promise.resolve();
+        }
+        var item = Object.assign({}, armado.item);
+        var clave = item.claveIdempotencia;
+        var fotoElegida = !!fotoSeleccionada;
+        var prepararFoto = Promise.resolve({ ok: true });
+        if (fotoElegida) {
+            prepararFoto = guardarAdjunto(clave, fotoSeleccionada.blob).then(function () {
+                return { ok: true };
+            }, function () {
+                return { ok: false };
+            });
+        }
+        return prepararFoto.then(function (fotoRes) {
+            if (!fotoRes.ok && fotoElegida) {
+                item.adjunto = null;
+            }
+            return ejecutarEnAlmacen(function () {
+                return obtenerAlmacen().agregar(item);
+            }).then(function (resultado) {
+                if (!resultado.agregado) {
+                    mostrarAlerta('La operación ya estaba en la cola.', 'info');
+                    return;
+                }
+                colaActual = core().filtrarColaPorIdentidad(resultado.cola, bootstrapActual);
+                renderCola();
+                actualizarContador();
+                if (fotoElegida && !fotoRes.ok) {
+                    mostrarAlerta('Operación guardada en la cola, pero no se pudo guardar la foto en este dispositivo.', 'warning');
+                } else if (fotoElegida) {
+                    mostrarAlerta('Operación guardada en la cola con foto. Se sincronizará al recuperar la conexión.', 'success');
+                } else {
+                    ocultarAlerta();
+                    mostrarAlerta('Operación guardada en la cola. Se sincronizará al recuperar la conexión.', 'success');
+                }
+                limpiarCamposOperacion();
+                limpiarFotoFormulario();
+            }).catch(function () {
+                mostrarAlerta('No se pudo guardar la operación en la cola local.', 'danger');
+            });
+        });
+    }
+
+    function guardarEdicionCrear(tipo, datos, bootstrap) {
+        var clave = editando.clave;
+        var nuevaFoto = !!fotoSeleccionada;
+        var quitarFoto = fotoQuitada && !nuevaFoto;
+        var adjuntoMeta = nuevaFoto
+            ? fotoSeleccionada.adjunto
+            : (quitarFoto ? null : (editando.adjuntoActual || null));
+        var armado = core().construirItemCola(tipo, datos, bootstrap, {
+            claveIdempotencia: clave,
+            adjunto: adjuntoMeta
+        });
+        if (!armado.valido) {
+            mostrarAlerta(armado.errores.join(' '), 'danger');
+            return Promise.resolve();
+        }
+        var item = Object.assign({}, armado.item);
+        if (editando.idEntidad !== null && editando.idEntidad !== undefined) {
+            item.idEntidad = editando.idEntidad;
+        }
+        var preparar = Promise.resolve({ ok: true });
+        if (nuevaFoto) {
+            preparar = guardarAdjunto(clave, fotoSeleccionada.blob).then(function () {
+                return { ok: true };
+            }, function () {
+                return { ok: false };
+            });
+        } else if (quitarFoto && editando.adjuntoActual) {
+            preparar = eliminarAdjunto(clave).then(function () {
+                return { ok: true };
+            }, function () {
+                return { ok: false };
+            });
+        }
+        return preparar.then(function (fotoRes) {
+            if (!fotoRes.ok && nuevaFoto) {
+                item.adjunto = null;
+            }
+            return ejecutarEnAlmacen(function () {
+                return obtenerAlmacen().reemplazar(clave, item);
+            }).then(function (res) {
+                if (!res.actualizado) {
+                    mostrarAlerta('La operación ya no está en la cola local.', 'warning');
+                    return res;
+                }
+                colaActual = core().filtrarColaPorIdentidad(res.cola, bootstrapActual);
+                renderCola();
+                actualizarContador();
+                reiniciarModoNuevo();
+                if (nuevaFoto && !fotoRes.ok) {
+                    mostrarAlerta('Cambios guardados en la cola, pero no se pudo guardar la foto en este dispositivo.', 'warning');
+                } else {
+                    mostrarAlerta('Cambios guardados en la cola.', 'success');
+                }
+                return res;
+            });
+        }).catch(function () {
+            mostrarAlerta('No se pudo guardar la operación en la cola local.', 'danger');
+            return null;
+        });
+    }
+
+    function guardarEdicionActualizar(tipo, datos, bootstrap) {
+        var esOrigenReciente = editando.origen === 'reciente';
+        var itemAnterior = null;
+        var claveAnterior = null;
+        var reciente = null;
+        var operacion = null;
+        if (esOrigenReciente) {
+            operacion = encontrarReciente(editando.tipo, editando.idEntidad);
+            if (!operacion) {
+                mostrarAlerta('La operación reciente ya no está disponible.', 'warning');
+                return Promise.resolve();
+            }
+            itemAnterior = core().buscarAccionPendienteCola(colaActual, editando.tipo, editando.idEntidad);
+            if (itemAnterior && itemAnterior.accion === 'eliminar') {
+                mostrarAlerta('La operación tiene una eliminación pendiente en la cola.', 'warning');
+                return Promise.resolve();
+            }
+            if (itemAnterior) {
+                claveAnterior = itemAnterior.claveIdempotencia;
+            }
+        } else {
+            var actual = buscarItemCola(editando.clave);
+            var esCrearConId = actual && actual.accion === 'crear'
+                && editando.idEntidad !== null && editando.idEntidad !== undefined;
+            if (!actual || (actual.accion !== 'actualizar' && !esCrearConId)) {
+                mostrarAlerta('La actualización pendiente ya no está en la cola.', 'warning');
+                return Promise.resolve();
+            }
+            itemAnterior = actual;
+            claveAnterior = actual.claveIdempotencia;
+            reciente = encontrarReciente(actual.tipo, actual.idEntidad);
+            if (reciente) {
+                operacion = reciente;
+            } else {
+                operacion = {
+                    tipo: actual.tipo,
+                    id: actual.idEntidad,
+                    idTipoActividad: actual.idTipoActividad,
+                    idCicloCultivo: actual.payload ? actual.payload.idCicloCultivo : null,
+                    fecha: actual.fecha,
+                    etiqueta: actual.etiqueta
+                };
+            }
+        }
+        var nuevaFoto = !!fotoSeleccionada;
+        var adjuntoMeta = null;
+        if (nuevaFoto) {
+            adjuntoMeta = fotoSeleccionada.adjunto;
+        } else if (!fotoQuitada) {
+            if (itemAnterior && itemAnterior.adjunto) {
+                adjuntoMeta = itemAnterior.adjunto;
+            } else if (editando.adjuntoActual) {
+                adjuntoMeta = editando.adjuntoActual;
+            }
+        }
+        var armado = core().construirItemActualizar(tipo, operacion, datos, bootstrap, {
+            adjunto: adjuntoMeta
+        });
+        if (!armado.valido) {
+            mostrarAlerta(armado.errores.join(' '), 'danger');
+            return Promise.resolve();
+        }
+        var item = Object.assign({}, armado.item);
+        var colaPrevia = colaActual;
+        var preparar = Promise.resolve({ ok: true, movido: false });
+        if (nuevaFoto) {
+            preparar = guardarAdjunto(item.claveIdempotencia, fotoSeleccionada.blob).then(function () {
+                return { ok: true, movido: false };
+            }, function () {
+                return { ok: false, movido: false };
+            });
+        } else if (adjuntoMeta && itemAnterior && itemAnterior.adjunto
+            && claveAnterior && claveAnterior !== item.claveIdempotencia) {
+            preparar = moverAdjunto(claveAnterior, item.claveIdempotencia).then(function (movido) {
+                return { ok: movido, movido: movido };
+            });
+        }
+        return preparar.then(function (fotoRes) {
+            if (!fotoRes.ok && adjuntoMeta) {
+                item.adjunto = null;
+            }
+            var guardar = esOrigenReciente
+                ? ejecutarEnAlmacen(function () {
+                    return obtenerAlmacen().agregar(item);
+                })
+                : ejecutarEnAlmacen(function () {
+                    return obtenerAlmacen().reemplazar(claveAnterior, item);
+                });
+            return guardar.then(function (res) {
+                var guardado = esOrigenReciente ? res.agregado : res.actualizado;
+                if (!guardado) {
+                    if (nuevaFoto && fotoRes.ok) {
+                        eliminarAdjunto(item.claveIdempotencia);
+                    }
+                    mostrarAlerta('No se pudo guardar la actualización en la cola.', 'warning');
+                    return res;
+                }
+                return limpiarAdjuntosRemovidos(colaPrevia, res.cola, item.claveIdempotencia).then(function () {
+                    colaActual = core().filtrarColaPorIdentidad(res.cola, bootstrapActual);
+                    renderCola();
+                    actualizarContador();
+                    reiniciarModoNuevo();
+                    if (adjuntoMeta && !fotoRes.ok) {
+                        mostrarAlerta('Cambios guardados en la cola, pero no se pudo guardar la foto en este dispositivo.', 'warning');
+                    } else {
+                        mostrarAlerta('Cambios guardados en la cola.', 'success');
+                    }
+                    return res;
+                });
+            });
+        }).catch(function () {
+            mostrarAlerta('No se pudo guardar la actualización en la cola local.', 'danger');
+            return null;
+        });
+    }
+
+    function guardarEdicion() {
+        if (!editando || !bootstrapActual) {
+            return Promise.resolve();
+        }
+        var tipo = tipoSeleccionado();
+        var datos = recolectarFormulario();
+        if (editando.origen === 'cola' && editando.accion === 'crear'
+            && (editando.idEntidad === null || editando.idEntidad === undefined)) {
+            return guardarEdicionCrear(tipo, datos, bootstrapActual);
+        }
+        return guardarEdicionActualizar(tipo, datos, bootstrapActual);
     }
 
     function encolar(evento) {
@@ -856,30 +2261,11 @@
             mostrarAlerta('No hay datos offline disponibles. Conectate y recargá la página.', 'warning');
             return Promise.resolve();
         }
-        var armado = core().construirItemCola(
-            tipoSeleccionado(),
-            recolectarFormulario(),
-            bootstrapActual
-        );
-        if (!armado.valido) {
-            mostrarAlerta(armado.errores.join(' '), 'danger');
-            return Promise.resolve();
-        }
-        return ejecutarEnAlmacen(function () {
-            return obtenerAlmacen().agregar(armado.item);
-        }).then(function (resultado) {
-            if (!resultado.agregado) {
-                mostrarAlerta('La operación ya estaba en la cola.', 'info');
-                return;
+        return esperarFotoPendiente().then(function () {
+            if (editando) {
+                return guardarEdicion();
             }
-            colaActual = core().filtrarColaPorIdentidad(resultado.cola, bootstrapActual);
-            renderCola();
-            actualizarContador();
-            ocultarAlerta();
-            mostrarAlerta('Operación guardada en la cola. Se sincronizará al recuperar la conexión.', 'success');
-            limpiarCamposOperacion();
-        }).catch(function () {
-            mostrarAlerta('No se pudo guardar la operación en la cola local.', 'danger');
+            return guardarNuevaOperacion();
         });
     }
 
@@ -918,6 +2304,16 @@
                     return obtenerAlmacen().eliminar(clave);
                 }).then(function (res) {
                     colaActual = core().filtrarColaPorIdentidad(res.cola, bootstrapActual);
+                    if (res.eliminado) {
+                        if (editando && editando.origen === 'cola' && editando.clave === clave) {
+                            reiniciarModoNuevo();
+                        }
+                        return eliminarAdjunto(clave).then(function () {
+                            renderCola();
+                            actualizarContador();
+                            return res;
+                        });
+                    }
                     renderCola();
                     actualizarContador();
                     return res;
@@ -928,20 +2324,75 @@
             });
     }
 
+    function eliminarReciente(tipo, id) {
+        var reciente = encontrarReciente(tipo, id);
+        if (!reciente) {
+            mostrarAlerta('La operación reciente ya no está disponible.', 'warning');
+            return Promise.resolve(false);
+        }
+        if (!core() || !bootstrapActual) {
+            mostrarAlerta('No hay datos offline disponibles.', 'warning');
+            return Promise.resolve(false);
+        }
+        return confirmarAccion('¿Eliminar esta operación? Se enviará la eliminación al sincronizar.')
+            .then(function (confirmado) {
+                if (!confirmado) {
+                    return false;
+                }
+                var armado = core().construirItemEliminar(reciente, bootstrapActual);
+                if (!armado.valido) {
+                    mostrarAlerta(armado.errores.join(' '), 'danger');
+                    return false;
+                }
+                var colaPrevia = colaActual;
+                return ejecutarEnAlmacen(function () {
+                    return obtenerAlmacen().agregar(armado.item);
+                }).then(function (res) {
+                    if (!res.agregado) {
+                        var existente = core().buscarAccionPendienteCola(res.cola, reciente.tipo, reciente.id);
+                        mostrarAlerta(
+                            existente && existente.accion === 'eliminar'
+                                ? 'La operación ya tiene una eliminación pendiente en la cola.'
+                                : 'No se pudo agregar la eliminación a la cola.',
+                            'info'
+                        );
+                        return false;
+                    }
+                    return limpiarAdjuntosRemovidos(colaPrevia, res.cola, armado.item.claveIdempotencia)
+                        .then(function () {
+                            colaActual = core().filtrarColaPorIdentidad(res.cola, bootstrapActual);
+                            renderCola();
+                            actualizarContador();
+                            mostrarAlerta('Eliminación guardada en la cola. Se sincronizará al recuperar la conexión.', 'success');
+                            return true;
+                        });
+                }).catch(function () {
+                    mostrarAlerta('No se pudo guardar la eliminación en la cola local.', 'danger');
+                    return false;
+                });
+            });
+    }
+
     function limpiarPendientes() {
         return confirmarAccion('¿Vaciar todas las operaciones pendientes? Esta acción no se puede deshacer.')
             .then(function (confirmado) {
                 if (!confirmado) {
                     return null;
                 }
+                var claves = clavesDeCola(colaActual);
                 return ejecutarEnAlmacen(function () {
                     return obtenerAlmacen().limpiar();
                 }).then(function () {
                     colaActual = [];
-                    renderCola();
-                    actualizarContador();
-                    mostrarAlerta('Se limpió la cola de pendientes.', 'info');
-                    return [];
+                    editando = null;
+                    limpiarFotoFormulario();
+                    actualizarVisualEdicion();
+                    return limpiarAdjuntosOffline(claves).then(function () {
+                        renderCola();
+                        actualizarContador();
+                        mostrarAlerta('Se limpió la cola de pendientes.', 'info');
+                        return [];
+                    });
                 }).catch(function () {
                     mostrarAlerta('No se pudo limpiar la cola local.', 'danger');
                     return null;
@@ -966,7 +2417,66 @@
         });
     }
 
+    function transporteFormData(solicitud) {
+        return new Promise(function (resolve) {
+            if (typeof window.XMLHttpRequest !== 'function' || typeof window.FormData !== 'function') {
+                resolve({ status: 0, response: null });
+                return;
+            }
+            try {
+                var xhr = new window.XMLHttpRequest();
+                var formData = new window.FormData();
+                var campos = solicitud.formData || {};
+                if (campos.archivo) {
+                    formData.append('archivo', campos.archivo, campos.archivoNombre || 'foto.jpg');
+                }
+                if (campos.tipo) {
+                    formData.append('tipo', String(campos.tipo));
+                }
+                if (campos.idEntidad !== undefined && campos.idEntidad !== null) {
+                    formData.append('idEntidad', String(campos.idEntidad));
+                }
+                xhr.open(solicitud.type || 'POST', solicitud.url, true);
+                var headers = solicitud.headers || {};
+                for (var nombre in headers) {
+                    if (Object.prototype.hasOwnProperty.call(headers, nombre)) {
+                        xhr.setRequestHeader(nombre, headers[nombre]);
+                    }
+                }
+                xhr.onload = function () {
+                    var cuerpo = null;
+                    try {
+                        var texto = typeof xhr.responseText === 'string' ? xhr.responseText : '';
+                        cuerpo = texto !== '' ? JSON.parse(texto)
+                            : (xhr.response !== undefined ? xhr.response : null);
+                    } catch (error) {
+                        cuerpo = null;
+                    }
+                    resolve({
+                        status: typeof xhr.status === 'number' ? xhr.status : 0,
+                        response: cuerpo
+                    });
+                };
+                xhr.onerror = function () {
+                    resolve({ status: 0, response: null });
+                };
+                xhr.onabort = function () {
+                    resolve({ status: 0, response: null });
+                };
+                xhr.ontimeout = function () {
+                    resolve({ status: 0, response: null });
+                };
+                xhr.send(formData);
+            } catch (error) {
+                resolve({ status: 0, response: null });
+            }
+        });
+    }
+
     function transporteAjax(solicitud) {
+        if (solicitud && solicitud.formData) {
+            return transporteFormData(solicitud);
+        }
         return new Promise(function (resolve) {
             $.ajax({
                 url: solicitud.url,
@@ -1054,6 +2564,14 @@
             if (accion.tipo === 'eliminar') {
                 return obtenerAlmacen().eliminar(accion.clave).then(function (res) {
                     colaActual = core().filtrarColaPorIdentidad(res.cola, bootstrapActual);
+                    return eliminarAdjunto(accion.clave).then(function () {
+                        return res;
+                    });
+                });
+            }
+            if (accion.tipo === 'actualizarItem' && accion.item) {
+                return obtenerAlmacen().reemplazar(accion.clave, accion.item).then(function (res) {
+                    colaActual = core().filtrarColaPorIdentidad(res.cola, bootstrapActual);
                     return res;
                 });
             }
@@ -1087,8 +2605,62 @@
                 idLicencia: bootstrapActual.idLicencia,
                 idUsuario: bootstrapActual.idUsuario,
                 idCampania: bootstrapActual.idCampania,
-                persistir: persistirAccionSync
+                persistir: persistirAccionSync,
+                obtenerAdjunto: function (item) {
+                    return leerAdjunto(item.claveIdempotencia);
+                },
+                eliminarAdjunto: function (clave) {
+                    return eliminarAdjunto(clave);
+                }
             });
+        });
+    }
+
+    function refrescarBootstrapTrasSync() {
+        if (!enLinea() || !bootstrapActual) {
+            return Promise.resolve(null);
+        }
+        return new Promise(function (resolve) {
+            $.ajax({
+                url: '/Offline/Datos',
+                type: 'GET',
+                dataType: 'json',
+                cache: false,
+                success: function (respuesta) {
+                    resolve(respuesta);
+                },
+                error: function () {
+                    resolve(null);
+                }
+            });
+        }).then(function (respuesta) {
+            if (!respuesta) {
+                return null;
+            }
+            var proceso = core().procesarRespuestaDatos(bootstrapActual, respuesta);
+            if (!proceso.ok) {
+                return null;
+            }
+            if (proceso.cambioIdentidad) {
+                return aplicarBootstrapNuevo(proceso).then(function () {
+                    return true;
+                });
+            }
+            bootstrapActual = proceso.bootstrap;
+            if (proceso.csrfToken !== '') {
+                csrfTokenActual = proceso.csrfToken;
+            }
+            return Promise.all([
+                escribirValor(core().CLAVE_BOOTSTRAP, proceso.bootstrap),
+                guardarIdentidadOffline(core().identidadDe(proceso.bootstrap))
+            ]).catch(function () {
+                return null;
+            }).then(function () {
+                renderRecientes();
+                return true;
+            });
+        }).catch(function () {
+            return null;
         });
     }
 
@@ -1165,6 +2737,14 @@
                     return resultado;
                 });
             })
+            .then(function (resultado) {
+                if (!resultado || resultado.exitosos <= 0) {
+                    return resultado;
+                }
+                return refrescarBootstrapTrasSync().then(function () {
+                    return resultado;
+                });
+            })
             .catch(function () {
                 mostrarAlerta('No se pudo completar la sincronización.', 'danger');
                 return null;
@@ -1180,14 +2760,18 @@
 
     function alCambiarAlmacen(evento) {
         var clave = evento && typeof evento.key === 'string' ? evento.key : '';
+        var esAdjunto = clave.indexOf(PREFIJO_ADJUNTO_LOCAL) === 0;
         var esLimpieza = !!evento && (evento.key === null || evento.key === undefined
-            || clave.indexOf('agroform-offline') === 0);
+            || (clave.indexOf('agroform-offline') === 0 && !esAdjunto));
         if (!esLimpieza || (evento.newValue !== null && evento.newValue !== undefined)) {
             return;
         }
         bootstrapActual = null;
         csrfTokenActual = '';
         colaActual = [];
+        editando = null;
+        limpiarFotoFormulario();
+        actualizarVisualEdicion();
         renderCola();
         actualizarContador();
         mostrarSinDatos('Los datos offline se borraron en este dispositivo. Volvé a ingresar y recargá la página.');
@@ -1199,11 +2783,33 @@
         }
     }
 
+    function archivoDeEvento(evento, contexto) {
+        if (evento && evento.target && evento.target.files && evento.target.files.length > 0) {
+            return evento.target.files[0];
+        }
+        if (contexto && contexto.files && contexto.files.length > 0) {
+            return contexto.files[0];
+        }
+        return null;
+    }
+
     function configurarEventos() {
         $('#offlineTipoOperacion').on('change', actualizarCamposPorTipo);
         $('#formOfflineOperacion').on('submit', encolar);
         $('#offlineEsDolar').on('change', actualizarMoneda);
         $('#btnOfflineGps').on('click', usarUbicacion);
+        $('#offlineFoto').on('change', function (evento) {
+            var archivo = archivoDeEvento(evento, this);
+            if (archivo) {
+                promesaFoto = seleccionarFoto(archivo);
+            }
+        });
+        $('#btnOfflineQuitarFoto').on('click', function () {
+            quitarFotoSeleccionada();
+        });
+        $('#btnOfflineCancelarEdicion').on('click', function () {
+            cancelarEdicion();
+        });
         $('#btnOfflineSincronizar').on('click', function () {
             sincronizar();
         });
@@ -1215,6 +2821,21 @@
         });
         $('#offlineColaBody').on('click', '.btn-offline-reintentar', function () {
             reintentarItem(String($(this).attr('data-clave') || ''));
+        });
+        $('#offlineColaBody').on('click', '.btn-offline-editar', function () {
+            editarItemCola(String($(this).attr('data-clave') || ''));
+        });
+        $('#offlineRecientesBody').on('click', '.btn-offline-editar-reciente', function () {
+            editarReciente(
+                String($(this).attr('data-tipo') || ''),
+                String($(this).attr('data-id') || '')
+            );
+        });
+        $('#offlineRecientesBody').on('click', '.btn-offline-eliminar-reciente', function () {
+            eliminarReciente(
+                String($(this).attr('data-tipo') || ''),
+                String($(this).attr('data-id') || '')
+            );
         });
         $(window).on('online', function () {
             actualizarEstadoConexion();
@@ -1256,6 +2877,19 @@
         reintentarItem: reintentarItem,
         usarUbicacion: usarUbicacion,
         recolectarFormulario: recolectarFormulario,
-        cargarDatos: cargarDatos
+        cargarDatos: cargarDatos,
+        editarReciente: editarReciente,
+        eliminarReciente: eliminarReciente,
+        editarItemCola: editarItemCola,
+        cancelarEdicion: cancelarEdicion,
+        seleccionarFoto: seleccionarFoto,
+        comprimirFoto: comprimirFoto,
+        validarArchivoFoto: validarArchivoFoto,
+        quitarFotoSeleccionada: quitarFotoSeleccionada,
+        leerAdjunto: leerAdjunto,
+        guardarAdjunto: guardarAdjunto,
+        eliminarAdjunto: eliminarAdjunto,
+        claveAdjunto: claveAdjuntoOffline,
+        renderRecientes: renderRecientes
     };
 })(window, document, jQuery);

@@ -15,10 +15,8 @@ namespace AgroForm.Web.Controllers
     [Route("[controller]/[action]")]
     public class CampaniaController : BaseController<Campania, CampaniaVM, ICampaniaService>
     {
-        private readonly ILoteService _loteService;
         private readonly ICierreCampaniaService _cierreCampaniaService;
         private readonly IUserContext _userContext;
-        private readonly IPlanLicenciaService _planLicenciaService;
 
         public CampaniaController(
             ILogger<CampaniaController> logger,
@@ -29,10 +27,8 @@ namespace AgroForm.Web.Controllers
             IPlanLicenciaService planLicenciaService)
             : base(logger, service)
         {
-            _loteService = loteService;
             _cierreCampaniaService = cierreCampaniaService;
             _userContext = userContext;
-            _planLicenciaService = planLicenciaService;
         }
 
         public async Task<IActionResult> Index()
@@ -116,59 +112,21 @@ namespace AgroForm.Web.Controllers
                 return BadRequest(gResponse);
             }
 
-            // Validar los lotes nuevos contra el plan antes de persistir la campaña:
-            // si exceden el límite o tienen referencias inválidas, la campaña no
-            // debe quedar modificada.
-            if (entity.Lotes != null && entity.Lotes.Any())
+            var lotes = entity.Lotes?.ToList() ?? new List<Lote>();
+            foreach (var lote in lotes)
             {
-                foreach (var lote in entity.Lotes)
-                {
-                    lote.IdCampania = entity.Id;
-                }
-
-                var validacionReferencias = await _planLicenciaService.ValidarCamposDeLotesAsync(entity.Lotes.ToList());
-                if (!validacionReferencias.Success)
-                {
-                    gResponse.Success = false;
-                    gResponse.Message = validacionReferencias.ErrorMessage;
-                    return BadRequest(gResponse);
-                }
-
-                var validacionPlan = await _planLicenciaService.ValidarCreacionLotesAsync(entity.Lotes.ToList());
-                if (!validacionPlan.Success)
-                {
-                    gResponse.Success = false;
-                    gResponse.Message = validacionPlan.ErrorMessage;
-                    return BadRequest(gResponse);
-                }
+                // La campaña destino sale del registro actualizado, nunca del
+                // payload del lote anidado.
+                lote.IdCampania = entity.Id;
             }
 
-            var result = await _service.UpdateAsync(entity);
+            var result = await _service.ActualizarConLotesAsync(entity.Id, entity, lotes);
 
             if (!result.Success)
             {
                 gResponse.Success = false;
                 gResponse.Message = result.ErrorMessage;
                 return BadRequest(gResponse);
-            }
-
-            // Los lotes solo se crean si la campaña se actualizó correctamente.
-            if (entity.Lotes != null && entity.Lotes.Any())
-            {
-                // La campaña destino sale del registro actualizado, nunca del
-                // payload del lote anidado.
-                foreach (var lote in entity.Lotes)
-                {
-                    lote.IdCampania = entity.Id;
-                }
-
-                var lotesResult = await _loteService.CreateRangeForCampaniaAsync(entity.Lotes.ToList(), entity.Id);
-                if (!lotesResult.Success)
-                {
-                    gResponse.Success = false;
-                    gResponse.Message = lotesResult.ErrorMessage;
-                    return BadRequest(gResponse);
-                }
             }
 
             gResponse.Success = true;

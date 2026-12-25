@@ -8,6 +8,8 @@
 
 > **Nota sobre datos dinámicos:** precios, funcionalidades y sitios de competidores fueron relevados el 21/12/2026 y cambian rápido. Antes de una decisión comercial o de inversión, verificar la fuente original (enlaces en la sección 12). Las notas de "no declarado" significan que no se encontró información pública; no implican que la función no exista en un plan superior.
 
+> **Actualización 24/12/2026:** el estado actual de RindeCampo, la tabla de fases y las brechas competitivas priorizadas (tras Fase 0 y Fase 1) están en `docs/producto/estado-y-brechas-2026-12-24.md`. Las secciones 2.2, 4 (fila "AgroForm (hoy)"), 6 y 7 de este documento son la foto del 21/12/2026 y quedaron parcialmente superadas por Fase 0 y Fase 1.
+
 > **Nota sobre documentos previos:** `plans/landing-page-plan.md` usa la marca "AgroLab", menciona un módulo Ganadero y precios sin validar. Queda **desactualizado** frente a este documento y a la hoja de ruta; debe reemplazarse o reescribirse cuando se construya la landing de RindeCampo.
 
 ---
@@ -180,6 +182,14 @@ Referencias: **Sí** = declarado públicamente; **Parcial** = limitado o solo en
 - Los grandes tienen (b) y (c) pero son pesados, caros o "a consultar". Los nuevos tienen (a) pero todavía poca profundidad económica.
 - **Ahí está el espacio de RindeCampo** si se mueve rápido: captura móvil/WhatsApp + cierre de campaña PDF con marca + foco asesor/productor chico-mediano + precio transparente.
 - La **distribución** es una barrera fuerte: Albor (Aapresid), SIMA (Finnegans), Auravant/FieldView (maquinaria y semilleras), AgerSoft (contadores/ERP). RindeCampo necesitará partners (asesores, cooperativas, agronomías, distribuidores, estudios contables).
+
+### Actualización RindeCampo al 24/12/2026
+
+Tras Fase 0 y Fase 1, la fila "AgroForm (hoy)" del relevamiento inicial quedó parcialmente superada:
+
+- **Labores:** Sí (9 tipos profundos). **Costos/margen:** Sí (ARS/USD, precios configurables + granos.ar, ventas/ingresos/margen real). **Cierre/informes:** Sí (PDF de cierre, Reporte Integral, portal público read-only y marca del asesor). **Stock/insumos:** Sí (por depósito, compras como gasto, consumo desde labores, stock negativo permitido). **Móvil/offline:** Sí (PWA offline v2: altas, edición y eliminación de 5 tipos de labor/gasto, operaciones recientes de 7 días, foto opcional JPEG ≤300 KB en SQL con RLS; sin push; pendiente prueba manual en dispositivo físico). **Satélite/clima:** Parcial/Sí (Open-Meteo, Copernicus/Sentinel básico segmentado por plan con `PermiteSatelite`, `PermiteIA` reservado para Fase 2; sin ambientes, prescripción ni mapas de rinde). **WhatsApp/IA:** No. **Maquinaria/precisión:** No (sólo import CSV/KML/GeoJSON). **ARCA/contabilidad:** No. **Ganadería:** No.
+- **Brechas principales:** captura WhatsApp/voz/foto+IA, alertas proactivas, integraciones de maquinaria/BCR/ARCA export, white label completo/PWA avanzada y operación/validación comercial.
+- Detalle completo, tabla de fases y próximos pasos: `docs/producto/estado-y-brechas-2026-12-24.md`.
 
 ---
 

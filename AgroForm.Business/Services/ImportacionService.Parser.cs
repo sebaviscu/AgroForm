@@ -64,6 +64,45 @@ namespace AgroForm.Business.Services
             public string BoundsJson { get; init; } = string.Empty;
         }
 
+        private sealed class HojaXlsxLeida
+        {
+            public List<List<string>> Registros { get; } = new();
+            public Dictionary<int, List<string>> ErroresPorFila { get; } = new();
+        }
+
+        private sealed class XlsxEstilos
+        {
+            public static readonly XlsxEstilos Vacio = new(new HashSet<int>(), Array.Empty<int>());
+
+            private readonly HashSet<int> _formatosFecha;
+            private readonly int[] _numFmtPorEstilo;
+
+            public XlsxEstilos(HashSet<int> formatosFecha, int[] numFmtPorEstilo)
+            {
+                _formatosFecha = formatosFecha;
+                _numFmtPorEstilo = numFmtPorEstilo;
+            }
+
+            public bool EsFecha(int estilo)
+            {
+                return estilo < _numFmtPorEstilo.Length
+                    && _formatosFecha.Contains(_numFmtPorEstilo[estilo]);
+            }
+        }
+
+        private sealed class PoligonoGeometria
+        {
+            public List<(double Lon, double Lat)> Exterior { get; init; } = new();
+            public List<List<(double Lon, double Lat)>> Huecos { get; } = new();
+        }
+
+        private sealed class PoligonoNormalizado
+        {
+            public List<(double Lon, double Lat)> Exterior { get; init; } = new();
+            public List<List<(double Lon, double Lat)>> Huecos { get; init; } = new();
+            public double AreaNeta { get; init; }
+        }
+
         private static readonly Dictionary<string, string> AliasEncabezados = new(StringComparer.Ordinal)
         {
             ["campo"] = "campo",
@@ -313,7 +352,10 @@ namespace AgroForm.Business.Services
                 registros.Add(campos);
         }
 
-        private OperationResult<ResultadoParseo> ProcesarTabla(List<List<string>> registros, string formato)
+        private OperationResult<ResultadoParseo> ProcesarTabla(
+            List<List<string>> registros,
+            string formato,
+            Dictionary<int, List<string>>? erroresPorFila = null)
         {
             if (registros.Count == 0)
             {
@@ -339,7 +381,12 @@ namespace AgroForm.Business.Services
             var filas = new List<FilaCruda>();
 
             for (var i = 1; i < registros.Count; i++)
-                filas.Add(CrearFilaTabular(registros[i], indices, i + 1));
+            {
+                var fila = CrearFilaTabular(registros[i], indices, i + 1);
+                if (erroresPorFila != null && erroresPorFila.TryGetValue(i, out var erroresFila))
+                    fila.Errores.AddRange(erroresFila);
+                filas.Add(fila);
+            }
 
             if (filas.Count == 0)
             {
@@ -514,15 +561,16 @@ namespace AgroForm.Business.Services
 
                 var libro = zip.GetEntry("xl/workbook.xml");
                 var relaciones = zip.GetEntry("xl/_rels/workbook.xml.rels");
-                var hoja = ObtenerHojaXlsx(zip, libro, relaciones, limiteDescomprimido);
+                var hoja = ObtenerHojaXlsx(zip, libro, relaciones, limiteDescomprimido, out var fecha1904);
 
                 var cadenas = zip.GetEntry("xl/sharedStrings.xml");
                 var compartidos = cadenas == null
                     ? new List<string>()
                     : LeerCadenasCompartidas(cadenas, limiteDescomprimido);
 
-                var registros = LeerHojaXlsx(hoja, compartidos, limiteDescomprimido);
-                return ProcesarTabla(registros, "XLSX");
+                var estilos = LeerEstilosXlsx(zip.GetEntry("xl/styles.xml"), limiteDescomprimido);
+                var hojaLeida = LeerHojaXlsx(hoja, compartidos, estilos, fecha1904, limiteDescomprimido);
+                return ProcesarTabla(hojaLeida.Registros, "XLSX", hojaLeida.ErroresPorFila);
             }
             catch (LimiteTamanoXlsxException)
             {
@@ -540,8 +588,11 @@ namespace AgroForm.Business.Services
             ZipArchive zip,
             ZipArchiveEntry? libro,
             ZipArchiveEntry? relaciones,
-            long limiteDescomprimido)
+            long limiteDescomprimido,
+            out bool fecha1904)
         {
+            fecha1904 = false;
+
             if (libro == null)
             {
                 return zip.GetEntry("xl/worksheets/sheet1.xml")
@@ -549,9 +600,19 @@ namespace AgroForm.Business.Services
             }
 
             var documentoLibro = LeerXmlEntrada(libro, limiteDescomprimido);
-            var hoja = documentoLibro.Descendants()
-                .FirstOrDefault(e => e.Name.LocalName == "sheet")
-                ?? throw new FormatException("El libro XLSX no tiene hojas.");
+            var hojas = documentoLibro.Descendants()
+                .Where(e => e.Name.LocalName == "sheet")
+                .ToList();
+
+            if (hojas.Count == 0)
+                throw new FormatException("El libro XLSX no tiene hojas.");
+
+            var hoja = hojas.FirstOrDefault(EsHojaVisibleXlsx) ?? hojas[0];
+            var workbookPr = documentoLibro.Descendants()
+                .FirstOrDefault(e => e.Name.LocalName == "workbookPr");
+            var date1904 = workbookPr?.Attribute("date1904")?.Value;
+            fecha1904 = string.Equals(date1904, "1", StringComparison.Ordinal)
+                || string.Equals(date1904, "true", StringComparison.OrdinalIgnoreCase);
 
             var relacionId = hoja.Attributes()
                 .FirstOrDefault(a => a.Name.LocalName == "id")?.Value;
@@ -573,6 +634,13 @@ namespace AgroForm.Business.Services
             var ruta = ResolverRutaHojaXlsx(relacion.Attribute("Target")?.Value);
             return zip.GetEntry(ruta)
                 ?? throw new FormatException("No se encontró la hoja XLSX.");
+        }
+
+        private static bool EsHojaVisibleXlsx(XElement hoja)
+        {
+            var estado = hoja.Attribute("state")?.Value?.Trim();
+            return !string.Equals(estado, "hidden", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(estado, "veryHidden", StringComparison.OrdinalIgnoreCase);
         }
 
         private static string ResolverRutaHojaXlsx(string? target)
@@ -638,10 +706,181 @@ namespace AgroForm.Business.Services
             return lista;
         }
 
-        private List<List<string>> LeerHojaXlsx(ZipArchiveEntry entry, List<string> compartidos, long limiteBytes)
+        private static XlsxEstilos LeerEstilosXlsx(ZipArchiveEntry? entry, long limiteBytes)
+        {
+            if (entry == null)
+                return XlsxEstilos.Vacio;
+
+            var documento = LeerXmlEntrada(entry, limiteBytes);
+            var formatosFecha = new HashSet<int>();
+
+            for (var id = 14; id <= 22; id++)
+                formatosFecha.Add(id);
+            for (var id = 45; id <= 47; id++)
+                formatosFecha.Add(id);
+
+            foreach (var numFmt in documento.Descendants().Where(e => e.Name.LocalName == "numFmt"))
+            {
+                if (!int.TryParse(
+                        numFmt.Attribute("numFmtId")?.Value,
+                        NumberStyles.Integer,
+                        CultureInfo.InvariantCulture,
+                        out var numFmtId))
+                {
+                    continue;
+                }
+
+                if (EsFormatoFechaPersonalizado(numFmt.Attribute("formatCode")?.Value))
+                    formatosFecha.Add(numFmtId);
+            }
+
+            var cellXfs = documento.Descendants().FirstOrDefault(e => e.Name.LocalName == "cellXfs");
+            if (cellXfs == null)
+                return new XlsxEstilos(formatosFecha, Array.Empty<int>());
+
+            var estilos = new List<int>();
+            foreach (var xf in cellXfs.Elements().Where(e => e.Name.LocalName == "xf"))
+            {
+                var numFmtId = 0;
+                if (int.TryParse(
+                        xf.Attribute("numFmtId")?.Value,
+                        NumberStyles.Integer,
+                        CultureInfo.InvariantCulture,
+                        out var parseado))
+                {
+                    numFmtId = parseado;
+                }
+
+                estilos.Add(numFmtId);
+            }
+
+            return new XlsxEstilos(formatosFecha, estilos.ToArray());
+        }
+
+        private static bool EsFormatoFechaPersonalizado(string? formatCode)
+        {
+            if (string.IsNullOrWhiteSpace(formatCode))
+                return false;
+
+            var limpio = new StringBuilder();
+            var enComillas = false;
+
+            for (var i = 0; i < formatCode.Length; i++)
+            {
+                var caracter = formatCode[i];
+
+                if (enComillas)
+                {
+                    if (caracter == '"')
+                        enComillas = false;
+                    continue;
+                }
+
+                if (caracter == '"')
+                {
+                    enComillas = true;
+                    continue;
+                }
+
+                if (caracter == '\\' || caracter == '_' || caracter == '*')
+                {
+                    i++;
+                    continue;
+                }
+
+                if (caracter == '[')
+                {
+                    var cierre = formatCode.IndexOf(']', i + 1);
+                    if (cierre < 0)
+                        break;
+                    i = cierre;
+                    continue;
+                }
+
+                limpio.Append(char.ToLowerInvariant(caracter));
+            }
+
+            var texto = limpio.ToString();
+            if (texto == "general")
+                return false;
+
+            foreach (var caracter in texto)
+            {
+                if (caracter == 'y' || caracter == 'm' || caracter == 'd' || caracter == 'h' || caracter == 's')
+                    return true;
+            }
+
+            return false;
+        }
+
+        private static bool TryConvertirSerialFecha(string? valor, bool fecha1904, out string texto)
+        {
+            texto = string.Empty;
+            if (!TryParseDouble(valor?.Trim() ?? string.Empty, out var serial))
+                return false;
+
+            if (serial < 0 || serial > 2958465.999999)
+                return false;
+
+            var dias = Math.Floor(serial);
+            var fraccion = serial - dias;
+            var minutos = (int)Math.Round(fraccion * 24 * 60, MidpointRounding.AwayFromZero);
+            if (minutos >= 1440)
+            {
+                dias += 1;
+                minutos -= 1440;
+            }
+
+            if (dias > 2958465)
+                return false;
+
+            if (fecha1904)
+            {
+                var base1904 = new DateTime(1904, 1, 1);
+                if (dias >= (DateTime.MaxValue - base1904).TotalDays)
+                    return false;
+
+                var fechaConvertida = base1904.AddDays(dias);
+                if (minutos != 0)
+                    fechaConvertida = fechaConvertida.AddMinutes(minutos);
+
+                texto = minutos == 0
+                    ? fechaConvertida.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+                    : fechaConvertida.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+                return true;
+            }
+
+            if (dias == 0)
+            {
+                texto = TimeSpan.FromMinutes(minutos).ToString(@"hh\:mm", CultureInfo.InvariantCulture);
+                return true;
+            }
+
+            if (dias == 60)
+                return false;
+
+            var fecha = dias < 60
+                ? new DateTime(1899, 12, 31).AddDays(dias)
+                : new DateTime(1899, 12, 30).AddDays(dias);
+
+            if (minutos != 0)
+                fecha = fecha.AddMinutes(minutos);
+
+            texto = minutos == 0
+                ? fecha.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+                : fecha.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+            return true;
+        }
+
+        private HojaXlsxLeida LeerHojaXlsx(
+            ZipArchiveEntry entry,
+            List<string> compartidos,
+            XlsxEstilos estilos,
+            bool fecha1904,
+            long limiteBytes)
         {
             var documento = LeerXmlEntrada(entry, limiteBytes);
-            var registros = new List<List<string>>();
+            var hoja = new HojaXlsxLeida();
             var filasProcesadas = 0;
 
             foreach (var row in documento.Descendants().Where(e => e.Name.LocalName == "row"))
@@ -651,8 +890,10 @@ namespace AgroForm.Business.Services
                     throw new LimiteFilasImportacionException();
 
                 var celdas = new Dictionary<int, string>();
+                var erroresFila = new List<string>();
                 var celdasEnFila = 0;
                 var siguienteColumna = 0;
+                var maxColumnaVista = -1;
 
                 foreach (var celda in row.Elements().Where(e => e.Name.LocalName == "c"))
                 {
@@ -666,23 +907,29 @@ namespace AgroForm.Business.Services
                         : siguienteColumna;
 
                     siguienteColumna = columna + 1;
-                    var valor = LeerValorCelda(celda, compartidos);
+                    if (columna > maxColumnaVista)
+                        maxColumnaVista = columna;
+
+                    var valor = LeerValorCelda(
+                        celda, compartidos, estilos, fecha1904, erroresFila, referencia);
                     if (!string.IsNullOrWhiteSpace(valor))
                         celdas[columna] = valor;
                 }
 
-                if (celdas.Count == 0)
+                if (celdas.Count == 0 && erroresFila.Count == 0)
                     continue;
 
-                var maxColumna = celdas.Keys.Max();
+                var maxColumna = celdas.Count > 0 ? celdas.Keys.Max() : maxColumnaVista;
                 var fila = new List<string>(maxColumna + 1);
                 for (var i = 0; i <= maxColumna; i++)
                     fila.Add(celdas.TryGetValue(i, out var valor) ? valor : string.Empty);
 
-                registros.Add(fila);
+                hoja.Registros.Add(fila);
+                if (erroresFila.Count > 0)
+                    hoja.ErroresPorFila[hoja.Registros.Count - 1] = erroresFila;
             }
 
-            return registros;
+            return hoja;
         }
 
         private static int ColumnaDeReferencia(string referencia)
@@ -702,13 +949,27 @@ namespace AgroForm.Business.Services
             return columna - 1;
         }
 
-        private static string LeerValorCelda(XElement celda, List<string> compartidos)
+        private static string LeerValorCelda(
+            XElement celda,
+            List<string> compartidos,
+            XlsxEstilos estilos,
+            bool fecha1904,
+            List<string> erroresFila,
+            string? referencia)
         {
             var tipo = celda.Attribute("t")?.Value;
+            var nodoValor = celda.Elements().FirstOrDefault(e => e.Name.LocalName == "v");
+            var tieneFormula = celda.Elements().Any(e => e.Name.LocalName == "f");
+
+            if (tieneFormula && nodoValor == null)
+            {
+                erroresFila.Add(DescribirCelda(referencia) + " contiene una fórmula sin valor calculado.");
+                return string.Empty;
+            }
 
             if (tipo == "s")
             {
-                var valor = celda.Elements().FirstOrDefault(e => e.Name.LocalName == "v")?.Value;
+                var valor = nodoValor?.Value;
                 if (!int.TryParse(valor, NumberStyles.Integer, CultureInfo.InvariantCulture, out var indice)
                     || indice < 0
                     || indice >= compartidos.Count)
@@ -731,8 +992,53 @@ namespace AgroForm.Business.Services
                         .Select(e => e.Value));
             }
 
-            var nodoValor = celda.Elements().FirstOrDefault(e => e.Name.LocalName == "v");
-            return nodoValor?.Value ?? string.Empty;
+            if (tipo == "b")
+            {
+                var valor = nodoValor?.Value?.Trim();
+                return valor switch
+                {
+                    "1" => "VERDADERO",
+                    "0" => "FALSO",
+                    _ => valor ?? string.Empty
+                };
+            }
+
+            if (tipo == "e")
+            {
+                var valorError = nodoValor?.Value?.Trim();
+                var descripcion = DescribirCelda(referencia);
+                erroresFila.Add(string.IsNullOrEmpty(valorError)
+                    ? descripcion + " contiene un error de Excel."
+                    : $"{descripcion} contiene un error de Excel ({valorError}).");
+                return string.Empty;
+            }
+
+            var valorCelda = nodoValor?.Value ?? string.Empty;
+
+            if (tipo == null || tipo == "n")
+            {
+                var estilo = 0;
+                var tieneEstilo = int.TryParse(
+                    celda.Attribute("s")?.Value,
+                    NumberStyles.Integer,
+                    CultureInfo.InvariantCulture,
+                    out estilo)
+                    && estilo >= 0;
+
+                if (tieneEstilo
+                    && estilos.EsFecha(estilo)
+                    && TryConvertirSerialFecha(valorCelda, fecha1904, out var fechaTexto))
+                {
+                    return fechaTexto;
+                }
+            }
+
+            return valorCelda;
+        }
+
+        private static string DescribirCelda(string? referencia)
+        {
+            return string.IsNullOrWhiteSpace(referencia) ? "La hoja" : $"La celda {referencia}";
         }
 
         // ============================================================
@@ -797,44 +1103,9 @@ namespace AgroForm.Business.Services
                         .FirstOrDefault(e => e.Name.LocalName == "name")?.Value ?? string.Empty
                 };
 
-                var poligonos = placemark.Descendants()
-                    .Where(e => e.Name.LocalName == "Polygon")
-                    .ToList();
-
-                if (poligonos.Count == 0)
-                {
-                    fila.Errores.Add("El elemento no tiene un polígono.");
-                }
-                else if (poligonos.Count > 1)
-                {
-                    fila.Errores.Add("El lote contiene más de un polígono; no se admiten multipolígonos.");
-                }
-                else
-                {
-                    var poligono = poligonos[0];
-                    if (poligono.Descendants().Any(e => e.Name.LocalName == "innerBoundaryIs"))
-                    {
-                        fila.Errores.Add("El polígono tiene huecos; no se admiten polígonos con huecos.");
-                    }
-                    else
-                    {
-                        var coordenadas = poligono.Descendants()
-                            .FirstOrDefault(e => e.Name.LocalName == "outerBoundaryIs")?
-                            .Descendants()
-                            .FirstOrDefault(e => e.Name.LocalName == "coordinates");
-
-                        if (coordenadas == null)
-                        {
-                            fila.Errores.Add("El polígono no tiene coordenadas.");
-                        }
-                        else
-                        {
-                            var puntos = ParsearCoordenadasKml(coordenadas.Value, fila.Errores);
-                            if (puntos != null)
-                                fila.Poligono = ConstruirPoligono(puntos, fila.Errores);
-                        }
-                    }
-                }
+                var poligonos = ParsearPoligonosKml(placemark, fila.Errores);
+                if (poligonos != null)
+                    fila.Poligono = ConstruirPoligono(poligonos, fila.Errores);
 
                 if (string.IsNullOrWhiteSpace(fila.LoteNombre))
                     fila.Errores.Add("El nombre del lote es obligatorio.");
@@ -850,15 +1121,77 @@ namespace AgroForm.Business.Services
             });
         }
 
-        private static List<(double Lon, double Lat)>? ParsearCoordenadasKml(string texto, List<string> errores)
+        private static List<PoligonoGeometria>? ParsearPoligonosKml(XElement placemark, List<string> errores)
+        {
+            var poligonos = placemark.Descendants()
+                .Where(e => e.Name.LocalName == "Polygon")
+                .ToList();
+
+            if (poligonos.Count == 0)
+            {
+                errores.Add("El elemento no tiene un polígono.");
+                return null;
+            }
+
+            var resultado = new List<PoligonoGeometria>();
+
+            foreach (var poligonoElemento in poligonos)
+            {
+                var coordenadas = poligonoElemento.Descendants()
+                    .FirstOrDefault(e => e.Name.LocalName == "outerBoundaryIs")?
+                    .Descendants()
+                    .FirstOrDefault(e => e.Name.LocalName == "coordinates");
+
+                if (coordenadas == null)
+                {
+                    errores.Add("El polígono no tiene coordenadas.");
+                    return null;
+                }
+
+                var puntos = ParsearCoordenadasKml(coordenadas.Value, errores);
+                if (puntos == null)
+                    return null;
+
+                var poligono = new PoligonoGeometria { Exterior = puntos };
+
+                foreach (var hueco in poligonoElemento.Descendants()
+                             .Where(e => e.Name.LocalName == "innerBoundaryIs"))
+                {
+                    var coordenadasHueco = hueco.Descendants()
+                        .FirstOrDefault(e => e.Name.LocalName == "coordinates");
+
+                    if (coordenadasHueco == null)
+                    {
+                        errores.Add("El hueco no tiene coordenadas.");
+                        return null;
+                    }
+
+                    var puntosHueco = ParsearCoordenadasKml(coordenadasHueco.Value, errores, esHueco: true);
+                    if (puntosHueco == null)
+                        return null;
+
+                    poligono.Huecos.Add(puntosHueco);
+                }
+
+                resultado.Add(poligono);
+            }
+
+            return resultado;
+        }
+
+        private static List<(double Lon, double Lat)>? ParsearCoordenadasKml(
+            string texto,
+            List<string> errores,
+            bool esHueco = false)
         {
             var tokens = texto.Split(
                 new[] { ' ', '\t', '\r', '\n' },
                 StringSplitOptions.RemoveEmptyEntries);
+            var etiqueta = esHueco ? "hueco" : "polígono";
 
             if (tokens.Length == 0)
             {
-                errores.Add("El polígono no tiene coordenadas.");
+                errores.Add($"El {etiqueta} no tiene coordenadas.");
                 return null;
             }
 
@@ -869,20 +1202,20 @@ namespace AgroForm.Business.Services
                 var partes = token.Split(',');
                 if (partes.Length < 2)
                 {
-                    errores.Add("Las coordenadas del polígono no son válidas.");
+                    errores.Add($"Las coordenadas del {etiqueta} no son válidas.");
                     return null;
                 }
 
                 if (!TryParseDouble(partes[0].Trim(), out var lon)
                     || !TryParseDouble(partes[1].Trim(), out var lat))
                 {
-                    errores.Add("Las coordenadas del polígono no son válidas.");
+                    errores.Add($"Las coordenadas del {etiqueta} no son válidas.");
                     return null;
                 }
 
                 if (lon < -180 || lon > 180 || lat < -90 || lat > 90)
                 {
-                    errores.Add("Las coordenadas del polígono están fuera de rango.");
+                    errores.Add($"Las coordenadas del {etiqueta} están fuera de rango.");
                     return null;
                 }
 
@@ -1045,15 +1378,15 @@ namespace AgroForm.Business.Services
             }
 
             var tipoGeometria = ObtenerTextoPropiedad(geometria, "type");
-            var puntos = ObtenerAnilloGeoJson(geometria, tipoGeometria, fila.Errores);
+            var poligonos = ObtenerPoligonosGeoJson(geometria, tipoGeometria, fila.Errores);
 
-            if (puntos != null)
-                fila.Poligono = ConstruirPoligono(puntos, fila.Errores);
+            if (poligonos != null)
+                fila.Poligono = ConstruirPoligono(poligonos, fila.Errores);
 
             return fila;
         }
 
-        private static List<(double Lon, double Lat)>? ObtenerAnilloGeoJson(
+        private static List<PoligonoGeometria>? ObtenerPoligonosGeoJson(
             JsonElement geometria,
             string? tipoGeometria,
             List<string> errores)
@@ -1075,44 +1408,66 @@ namespace AgroForm.Business.Services
                 return null;
             }
 
-            JsonElement poligono;
+            var poligonos = new List<PoligonoGeometria>();
 
             if (esPoligono)
             {
-                if (coordenadas.GetArrayLength() > 1)
-                {
-                    errores.Add("El polígono tiene huecos; no se admiten polígonos con huecos.");
+                var poligono = ParsearPoligonoGeoJson(coordenadas, errores);
+                if (poligono == null)
                     return null;
-                }
 
-                poligono = coordenadas;
+                poligonos.Add(poligono);
+                return poligonos;
             }
-            else
-            {
-                if (coordenadas.GetArrayLength() > 1)
-                {
-                    errores.Add("El lote contiene más de un polígono; no se admiten multipolígonos.");
-                    return null;
-                }
 
-                poligono = coordenadas[0];
-                if (poligono.ValueKind != JsonValueKind.Array || poligono.GetArrayLength() == 0)
+            foreach (var elemento in coordenadas.EnumerateArray())
+            {
+                if (elemento.ValueKind != JsonValueKind.Array || elemento.GetArrayLength() == 0)
                 {
                     errores.Add("Las coordenadas del polígono no son válidas.");
                     return null;
                 }
 
-                if (poligono.GetArrayLength() > 1)
-                {
-                    errores.Add("El polígono tiene huecos; no se admiten polígonos con huecos.");
+                var poligono = ParsearPoligonoGeoJson(elemento, errores);
+                if (poligono == null)
                     return null;
-                }
+
+                poligonos.Add(poligono);
             }
 
-            var anillo = poligono[0];
+            return poligonos;
+        }
+
+        private static PoligonoGeometria? ParsearPoligonoGeoJson(JsonElement anillos, List<string> errores)
+        {
+            var exterior = ParsearAnilloGeoJson(anillos[0], errores, esHueco: false);
+            if (exterior == null)
+                return null;
+
+            var poligono = new PoligonoGeometria { Exterior = exterior };
+
+            for (var i = 1; i < anillos.GetArrayLength(); i++)
+            {
+                var hueco = ParsearAnilloGeoJson(anillos[i], errores, esHueco: true);
+                if (hueco == null)
+                    return null;
+
+                poligono.Huecos.Add(hueco);
+            }
+
+            return poligono;
+        }
+
+        private static List<(double Lon, double Lat)>? ParsearAnilloGeoJson(
+            JsonElement anillo,
+            List<string> errores,
+            bool esHueco)
+        {
+            var etiqueta = esHueco ? "hueco" : "polígono";
+
             if (anillo.ValueKind != JsonValueKind.Array)
             {
-                errores.Add("Las coordenadas del polígono no son válidas.");
+                errores.Add($"Las coordenadas del {etiqueta} no son válidas.");
                 return null;
             }
 
@@ -1122,7 +1477,7 @@ namespace AgroForm.Business.Services
             {
                 if (punto.ValueKind != JsonValueKind.Array || punto.GetArrayLength() < 2)
                 {
-                    errores.Add("Las coordenadas del polígono no son válidas.");
+                    errores.Add($"Las coordenadas del {etiqueta} no son válidas.");
                     return null;
                 }
 
@@ -1133,13 +1488,13 @@ namespace AgroForm.Business.Services
                     || !double.IsFinite(lon)
                     || !double.IsFinite(lat))
                 {
-                    errores.Add("Las coordenadas del polígono no son válidas.");
+                    errores.Add($"Las coordenadas del {etiqueta} no son válidas.");
                     return null;
                 }
 
                 if (lon < -180 || lon > 180 || lat < -90 || lat > 90)
                 {
-                    errores.Add("Las coordenadas del polígono están fuera de rango.");
+                    errores.Add($"Las coordenadas del {etiqueta} están fuera de rango.");
                     return null;
                 }
 
@@ -1195,24 +1550,75 @@ namespace AgroForm.Business.Services
         // ============================================================
 
         private static PoligonoImportado? ConstruirPoligono(
-            List<(double Lon, double Lat)> puntos,
+            List<PoligonoGeometria> poligonos,
             List<string> errores)
         {
-            var abierto = new List<(double Lon, double Lat)>(puntos);
+            var normalizados = new List<PoligonoNormalizado>();
+            double areaNetaTotal = 0;
+            var tieneHuecos = false;
 
-            if (abierto.Count > 1 && SonMismoPunto(abierto[0], abierto[^1]))
-                abierto.RemoveAt(abierto.Count - 1);
-
-            if (abierto.Count < 3)
+            foreach (var poligono in poligonos)
             {
-                errores.Add("El polígono debe tener al menos 3 puntos.");
-                return null;
+                var exterior = NormalizarAnillo(poligono.Exterior, errores);
+                if (exterior == null)
+                    return null;
+
+                var huecos = new List<List<(double Lon, double Lat)>>();
+                foreach (var hueco in poligono.Huecos)
+                {
+                    var huecoNormalizado = NormalizarAnillo(hueco, errores);
+                    if (huecoNormalizado == null)
+                        return null;
+
+                    huecos.Add(huecoNormalizado);
+                }
+
+                var areaExterior = CalcularAreaHa(exterior);
+                if (areaExterior <= 0)
+                {
+                    errores.Add("El polígono no tiene una superficie válida.");
+                    return null;
+                }
+
+                double areaHuecos = 0;
+                foreach (var hueco in huecos)
+                {
+                    var areaHueco = CalcularAreaHa(hueco);
+                    if (areaHueco <= 0)
+                    {
+                        errores.Add("El hueco no tiene una superficie válida.");
+                        return null;
+                    }
+
+                    areaHuecos += areaHueco;
+                }
+
+                if (huecos.Count > 0)
+                {
+                    tieneHuecos = true;
+                    if (areaExterior - areaHuecos <= 1e-9)
+                    {
+                        errores.Add("El hueco no puede superar la superficie del polígono.");
+                        return null;
+                    }
+                }
+
+                var areaNeta = areaExterior - areaHuecos;
+                areaNetaTotal += areaNeta;
+                normalizados.Add(new PoligonoNormalizado
+                {
+                    Exterior = exterior,
+                    Huecos = huecos,
+                    AreaNeta = areaNeta
+                });
             }
 
-            var areaHa = Math.Round((decimal)CalcularAreaHa(abierto), 4, MidpointRounding.AwayFromZero);
+            var areaHa = Math.Round((decimal)areaNetaTotal, 4, MidpointRounding.AwayFromZero);
             if (areaHa <= 0)
             {
-                errores.Add("El polígono no tiene una superficie válida.");
+                errores.Add(tieneHuecos
+                    ? "El polígono con huecos no tiene una superficie válida."
+                    : "El polígono no tiene una superficie válida.");
                 return null;
             }
 
@@ -1222,35 +1628,52 @@ namespace AgroForm.Business.Services
                 return null;
             }
 
-            var anilloCerrado = new List<(double Lon, double Lat)>(abierto)
-            {
-                abierto[0]
-            };
+            var anillosPoligonos = normalizados
+                .Select(p =>
+                {
+                    var anillos = new List<double[][]> { CerrarAnillo(p.Exterior) };
+                    foreach (var hueco in p.Huecos)
+                        anillos.Add(CerrarAnillo(hueco));
+                    return anillos.ToArray();
+                })
+                .ToArray();
 
-            var coordenadas = new double[][][]
+            string geoJson;
+            if (normalizados.Count == 1)
             {
-                anilloCerrado.Select(p => new[] { p.Lon, p.Lat }).ToArray()
-            };
-
-            var geoJson = JsonSerializer.Serialize(new
+                geoJson = JsonSerializer.Serialize(new
+                {
+                    type = "Polygon",
+                    coordinates = anillosPoligonos[0]
+                });
+            }
+            else
             {
-                type = "Polygon",
-                coordinates = coordenadas
-            });
+                geoJson = JsonSerializer.Serialize(new
+                {
+                    type = "MultiPolygon",
+                    coordinates = anillosPoligonos
+                });
+            }
 
-            var centroLat = abierto.Average(p => p.Lat);
-            var centroLng = abierto.Average(p => p.Lon);
+            var puntosExteriores = normalizados.SelectMany(p => p.Exterior).ToList();
+            var centroLat = puntosExteriores.Average(p => p.Lat);
+            var centroLng = puntosExteriores.Average(p => p.Lon);
 
             var boundsJson = JsonSerializer.Serialize(new
             {
-                minLat = abierto.Min(p => p.Lat),
-                maxLat = abierto.Max(p => p.Lat),
-                minLon = abierto.Min(p => p.Lon),
-                maxLon = abierto.Max(p => p.Lon)
+                minLat = puntosExteriores.Min(p => p.Lat),
+                maxLat = puntosExteriores.Max(p => p.Lat),
+                minLon = puntosExteriores.Min(p => p.Lon),
+                maxLon = puntosExteriores.Max(p => p.Lon)
             });
 
+            var poligonoMayor = normalizados
+                .OrderByDescending(p => p.AreaNeta)
+                .First();
+
             var coordenadasCampoJson = JsonSerializer.Serialize(
-                abierto.Select(p => new { lat = p.Lat, lng = p.Lon }).ToList());
+                poligonoMayor.Exterior.Select(p => new { lat = p.Lat, lng = p.Lon }).ToList());
 
             return new PoligonoImportado
             {
@@ -1261,6 +1684,50 @@ namespace AgroForm.Business.Services
                 CentroLng = centroLng,
                 BoundsJson = boundsJson
             };
+        }
+
+        private static List<(double Lon, double Lat)>? NormalizarAnillo(
+            List<(double Lon, double Lat)> puntos,
+            List<string> errores)
+        {
+            var abierto = new List<(double Lon, double Lat)>(puntos);
+
+            while (abierto.Count > 1 && SonMismoPunto(abierto[0], abierto[^1]))
+                abierto.RemoveAt(abierto.Count - 1);
+
+            if (!TieneAlMenosTresPuntosDistintos(abierto))
+            {
+                errores.Add("El polígono debe tener al menos 3 puntos.");
+                return null;
+            }
+
+            return abierto;
+        }
+
+        private static bool TieneAlMenosTresPuntosDistintos(List<(double Lon, double Lat)> puntos)
+        {
+            if (puntos.Count < 3)
+                return false;
+
+            var distintos = new List<(double Lon, double Lat)>(3);
+
+            foreach (var punto in puntos)
+            {
+                if (distintos.Any(d => SonMismoPunto(d, punto)))
+                    continue;
+
+                distintos.Add(punto);
+                if (distintos.Count == 3)
+                    return true;
+            }
+
+            return false;
+        }
+
+        private static double[][] CerrarAnillo(List<(double Lon, double Lat)> abierto)
+        {
+            var cerrado = new List<(double Lon, double Lat)>(abierto) { abierto[0] };
+            return cerrado.Select(p => new[] { p.Lon, p.Lat }).ToArray();
         }
 
         private static bool SonMismoPunto((double Lon, double Lat) a, (double Lon, double Lat) b)

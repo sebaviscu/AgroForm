@@ -1,6 +1,7 @@
 using AgroForm.Business.Contracts;
 using AgroForm.Business.Services;
 using AgroForm.Data.DBContext;
+using AgroForm.Data.Repository;
 using AgroForm.Data.Security;
 using AgroForm.Model;
 using AgroForm.Model.Configuracion;
@@ -275,6 +276,222 @@ public sealed class ImportacionIntegrationTests
         }
     }
 
+    [Fact]
+    public async Task ImportacionPreview_PlanGratuito_AdvierteLimitesYConfirmacionLosRespeta()
+    {
+        var sufijo = Guid.NewGuid().ToString("N")[..8];
+        var idLicencia = await CrearLicenciaPlanGratuitoAsync(
+            _fixture.AdminConnectionString, $"IT Import Preview {sufijo}");
+        var idCampania = await CrearCampaniaAsync(
+            _fixture.AdminConnectionString, idLicencia, $"Campaña import {sufijo}");
+        var csv = "Campo,Lote,Superficie (Ha),Latitud,Longitud\n" +
+                  $"Campo A {sufijo},Lote 1 {sufijo},150,-34,-58\n" +
+                  $"Campo A {sufijo},Lote 2 {sufijo},60,-34,-58\n" +
+                  $"Campo B {sufijo},Lote 3 {sufijo},1,-34,-58\n";
+
+        try
+        {
+            var accessor = new TenantScopeAccessor();
+            using (accessor.BeginScope(new TenantScope(idLicencia, idCampania, 1, "importador", esSuperAdmin: false)))
+            {
+                await using var context = CrearContexto(accessor);
+                var servicio = CrearServicio(context, CrearUserContext(idLicencia, idCampania));
+
+                var preview = await servicio.PrevisualizarAsync("gratis.csv", Encoding.UTF8.GetBytes(csv));
+                Assert.True(preview.Success, preview.ErrorMessage);
+                var datos = preview.Data!;
+                Assert.True(datos.ExcedeLimites);
+                Assert.Equal("Gratuito", datos.PlanCodigo);
+                Assert.Equal(2, datos.UsoProyectado.CamposNuevos);
+                Assert.Equal(2, datos.UsoProyectado.CamposProyectados);
+                Assert.Equal(1, datos.UsoProyectado.MaxCampos);
+                Assert.Equal(3, datos.UsoProyectado.LotesNuevos);
+                Assert.Equal(3, datos.UsoProyectado.LotesProyectados);
+                Assert.Equal(10, datos.UsoProyectado.MaxLotes);
+                Assert.Equal(211m, datos.UsoProyectado.HectareasNuevas);
+                Assert.Equal(211m, datos.UsoProyectado.HectareasProyectadas);
+                Assert.Equal(200m, datos.UsoProyectado.MaxHectareas);
+                Assert.True(datos.UsoProyectado.EsPlanGratuito);
+                Assert.NotNull(datos.AdvertenciaPlan);
+                Assert.Contains("campos 2/1", datos.AdvertenciaPlan);
+                Assert.Contains("superficie 211/200 ha", datos.AdvertenciaPlan);
+                Assert.DoesNotContain("lotes", datos.AdvertenciaPlan);
+
+                Assert.Equal(0, await context.Campos.CountAsync(c => c.IdLicencia == idLicencia));
+                Assert.Equal(0, await context.Lotes.CountAsync(l => l.IdLicencia == idLicencia));
+
+                var confirmacion = await servicio.ConfirmarAsync("gratis.csv", Encoding.UTF8.GetBytes(csv));
+                Assert.True(confirmacion.Success, confirmacion.ErrorMessage);
+                Assert.Equal(1, confirmacion.Data!.CamposCreados);
+                Assert.Equal(1, confirmacion.Data.LotesCreados);
+                Assert.Equal(2, confirmacion.Data.Errores);
+                Assert.Contains("200 ha", confirmacion.Data.Filas[1].Mensaje);
+                Assert.Contains("1 campo", confirmacion.Data.Filas[2].Mensaje);
+            }
+
+            var accessorLectura = new TenantScopeAccessor();
+            using (accessorLectura.BeginScope(new TenantScope(idLicencia, idCampania, 1, "test", esSuperAdmin: false)))
+            {
+                await using var context = CrearContexto(accessorLectura);
+                Assert.Equal(1, await context.Campos.CountAsync(c => c.IdLicencia == idLicencia));
+                Assert.Equal(1, await context.Lotes.CountAsync(l => l.IdLicencia == idLicencia));
+            }
+        }
+        finally
+        {
+            await LimpiarLicenciaAsync(idLicencia);
+        }
+    }
+
+    [Fact]
+    public async Task ImportacionGeoJson_FallaGeometriaYCompensacion_RevierteTransaccionYReintentoFunciona()
+    {
+        var marca = $"impfail-{Guid.NewGuid():N}"[..16];
+        var geojson = """
+        {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "properties": { "nombre": "LOTE_GEO", "campo": "CAMPO_GEO", "superficie": 15 },
+              "geometry": {
+                "type": "Polygon",
+                "coordinates": [[[-58.4,-34.6],[-58.3,-34.6],[-58.3,-34.5],[-58.4,-34.5],[-58.4,-34.6]]]
+              }
+            }
+          ]
+        }
+        """.Replace("LOTE_GEO", marca + "-Lote Geo").Replace("CAMPO_GEO", marca + "-Campo Geo");
+
+        try
+        {
+            var accessor = new TenantScopeAccessor();
+            using (accessor.BeginScope(new TenantScope(1, 1, 1, "importador", esSuperAdmin: false)))
+            {
+                await using var context = CrearContexto(accessor);
+                var user = CrearUserContext(1, 1);
+                var unitOfWork = new UnitOfWorkQueFalla(new UnitOfWork(context), 3, 4);
+                var servicio = CrearServicio(context, user, unitOfWork);
+
+                var result = await servicio.ConfirmarAsync("fallo.geojson", Encoding.UTF8.GetBytes(geojson));
+
+                Assert.False(result.Success);
+                Assert.Equal("DATABASE_ERROR", result.ErrorCode);
+                Assert.Equal("No se pudo importar el archivo.", result.ErrorMessage);
+            }
+
+            var accessorVerificacion = new TenantScopeAccessor();
+            using (accessorVerificacion.BeginSystemScope("verificar rollback importación"))
+            {
+                await using var context = CrearContexto(accessorVerificacion);
+                Assert.Equal(0, await context.Campos.CountAsync(c => c.Nombre == $"{marca}-Campo Geo"));
+                Assert.Equal(0, await context.Lotes.CountAsync(l => l.Nombre == $"{marca}-Lote Geo"));
+                var idsLotes = await context.Lotes
+                    .Where(l => l.Nombre == $"{marca}-Lote Geo")
+                    .Select(l => l.Id)
+                    .ToListAsync();
+                Assert.Empty(idsLotes);
+                Assert.Equal(0, await context.LotesGeometria.CountAsync(g => idsLotes.Contains(g.IdLote)));
+            }
+
+            var accessorReintento = new TenantScopeAccessor();
+            using (accessorReintento.BeginScope(new TenantScope(1, 1, 1, "importador", esSuperAdmin: false)))
+            {
+                await using var context = CrearContexto(accessorReintento);
+                var servicio = CrearServicio(context, CrearUserContext(1, 1));
+                var reintento = await servicio.ConfirmarAsync("reintento.geojson", Encoding.UTF8.GetBytes(geojson));
+
+                Assert.True(reintento.Success, reintento.ErrorMessage);
+                Assert.Equal(1, reintento.Data!.CamposCreados);
+                Assert.Equal(1, reintento.Data.LotesCreados);
+                Assert.Equal(0, reintento.Data.Errores);
+            }
+        }
+        finally
+        {
+            await LimpiarDatosAsync(marca);
+        }
+    }
+
+    private sealed class UnitOfWorkQueFalla : IUnitOfWork
+    {
+        private readonly IUnitOfWork _inner;
+        private readonly HashSet<int> _fallas;
+        private int _llamadas;
+
+        public UnitOfWorkQueFalla(IUnitOfWork inner, params int[] fallas)
+        {
+            _inner = inner;
+            _fallas = new HashSet<int>(fallas);
+        }
+
+        public DbContext Context => _inner.Context;
+
+        public IGenericRepository<T> Repository<T>() where T : class => _inner.Repository<T>();
+
+        public Task<int> SaveAsync()
+        {
+            _llamadas++;
+            if (_fallas.Contains(_llamadas))
+                throw new InvalidOperationException("Falla simulada de guardado.");
+
+            return _inner.SaveAsync();
+        }
+    }
+
+    private static async Task<int> CrearLicenciaPlanGratuitoAsync(string connectionString, string razonSocial)
+    {
+        await using var connection = new SqlConnection(connectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+EXEC sys.sp_set_session_context @key = N'EsSistema', @value = 1, @read_only = 0;
+DECLARE @IdPlan INT = (SELECT TOP 1 Id FROM dbo.PlanesLicencia WHERE Codigo = N'Gratuito');
+INSERT INTO dbo.Licencias (RazonSocial, Activo, TipoLicencia, EsPlanGratuito, IdPlan)
+OUTPUT INSERTED.Id
+VALUES (@RazonSocial, 1, 0, 1, @IdPlan);
+""";
+        command.Parameters.AddWithValue("@RazonSocial", razonSocial);
+        return Convert.ToInt32(await command.ExecuteScalarAsync());
+    }
+
+    private static async Task<int> CrearCampaniaAsync(string connectionString, int idLicencia, string nombre)
+    {
+        await using var connection = new SqlConnection(connectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+EXEC sys.sp_set_session_context @key = N'EsSistema', @value = 1, @read_only = 0;
+INSERT INTO dbo.Campanias (IdLicencia, EstadosCampania, Nombre, FechaInicio)
+OUTPUT INSERTED.Id
+VALUES (@IdLicencia, 1, @Nombre, GETDATE());
+""";
+        command.Parameters.AddWithValue("@IdLicencia", idLicencia);
+        command.Parameters.AddWithValue("@Nombre", nombre);
+        return Convert.ToInt32(await command.ExecuteScalarAsync());
+    }
+
+    private async Task LimpiarLicenciaAsync(int idLicencia)
+    {
+        await using var connection = new SqlConnection(_fixture.SystemConnectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+EXEC sys.sp_set_session_context @key = N'IdLicencia', @value = NULL, @read_only = 0;
+EXEC sys.sp_set_session_context @key = N'EsSistema', @value = 1, @read_only = 0;
+DELETE g
+FROM dbo.LotesGeometria g
+INNER JOIN dbo.Lotes l ON l.Id = g.IdLote
+WHERE l.IdLicencia = @IdLicencia;
+DELETE FROM dbo.Lotes WHERE IdLicencia = @IdLicencia;
+DELETE FROM dbo.Campos WHERE IdLicencia = @IdLicencia;
+DELETE FROM dbo.Campanias WHERE IdLicencia = @IdLicencia;
+DELETE FROM dbo.Licencias WHERE Id = @IdLicencia;
+""";
+        command.Parameters.AddWithValue("@IdLicencia", idLicencia);
+        await command.ExecuteNonQueryAsync();
+    }
+
     private AppDbContext CrearContexto(ITenantScopeAccessor accessor)
     {
         var options = new DbContextOptionsBuilder<AppDbContext>()
@@ -304,9 +521,12 @@ public sealed class ImportacionIntegrationTests
         return mock.Object;
     }
 
-    private static ImportacionService CrearServicio(AppDbContext context, IUserContext userContext)
+    private static ImportacionService CrearServicio(
+        AppDbContext context,
+        IUserContext userContext,
+        IUnitOfWork? unitOfWork = null)
     {
-        var unitOfWork = new UnitOfWork(context);
+        unitOfWork ??= new UnitOfWork(context);
         var planLicenciaService = new PlanLicenciaService(
             unitOfWork,
             NullLogger<PlanLicenciaService>.Instance,
@@ -326,6 +546,7 @@ public sealed class ImportacionIntegrationTests
             unitOfWork,
             campoService,
             loteService,
+            planLicenciaService,
             userContext,
             Mock.Of<IConfiguration>(),
             NullLogger<ImportacionService>.Instance);

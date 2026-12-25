@@ -43,8 +43,10 @@ namespace AgroForm.Tests.Services
         private async Task SembrarPlanesBaseAsync()
         {
             await AgregarPlanAsync(1, PlanLicencia.CodigoGratuito, "Gratuito", 0m, 1, true, 1);
-            await AgregarPlanAsync(2, PlanLicencia.CodigoPremium, "Premium", 29900m, 1, true, 2, "mp-plan-2", maxCampos: null);
-            await AgregarPlanAsync(3, PlanLicencia.CodigoAsesorEmpresa, "Asesor/Empresa", 59900m, 1, true, 3);
+            await AgregarPlanAsync(2, PlanLicencia.CodigoPremium, "Premium", 29900m, 1, true, 2, "mp-plan-2", maxCampos: null,
+                permiteSatelite: true, permiteIA: true);
+            await AgregarPlanAsync(3, PlanLicencia.CodigoAsesorEmpresa, "Asesor/Empresa", 59900m, 1, true, 3,
+                permiteSatelite: true, permiteIA: true);
         }
 
         // ============================================================
@@ -405,6 +407,12 @@ namespace AgroForm.Tests.Services
             Assert.Equal(1, dto.PeriodicidadMeses);
             Assert.Equal(3, dto.PlanesDisponibles.Count);
             Assert.DoesNotContain(dto.PlanesDisponibles, p => p.Id == 4);
+            var gratuito = dto.PlanesDisponibles.Single(p => p.Id == 1);
+            Assert.False(gratuito.PermiteSatelite);
+            Assert.False(gratuito.PermiteIA);
+            var premium = dto.PlanesDisponibles.Single(p => p.Id == 2);
+            Assert.True(premium.PermiteSatelite);
+            Assert.True(premium.PermiteIA);
             Assert.Equal(10, dto.SuscripcionActual!.Id);
             Assert.Equal("authorized", dto.SuscripcionActual.Estado);
             Assert.Equal("Premium", dto.SuscripcionActual.PlanCodigo);

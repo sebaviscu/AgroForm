@@ -474,6 +474,11 @@ VALUES (1, N'Intruso', N'CCCCCCCCCCCCCCCC', @Hash, 1);
                     new() { IdLote = 10, IdCampo = 1, NombreLote = "Lote", NombreCampo = "Campo" }
                 });
 
+            var planLicenciaService = new Mock<IPlanLicenciaService>();
+            planLicenciaService
+                .Setup(s => s.PermiteSateliteAsync(1))
+                .ReturnsAsync(OperationResult<bool>.SuccessResult(true));
+
             var controller = new SateliteController(
                 sateliteService.Object,
                 new Mock<ILoteService>().Object,
@@ -482,6 +487,8 @@ VALUES (1, N'Intruso', N'CCCCCCCCCCCCCCCC', @Hash, 1);
                 new ConfigurationBuilder().Build(),
                 new MemoryCache(new MemoryCacheOptions()),
                 NullLogger<SateliteController>.Instance,
+                new Mock<IUserContext>().Object,
+                planLicenciaService.Object,
                 apiKeyService);
             var httpContext = new DefaultHttpContext();
             httpContext.Request.Headers["x-api-key"] = creada.Data!.ApiKey;

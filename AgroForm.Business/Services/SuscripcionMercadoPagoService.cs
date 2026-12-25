@@ -1403,6 +1403,8 @@ namespace AgroForm.Business.Services
                 MaxCampanias = plan.MaxCampanias,
                 MaxPdfPorCampania = plan.MaxPdfPorCampania,
                 PermiteMarcaAsesor = plan.PermiteMarcaAsesor,
+                PermiteSatelite = plan.PermiteSatelite,
+                PermiteIA = plan.PermiteIA,
                 Activo = plan.Activo,
                 Orden = plan.Orden,
                 MercadoPagoPreapprovalPlanId = plan.MercadoPagoPreapprovalPlanId

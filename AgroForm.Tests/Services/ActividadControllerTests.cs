@@ -280,14 +280,40 @@ namespace AgroForm.Tests.Services
                     Id = 10, IdLote = 1, IdCultivo = 1, IdLicencia = 1, IdCampania = 1
                 }));
             _actividadService.Setup(s => s.SaveActividadAsync(It.IsAny<List<ILabor>>()))
-                .ReturnsAsync(OperationResult<bool>.Failure("Lote inválido", "VALIDATION_ERROR"));
+                .ReturnsAsync(OperationResult<bool>.Failure("No se pudo guardar", "SAVE_FAILED"));
 
             var result = await _controller.CrearLabor(CrearVmConClave());
 
             var ok = Assert.IsType<OkObjectResult>(result);
             var response = Assert.IsType<GenericResponse<int>>(ok.Value);
             Assert.False(response.Success);
-            Assert.Equal("Lote inválido", response.Message);
+            Assert.Equal("No se pudo guardar", response.Message);
+            _idempotenciaService.VerifyNoOtherCalls();
+        }
+
+        [Theory]
+        [InlineData("VALIDATION_ERROR")]
+        [InlineData("NOT_FOUND")]
+        public async Task CrearLabor_SinClave_CuandoServicioFallaValidacion_DevuelveBadRequest(string errorCode)
+        {
+            ConfigurarCampania();
+            ConfigurarLote(new Lote { Id = 1, Nombre = "Lote 1", IdLicencia = 1, IdCampania = 1 });
+            _monedaService.Setup(s => s.ObtenerTipoCambioActualAsync())
+                .ReturnsAsync(new Moneda { Id = 2, Nombre = "Dólar", TipoCambioReferencia = 1000m });
+            _cicloService.Setup(s => s.ObtenerCicloActivoAsync(1, It.IsAny<EpocaSiembra?>()))
+                .ReturnsAsync(OperationResult<CicloCultivo?>.SuccessResult(new CicloCultivo
+                {
+                    Id = 10, IdLote = 1, IdCultivo = 1, IdLicencia = 1, IdCampania = 1
+                }));
+            _actividadService.Setup(s => s.SaveActividadAsync(It.IsAny<List<ILabor>>()))
+                .ReturnsAsync(OperationResult<bool>.Failure("Dato inválido", errorCode));
+
+            var result = await _controller.CrearLabor(CrearVmConClave());
+
+            var bad = Assert.IsType<BadRequestObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<int>>(bad.Value);
+            Assert.False(response.Success);
+            Assert.Equal("Dato inválido", response.Message);
             _idempotenciaService.VerifyNoOtherCalls();
         }
 

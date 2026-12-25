@@ -28,19 +28,24 @@ namespace AgroForm.Business.Services
             if (entity == null)
                 return OperationResult<Campo>.Failure("El campo es inválido.", "VALIDATION_ERROR");
 
-            using var _ = await PlanLicenciaLock.AdquirirAsync(_userContext.IdLicencia.GetValueOrDefault());
+            await using var bloqueo = await PlanLicenciaLock.AdquirirAsync(
+                _unitOfWork, _userContext.IdLicencia.GetValueOrDefault());
 
-            var validacion = await _planLicenciaService.ValidarCreacionCampoAsync(entity);
-            if (!validacion.Success)
-                return OperationResult<Campo>.Failure(validacion.ErrorMessage, validacion.ErrorCode);
+            return await bloqueo.EjecutarAsync(async () =>
+            {
+                var validacion = await _planLicenciaService.ValidarCreacionCampoAsync(entity);
+                if (!validacion.Success)
+                    return OperationResult<Campo>.Failure(validacion.ErrorMessage, validacion.ErrorCode);
 
-            var validacionLotes = await ValidarYPrepararLotesAnidadosAsync(new[] { entity });
-            if (!validacionLotes.Success)
-                return OperationResult<Campo>.Failure(validacionLotes.ErrorMessage, validacionLotes.ErrorCode);
+                var validacionLotes = await ValidarYPrepararLotesAnidadosAsync(new[] { entity });
+                if (!validacionLotes.Success)
+                    return OperationResult<Campo>.Failure(validacionLotes.ErrorMessage, validacionLotes.ErrorCode);
 
-            LimpiarNavegacionesCampo(entity);
+                entity.Id = 0;
+                LimpiarNavegacionesCampo(entity);
 
-            return await base.CreateAsync(entity);
+                return await base.CreateAsync(entity);
+            });
         }
 
         public override async Task<OperationResult<List<Campo>>> CreateRangeAsync(List<Campo> entityList)
@@ -51,20 +56,27 @@ namespace AgroForm.Business.Services
                     "La lista de campos contiene un elemento inválido.", "VALIDATION_ERROR");
             }
 
-            using var _ = await PlanLicenciaLock.AdquirirAsync(_userContext.IdLicencia.GetValueOrDefault());
+            await using var bloqueo = await PlanLicenciaLock.AdquirirAsync(
+                _unitOfWork, _userContext.IdLicencia.GetValueOrDefault());
 
-            var validacion = await _planLicenciaService.ValidarCreacionCamposAsync(entityList);
-            if (!validacion.Success)
-                return OperationResult<List<Campo>>.Failure(validacion.ErrorMessage, validacion.ErrorCode);
+            return await bloqueo.EjecutarAsync(async () =>
+            {
+                var validacion = await _planLicenciaService.ValidarCreacionCamposAsync(entityList);
+                if (!validacion.Success)
+                    return OperationResult<List<Campo>>.Failure(validacion.ErrorMessage, validacion.ErrorCode);
 
-            var validacionLotes = await ValidarYPrepararLotesAnidadosAsync(entityList);
-            if (!validacionLotes.Success)
-                return OperationResult<List<Campo>>.Failure(validacionLotes.ErrorMessage, validacionLotes.ErrorCode);
+                var validacionLotes = await ValidarYPrepararLotesAnidadosAsync(entityList);
+                if (!validacionLotes.Success)
+                    return OperationResult<List<Campo>>.Failure(validacionLotes.ErrorMessage, validacionLotes.ErrorCode);
 
-            foreach (var campo in entityList)
-                LimpiarNavegacionesCampo(campo);
+                foreach (var campo in entityList)
+                {
+                    campo.Id = 0;
+                    LimpiarNavegacionesCampo(campo);
+                }
 
-            return await base.CreateRangeAsync(entityList);
+                return await base.CreateRangeAsync(entityList);
+            });
         }
 
         public override async Task<OperationResult<Campo>> UpdateAsync(Campo entity)
@@ -72,13 +84,17 @@ namespace AgroForm.Business.Services
             if (entity == null)
                 return OperationResult<Campo>.Failure("El campo es inválido.", "VALIDATION_ERROR");
 
-            using var _ = await PlanLicenciaLock.AdquirirAsync(_userContext.IdLicencia.GetValueOrDefault());
+            await using var bloqueo = await PlanLicenciaLock.AdquirirAsync(
+                _unitOfWork, _userContext.IdLicencia.GetValueOrDefault());
 
-            var validacion = await _planLicenciaService.ValidarActualizacionCampoAsync(entity);
-            if (!validacion.Success)
-                return OperationResult<Campo>.Failure(validacion.ErrorMessage, validacion.ErrorCode);
+            return await bloqueo.EjecutarAsync(async () =>
+            {
+                var validacion = await _planLicenciaService.ValidarActualizacionCampoAsync(entity);
+                if (!validacion.Success)
+                    return OperationResult<Campo>.Failure(validacion.ErrorMessage, validacion.ErrorCode);
 
-            return await base.UpdateAsync(entity);
+                return await base.UpdateAsync(entity);
+            });
         }
 
         public override async Task<OperationResult<List<Campo>>> UpdateRangeAsync(List<Campo> entityList)
@@ -89,13 +105,17 @@ namespace AgroForm.Business.Services
                     "La lista de campos contiene un elemento inválido.", "VALIDATION_ERROR");
             }
 
-            using var _ = await PlanLicenciaLock.AdquirirAsync(_userContext.IdLicencia.GetValueOrDefault());
+            await using var bloqueo = await PlanLicenciaLock.AdquirirAsync(
+                _unitOfWork, _userContext.IdLicencia.GetValueOrDefault());
 
-            var validacion = await _planLicenciaService.ValidarActualizacionCamposAsync(entityList);
-            if (!validacion.Success)
-                return OperationResult<List<Campo>>.Failure(validacion.ErrorMessage, validacion.ErrorCode);
+            return await bloqueo.EjecutarAsync(async () =>
+            {
+                var validacion = await _planLicenciaService.ValidarActualizacionCamposAsync(entityList);
+                if (!validacion.Success)
+                    return OperationResult<List<Campo>>.Failure(validacion.ErrorMessage, validacion.ErrorCode);
 
-            return await base.UpdateRangeAsync(entityList);
+                return await base.UpdateRangeAsync(entityList);
+            });
         }
 
         public override Task<OperationResult> ValidateAsync(Campo entity)
@@ -162,6 +182,7 @@ namespace AgroForm.Business.Services
             foreach (var lote in lotes)
             {
                 LoteService.LimpiarNavegaciones(lote);
+                lote.Id = 0;
                 lote.IdCampo = 0;
                 lote.IdCampania = idCampania.Value;
             }

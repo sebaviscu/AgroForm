@@ -17,6 +17,7 @@ using static AgroForm.Model.EnumClass;
 
 namespace AgroForm.Tests.Services
 {
+    [Collection("ImportacionServiceSerial")]
     public class ImportacionServiceTests : ServiceTestBase
     {
         private sealed class UnitOfWorkQueFalla : IUnitOfWork
@@ -48,6 +49,7 @@ namespace AgroForm.Tests.Services
         private ImportacionService CrearServicio(
             ICampoService? campo = null,
             ILoteService? lote = null,
+            IPlanLicenciaService? plan = null,
             IUserContext? user = null,
             IConfiguration? config = null,
             IUnitOfWork? unitOfWork = null)
@@ -56,6 +58,7 @@ namespace AgroForm.Tests.Services
                 unitOfWork ?? GetService<IUnitOfWork>(),
                 campo ?? GetService<ICampoService>(),
                 lote ?? GetService<ILoteService>(),
+                plan ?? GetService<IPlanLicenciaService>(),
                 user ?? GetService<IUserContext>(),
                 config ?? GetService<IConfiguration>(),
                 NullLogger<ImportacionService>.Instance);
@@ -770,8 +773,6 @@ namespace AgroForm.Tests.Services
                 {
                     if (l.Nombre == "Lote Fallido")
                         return OperationResult<Lote>.Failure("Lote inválido", "VALIDATION_ERROR");
-                    if (l.Nombre == "Lote Excepcion")
-                        throw new InvalidOperationException("boom lote");
                     l.Id = 700;
                     return OperationResult<Lote>.SuccessResult(l);
                 });
@@ -780,7 +781,6 @@ namespace AgroForm.Tests.Services
             var csv = "Campo,Lote,Latitud,Longitud\n" +
                       "Campo Fallido,Lote 1,-34,-58\n" +
                       "Campo OK,Lote Fallido,-34,-58\n" +
-                      "Campo OK,Lote Excepcion,-34,-58\n" +
                       "Campo OK,Lote OK,-34,-58\n";
 
             var result = await servicio.ConfirmarAsync("x.csv", Utf8(csv));
@@ -789,17 +789,37 @@ namespace AgroForm.Tests.Services
             var resumen = result.Data!;
             Assert.Equal(1, resumen.CamposCreados);
             Assert.Equal(1, resumen.LotesCreados);
-            Assert.Equal(3, resumen.Errores);
+            Assert.Equal(2, resumen.Errores);
             Assert.Equal("Error", resumen.Filas[0].Estado);
             Assert.Equal("Campo inválido", resumen.Filas[0].Mensaje);
             Assert.Null(resumen.Filas[0].CampoId);
             Assert.Equal("Error", resumen.Filas[1].Estado);
             Assert.Equal("Lote inválido", resumen.Filas[1].Mensaje);
             Assert.Null(resumen.Filas[1].CampoId);
-            Assert.Equal("Error", resumen.Filas[2].Estado);
-            Assert.Equal("No se pudo crear el registro.", resumen.Filas[2].Mensaje);
-            Assert.Equal("Creada", resumen.Filas[3].Estado);
-            Assert.Equal(700, resumen.Filas[3].LoteId);
+            Assert.Equal("Creada", resumen.Filas[2].Estado);
+            Assert.Equal(700, resumen.Filas[2].LoteId);
+        }
+
+        [Fact]
+        public async Task ConfirmarAsync_ExcepcionInesperadaDeServicio_AbortaImportacionYDevuelveDatabaseError()
+        {
+            await SeedCampaniaAsync();
+            var loteMock = new Mock<ILoteService>();
+            loteMock
+                .Setup(s => s.CreateAsync(It.IsAny<Lote>()))
+                .ThrowsAsync(new InvalidOperationException("boom lote"));
+            var servicio = CrearServicio(lote: loteMock.Object);
+            var csv = "Campo,Lote,Latitud,Longitud\nCampo Excepcion,Lote 1,-34,-58\n";
+
+            var result = await servicio.ConfirmarAsync("x.csv", Utf8(csv));
+
+            Assert.False(result.Success);
+            Assert.Equal("DATABASE_ERROR", result.ErrorCode);
+            Assert.Equal("No se pudo importar el archivo.", result.ErrorMessage);
+            DbContext.ChangeTracker.Clear();
+            Assert.Equal(0, await DbContext.Campos.CountAsync(c => c.Nombre == "Campo Excepcion"));
+            Assert.Equal(0, ImportacionService.ConfirmacionesActivas);
+            Assert.Equal(0, ImportacionService.ReferenciasConfirmacion("1:1"));
         }
 
         [Fact]
@@ -1654,12 +1674,11 @@ namespace AgroForm.Tests.Services
             var inner = GetService<IUnitOfWork>();
             var user = GetService<IUserContext>();
             var uow = new UnitOfWorkQueFalla(inner, 3);
-            var campoService = new CampoService(uow, NullLogger<ServiceBase<Campo>>.Instance, user,
-                new PlanLicenciaService(uow, NullLogger<PlanLicenciaService>.Instance, user));
-            var loteService = new LoteService(uow, NullLogger<LoteService>.Instance, user,
-                new PlanLicenciaService(uow, NullLogger<PlanLicenciaService>.Instance, user));
+            var planLicenciaService = new PlanLicenciaService(uow, NullLogger<PlanLicenciaService>.Instance, user);
+            var campoService = new CampoService(uow, NullLogger<ServiceBase<Campo>>.Instance, user, planLicenciaService);
+            var loteService = new LoteService(uow, NullLogger<LoteService>.Instance, user, planLicenciaService);
             var servicio = new ImportacionService(
-                uow, campoService, loteService, user, GetService<IConfiguration>(),
+                uow, campoService, loteService, planLicenciaService, user, GetService<IConfiguration>(),
                 NullLogger<ImportacionService>.Instance);
 
             const string kml =
@@ -1670,14 +1689,9 @@ namespace AgroForm.Tests.Services
 
             var result = await servicio.ConfirmarAsync("a.kml", Utf8(kml));
 
-            Assert.True(result.Success);
-            Assert.Equal(0, result.Data!.CamposCreados);
-            Assert.Equal(0, result.Data.LotesCreados);
-            Assert.Equal(1, result.Data.Errores);
-            Assert.Equal("Error", result.Data.Filas[0].Estado);
-            Assert.Equal("No se pudo crear el registro.", result.Data.Filas[0].Mensaje);
-            Assert.Null(result.Data.Filas[0].CampoId);
-            Assert.Null(result.Data.Filas[0].LoteId);
+            Assert.False(result.Success);
+            Assert.Equal("DATABASE_ERROR", result.ErrorCode);
+            Assert.Equal("No se pudo importar el archivo.", result.ErrorMessage);
 
             DbContext.ChangeTracker.Clear();
             Assert.Equal(0, await DbContext.Campos.CountAsync());
@@ -1686,18 +1700,17 @@ namespace AgroForm.Tests.Services
         }
 
         [Fact]
-        public async Task ConfirmarAsync_FalloCompensacion_NoPropagaExcepcion()
+        public async Task ConfirmarAsync_FalloCompensacion_DevuelveDatabaseError()
         {
             await SeedCampaniaAsync();
             var inner = GetService<IUnitOfWork>();
             var user = GetService<IUserContext>();
             var uow = new UnitOfWorkQueFalla(inner, 3, 4);
-            var campoService = new CampoService(uow, NullLogger<ServiceBase<Campo>>.Instance, user,
-                new PlanLicenciaService(uow, NullLogger<PlanLicenciaService>.Instance, user));
-            var loteService = new LoteService(uow, NullLogger<LoteService>.Instance, user,
-                new PlanLicenciaService(uow, NullLogger<PlanLicenciaService>.Instance, user));
+            var planLicenciaService = new PlanLicenciaService(uow, NullLogger<PlanLicenciaService>.Instance, user);
+            var campoService = new CampoService(uow, NullLogger<ServiceBase<Campo>>.Instance, user, planLicenciaService);
+            var loteService = new LoteService(uow, NullLogger<LoteService>.Instance, user, planLicenciaService);
             var servicio = new ImportacionService(
-                uow, campoService, loteService, user, GetService<IConfiguration>(),
+                uow, campoService, loteService, planLicenciaService, user, GetService<IConfiguration>(),
                 NullLogger<ImportacionService>.Instance);
 
             const string kml =
@@ -1708,11 +1721,34 @@ namespace AgroForm.Tests.Services
 
             var result = await servicio.ConfirmarAsync("a.kml", Utf8(kml));
 
-            Assert.True(result.Success);
-            Assert.Equal(0, result.Data!.CamposCreados);
-            Assert.Equal(0, result.Data.LotesCreados);
-            Assert.Equal(1, result.Data.Errores);
-            Assert.Equal("Error", result.Data.Filas[0].Estado);
+            Assert.False(result.Success);
+            Assert.Equal("DATABASE_ERROR", result.ErrorCode);
+            Assert.Equal("No se pudo importar el archivo.", result.ErrorMessage);
+        }
+
+        [Fact]
+        public async Task ConfirmarAsync_FalloLoteYFalloCompensacion_DevuelveDatabaseError()
+        {
+            await SeedCampaniaAsync();
+            var inner = GetService<IUnitOfWork>();
+            var user = GetService<IUserContext>();
+            var uow = new UnitOfWorkQueFalla(inner, 2);
+            var planLicenciaService = new PlanLicenciaService(uow, NullLogger<PlanLicenciaService>.Instance, user);
+            var campoService = new CampoService(uow, NullLogger<ServiceBase<Campo>>.Instance, user, planLicenciaService);
+            var loteMock = new Mock<ILoteService>();
+            loteMock
+                .Setup(s => s.CreateAsync(It.IsAny<Lote>()))
+                .ReturnsAsync(OperationResult<Lote>.Failure("Lote inválido", "VALIDATION_ERROR"));
+            var servicio = new ImportacionService(
+                uow, campoService, loteMock.Object, planLicenciaService, user, GetService<IConfiguration>(),
+                NullLogger<ImportacionService>.Instance);
+            var csv = "Campo,Lote,Latitud,Longitud\nCampo CompFalla,Lote 1,-34,-58\n";
+
+            var result = await servicio.ConfirmarAsync("a.csv", Utf8(csv));
+
+            Assert.False(result.Success);
+            Assert.Equal("DATABASE_ERROR", result.ErrorCode);
+            Assert.Equal("No se pudo importar el archivo.", result.ErrorMessage);
         }
 
         [Fact]
@@ -1739,7 +1775,9 @@ namespace AgroForm.Tests.Services
                     return OperationResult<Lote>.SuccessResult(l);
                 });
             var servicio = new ImportacionService(
-                uow, campoMock.Object, loteMock.Object, user, GetService<IConfiguration>(),
+                uow, campoMock.Object, loteMock.Object,
+                new PlanLicenciaService(uow, NullLogger<PlanLicenciaService>.Instance, user),
+                user, GetService<IConfiguration>(),
                 NullLogger<ImportacionService>.Instance);
 
             const string kml =
@@ -1750,15 +1788,13 @@ namespace AgroForm.Tests.Services
 
             var result = await servicio.ConfirmarAsync("a.kml", Utf8(kml));
 
-            Assert.True(result.Success);
-            Assert.Equal(0, result.Data!.CamposCreados);
-            Assert.Equal(0, result.Data.LotesCreados);
-            Assert.Equal(1, result.Data.Errores);
-            Assert.Equal("Error", result.Data.Filas[0].Estado);
+            Assert.False(result.Success);
+            Assert.Equal("DATABASE_ERROR", result.ErrorCode);
+            Assert.Equal("No se pudo importar el archivo.", result.ErrorMessage);
         }
 
         [Fact]
-        public async Task PrevisualizarAsync_KmlMultipoligonoHuecosXXEYAreaMaxima_Rechaza()
+        public async Task PrevisualizarAsync_KmlMultipoligonoYHuecos_AceptaValidosYRechazaAreaMaximaYXXE()
         {
             await SeedCampaniaAsync();
             var servicio = CrearServicio();
@@ -1769,15 +1805,15 @@ namespace AgroForm.Tests.Services
                   <Placemark>
                     <name>Multi</name>
                     <MultiGeometry>
-                      <Polygon><outerBoundaryIs><LinearRing><coordinates>0,0 0,1 1,1</coordinates></LinearRing></outerBoundaryIs></Polygon>
-                      <Polygon><outerBoundaryIs><LinearRing><coordinates>2,2 2,3 3,3</coordinates></LinearRing></outerBoundaryIs></Polygon>
+                      <Polygon><outerBoundaryIs><LinearRing><coordinates>-58.4,-34.6 -58.39,-34.6 -58.39,-34.59</coordinates></LinearRing></outerBoundaryIs></Polygon>
+                      <Polygon><outerBoundaryIs><LinearRing><coordinates>-58.38,-34.6 -58.37,-34.6 -58.37,-34.59</coordinates></LinearRing></outerBoundaryIs></Polygon>
                     </MultiGeometry>
                   </Placemark>
                   <Placemark>
                     <name>Hueco</name>
                     <Polygon>
-                      <outerBoundaryIs><LinearRing><coordinates>0,0 0,2 2,2 2,0 0,0</coordinates></LinearRing></outerBoundaryIs>
-                      <innerBoundaryIs><LinearRing><coordinates>0.5,0.5 0.5,1 1,1 0.5,0.5</coordinates></LinearRing></innerBoundaryIs>
+                      <outerBoundaryIs><LinearRing><coordinates>-58.4,-34.6 -58.38,-34.6 -58.38,-34.58 -58.4,-34.58 -58.4,-34.6</coordinates></LinearRing></outerBoundaryIs>
+                      <innerBoundaryIs><LinearRing><coordinates>-58.395,-34.595 -58.385,-34.595 -58.385,-34.585 -58.395,-34.585 -58.395,-34.595</coordinates></LinearRing></innerBoundaryIs>
                     </Polygon>
                   </Placemark>
                   <Placemark>
@@ -1791,9 +1827,14 @@ namespace AgroForm.Tests.Services
 
             Assert.True(result.Success);
             Assert.Equal(3, result.Data!.Filas.Count);
-            Assert.All(result.Data.Filas, f => Assert.Equal("Error", f.Estado));
-            Assert.Contains("más de un polígono", result.Data.Filas[0].Mensaje);
-            Assert.Contains("huecos", result.Data.Filas[1].Mensaje);
+            Assert.Equal("Valida", result.Data.Filas[0].Estado);
+            Assert.True(result.Data.Filas[0].TienePoligono);
+            Assert.True(result.Data.Filas[0].SuperficieHectareas > 0);
+            Assert.Equal("Valida", result.Data.Filas[1].Estado);
+            Assert.True(result.Data.Filas[1].TienePoligono);
+            Assert.True(result.Data.Filas[1].SuperficieHectareas > 0);
+            Assert.True(result.Data.Filas[0].SuperficieHectareas < result.Data.Filas[1].SuperficieHectareas);
+            Assert.Equal("Error", result.Data.Filas[2].Estado);
             Assert.Contains("superficie máxima", result.Data.Filas[2].Mensaje);
 
             const string xxe =
@@ -1805,7 +1846,7 @@ namespace AgroForm.Tests.Services
         }
 
         [Fact]
-        public async Task PrevisualizarAsync_GeoJsonMultipoligonoHuecosYAreaMaxima_Rechaza()
+        public async Task PrevisualizarAsync_GeoJsonMultipoligonoYHuecos_AceptaValidosYRechazaAreaMaxima()
         {
             await SeedCampaniaAsync();
             var servicio = CrearServicio();
@@ -1820,7 +1861,10 @@ namespace AgroForm.Tests.Services
                       "properties": { "nombre": "Multi" },
                       "geometry": {
                         "type": "MultiPolygon",
-                        "coordinates": [[[[0,0],[0,1],[1,1]]], [[[2,2],[2,3],[3,3]]]]
+                        "coordinates": [
+                          [[[-58.4,-34.6],[-58.39,-34.6],[-58.39,-34.59]]],
+                          [[[-58.38,-34.6],[-58.37,-34.6],[-58.37,-34.59]]]
+                        ]
                       }
                     },
                     {
@@ -1829,8 +1873,8 @@ namespace AgroForm.Tests.Services
                       "geometry": {
                         "type": "Polygon",
                         "coordinates": [
-                          [[0,0],[0,2],[2,2],[2,0],[0,0]],
-                          [[0.5,0.5],[0.5,1],[1,1],[0.5,0.5]]
+                          [[-58.4,-34.6],[-58.38,-34.6],[-58.38,-34.58],[-58.4,-34.58],[-58.4,-34.6]],
+                          [[-58.395,-34.595],[-58.385,-34.595],[-58.385,-34.585],[-58.395,-34.585],[-58.395,-34.595]]
                         ]
                       }
                     },
@@ -1840,8 +1884,8 @@ namespace AgroForm.Tests.Services
                       "geometry": {
                         "type": "MultiPolygon",
                         "coordinates": [[
-                          [[0,0],[0,2],[2,2],[2,0],[0,0]],
-                          [[0.5,0.5],[0.5,1],[1,1],[0.5,0.5]]
+                          [[-58.4,-34.6],[-58.38,-34.6],[-58.38,-34.58],[-58.4,-34.58],[-58.4,-34.6]],
+                          [[-58.395,-34.595],[-58.385,-34.595],[-58.385,-34.585],[-58.395,-34.585],[-58.395,-34.595]]
                         ]]
                       }
                     },
@@ -1861,10 +1905,15 @@ namespace AgroForm.Tests.Services
 
             Assert.True(result.Success);
             Assert.Equal(4, result.Data!.Filas.Count);
-            Assert.All(result.Data.Filas, f => Assert.Equal("Error", f.Estado));
-            Assert.Contains("más de un polígono", result.Data.Filas[0].Mensaje);
-            Assert.Contains("huecos", result.Data.Filas[1].Mensaje);
-            Assert.Contains("huecos", result.Data.Filas[2].Mensaje);
+            Assert.All(result.Data.Filas.Take(3), f =>
+            {
+                Assert.Equal("Valida", f.Estado);
+                Assert.True(f.TienePoligono);
+                Assert.True(f.SuperficieHectareas > 0);
+            });
+            Assert.True(result.Data.Filas[0].SuperficieHectareas < result.Data.Filas[1].SuperficieHectareas);
+            Assert.Equal(result.Data.Filas[1].SuperficieHectareas, result.Data.Filas[2].SuperficieHectareas);
+            Assert.Equal("Error", result.Data.Filas[3].Estado);
             Assert.Contains("superficie máxima", result.Data.Filas[3].Mensaje);
         }
 
@@ -2107,12 +2156,11 @@ namespace AgroForm.Tests.Services
             var inner = GetService<IUnitOfWork>();
             var user = GetService<IUserContext>();
             var uow = new UnitOfWorkQueFalla(inner, 1);
-            var campoService = new CampoService(uow, NullLogger<ServiceBase<Campo>>.Instance, user,
-                new PlanLicenciaService(uow, NullLogger<PlanLicenciaService>.Instance, user));
-            var loteService = new LoteService(uow, NullLogger<LoteService>.Instance, user,
-                new PlanLicenciaService(uow, NullLogger<PlanLicenciaService>.Instance, user));
+            var planLicenciaService = new PlanLicenciaService(uow, NullLogger<PlanLicenciaService>.Instance, user);
+            var campoService = new CampoService(uow, NullLogger<ServiceBase<Campo>>.Instance, user, planLicenciaService);
+            var loteService = new LoteService(uow, NullLogger<LoteService>.Instance, user, planLicenciaService);
             var servicio = new ImportacionService(
-                uow, campoService, loteService, user, GetService<IConfiguration>(),
+                uow, campoService, loteService, planLicenciaService, user, GetService<IConfiguration>(),
                 NullLogger<ImportacionService>.Instance);
             var csv = "Campo,Lote,Latitud,Longitud\n" +
                       "Campo Fallido,Lote 1,-34,-58\n" +
@@ -2141,12 +2189,11 @@ namespace AgroForm.Tests.Services
             var inner = GetService<IUnitOfWork>();
             var user = GetService<IUserContext>();
             var uow = new UnitOfWorkQueFalla(inner, 2);
-            var campoService = new CampoService(uow, NullLogger<ServiceBase<Campo>>.Instance, user,
-                new PlanLicenciaService(uow, NullLogger<PlanLicenciaService>.Instance, user));
-            var loteService = new LoteService(uow, NullLogger<LoteService>.Instance, user,
-                new PlanLicenciaService(uow, NullLogger<PlanLicenciaService>.Instance, user));
+            var planLicenciaService = new PlanLicenciaService(uow, NullLogger<PlanLicenciaService>.Instance, user);
+            var campoService = new CampoService(uow, NullLogger<ServiceBase<Campo>>.Instance, user, planLicenciaService);
+            var loteService = new LoteService(uow, NullLogger<LoteService>.Instance, user, planLicenciaService);
             var servicio = new ImportacionService(
-                uow, campoService, loteService, user, GetService<IConfiguration>(),
+                uow, campoService, loteService, planLicenciaService, user, GetService<IConfiguration>(),
                 NullLogger<ImportacionService>.Instance);
             var csv = "Campo,Lote,Latitud,Longitud\n" +
                       "Campo Fallido,Lote 1,-34,-58\n" +

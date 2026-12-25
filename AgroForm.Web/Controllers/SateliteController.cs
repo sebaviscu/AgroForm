@@ -44,9 +44,16 @@ namespace AgroForm.Web.Controllers
         private readonly ITenantScopeAccessor _tenantAccessor;
         private readonly IMemoryCache _memoryCache;
         private readonly ILogger<SateliteController> _logger;
+        private readonly IUserContext _userContext;
+        private readonly IPlanLicenciaService _planLicenciaService;
         private readonly IApiKeyService? _apiKeyService;
 
         private static readonly TimeSpan IntervaloMinimoActualizacion = TimeSpan.FromSeconds(60);
+        private const string MensajePlanSinSatelite =
+            "Tu plan actual no incluye la funcionalidad satelital. Actualizá tu plan para acceder.";
+        private const string CodigoServicioNoDisponible = "SERVICE_UNAVAILABLE";
+        private const string MensajeServicioNoDisponible =
+            "No se pudo verificar el plan en este momento. Intentá nuevamente.";
 
         public SateliteController(
             ISateliteService sateliteService,
@@ -56,6 +63,8 @@ namespace AgroForm.Web.Controllers
             IConfiguration configuration,
             IMemoryCache memoryCache,
             ILogger<SateliteController> logger,
+            IUserContext userContext,
+            IPlanLicenciaService planLicenciaService,
             IApiKeyService? apiKeyService = null)
         {
             _sateliteService = sateliteService;
@@ -64,7 +73,63 @@ namespace AgroForm.Web.Controllers
             _tenantAccessor = tenantAccessor;
             _memoryCache = memoryCache;
             _logger = logger;
+            _userContext = userContext;
+            _planLicenciaService = planLicenciaService;
             _apiKeyService = apiKeyService;
+        }
+
+        private IActionResult RespuestaPlanLimit()
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new
+            {
+                success = false,
+                code = PlanLicenciaService.CodigoLimitePlan,
+                message = MensajePlanSinSatelite
+            });
+        }
+
+        private IActionResult RespuestaServicioNoDisponible()
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new
+            {
+                success = false,
+                code = CodigoServicioNoDisponible,
+                message = MensajeServicioNoDisponible
+            });
+        }
+
+        /// <summary>
+        /// Devuelve null si el plan permite satélite; 403 si el plan no lo
+        /// incluye; 503 si no se pudo verificar el plan (fail-closed).
+        /// </summary>
+        private IActionResult? RespuestaPlanSiNoPermite(OperationResult<bool> resultado)
+        {
+            if (!resultado.Success)
+            {
+                _logger.LogError(
+                    "No se pudo verificar la capacidad satelital del plan: {ErrorCode}",
+                    resultado.ErrorCode);
+                return RespuestaServicioNoDisponible();
+            }
+
+            return resultado.Data ? null : RespuestaPlanLimit();
+        }
+
+        private async Task<IActionResult?> ValidarPlanSateliteCookieAsync()
+        {
+            var idLicencia = _userContext.IdLicencia;
+            if (!idLicencia.HasValue)
+                return RespuestaPlanLimit();
+
+            return RespuestaPlanSiNoPermite(await _planLicenciaService.PermiteSateliteAsync(idLicencia.Value));
+        }
+
+        private async Task<IActionResult?> ValidarPlanSateliteApiKeyAsync(int idLicencia)
+        {
+            using (_tenantAccessor.BeginSystemScope("validación de plan satelital (api key)"))
+            {
+                return RespuestaPlanSiNoPermite(await _planLicenciaService.PermiteSateliteAsync(idLicencia));
+            }
         }
 
         /// <summary>
@@ -186,6 +251,10 @@ namespace AgroForm.Web.Controllers
 
             try
             {
+                var errorPlan = await ValidarPlanSateliteCookieAsync();
+                if (errorPlan != null)
+                    return errorPlan;
+
                 var tileBytes = await _sateliteService.GetTileAsync(z, x, y, indice.ToUpperInvariant(), fecha);
 
                 if (tileBytes == null)
@@ -224,6 +293,10 @@ namespace AgroForm.Web.Controllers
         {
             try
             {
+                var errorPlan = await ValidarPlanSateliteCookieAsync();
+                if (errorPlan != null)
+                    return errorPlan;
+
                 // Validar pertenencia: el query filter resuelve la licencia activa.
                 var lote = await _loteService.GetByIdAsync(idLote);
                 if (!lote.Success)
@@ -275,6 +348,10 @@ namespace AgroForm.Web.Controllers
         {
             try
             {
+                var errorPlan = await ValidarPlanSateliteCookieAsync();
+                if (errorPlan != null)
+                    return errorPlan;
+
                 // Validar pertenencia: el query filter resuelve la licencia activa.
                 var campo = await _campoService.GetByIdAsync(idCampo);
                 if (!campo.Success)
@@ -334,6 +411,10 @@ namespace AgroForm.Web.Controllers
 
                 if (User.Identity?.IsAuthenticated == true)
                 {
+                    var errorPlan = await ValidarPlanSateliteCookieAsync();
+                    if (errorPlan != null)
+                        return errorPlan;
+
                     pendientes = await _sateliteService.GetLotesPendientesAsync(diasSinActualizar);
                 }
                 else
@@ -349,6 +430,10 @@ namespace AgroForm.Web.Controllers
                             success = false,
                             message = "El parámetro 'idLicencia' no coincide con la licencia de la API key."
                         });
+
+                    var errorPlan = await ValidarPlanSateliteApiKeyAsync(licenciaKey);
+                    if (errorPlan != null)
+                        return errorPlan;
 
                     // El scheduler no tiene tenant propio: opera en scope de sistema
                     // acotado a la licencia resuelta desde la API key.
@@ -439,6 +524,10 @@ namespace AgroForm.Web.Controllers
             // Escritura administrativa con cookie: solo Administrador/SuperAdmin.
             ValidarAutorizacion(new[] { Roles.Administrador });
 
+            var errorPlan = await ValidarPlanSateliteCookieAsync();
+            if (errorPlan != null)
+                return errorPlan;
+
             var validacion = ValidarRequestActualizacion(request);
             if (validacion != null)
                 return validacion;
@@ -497,6 +586,10 @@ namespace AgroForm.Web.Controllers
                 return RespuestaApiKeyFallida(validacionKey);
 
             var licenciaKey = validacionKey.Data!.IdLicencia;
+
+            var errorPlan = await ValidarPlanSateliteApiKeyAsync(licenciaKey);
+            if (errorPlan != null)
+                return errorPlan;
 
             var validacion = ValidarRequestActualizacion(request);
             if (validacion != null)

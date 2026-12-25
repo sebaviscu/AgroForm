@@ -156,14 +156,26 @@ namespace AgroForm.Tests.Security
             }
         }
 
-        private static SateliteController CrearSatelite(ILoteService loteService) => new(
-            new Mock<ISateliteService>(MockBehavior.Strict).Object,
-            loteService,
-            new Mock<ICampoService>(MockBehavior.Strict).Object,
-            Mock.Of<ITenantScopeAccessor>(),
-            Mock.Of<IConfiguration>(),
-            new MemoryCache(new MemoryCacheOptions()),
-            Mock.Of<ILogger<SateliteController>>());
+        private static SateliteController CrearSatelite(ILoteService loteService)
+        {
+            var userContext = new Mock<IUserContext>();
+            userContext.SetupGet(u => u.IdLicencia).Returns(1);
+            var planLicenciaService = new Mock<IPlanLicenciaService>();
+            planLicenciaService
+                .Setup(s => s.PermiteSateliteAsync(It.IsAny<int>()))
+                .ReturnsAsync(OperationResult<bool>.SuccessResult(true));
+
+            return new SateliteController(
+                new Mock<ISateliteService>(MockBehavior.Strict).Object,
+                loteService,
+                new Mock<ICampoService>(MockBehavior.Strict).Object,
+                Mock.Of<ITenantScopeAccessor>(),
+                Mock.Of<IConfiguration>(),
+                new MemoryCache(new MemoryCacheOptions()),
+                Mock.Of<ILogger<SateliteController>>(),
+                userContext.Object,
+                planLicenciaService.Object);
+        }
 
         private static void Configurar(Controller controller, Roles rol) =>
             ConfigurarConRol(controller, ((int)rol).ToString());
@@ -370,8 +382,8 @@ namespace AgroForm.Tests.Security
         {
             var service = new Mock<IActividadService>();
             service
-                .Setup(s => s.DeteleActividadAsync(1, TipoActividadEnum.Siembra))
-                .Returns(Task.CompletedTask);
+                .Setup(s => s.EliminarActividadAsync(1, TipoActividadEnum.Siembra))
+                .ReturnsAsync(OperationResult.SuccessResult());
 
             var controller = new ActividadController(
                 Mock.Of<ILogger<ActividadController>>(),
@@ -388,7 +400,7 @@ namespace AgroForm.Tests.Security
             var result = await controller.Delete(1, (int)TipoActividadEnum.Siembra);
 
             Assert.IsType<OkObjectResult>(result);
-            service.Verify(s => s.DeteleActividadAsync(1, TipoActividadEnum.Siembra), Times.Once);
+            service.Verify(s => s.EliminarActividadAsync(1, TipoActividadEnum.Siembra), Times.Once);
         }
 
         [Theory]

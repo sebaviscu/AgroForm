@@ -56,8 +56,10 @@
                     <strong>Superficie (Ha)</strong>, <strong>Latitud</strong>, <strong>Longitud</strong> y
                     <strong>Ubicación</strong>. Los números aceptan coma decimal (es-AR) o punto.
                     Cada campo nuevo requiere latitud y longitud, o un polígono con coordenadas.
-                    En KML/GeoJSON cada lote debe tener un único polígono simple (sin huecos ni multipolígonos)
-                    y se usa su centroide si no hay coordenadas explícitas. En XLSX se importa la primera hoja del libro.
+                    En KML/GeoJSON se aceptan polígonos con huecos y multipolígonos; se calcula el área neta
+                    y el centroide y los límites a partir de los anillos exteriores.
+                    En XLSX se lee la primera hoja visible, se reconocen fechas con formato de Excel y los
+                    valores cacheados de las fórmulas (una fórmula sin valor cacheado marca la fila como error).
                     Si cambiás el campo destino, volvé a previsualizar antes de confirmar.
                 </div>
 
@@ -86,6 +88,8 @@
             </div>
         </div>
         <div class="card-body">
+            <div id="previewAdvertenciaPlan" class="alert alert-warning d-none mb-3" role="alert"></div>
+            <div id="previewUsoProyectado" class="alert alert-light border small d-none mb-3" role="status"></div>
             <div class="table-responsive">
                 <table class="table table-sm table-striped table-hover align-middle mb-0" id="tblPreview">
                     <thead class="table-light">

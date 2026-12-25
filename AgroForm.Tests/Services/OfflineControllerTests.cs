@@ -31,6 +31,7 @@ namespace AgroForm.Tests.Services
         private readonly Mock<ICatalogoService> _catalogoService = new();
         private readonly Mock<IUnidadMedidaService> _unidadMedidaService = new();
         private readonly Mock<IAntiforgery> _antiforgery = new();
+        private readonly Mock<IOfflineRecentService> _offlineRecentService = new();
         private readonly Mock<ILogger<OfflineController>> _logger = new();
 
         public OfflineControllerTests()
@@ -41,6 +42,10 @@ namespace AgroForm.Tests.Services
             _antiforgery
                 .Setup(a => a.GetAndStoreTokens(It.IsAny<HttpContext>()))
                 .Returns(new AntiforgeryTokenSet("token-csrf", "cookie-csrf", "__RequestVerificationToken", "X-CSRF-TOKEN"));
+            _offlineRecentService
+                .Setup(s => s.ObtenerRecientesAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(OperationResult<List<OperacionRecienteOfflineDto>>.SuccessResult(
+                    new List<OperacionRecienteOfflineDto>()));
         }
 
         private OfflineController CrearController(
@@ -58,7 +63,8 @@ namespace AgroForm.Tests.Services
                 _cultivoService.Object,
                 _catalogoService.Object,
                 _unidadMedidaService.Object,
-                _antiforgery.Object);
+                _antiforgery.Object,
+                _offlineRecentService.Object);
 
             var claims = new List<Claim>();
             if (autenticado)
@@ -263,7 +269,8 @@ namespace AgroForm.Tests.Services
                 _cultivoService.Object,
                 _catalogoService.Object,
                 _unidadMedidaService.Object,
-                _antiforgery.Object)
+                _antiforgery.Object,
+                _offlineRecentService.Object)
             {
                 ControllerContext = new ControllerContext
                 {
@@ -289,7 +296,8 @@ namespace AgroForm.Tests.Services
                 _cultivoService.Object,
                 _catalogoService.Object,
                 _unidadMedidaService.Object,
-                _antiforgery.Object);
+                _antiforgery.Object,
+                _offlineRecentService.Object);
             controller.ControllerContext = new ControllerContext
             {
                 HttpContext = new DefaultHttpContext
@@ -324,7 +332,8 @@ namespace AgroForm.Tests.Services
                 _cultivoService.Object,
                 _catalogoService.Object,
                 _unidadMedidaService.Object,
-                _antiforgery.Object)
+                _antiforgery.Object,
+                _offlineRecentService.Object)
             {
                 ControllerContext = new ControllerContext
                 {
@@ -351,7 +360,8 @@ namespace AgroForm.Tests.Services
                 _cultivoService.Object,
                 _catalogoService.Object,
                 _unidadMedidaService.Object,
-                _antiforgery.Object)
+                _antiforgery.Object,
+                _offlineRecentService.Object)
             {
                 ControllerContext = new ControllerContext
                 {
@@ -596,6 +606,8 @@ namespace AgroForm.Tests.Services
             Assert.Equal("Otros", tiposGasto[4].GetProperty("nombre").GetString());
             Assert.Equal((int)TipoGastoEnum.Insumos, tiposGasto[5].GetProperty("id").GetInt32());
             Assert.Equal("Insumos", tiposGasto[5].GetProperty("nombre").GetString());
+
+            Assert.Equal(0, root.GetProperty("operacionesRecientes").GetArrayLength());
         }
 
         [Fact]
@@ -906,6 +918,97 @@ namespace AgroForm.Tests.Services
 
             var response = LeerRespuesta<object>(result, StatusCodes.Status403Forbidden);
             Assert.False(response.Success);
+        }
+
+        // ============================================================
+        // Datos: operaciones recientes (caché editable offline)
+        // ============================================================
+
+        [Fact]
+        public async Task Datos_ConOperacionesRecientes_AsignaListaYContratoJson()
+        {
+            ConfigurarDatosBasicos();
+            _offlineRecentService
+                .Setup(s => s.ObtenerRecientesAsync(1, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(OperationResult<List<OperacionRecienteOfflineDto>>.SuccessResult(
+                    new List<OperacionRecienteOfflineDto>
+                    {
+                        new()
+                        {
+                            Tipo = "siembra",
+                            Id = 10,
+                            IdTipoActividad = (int)TipoActividadEnum.Siembra,
+                            Etiqueta = "Siembra · Lote 1 · 2026-12-24",
+                            Fecha = "2026-12-24",
+                            Costo = 100m,
+                            EsDolar = true,
+                            Observacion = "Obs",
+                            IdLote = 10,
+                            IdCultivo = 2,
+                            IdCicloCultivo = 5,
+                            IdAdjunto = 7,
+                            DatosEspecificos = new DatosEspecificosOfflineDto
+                            {
+                                Costo = 100m,
+                                EsDolar = true,
+                                IdCultivo = 2,
+                                Superficie = 12.5m,
+                                IdUnidadSuperficie = 6
+                            }
+                        }
+                    }));
+            var controller = CrearController();
+
+            var result = await controller.Datos();
+
+            var response = LeerRespuesta<OfflineDatosVM>(result, StatusCodes.Status200OK);
+            Assert.True(response.Success);
+            var reciente = Assert.Single(response.Object!.OperacionesRecientes);
+            Assert.Equal(10, reciente.Id);
+            _offlineRecentService.Verify(
+                s => s.ObtenerRecientesAsync(1, It.IsAny<CancellationToken>()), Times.Once);
+
+            var json = JsonSerializer.Serialize(response.Object, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            using var documento = JsonDocument.Parse(json);
+            var item = documento.RootElement.GetProperty("operacionesRecientes")[0];
+            Assert.Equal("siembra", item.GetProperty("tipo").GetString());
+            Assert.Equal(10, item.GetProperty("id").GetInt32());
+            Assert.Equal(7, item.GetProperty("idAdjunto").GetInt32());
+            Assert.Equal(12.5m, item.GetProperty("datosEspecificos").GetProperty("superficie").GetDecimal());
+        }
+
+        [Fact]
+        public async Task Datos_CuandoServicioRecientesFalla_DevuelveBadRequest()
+        {
+            ConfigurarDatosBasicos();
+            _offlineRecentService
+                .Setup(s => s.ObtenerRecientesAsync(1, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(OperationResult<List<OperacionRecienteOfflineDto>>.Failure(
+                    "No se pudieron cargar las operaciones recientes.", "DATABASE_ERROR"));
+            var controller = CrearController();
+
+            var result = await controller.Datos();
+
+            var response = LeerRespuesta<OfflineDatosVM>(result, StatusCodes.Status400BadRequest);
+            Assert.False(response.Success);
+            Assert.Equal("No se pudieron cargar las operaciones recientes.", response.Message);
+        }
+
+        [Fact]
+        public async Task Datos_CuandoServicioRecientesDevuelveNull_UsaListaVacia()
+        {
+            ConfigurarDatosBasicos();
+            _offlineRecentService
+                .Setup(s => s.ObtenerRecientesAsync(1, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(OperationResult<List<OperacionRecienteOfflineDto>>.SuccessResult(null!));
+            var controller = CrearController();
+
+            var result = await controller.Datos();
+
+            var response = LeerRespuesta<OfflineDatosVM>(result, StatusCodes.Status200OK);
+            Assert.True(response.Success);
+            Assert.NotNull(response.Object!.OperacionesRecientes);
+            Assert.Empty(response.Object.OperacionesRecientes);
         }
     }
 }

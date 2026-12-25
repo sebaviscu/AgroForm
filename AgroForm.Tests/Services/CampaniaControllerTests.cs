@@ -41,6 +41,11 @@ namespace AgroForm.Tests.Services
                     IdLicencia = 1,
                     EstadosCampania = EstadosCamapaña.Planificada
                 }));
+            _service
+                .Setup(s => s.ActualizarConLotesAsync(
+                    It.IsAny<int>(), It.IsAny<Campania>(), It.IsAny<IReadOnlyCollection<Lote>?>()))
+                .ReturnsAsync((int id, Campania campania, IReadOnlyCollection<Lote>? lotes) =>
+                    OperationResult<Campania>.SuccessResult(campania));
             _controller = new CampaniaController(
                 Mock.Of<ILogger<CampaniaController>>(),
                 _service.Object,
@@ -164,9 +169,10 @@ namespace AgroForm.Tests.Services
         [Fact]
         public async Task Update_CuandoLotesExcedenPlanGratuito_DebeRetornarBadRequestSinActualizarCampania()
         {
-            _planLicenciaService
-                .Setup(p => p.ValidarCreacionLotesAsync(It.IsAny<IReadOnlyCollection<Lote>>()))
-                .ReturnsAsync(OperationResult.Failure(
+            _service
+                .Setup(s => s.ActualizarConLotesAsync(
+                    It.IsAny<int>(), It.IsAny<Campania>(), It.IsAny<IReadOnlyCollection<Lote>?>()))
+                .ReturnsAsync(OperationResult<Campania>.Failure(
                     "El Plan Gratuito permite hasta 10 lotes. Actualizá tu plan para agregar más.",
                     "PLAN_LIMIT"));
 
@@ -184,6 +190,8 @@ namespace AgroForm.Tests.Services
             var response = Assert.IsType<GenericResponse<CampaniaVM>>(badRequest.Value);
             Assert.False(response.Success);
             Assert.Contains("10 lotes", response.Message);
+            _service.Verify(s => s.ActualizarConLotesAsync(
+                It.IsAny<int>(), It.IsAny<Campania>(), It.IsAny<IReadOnlyCollection<Lote>?>()), Times.Once);
             _service.Verify(s => s.UpdateAsync(It.IsAny<Campania>()), Times.Never);
             _loteService.Verify(s => s.CreateRangeForCampaniaAsync(It.IsAny<List<Lote>>(), It.IsAny<int>()), Times.Never);
         }
@@ -191,15 +199,10 @@ namespace AgroForm.Tests.Services
         [Fact]
         public async Task Update_CuandoLoteServiceRechazaLosLotes_DebeRetornarBadRequest()
         {
-            _service.Setup(s => s.UpdateAsync(It.IsAny<Campania>()))
-                .ReturnsAsync(OperationResult<Campania>.SuccessResult(new Campania
-                {
-                    Id = 2,
-                    Nombre = "Campaña 2",
-                    IdLicencia = 1
-                }));
-            _loteService.Setup(s => s.CreateRangeForCampaniaAsync(It.IsAny<List<Lote>>(), It.IsAny<int>()))
-                .ReturnsAsync(OperationResult<List<Lote>>.Failure(
+            _service
+                .Setup(s => s.ActualizarConLotesAsync(
+                    It.IsAny<int>(), It.IsAny<Campania>(), It.IsAny<IReadOnlyCollection<Lote>?>()))
+                .ReturnsAsync(OperationResult<Campania>.Failure(
                     "El campo no existe o no pertenece a su licencia.",
                     "VALIDATION_ERROR"));
 
@@ -222,9 +225,10 @@ namespace AgroForm.Tests.Services
         [Fact]
         public async Task Update_CuandoLotesTienenCampoAjeno_DebeRetornarBadRequestSinActualizarCampania()
         {
-            _planLicenciaService
-                .Setup(p => p.ValidarCamposDeLotesAsync(It.IsAny<IReadOnlyCollection<Lote>>()))
-                .ReturnsAsync(OperationResult.Failure(
+            _service
+                .Setup(s => s.ActualizarConLotesAsync(
+                    It.IsAny<int>(), It.IsAny<Campania>(), It.IsAny<IReadOnlyCollection<Lote>?>()))
+                .ReturnsAsync(OperationResult<Campania>.Failure(
                     "El campo del lote no existe o no pertenece a su licencia.", "VALIDATION_ERROR"));
 
             var result = await _controller.Update(new CampaniaVM
@@ -256,13 +260,17 @@ namespace AgroForm.Tests.Services
             });
 
             Assert.IsType<BadRequestObjectResult>(result);
+            _service.Verify(s => s.ActualizarConLotesAsync(
+                It.IsAny<int>(), It.IsAny<Campania>(), It.IsAny<IReadOnlyCollection<Lote>?>()), Times.Never);
             _service.Verify(s => s.UpdateAsync(It.IsAny<Campania>()), Times.Never);
         }
 
         [Fact]
         public async Task Update_CuandoServiceFalla_DebeRetornarBadRequest()
         {
-            _service.Setup(s => s.UpdateAsync(It.IsAny<Campania>()))
+            _service
+                .Setup(s => s.ActualizarConLotesAsync(
+                    It.IsAny<int>(), It.IsAny<Campania>(), It.IsAny<IReadOnlyCollection<Lote>?>()))
                 .ReturnsAsync(OperationResult<Campania>.Failure("No se encontró la campaña", "NOT_FOUND"));
 
             var result = await _controller.Update(new CampaniaVM
@@ -280,7 +288,11 @@ namespace AgroForm.Tests.Services
         [Fact]
         public async Task Update_SinLotes_Null_ActualizaCampania()
         {
-            _service.Setup(s => s.UpdateAsync(It.IsAny<Campania>()))
+            IReadOnlyCollection<Lote>? lotesCapturados = null;
+            _service
+                .Setup(s => s.ActualizarConLotesAsync(
+                    It.IsAny<int>(), It.IsAny<Campania>(), It.IsAny<IReadOnlyCollection<Lote>?>()))
+                .Callback<int, Campania, IReadOnlyCollection<Lote>?>((_, _, lotes) => lotesCapturados = lotes)
                 .ReturnsAsync(OperationResult<Campania>.SuccessResult(new Campania
                 {
                     Id = 2,
@@ -296,6 +308,8 @@ namespace AgroForm.Tests.Services
             });
 
             Assert.IsType<OkObjectResult>(result);
+            Assert.NotNull(lotesCapturados);
+            Assert.Empty(lotesCapturados!);
             _planLicenciaService.Verify(p => p.ValidarCreacionLotesAsync(It.IsAny<IReadOnlyCollection<Lote>>()), Times.Never);
             _loteService.Verify(s => s.CreateRangeForCampaniaAsync(It.IsAny<List<Lote>>(), It.IsAny<int>()), Times.Never);
         }
@@ -314,8 +328,10 @@ namespace AgroForm.Tests.Services
                     FechaFin = fechaFinOriginal
                 }));
             Campania? capturada = null;
-            _service.Setup(s => s.UpdateAsync(It.IsAny<Campania>()))
-                .Callback<Campania>(c => capturada = c)
+            _service
+                .Setup(s => s.ActualizarConLotesAsync(
+                    It.IsAny<int>(), It.IsAny<Campania>(), It.IsAny<IReadOnlyCollection<Lote>?>()))
+                .Callback<int, Campania, IReadOnlyCollection<Lote>?>((id, c, lotes) => capturada = c)
                 .ReturnsAsync(OperationResult<Campania>.SuccessResult(new Campania
                 {
                     Id = 2,
@@ -354,8 +370,10 @@ namespace AgroForm.Tests.Services
                     FechaFin = fechaFinOriginal
                 }));
             Campania? capturada = null;
-            _service.Setup(s => s.UpdateAsync(It.IsAny<Campania>()))
-                .Callback<Campania>(c => capturada = c)
+            _service
+                .Setup(s => s.ActualizarConLotesAsync(
+                    It.IsAny<int>(), It.IsAny<Campania>(), It.IsAny<IReadOnlyCollection<Lote>?>()))
+                .Callback<int, Campania, IReadOnlyCollection<Lote>?>((id, c, lotes) => capturada = c)
                 .ReturnsAsync(OperationResult<Campania>.SuccessResult(new Campania
                 {
                     Id = 2,
@@ -393,8 +411,10 @@ namespace AgroForm.Tests.Services
                     FechaFin = null
                 }));
             Campania? capturada = null;
-            _service.Setup(s => s.UpdateAsync(It.IsAny<Campania>()))
-                .Callback<Campania>(c => capturada = c)
+            _service
+                .Setup(s => s.ActualizarConLotesAsync(
+                    It.IsAny<int>(), It.IsAny<Campania>(), It.IsAny<IReadOnlyCollection<Lote>?>()))
+                .Callback<int, Campania, IReadOnlyCollection<Lote>?>((id, c, lotes) => capturada = c)
                 .ReturnsAsync(OperationResult<Campania>.SuccessResult(new Campania
                 {
                     Id = 2,
@@ -433,6 +453,8 @@ namespace AgroForm.Tests.Services
             var response = Assert.IsType<GenericResponse<CampaniaVM>>(bad.Value);
             Assert.False(response.Success);
             Assert.Equal("No se encontró la campaña", response.Message);
+            _service.Verify(s => s.ActualizarConLotesAsync(
+                It.IsAny<int>(), It.IsAny<Campania>(), It.IsAny<IReadOnlyCollection<Lote>?>()), Times.Never);
             _service.Verify(s => s.UpdateAsync(It.IsAny<Campania>()), Times.Never);
         }
 
@@ -449,28 +471,30 @@ namespace AgroForm.Tests.Services
             });
 
             Assert.IsType<BadRequestObjectResult>(result);
+            _service.Verify(s => s.ActualizarConLotesAsync(
+                It.IsAny<int>(), It.IsAny<Campania>(), It.IsAny<IReadOnlyCollection<Lote>?>()), Times.Never);
             _service.Verify(s => s.UpdateAsync(It.IsAny<Campania>()), Times.Never);
         }
 
         [Fact]
-        public async Task Update_ConLotes_CreaLotesEnLaCampaniaEditada()
+        public async Task Update_ConLotes_DelegaLotesAlServicioConLaCampaniaEditada()
         {
-            _service.Setup(s => s.UpdateAsync(It.IsAny<Campania>()))
+            List<Lote>? lotesCapturados = null;
+            var campaniaDestino = 0;
+            _service
+                .Setup(s => s.ActualizarConLotesAsync(
+                    It.IsAny<int>(), It.IsAny<Campania>(), It.IsAny<IReadOnlyCollection<Lote>?>()))
+                .Callback<int, Campania, IReadOnlyCollection<Lote>?>((id, campania, lotes) =>
+                {
+                    campaniaDestino = id;
+                    lotesCapturados = lotes?.ToList();
+                })
                 .ReturnsAsync(OperationResult<Campania>.SuccessResult(new Campania
                 {
                     Id = 2,
                     Nombre = "Campaña 2",
                     IdLicencia = 1
                 }));
-            List<Lote>? lotesCapturados = null;
-            var campaniaDestino = 0;
-            _loteService.Setup(s => s.CreateRangeForCampaniaAsync(It.IsAny<List<Lote>>(), It.IsAny<int>()))
-                .Callback<List<Lote>, int>((lotes, idCampania) =>
-                {
-                    lotesCapturados = lotes;
-                    campaniaDestino = idCampania;
-                })
-                .ReturnsAsync(OperationResult<List<Lote>>.SuccessResult(new List<Lote>()));
 
             var result = await _controller.Update(new CampaniaVM
             {
@@ -486,7 +510,9 @@ namespace AgroForm.Tests.Services
             Assert.NotNull(lotesCapturados);
             Assert.Single(lotesCapturados!);
             Assert.Equal(2, campaniaDestino);
-            Assert.All(lotesCapturados!, l => Assert.Equal(2, l.IdCampania));
+            Assert.Equal(1, lotesCapturados![0].IdCampo);
+            _service.Verify(s => s.UpdateAsync(It.IsAny<Campania>()), Times.Never);
+            _loteService.Verify(s => s.CreateRangeForCampaniaAsync(It.IsAny<List<Lote>>(), It.IsAny<int>()), Times.Never);
         }
     }
 }

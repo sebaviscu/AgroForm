@@ -21,6 +21,7 @@
     var MAX_BYTES_POR_DEFECTO = 2 * 1024 * 1024;
     var MAX_CARACTERES_CAMPO = 150;
     var MIME_GENERICO = 'application/octet-stream';
+    var MENSAJE_EXCEDE_LIMITES = 'El archivo excede los límites de tu plan; las filas que excedan serán rechazadas.';
     var TIPOS_MIME = {
         '.csv': ['text/csv', 'text/plain', 'application/csv', 'application/vnd.ms-excel'],
         '.tsv': ['text/tab-separated-values', 'text/csv', 'text/plain', 'application/vnd.ms-excel'],
@@ -184,6 +185,63 @@
         return filas.map(normalizarFila);
     }
 
+    function textoRecortado(valor) {
+        return typeof valor === 'string' ? valor.trim() : '';
+    }
+
+    function numeroNoNegativo(valor, porDefecto) {
+        if (typeof valor === 'number') {
+            return Number.isFinite(valor) && valor >= 0 ? valor : porDefecto;
+        }
+        if (typeof valor === 'string') {
+            var texto = valor.trim();
+            if (!texto) {
+                return porDefecto;
+            }
+            var numero = Number(texto);
+            return Number.isFinite(numero) && numero >= 0 ? numero : porDefecto;
+        }
+        return porDefecto;
+    }
+
+    function maximoOpcional(valor) {
+        if (typeof valor === 'number') {
+            return Number.isFinite(valor) && valor >= 0 ? valor : null;
+        }
+        if (typeof valor === 'string') {
+            var texto = valor.trim();
+            if (!texto) {
+                return null;
+            }
+            var numero = Number(texto);
+            return Number.isFinite(numero) && numero >= 0 ? numero : null;
+        }
+        return null;
+    }
+
+    /**
+     * Normaliza el uso proyectado del plan con defaults seguros.
+     */
+    function normalizarUsoProyectado(uso) {
+        var obj = uso && typeof uso === 'object' ? uso : {};
+        return {
+            camposActuales: numeroNoNegativo(obj.camposActuales, 0),
+            camposNuevos: numeroNoNegativo(obj.camposNuevos, 0),
+            camposProyectados: numeroNoNegativo(obj.camposProyectados, 0),
+            maxCampos: maximoOpcional(obj.maxCampos),
+            lotesActuales: numeroNoNegativo(obj.lotesActuales, 0),
+            lotesNuevos: numeroNoNegativo(obj.lotesNuevos, 0),
+            lotesProyectados: numeroNoNegativo(obj.lotesProyectados, 0),
+            maxLotes: maximoOpcional(obj.maxLotes),
+            hectareasActuales: numeroNoNegativo(obj.hectareasActuales, 0),
+            hectareasNuevas: numeroNoNegativo(obj.hectareasNuevas, 0),
+            hectareasProyectadas: numeroNoNegativo(obj.hectareasProyectadas, 0),
+            maxHectareas: maximoOpcional(obj.maxHectareas),
+            esPlanGratuito: obj.esPlanGratuito === true,
+            planNombre: textoRecortado(obj.planNombre)
+        };
+    }
+
     /**
      * Interpreta la GenericResponse<ImportacionPreviewDto> del backend.
      */
@@ -200,7 +258,11 @@
                 filasValidas: 0,
                 filasOmitidas: 0,
                 filasConError: 0,
-                filas: []
+                filas: [],
+                excedeLimites: false,
+                advertenciaPlan: '',
+                planCodigo: '',
+                usoProyectado: normalizarUsoProyectado(null)
             };
         }
 
@@ -213,7 +275,11 @@
             filasValidas: numeroO(obj.filasValidas, 0),
             filasOmitidas: numeroO(obj.filasOmitidas, 0),
             filasConError: numeroO(obj.filasConError, 0),
-            filas: normalizarFilas(obj.filas)
+            filas: normalizarFilas(obj.filas),
+            excedeLimites: obj.excedeLimites === true,
+            advertenciaPlan: textoRecortado(obj.advertenciaPlan),
+            planCodigo: textoRecortado(obj.planCodigo),
+            usoProyectado: normalizarUsoProyectado(obj.usoProyectado)
         };
     }
 
@@ -269,6 +335,62 @@
             + numeroO(datos.errores, 0) + ' con error.';
     }
 
+    /**
+     * Arma un resumen legible es-AR del uso proyectado contra los máximos del
+     * plan. Devuelve '' si no hay datos de uso para mostrar.
+     */
+    function resumirUsoProyectado(uso) {
+        if (!uso || typeof uso !== 'object') {
+            return '';
+        }
+        var datos = normalizarUsoProyectado(uso);
+        var partes = [];
+
+        if (datos.camposActuales || datos.camposNuevos || datos.camposProyectados || datos.maxCampos !== null) {
+            partes.push(
+                'Campos: ' + formatearNumeroCorto(datos.camposProyectados)
+                + (datos.maxCampos !== null ? ' de ' + formatearNumeroCorto(datos.maxCampos) : '')
+                + ' (actuales ' + formatearNumeroCorto(datos.camposActuales)
+                + ', nuevos ' + formatearNumeroCorto(datos.camposNuevos) + ')'
+            );
+        }
+
+        if (datos.lotesActuales || datos.lotesNuevos || datos.lotesProyectados || datos.maxLotes !== null) {
+            partes.push(
+                'Lotes: ' + formatearNumeroCorto(datos.lotesProyectados)
+                + (datos.maxLotes !== null ? ' de ' + formatearNumeroCorto(datos.maxLotes) : '')
+                + ' (actuales ' + formatearNumeroCorto(datos.lotesActuales)
+                + ', nuevos ' + formatearNumeroCorto(datos.lotesNuevos) + ')'
+            );
+        }
+
+        if (datos.hectareasActuales || datos.hectareasNuevas || datos.hectareasProyectadas || datos.maxHectareas !== null) {
+            partes.push(
+                'Superficie: ' + formatearNumeroCorto(datos.hectareasProyectadas) + ' ha'
+                + (datos.maxHectareas !== null ? ' de ' + formatearNumeroCorto(datos.maxHectareas) + ' ha' : '')
+                + ' (actuales ' + formatearNumeroCorto(datos.hectareasActuales) + ' ha'
+                + ', nuevas ' + formatearNumeroCorto(datos.hectareasNuevas) + ' ha)'
+            );
+        }
+
+        return partes.join(' · ');
+    }
+
+    /**
+     * Devuelve el mensaje de advertencia de plan de una vista previa
+     * normalizada. Si excedeLimites es true y falta mensaje, usa un fallback.
+     */
+    function mensajeAdvertenciaPlan(preview) {
+        if (!preview || typeof preview !== 'object') {
+            return '';
+        }
+        var mensaje = textoRecortado(preview.advertenciaPlan);
+        if (mensaje) {
+            return mensaje;
+        }
+        return preview.excedeLimites === true ? MENSAJE_EXCEDE_LIMITES : '';
+    }
+
     function claseBadgeEstado(estado) {
         var texto = textoPlano(estado);
         if (texto === 'Valida' || texto === 'Creada') {
@@ -318,12 +440,16 @@
         validarArchivo: validarArchivo,
         construirFormData: construirFormData,
         formatearNumeroCorto: formatearNumeroCorto,
+        normalizarUsoProyectado: normalizarUsoProyectado,
         interpretarPreview: interpretarPreview,
         interpretarConfirmacion: interpretarConfirmacion,
         resumirPreview: resumirPreview,
         resumirConfirmacion: resumirConfirmacion,
+        resumirUsoProyectado: resumirUsoProyectado,
+        mensajeAdvertenciaPlan: mensajeAdvertenciaPlan,
         claseBadgeEstado: claseBadgeEstado,
         etiquetaEstado: etiquetaEstado,
-        obtenerMensajeError: obtenerMensajeError
+        obtenerMensajeError: obtenerMensajeError,
+        MENSAJE_EXCEDE_LIMITES: MENSAJE_EXCEDE_LIMITES
     };
 });

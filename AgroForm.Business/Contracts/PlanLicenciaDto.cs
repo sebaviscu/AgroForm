@@ -14,6 +14,8 @@ namespace AgroForm.Business.Contracts
         public decimal PrecioMensual { get; set; }
         public int PeriodicidadMeses { get; set; } = 1;
         public bool PermiteMarcaAsesor { get; set; }
+        public bool PermiteSatelite { get; set; }
+        public bool PermiteIA { get; set; }
         public int MaxCampos { get; set; }
         public int MaxLotes { get; set; }
         public decimal MaxHectareas { get; set; }

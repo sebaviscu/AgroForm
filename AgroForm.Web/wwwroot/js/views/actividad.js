@@ -67,6 +67,75 @@ function configurarEventosGrilla() {
         var idTipoActividad = $(this).data('idtipoactividad');
         eliminarActividad(id, idTipoActividad);
     });
+
+    $('#tblActividades tbody').off('click.actividadFoto').on('click.actividadFoto', '.btn-foto', function () {
+        var id = $(this).attr('data-id');
+        var idTipoActividad = $(this).attr('data-idTipoActividad') || $(this).attr('data-idtipoactividad');
+        var tipoActividad = $(this).attr('data-tipo-actividad');
+        mostrarFotoLabor(id, idTipoActividad, tipoActividad);
+    });
+}
+
+function mapearTipoActividadAdjunto(idTipoActividad, nombreTipo) {
+    var nombre = String(nombreTipo || '')
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '');
+    if (nombre.indexOf('siembra') !== -1) return 'siembra';
+    if (nombre.indexOf('pulveriz') !== -1) return 'pulverizacion';
+    if (nombre.indexOf('fertiliz') !== -1) return 'fertilizacion';
+    if (nombre.indexOf('cosecha') !== -1) return 'cosecha';
+    var id = parseInt(idTipoActividad, 10);
+    if (id === 2) return 'siembra';
+    if (id === 3) return 'pulverizacion';
+    if (id === 4) return 'fertilizacion';
+    if (id === 7) return 'cosecha';
+    return null;
+}
+
+function mostrarModalFotoOperacion(idAdjunto, mensajeSinFoto) {
+    var $imagen = $('#fotoOperacionImagen');
+    var $sinFoto = $('#fotoOperacionSinFoto');
+    $sinFoto.text(mensajeSinFoto || 'Sin foto asociada.');
+    if (idAdjunto) {
+        $imagen.attr('src', '/Adjunto/Descargar/' + idAdjunto).removeClass('d-none');
+        $sinFoto.addClass('d-none');
+    } else {
+        $imagen.attr('src', '').addClass('d-none');
+        $sinFoto.removeClass('d-none');
+    }
+    var elemento = document.getElementById('modalFotoOperacion');
+    if (elemento && window.bootstrap && typeof window.bootstrap.Modal === 'function') {
+        window.bootstrap.Modal.getOrCreateInstance(elemento).show();
+    }
+}
+
+function mostrarFotoLabor(id, idTipoActividad, tipoActividad) {
+    var tipo = mapearTipoActividadAdjunto(idTipoActividad, tipoActividad);
+    if (!tipo) {
+        mostrarModalFotoOperacion(null, 'Sin foto asociada.');
+        return;
+    }
+    $.ajax({
+        url: '/Adjunto/ObtenerPorOperacion',
+        type: 'GET',
+        dataType: 'json',
+        data: { tipo: tipo, idEntidad: id },
+        success: function (response) {
+            if (response && response.success && response.object && response.object.id) {
+                mostrarModalFotoOperacion(response.object.id);
+            } else {
+                mostrarModalFotoOperacion(null, 'Sin foto asociada.');
+            }
+        },
+        error: function (xhr) {
+            if (xhr && xhr.status === 404) {
+                mostrarModalFotoOperacion(null, 'Sin foto asociada.');
+                return;
+            }
+            mostrarError('No se pudo consultar la foto de la labor.');
+        }
+    });
 }
 
 function eliminarActividad(id, idTipoActividad) {

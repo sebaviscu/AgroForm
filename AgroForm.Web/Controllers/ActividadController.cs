@@ -101,17 +101,39 @@ namespace AgroForm.Web.Controllers
                     return BadRequest(gResponse);
                 }
 
-                var tipoCambioUSD = await _monedaService.ObtenerTipoCambioActualAsync();
+                if (model.ClaveIdempotencia != null)
+                {
+                    var resultado = await _operacionIdempotenteService.EjecutarConIdempotenciaAsync<bool>(
+                        model.ClaveIdempotencia,
+                        TiposOperacionIdempotente.LaborActualizar,
+                        () => EditarLaborInternoAsync(model, user),
+                        obtenerIdResultado: null,
+                        HttpContext.RequestAborted);
 
-                var actividad = await ArmarLaborAsync(model, user, tipoCambioUSD.TipoCambioReferencia, esEdicion: true);
+                    if (!resultado.Success)
+                    {
+                        gResponse.Success = false;
+                        gResponse.Message = resultado.ErrorMessage;
+                        return resultado.ErrorCode == "NOT_FOUND"
+                            ? NotFound(gResponse)
+                            : EsErrorTransitorio(resultado.ErrorCode)
+                                ? StatusCode(StatusCodes.Status503ServiceUnavailable, gResponse)
+                                : BadRequest(gResponse);
+                    }
 
-                var result = await _service.UpdateActividadAsync(actividad);
+                    gResponse.Success = true;
+                    gResponse.Message = resultado.Data!.YaSincronizada
+                        ? "Operación ya sincronizada."
+                        : "Labor actualizada correctamente.";
+                    return Ok(gResponse);
+                }
 
-                if (!result.Success)
+                var actualizacion = await EditarLaborInternoAsync(model, user);
+                if (!actualizacion.Success)
                 {
                     gResponse.Success = false;
-                    gResponse.Message = result.ErrorMessage;
-                    return result.ErrorCode == "NOT_FOUND"
+                    gResponse.Message = actualizacion.ErrorMessage;
+                    return actualizacion.ErrorCode == "NOT_FOUND"
                         ? NotFound(gResponse)
                         : BadRequest(gResponse);
                 }
@@ -127,6 +149,20 @@ namespace AgroForm.Web.Controllers
                 gResponse.Message = "Ah ocurrido un error";
                 return BadRequest(gResponse);
             }
+        }
+
+        private async Task<OperationResult<bool>> EditarLaborInternoAsync(ActividadRapidaVM model, UserAuth user)
+        {
+            var tipoCambioUSD = await _monedaService.ObtenerTipoCambioActualAsync();
+
+            var actividad = await ArmarLaborAsync(model, user, tipoCambioUSD.TipoCambioReferencia, esEdicion: true);
+
+            var result = await _service.UpdateActividadAsync(actividad);
+
+            if (!result.Success)
+                return OperationResult<bool>.Failure(result.ErrorMessage, result.ErrorCode);
+
+            return OperationResult<bool>.SuccessResult(true);
         }
 
         private async Task<ILabor> ArmarLaborAsync(ActividadRapidaVM model, UserAuth user, decimal tipoCambioUSD, bool esEdicion = false)
@@ -372,11 +408,12 @@ namespace AgroForm.Web.Controllers
 
                 if (model.ClaveIdempotencia != null)
                 {
+                    var idCreado = 0;
                     var resultado = await _operacionIdempotenteService.EjecutarConIdempotenciaAsync<bool>(
                         model.ClaveIdempotencia,
                         TiposOperacionIdempotente.Labor,
-                        () => CrearLaborInternoAsync(model, user),
-                        obtenerIdResultado: null,
+                        () => CrearLaborInternoAsync(model, user, id => idCreado = id),
+                        _ => idCreado > 0 ? idCreado : null,
                         HttpContext.RequestAborted);
 
                     if (!resultado.Success)
@@ -389,13 +426,19 @@ namespace AgroForm.Web.Controllers
                     }
 
                     gResponse.Success = true;
-                    gResponse.Message = resultado.Data!.YaSincronizada ? "Operación ya sincronizada." : string.Empty;
+                    gResponse.Object = resultado.Data!.YaSincronizada
+                        ? resultado.Data.IdResultado ?? 0
+                        : idCreado;
+                    gResponse.Message = resultado.Data.YaSincronizada ? "Operación ya sincronizada." : string.Empty;
                     return Ok(gResponse);
                 }
 
-                var creacion = await CrearLaborInternoAsync(model, user);
+                var idNuevo = 0;
+                var creacion = await CrearLaborInternoAsync(model, user, id => idNuevo = id);
                 gResponse.Success = creacion.Success;
                 gResponse.Message = creacion.ErrorMessage;
+                if (creacion.Success)
+                    gResponse.Object = idNuevo;
 
                 // Compatibilidad con el quick-add existente: un fallo al guardar
                 // (no una validación previa) respondía 200 con Success=false.
@@ -415,7 +458,10 @@ namespace AgroForm.Web.Controllers
         private static bool EsErrorTransitorio(string? errorCode)
             => errorCode is "DATABASE_ERROR" or "SAVE_FAILED" or "TIMEOUT" or "TRANSIENT_ERROR";
 
-        private async Task<OperationResult<bool>> CrearLaborInternoAsync(ActividadRapidaVM model, UserAuth user)
+        private async Task<OperationResult<bool>> CrearLaborInternoAsync(
+            ActividadRapidaVM model,
+            UserAuth user,
+            Action<int> alCrear)
         {
             // Validación de seguridad: verificar que los datos requeridos estén presentes
             if (model.Fecha == default ||
@@ -531,7 +577,14 @@ namespace AgroForm.Web.Controllers
 
             var response = await _service.SaveActividadAsync(actividades);
             if (!response.Success)
-                return OperationResult<bool>.Failure(response.ErrorMessage, "SAVE_FAILED");
+            {
+                var errorCode = response.ErrorCode is "VALIDATION_ERROR" or "NOT_FOUND"
+                    ? response.ErrorCode
+                    : "SAVE_FAILED";
+                return OperationResult<bool>.Failure(response.ErrorMessage, errorCode);
+            }
+
+            alCrear(actividades[0].Id);
 
             return OperationResult<bool>.SuccessResult(true);
         }
@@ -631,7 +684,7 @@ namespace AgroForm.Web.Controllers
         }
 
         [HttpDelete]
-        public async Task<IActionResult> Delete(int id, int idTipoActividad)
+        public async Task<IActionResult> Delete(int id, int idTipoActividad, [FromQuery] string? claveIdempotencia = null)
         {
             var gResponse = new GenericResponse<int>();
 
@@ -639,7 +692,52 @@ namespace AgroForm.Web.Controllers
 
             try
             {
-                await _service.DeteleActividadAsync(id, (TipoActividadEnum)idTipoActividad);
+                if (claveIdempotencia != null)
+                {
+                    var resultado = await _operacionIdempotenteService.EjecutarConIdempotenciaAsync<bool>(
+                        claveIdempotencia,
+                        TiposOperacionIdempotente.LaborEliminar,
+                        async () =>
+                        {
+                            var eliminacion = await _service.EliminarActividadAsync(
+                                id, (TipoActividadEnum)idTipoActividad);
+                            return eliminacion.Success
+                                ? OperationResult<bool>.SuccessResult(true)
+                                : OperationResult<bool>.Failure(eliminacion.ErrorMessage, eliminacion.ErrorCode);
+                        },
+                        obtenerIdResultado: null,
+                        HttpContext.RequestAborted);
+
+                    if (!resultado.Success)
+                    {
+                        gResponse.Success = false;
+                        gResponse.Message = resultado.ErrorMessage;
+                        return resultado.ErrorCode == "NOT_FOUND"
+                            ? NotFound(gResponse)
+                            : EsErrorTransitorio(resultado.ErrorCode)
+                                ? StatusCode(StatusCodes.Status503ServiceUnavailable, gResponse)
+                                : BadRequest(gResponse);
+                    }
+
+                    gResponse.Success = true;
+                    gResponse.Message = resultado.Data!.YaSincronizada
+                        ? "Operación ya sincronizada."
+                        : "Labor eliminada correctamente";
+                    return Ok(gResponse);
+                }
+
+                var eliminacionDirecta = await _service.EliminarActividadAsync(
+                    id, (TipoActividadEnum)idTipoActividad);
+                if (!eliminacionDirecta.Success)
+                {
+                    gResponse.Success = false;
+                    gResponse.Message = eliminacionDirecta.ErrorMessage;
+                    return eliminacionDirecta.ErrorCode == "NOT_FOUND"
+                        ? NotFound(gResponse)
+                        : EsErrorTransitorio(eliminacionDirecta.ErrorCode)
+                            ? StatusCode(StatusCodes.Status503ServiceUnavailable, gResponse)
+                            : BadRequest(gResponse);
+                }
 
                 gResponse.Success = true;
                 gResponse.Message = "Labor eliminada correctamente";

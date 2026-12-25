@@ -290,6 +290,7 @@ function crearCachesSinKeys() {
 
 function crearIndexedDBFake(opciones = {}) {
   const stores = opciones.stores || new Map();
+  const clonar = (valor) => (opciones.sinClonar ? valor : JSON.parse(JSON.stringify(valor)));
   const state = {
     openCalls: 0,
     createdStores: [],
@@ -335,7 +336,7 @@ function crearIndexedDBFake(opciones = {}) {
                   solicitud.error = errorDe('read');
                   if (solicitud.onerror) solicitud.onerror({});
                 } else {
-                  if (store.has(clave)) solicitud.result = JSON.parse(JSON.stringify(store.get(clave)));
+                  if (store.has(clave)) solicitud.result = clonar(store.get(clave));
                   if (solicitud.onsuccess) solicitud.onsuccess({});
                 }
                 pendientes -= 1;
@@ -346,7 +347,7 @@ function crearIndexedDBFake(opciones = {}) {
             put(valor, clave) {
               pendientes += 1;
               turno.then(() => {
-                if (!state.failWrite) store.set(clave, JSON.parse(JSON.stringify(valor)));
+                if (!state.failWrite) store.set(clave, clonar(valor));
                 pendientes -= 1;
                 if (pendientes === 0) programarCierre();
               });
@@ -358,7 +359,20 @@ function crearIndexedDBFake(opciones = {}) {
                 pendientes -= 1;
                 if (pendientes === 0) programarCierre();
               });
-            }
+            },
+            ...(opciones.soporteGetAllKeys ? {
+              getAllKeys() {
+                const solicitud = {};
+                pendientes += 1;
+                turno.then(() => {
+                  solicitud.result = [...store.keys()];
+                  if (solicitud.onsuccess) solicitud.onsuccess({});
+                  pendientes -= 1;
+                  if (pendientes === 0) programarCierre();
+                });
+                return solicitud;
+              }
+            } : {})
           };
         }
       };
@@ -1580,8 +1594,8 @@ describe('offline.js: formulario, unidades en payload, tipos y GPS', () => {
       'Pendiente'
     ]);
     const botones = buscarHijos(filas[0], (h) => h.tag === 'button');
-    assert.equal(botones.length, 1);
-    assert.equal(botones[0].texto, 'Eliminar');
+    assert.equal(botones.length, 2);
+    assert.deepEqual(botones.map((b) => b.texto), ['Editar', 'Eliminar']);
   });
 
   it('muestra errores de validación al encolar, evita duplicados y exige unidad', async () => {
@@ -1721,7 +1735,7 @@ describe('offline.js: cola, acciones y sincronización', () => {
     assert.ok(errTextos.includes('Reintentar'));
     assert.ok(errTextos.includes('Eliminar'));
     const botones = buscarHijos(filas[2], (h) => h.tag === 'button');
-    assert.deepEqual(botones.map((b) => b.texto), ['Reintentar', 'Eliminar']);
+    assert.deepEqual(botones.map((b) => b.texto), ['Reintentar', 'Editar', 'Eliminar']);
     const badges = buscarHijos(filas[2], (h) => h.clases && h.clases.has('badge'));
     assert.equal(badges[0].clases.has('bg-danger'), true);
     const fila1Badges = buscarHijos(filas[0], (h) => h.clases && h.clases.has('badge'));
@@ -1932,10 +1946,11 @@ describe('offline.js: cola, acciones y sincronización', () => {
     await env.ventana.Offline.sincronizar();
     await drenar();
 
-    // GET inicial de carga + GET de refresco previo a sincronizar + 2 POST.
+    // GET inicial de carga + GET de refresco previo a sincronizar + GET de recientes + 2 POST.
     const getsDatos = env.opcionesAjax('/Offline/Datos');
-    assert.equal(getsDatos.length, 2);
+    assert.equal(getsDatos.length, 3);
     assert.equal(getsDatos[1].cache, false);
+    assert.equal(getsDatos[2].cache, false);
     assert.deepEqual(peticionesPost.map((p) => p.url), ['/Actividad/CrearLabor', '/Gasto/Create']);
     assert.equal(peticionesPost[0].type, 'POST');
     assert.equal(peticionesPost[0].contentType, 'application/json');
@@ -2583,5 +2598,1262 @@ describe('offline.js: IndexedDB y fallback', () => {
     const nuevo = store.get(core.CLAVE_BOOTSTRAP);
     assert.equal(nuevo.idLicencia, 9);
     assert.equal(store.get(CLAVE_IDENTIDAD_OFFLINE).idLicencia, 9);
+  });
+});
+
+function recienteView(overrides = {}) {
+  return {
+    tipo: 'siembra',
+    id: 77,
+    idTipoActividad: 2,
+    etiqueta: 'Siembra · Lote 1 · 2026-12-22',
+    fecha: '2026-12-22',
+    costo: 100,
+    esDolar: false,
+    observacion: 'Observación original',
+    idLote: 10,
+    idCultivo: 7,
+    idCicloCultivo: 44,
+    tipoGasto: null,
+    idAdjunto: 555,
+    datosEspecificos: {
+      costo: 100,
+      esDolar: false,
+      idCultivo: 7,
+      superficie: 12,
+      idUnidadSuperficie: 31,
+      densidad: 80,
+      idUnidadDensidad: 1,
+      idMetodoSiembra: 1
+    },
+    ...overrides
+  };
+}
+
+function depsFotoBasicos(tamanoBlob = 5000) {
+  const lienzos = [];
+  return {
+    lienzos,
+    deps: {
+      cargarImagen: () => ({ ancho: 4000, alto: 3000, imagen: { id: 'img' } }),
+      crearLienzo: (ancho, alto, imagen) => {
+        const lienzo = { ancho, alto, imagen };
+        lienzos.push(lienzo);
+        return lienzo;
+      },
+      blobDesdeLienzo: () => Promise.resolve({ size: tamanoBlob, type: 'image/jpeg' })
+    }
+  };
+}
+
+function archivoFoto(overrides = {}) {
+  return { name: 'foto campo.JPG', type: 'image/jpeg', size: 20000, ...overrides };
+}
+
+function compresionFotoDiferida(tamanoBlob = 5000) {
+  let resolver;
+  let rechazar;
+  const promesa = new Promise((resolve, reject) => {
+    resolver = resolve;
+    rechazar = reject;
+  });
+  return {
+    resolver,
+    rechazar,
+    deps: {
+      cargarImagen: () => promesa,
+      crearLienzo: (ancho, alto, imagen) => ({ ancho, alto, imagen }),
+      blobDesdeLienzo: () => Promise.resolve({ size: tamanoBlob, type: 'image/jpeg' })
+    }
+  };
+}
+
+describe('offline.js: compresión y vista previa de foto', () => {
+  it('valida archivo de foto y calcula compresión con calidad/dimensiones', async () => {
+    const entorno = crearEntorno({ navigator: { onLine: false } });
+    const offline = entorno.ventana.Offline;
+    assert.equal(offline.validarArchivoFoto(null).valido, false);
+    assert.equal(offline.validarArchivoFoto({ type: 'application/pdf', size: 10 }).valido, false);
+    assert.equal(offline.validarArchivoFoto({ type: 'image/png', size: 0 }).valido, false);
+    assert.equal(offline.validarArchivoFoto({ type: 'image/png', size: 10 }).valido, true);
+
+    const simple = depsFotoBasicos(250000);
+    const resultado = await offline.comprimirFoto(archivoFoto({ name: '../foto campo.PNG' }), simple.deps);
+    assert.deepEqual(resultado.adjunto, {
+      nombreArchivo: 'foto campo.jpg',
+      contentType: 'image/jpeg',
+      tamanoBytes: 250000
+    });
+    assert.equal(simple.lienzos.length, 1);
+    assert.deepEqual({ ancho: simple.lienzos[0].ancho, alto: simple.lienzos[0].alto }, { ancho: 1280, alto: 960 });
+
+    let llamadas = 0;
+    const tamaños = [400000, 350000, 300000];
+    const depsGrande = {
+      cargarImagen: () => ({ ancho: 4000, alto: 3000, imagen: {} }),
+      crearLienzo: (ancho, alto) => ({ ancho, alto }),
+      blobDesdeLienzo: () => {
+        const tamano = tamaños[Math.min(llamadas, tamaños.length - 1)];
+        llamadas += 1;
+        return Promise.resolve({ size: tamano, type: 'image/jpeg' });
+      }
+    };
+    const ajustado = await offline.comprimirFoto(archivoFoto({ name: 'grande.jpg' }), depsGrande);
+    assert.equal(llamadas, 3);
+    assert.equal(ajustado.blob.size, 300000);
+    assert.equal(ajustado.adjunto.tamanoBytes, 300000);
+
+    const lienzosEscala = [];
+    let intentoEscala = 0;
+    const depsEscala = {
+      cargarImagen: () => ({ width: 4000, height: 3000 }),
+      crearLienzo: (ancho, alto) => {
+        const lienzo = { ancho, alto };
+        lienzosEscala.push(lienzo);
+        return lienzo;
+      },
+      blobDesdeLienzo: (lienzo) => {
+        intentoEscala += 1;
+        const tamano = lienzo.ancho <= 1024 ? 120000 : 400000;
+        return Promise.resolve({ size: tamano, type: 'image/jpeg' });
+      }
+    };
+    const reducido = await offline.comprimirFoto(archivoFoto({ name: 'redux.jpg' }), depsEscala);
+    assert.ok(intentoEscala > 5);
+    assert.ok(lienzosEscala.some((l) => l.ancho <= 1024));
+    assert.equal(reducido.adjunto.tamanoBytes, 120000);
+
+    let intentos = 0;
+    const depsImposible = {
+      cargarImagen: () => ({ ancho: 4000, alto: 3000 }),
+      crearLienzo: () => ({}),
+      blobDesdeLienzo: () => {
+        intentos += 1;
+        return Promise.resolve({ size: 400000, type: 'image/jpeg' });
+      }
+    };
+    await assert.rejects(
+      () => offline.comprimirFoto(archivoFoto(), depsImposible),
+      /300 KB/
+    );
+    assert.equal(intentos, 24);
+
+    await assert.rejects(
+      () => offline.comprimirFoto(archivoFoto({ type: 'text/plain' }), {}),
+      /no es una imagen/
+    );
+    await assert.rejects(
+      () => offline.comprimirFoto(archivoFoto(), { cargarImagen: () => Promise.reject(new Error('rota')) }),
+      /rota|leer/
+    );
+    await assert.rejects(
+      () => offline.comprimirFoto(archivoFoto(), { cargarImagen: () => ({ ancho: 0, alto: 0 }) }),
+      /leer/
+    );
+    await assert.rejects(
+      () => offline.comprimirFoto(archivoFoto(), {}),
+      /procesar/
+    );
+    await assert.rejects(
+      () => offline.comprimirFoto(archivoFoto(), {
+        cargarImagen: () => ({ ancho: 100, alto: 100 }),
+        crearLienzo: () => { throw new Error('sin canvas'); }
+      }),
+      /sin canvas/
+    );
+    await assert.rejects(
+      () => offline.comprimirFoto(archivoFoto(), {
+        cargarImagen: () => ({ ancho: 100, alto: 100 }),
+        crearLienzo: () => ({}),
+        blobDesdeLienzo: () => Promise.resolve({ size: 0 })
+      }),
+      /comprimir/
+    );
+  });
+
+  it('muestra preview al seleccionar foto, guarda el blob al encolar y conserva adjunto al editar', async () => {
+    const fake = crearIndexedDBFake({ sinClonar: true, soporteGetAllKeys: true });
+    const env = crearEntorno({ indexedDB: fake.indexedDB, onAjax: () => datosOk() });
+    env.ejecutarReady();
+    await drenar();
+    env.ventana.URL = {
+      createObjectURL: (blob) => 'blob:preview-' + blob.size,
+      revokeObjectURL: () => {}
+    };
+
+    const blob = { size: 5000, type: 'image/jpeg' };
+    const deps = depsFotoBasicos(5000);
+    const resultado = await env.ventana.Offline.seleccionarFoto(archivoFoto(), deps.deps);
+    assert.equal(resultado.adjunto.nombreArchivo, 'foto campo.jpg');
+    assert.equal(resultado.adjunto.tamanoBytes, 5000);
+    assert.equal(env.clases('#offlineFotoPreviewWrap').has('d-none'), false);
+    assert.equal(env.estado('#offlineFotoPreview').attrs.src, 'blob:preview-5000');
+    assert.match(env.texto('#offlineFotoInfo'), /foto campo\.jpg · 5 KB/);
+
+    prepararSiembra(env, { observacion: 'Con foto' });
+    await env.ventana.Offline.encolar();
+    await drenar();
+    const store = fake.state.stores.get('estado');
+    const cola = store.get(core.CLAVE_COLA);
+    assert.equal(cola.length, 1);
+    assert.deepEqual(cola[0].adjunto, {
+      nombreArchivo: 'foto campo.jpg',
+      contentType: 'image/jpeg',
+      tamanoBytes: 5000
+    });
+    assert.deepEqual(store.get(core.claveAdjunto(cola[0].claveIdempotencia)), blob);
+    assert.equal(env.texto('#offlineAlerta'), 'Operación guardada en la cola con foto. Se sincronizará al recuperar la conexión.');
+    assert.equal(env.clases('#offlineFotoPreviewWrap').has('d-none'), true);
+    assert.equal(env.valor('#offlineFoto'), '');
+
+    // Editar item crear pendiente conserva clave y adjunto si no se elige foto nueva.
+    const editado = await env.ventana.Offline.editarItemCola(cola[0].claveIdempotencia);
+    assert.equal(editado, true);
+    assert.equal(env.texto('#offlineFormTitulo'), 'Editar operación pendiente');
+    assert.equal(env.texto('#btnOfflineEncolar'), 'Guardar cambios en cola');
+    assert.equal(env.clases('#btnOfflineCancelarEdicion').has('d-none'), false);
+    assert.equal(env.valor('#offlineLote'), '10');
+    assert.equal(env.valor('#offlineCultivo'), '7');
+    assert.match(env.texto('#offlineFotoInfo'), /foto campo\.jpg/);
+    env.valor('#offlineObservacion', 'Observación editada');
+    env.valor('#offlineCosto', '250');
+    await env.ventana.Offline.encolar();
+    await drenar();
+    const trasEditar = store.get(core.CLAVE_COLA);
+    assert.equal(trasEditar.length, 1);
+    assert.equal(trasEditar[0].claveIdempotencia, cola[0].claveIdempotencia);
+    assert.equal(trasEditar[0].payload.observacion, 'Observación editada');
+    assert.equal(trasEditar[0].payload.datosEspecificos.costo, 250);
+    assert.deepEqual(trasEditar[0].adjunto, cola[0].adjunto);
+    assert.deepEqual(store.get(core.claveAdjunto(cola[0].claveIdempotencia)), blob);
+    assert.equal(env.texto('#offlineAlerta'), 'Cambios guardados en la cola.');
+    assert.equal(env.texto('#offlineFormTitulo'), 'Nueva operación');
+
+    // Quitar foto en edición elimina el blob y el adjunto.
+    await env.ventana.Offline.editarItemCola(cola[0].claveIdempotencia);
+    env.disparar('#btnOfflineQuitarFoto', 'click');
+    await env.ventana.Offline.encolar();
+    await drenar();
+    const sinFoto = store.get(core.CLAVE_COLA);
+    assert.equal(sinFoto[0].adjunto, null);
+    assert.equal(store.has(core.claveAdjunto(cola[0].claveIdempotencia)), false);
+  });
+
+  it('rechaza foto inválida con aviso claro y cancelar edición restaura el formulario', async () => {
+    const fake = crearIndexedDBFake({ sinClonar: true, soporteGetAllKeys: true });
+    const env = crearEntorno({ indexedDB: fake.indexedDB, onAjax: () => datosOk() });
+    env.ejecutarReady();
+    await drenar();
+
+    const resultado = await env.ventana.Offline.seleccionarFoto({ name: 'x.txt', type: 'text/plain', size: 10 }, {});
+    assert.equal(resultado, null);
+    assert.equal(env.clases('#offlineAlerta').has('alert-danger'), true);
+    assert.match(env.texto('#offlineAlerta'), /no es una imagen/);
+    assert.equal(env.clases('#offlineFotoPreviewWrap').has('d-none'), true);
+
+    prepararSiembra(env);
+    await env.ventana.Offline.encolar();
+    await drenar();
+    const clave = fake.state.stores.get('estado').get(core.CLAVE_COLA)[0].claveIdempotencia;
+    await env.ventana.Offline.editarItemCola(clave);
+    assert.equal(env.clases('#btnOfflineCancelarEdicion').has('d-none'), false);
+    env.ventana.Offline.cancelarEdicion();
+    await drenar();
+    assert.equal(env.texto('#offlineFormTitulo'), 'Nueva operación');
+    assert.equal(env.clases('#btnOfflineCancelarEdicion').has('d-none'), true);
+    assert.equal(env.valor('#offlineObservacion'), '');
+    assert.equal(env.valor('#offlineCosto'), '');
+    assert.equal(env.valor('#offlineLote'), '');
+    assert.equal(fake.state.stores.get('estado').get(core.CLAVE_COLA).length, 1);
+  });
+
+  it('descarta una compresión pendiente al cancelar edición o reiniciar modo nuevo', async () => {
+    const fake = crearIndexedDBFake({ sinClonar: true, soporteGetAllKeys: true });
+    const env = crearEntorno({ indexedDB: fake.indexedDB, onAjax: () => datosOk() });
+    env.ejecutarReady();
+    await drenar();
+    env.ventana.URL = {
+      createObjectURL: (blob) => 'blob:preview-' + blob.size,
+      revokeObjectURL: () => {}
+    };
+
+    const diferida = compresionFotoDiferida();
+    const compresion = env.ventana.Offline.seleccionarFoto(
+      archivoFoto({ name: 'tardia.jpg' }),
+      diferida.deps
+    );
+    await env.ventana.Offline.cancelarEdicion();
+    assert.equal(env.clases('#offlineFotoPreviewWrap').has('d-none'), true);
+    assert.equal(env.valor('#offlineFoto'), '');
+
+    diferida.resolver({ ancho: 4000, alto: 3000, imagen: { id: 'img' } });
+    assert.equal(await compresion, null);
+    assert.equal(env.clases('#offlineFotoPreviewWrap').has('d-none'), true);
+    assert.equal(env.estado('#offlineFotoPreview').attrs.src, '');
+    assert.equal(env.texto('#offlineFotoInfo'), '');
+
+    prepararSiembra(env, { observacion: 'Sin foto tardia' });
+    await env.ventana.Offline.encolar();
+    await drenar();
+    const store = fake.state.stores.get('estado');
+    const cola = store.get(core.CLAVE_COLA);
+    assert.equal(cola.length, 1);
+    assert.equal(cola[0].adjunto, null);
+    assert.equal(store.has(core.claveAdjunto(cola[0].claveIdempotencia)), false);
+
+    const nueva = await env.ventana.Offline.seleccionarFoto(
+      archivoFoto({ name: 'nueva.jpg' }),
+      depsFotoBasicos(3000).deps
+    );
+    assert.ok(nueva);
+    assert.equal(env.clases('#offlineFotoPreviewWrap').has('d-none'), false);
+  });
+
+  it('ignora el error de una compresión pendiente si se canceló la edición', async () => {
+    const env = crearEntorno({ onAjax: () => datosOk() });
+    env.ejecutarReady();
+    await drenar();
+
+    const diferida = compresionFotoDiferida();
+    const compresion = env.ventana.Offline.seleccionarFoto(archivoFoto(), diferida.deps);
+    await env.ventana.Offline.cancelarEdicion();
+    diferida.rechazar(new Error('No se pudo comprimir tarde.'));
+    assert.equal(await compresion, null);
+    assert.equal(env.texto('#offlineAlerta'), '');
+    assert.equal(env.clases('#offlineAlerta').has('d-none'), true);
+    assert.equal(env.clases('#offlineFotoPreviewWrap').has('d-none'), true);
+  });
+
+  it('editar otro reciente con foto existente descarta una compresión pendiente previa', async () => {
+    const bootstrap = bootstrapBase({
+      operacionesRecientes: [
+        recienteView({ id: 77, idAdjunto: 555 }),
+        recienteView({
+          id: 78,
+          idAdjunto: 556,
+          fecha: '2026-12-23',
+          etiqueta: 'Siembra · Lote 1 · 2026-12-23'
+        })
+      ]
+    });
+    const fake = crearIndexedDBFake({ sinClonar: true, soporteGetAllKeys: true });
+    const env = crearEntorno({ indexedDB: fake.indexedDB, onAjax: () => datosOk(bootstrap) });
+    env.ejecutarReady();
+    await drenar();
+    env.ventana.URL = {
+      createObjectURL: (blob) => 'blob:preview-' + blob.size,
+      revokeObjectURL: () => {}
+    };
+
+    await env.ventana.Offline.editarReciente('siembra', 77);
+    assert.equal(env.estado('#offlineFotoActual').attrs.href, '/Adjunto/Descargar/555');
+    assert.equal(env.clases('#offlineFotoActualWrap').has('d-none'), false);
+
+    const diferida = compresionFotoDiferida();
+    const compresion = env.ventana.Offline.seleccionarFoto(
+      archivoFoto({ name: 'pendiente.jpg' }),
+      diferida.deps
+    );
+    assert.equal(await env.ventana.Offline.editarReciente('siembra', 78), true);
+    assert.equal(env.estado('#offlineFotoActual').attrs.href, '/Adjunto/Descargar/556');
+    assert.equal(env.clases('#offlineFotoActualWrap').has('d-none'), false);
+    assert.equal(env.clases('#offlineFotoPreviewWrap').has('d-none'), true);
+    assert.equal(env.estado('#offlineFotoPreview').attrs.src, '');
+    assert.equal(env.texto('#offlineFotoInfo'), '');
+
+    diferida.resolver({ ancho: 4000, alto: 3000, imagen: { id: 'img' } });
+    assert.equal(await compresion, null);
+    assert.equal(env.clases('#offlineFotoPreviewWrap').has('d-none'), true);
+    assert.equal(env.estado('#offlineFotoPreview').attrs.src, '');
+    assert.equal(env.texto('#offlineFotoInfo'), '');
+    assert.equal(env.estado('#offlineFotoActual').attrs.href, '/Adjunto/Descargar/556');
+    assert.equal(env.clases('#offlineFotoActualWrap').has('d-none'), false);
+    assert.equal(env.texto('#offlineFormTitulo'), 'Editar operación reciente');
+
+    env.valor('#offlineObservacion', 'Editada sin foto pendiente');
+    await env.ventana.Offline.encolar();
+    await drenar();
+    const store = fake.state.stores.get('estado');
+    const cola = store.get(core.CLAVE_COLA);
+    assert.equal(cola.length, 1);
+    assert.equal(cola[0].accion, 'actualizar');
+    assert.equal(cola[0].idEntidad, 78);
+    assert.equal(cola[0].adjunto, null);
+    assert.equal(store.has(core.claveAdjunto(cola[0].claveIdempotencia)), false);
+  });
+
+  it('editar una operación de la cola descarta una compresión pendiente y conserva su adjunto', async () => {
+    const fake = crearIndexedDBFake({ sinClonar: true, soporteGetAllKeys: true });
+    const env = crearEntorno({ indexedDB: fake.indexedDB, onAjax: () => datosOk() });
+    env.ejecutarReady();
+    await drenar();
+    env.ventana.URL = {
+      createObjectURL: (blob) => 'blob:preview-' + blob.size,
+      revokeObjectURL: () => {}
+    };
+
+    const seleccion = await env.ventana.Offline.seleccionarFoto(
+      archivoFoto(),
+      depsFotoBasicos(5000).deps
+    );
+    assert.ok(seleccion);
+    prepararSiembra(env, { observacion: 'Con foto original' });
+    await env.ventana.Offline.encolar();
+    await drenar();
+    const store = fake.state.stores.get('estado');
+    const cola = store.get(core.CLAVE_COLA);
+    assert.equal(cola.length, 1);
+    const clave = cola[0].claveIdempotencia;
+    assert.equal(store.get(core.claveAdjunto(clave)).size, 5000);
+
+    const diferida = compresionFotoDiferida(4500);
+    const compresion = env.ventana.Offline.seleccionarFoto(
+      archivoFoto({ name: 'pendiente.jpg' }),
+      diferida.deps
+    );
+    assert.equal(await env.ventana.Offline.editarItemCola(clave), true);
+    assert.equal(env.texto('#offlineFormTitulo'), 'Editar operación pendiente');
+    assert.equal(env.clases('#offlineFotoPreviewWrap').has('d-none'), false);
+    assert.equal(env.texto('#offlineFotoInfo'), 'foto campo.jpg · 5 KB');
+    assert.equal(env.estado('#offlineFotoPreview').attrs.src, '');
+    assert.equal(env.clases('#offlineFotoPreview').has('d-none'), true);
+
+    diferida.resolver({ ancho: 4000, alto: 3000, imagen: { id: 'img' } });
+    assert.equal(await compresion, null);
+    assert.equal(env.texto('#offlineFotoInfo'), 'foto campo.jpg · 5 KB');
+    assert.equal(env.estado('#offlineFotoPreview').attrs.src, '');
+    assert.equal(env.clases('#offlineFotoPreview').has('d-none'), true);
+    assert.equal(env.clases('#offlineFotoPreviewWrap').has('d-none'), false);
+
+    env.valor('#offlineObservacion', 'Editada sin foto nueva');
+    await env.ventana.Offline.encolar();
+    await drenar();
+    const tras = store.get(core.CLAVE_COLA);
+    assert.equal(tras.length, 1);
+    assert.equal(tras[0].claveIdempotencia, clave);
+    assert.deepEqual(tras[0].adjunto, cola[0].adjunto);
+    assert.equal(store.get(core.claveAdjunto(clave)).size, 5000);
+  });
+});
+
+describe('offline.js: operaciones recientes, edición y eliminación', () => {
+  it('renderiza recientes sin XSS, con foto y acciones, y encola actualización/eliminación sin duplicar', async () => {
+    const bootstrap = bootstrapBase({
+      operacionesRecientes: [
+        recienteView({ etiqueta: '<img src=x onerror=alert(1)> Siembra' }),
+        recienteView({
+          tipo: 'gasto',
+          id: 55,
+          idTipoActividad: null,
+          etiqueta: 'Gasto · Combustible',
+          idLote: null,
+          idCultivo: null,
+          idCicloCultivo: null,
+          tipoGasto: 1,
+          idAdjunto: null,
+          datosEspecificos: {}
+        })
+      ]
+    });
+    const env = entornoConCache({
+      bootstrap,
+      navigator: { onLine: false },
+      cookie: cookieOffline(core.identidadDe(core.normalizarBootstrap(bootstrap)))
+    });
+    env.ejecutarReady();
+    await drenar();
+
+    const filas = env.hijos('#offlineRecientesBody');
+    assert.equal(filas.length, 2);
+    assert.ok(textosDe(filas[0]).some((t) => t.includes('<img src=x onerror=alert(1)>')));
+    assert.equal(buscarHijos(filas[0], (h) => h.tag === 'img').length, 0);
+    const enlaces = buscarHijos(filas[0], (h) => h.tag === 'a');
+    assert.equal(enlaces.length, 1);
+    assert.equal(enlaces[0].attrs.href, '/Adjunto/Descargar/555');
+    assert.equal(enlaces[0].attrs.target, '_blank');
+    assert.equal(enlaces[0].attrs.rel, 'noopener');
+    assert.equal(textosDe(filas[1]).includes('-'), true);
+    assert.deepEqual(
+      buscarHijos(filas[0], (h) => h.tag === 'button').map((b) => b.texto),
+      ['Editar', 'Eliminar']
+    );
+
+    // Editar reciente: precarga todos los campos y el link de foto actual.
+    await env.ventana.Offline.editarReciente('siembra', 77);
+    assert.equal(env.texto('#offlineFormTitulo'), 'Editar operación reciente');
+    assert.equal(env.texto('#btnOfflineEncolar'), 'Guardar actualización en cola');
+    assert.equal(env.valor('#offlineTipoOperacion'), 'siembra');
+    assert.equal(env.valor('#offlineFecha'), '2026-12-22');
+    assert.equal(env.valor('#offlineLote'), '10');
+    assert.equal(env.valor('#offlineCultivo'), '7');
+    assert.equal(env.valor('#offlineCosto'), '100');
+    assert.equal(env.valor('#offlineObservacion'), 'Observación original');
+    assert.equal(env.valor('#offlineSiembraSuperficie'), '12');
+    assert.equal(env.valor('#offlineSiembraDensidad'), '80');
+    assert.equal(env.valor('#offlineSiembraMetodo'), '1');
+    assert.equal(env.valor('#offlineUnidadSuperficieId'), '31');
+    assert.equal(env.clases('#offlineFotoActualWrap').has('d-none'), false);
+    assert.equal(env.estado('#offlineFotoActual').attrs.href, '/Adjunto/Descargar/555');
+
+    env.valor('#offlineObservacion', 'Actualizada offline');
+    env.valor('#offlineCosto', '125.5');
+    await env.ventana.Offline.encolar();
+    await drenar();
+    let cola = env.leerJson(core.CLAVE_COLA);
+    assert.equal(cola.length, 1);
+    assert.equal(cola[0].accion, 'actualizar');
+    assert.equal(cola[0].idEntidad, 77);
+    assert.equal(cola[0].idTipoActividad, 2);
+    assert.equal(cola[0].estado, 'pendiente');
+    assert.equal(cola[0].payload.idLabor, 77);
+    assert.equal(cola[0].payload.idLote, 10);
+    assert.equal(cola[0].payload.observacion, 'Actualizada offline');
+    assert.equal(cola[0].payload.idCicloCultivo, 44);
+    assert.equal(cola[0].payload.datosEspecificos.costo, 125.5);
+    assert.equal(cola[0].payload.datosEspecificos.idUnidadSuperficie, 31);
+    assert.match(cola[0].payload.claveIdempotencia, /^[0-9a-f-]{36}$/);
+    assert.equal(cola[0].claveIdempotencia, cola[0].payload.claveIdempotencia);
+    assert.equal(env.texto('#offlineAlerta'), 'Cambios guardados en la cola.');
+    assert.equal(env.texto('#offlineFormTitulo'), 'Nueva operación');
+    assert.ok(textosDe(env.hijos('#offlineRecientesBody')[0]).includes('Edición pendiente'));
+
+    // Editar el mismo reciente reemplaza la actualización pendiente (no duplica).
+    await env.ventana.Offline.editarReciente('siembra', 77);
+    env.valor('#offlineObservacion', 'Segunda edición');
+    await env.ventana.Offline.encolar();
+    await drenar();
+    cola = env.leerJson(core.CLAVE_COLA);
+    assert.equal(cola.length, 1);
+    assert.equal(cola[0].accion, 'actualizar');
+    assert.equal(cola[0].payload.observacion, 'Segunda edición');
+
+    // Editar una actualización pendiente desde la cola.
+    const claveUp = cola[0].claveIdempotencia;
+    assert.equal(await env.ventana.Offline.editarItemCola(claveUp), true);
+    assert.equal(env.texto('#offlineFormTitulo'), 'Editar actualización pendiente');
+    assert.equal(env.valor('#offlineObservacion'), 'Segunda edición');
+    env.valor('#offlineObservacion', 'Edición desde cola');
+    await env.ventana.Offline.encolar();
+    await drenar();
+    cola = env.leerJson(core.CLAVE_COLA);
+    assert.equal(cola.length, 1);
+    assert.equal(cola[0].accion, 'actualizar');
+    assert.equal(cola[0].payload.observacion, 'Edición desde cola');
+
+    // Eliminar reciente reemplaza la actualización pendiente y no duplica al repetir.
+    env.state.confirmResultado = true;
+    await env.ventana.Offline.eliminarReciente('siembra', 77);
+    await drenar();
+    cola = env.leerJson(core.CLAVE_COLA);
+    assert.equal(cola.length, 1);
+    assert.equal(cola[0].accion, 'eliminar');
+    assert.equal(cola[0].idEntidad, 77);
+    assert.equal(cola[0].idTipoActividad, 2);
+    assert.deepEqual(cola[0].payload, {});
+    assert.equal(env.texto('#offlineAlerta'), 'Eliminación guardada en la cola. Se sincronizará al recuperar la conexión.');
+    assert.ok(textosDe(env.hijos('#offlineRecientesBody')[0]).includes('Eliminación pendiente'));
+    const botonesBloqueados = buscarHijos(env.hijos('#offlineRecientesBody')[0], (h) => h.tag === 'button');
+    assert.equal(botonesBloqueados.every((b) => b.props.disabled === true), true);
+
+    await env.ventana.Offline.eliminarReciente('siembra', 77);
+    await drenar();
+    assert.equal(env.leerJson(core.CLAVE_COLA).length, 1);
+    assert.equal(env.texto('#offlineAlerta'), 'La operación ya tiene una eliminación pendiente en la cola.');
+
+    // Eliminar gasto reciente arma eliminar con idTipoActividad null.
+    await env.ventana.Offline.eliminarReciente('gasto', 55);
+    await drenar();
+    cola = env.leerJson(core.CLAVE_COLA);
+    assert.equal(cola.length, 2);
+    const gasto = cola.find((i) => i.tipo === 'gasto');
+    assert.equal(gasto.accion, 'eliminar');
+    assert.equal(gasto.idEntidad, 55);
+    assert.equal(gasto.idTipoActividad, null);
+  });
+
+  it('preserva consumo de stock al editar recientes/actualizaciones y lo limpia en una nueva operación', async () => {
+    const conStock = recienteView({
+      datosEspecificos: {
+        ...recienteView().datosEspecificos,
+        idProductoStock: 7,
+        cantidadProductoStock: 12.5,
+        idDepositoStock: 3
+      }
+    });
+    const sinStock = recienteView({
+      id: 78,
+      fecha: '2026-12-23',
+      etiqueta: 'Siembra · Lote 1 · 2026-12-23',
+      datosEspecificos: { ...recienteView().datosEspecificos }
+    });
+    const bootstrap = bootstrapBase({ operacionesRecientes: [conStock, sinStock] });
+    const env = entornoConCache({
+      bootstrap,
+      navigator: { onLine: false },
+      cookie: cookieOffline(core.identidadDe(core.normalizarBootstrap(bootstrap)))
+    });
+    env.ejecutarReady();
+    await drenar();
+
+    await env.ventana.Offline.editarReciente('siembra', 77);
+    assert.equal(env.valor('#offlineIdProductoStock'), '7');
+    assert.equal(env.valor('#offlineCantidadProductoStock'), '12.5');
+    assert.equal(env.valor('#offlineIdDepositoStock'), '3');
+    const recolectado = env.ventana.Offline.recolectarFormulario();
+    assert.equal(recolectado.idProductoStock, '7');
+    assert.equal(recolectado.cantidadProductoStock, '12.5');
+    assert.equal(recolectado.idDepositoStock, '3');
+
+    // Un reciente sin stock limpia los hidden para no heredar valores.
+    await env.ventana.Offline.editarReciente('siembra', 78);
+    assert.equal(env.valor('#offlineIdProductoStock'), '');
+    assert.equal(env.valor('#offlineCantidadProductoStock'), '');
+    assert.equal(env.valor('#offlineIdDepositoStock'), '');
+
+    await env.ventana.Offline.editarReciente('siembra', 77);
+    env.valor('#offlineObservacion', 'Solo observación');
+    await env.ventana.Offline.encolar();
+    await drenar();
+    let cola = env.leerJson(core.CLAVE_COLA);
+    assert.equal(cola.length, 1);
+    assert.equal(cola[0].accion, 'actualizar');
+    assert.equal(cola[0].payload.observacion, 'Solo observación');
+    assert.equal(cola[0].payload.datosEspecificos.idProductoStock, 7);
+    assert.equal(cola[0].payload.datosEspecificos.cantidadProductoStock, 12.5);
+    assert.equal(cola[0].payload.datosEspecificos.idDepositoStock, 3);
+    assert.equal(env.valor('#offlineIdProductoStock'), '');
+    assert.equal(env.valor('#offlineCantidadProductoStock'), '');
+    assert.equal(env.valor('#offlineIdDepositoStock'), '');
+
+    // Editar la actualización pendiente conserva stock y una nueva alta no lo hereda.
+    await env.ventana.Offline.editarItemCola(cola[0].claveIdempotencia);
+    assert.equal(env.valor('#offlineIdProductoStock'), '7');
+    assert.equal(env.valor('#offlineCantidadProductoStock'), '12.5');
+    assert.equal(env.valor('#offlineIdDepositoStock'), '3');
+    env.valor('#offlineObservacion', 'Edición desde cola');
+    await env.ventana.Offline.encolar();
+    await drenar();
+    cola = env.leerJson(core.CLAVE_COLA);
+    assert.equal(cola.length, 1);
+    assert.equal(cola[0].payload.datosEspecificos.idProductoStock, 7);
+    assert.equal(cola[0].payload.datosEspecificos.cantidadProductoStock, 12.5);
+    assert.equal(cola[0].payload.datosEspecificos.idDepositoStock, 3);
+
+    prepararSiembra(env);
+    await env.ventana.Offline.encolar();
+    await drenar();
+    cola = env.leerJson(core.CLAVE_COLA);
+    assert.equal(cola.length, 2);
+    const nueva = cola.find((i) => i.accion === 'crear');
+    assert.equal('idProductoStock' in nueva.payload.datosEspecificos, false);
+    assert.equal('cantidadProductoStock' in nueva.payload.datosEspecificos, false);
+    assert.equal('idDepositoStock' in nueva.payload.datosEspecificos, false);
+  });
+
+  it('reciente no encontrado o eliminación cancelada no encolan nada', async () => {
+    const bootstrap = bootstrapBase({ operacionesRecientes: [recienteView()] });
+    const env = entornoConCache({
+      bootstrap,
+      navigator: { onLine: false },
+      cookie: cookieOffline(core.identidadDe(core.normalizarBootstrap(bootstrap)))
+    });
+    env.ejecutarReady();
+    await drenar();
+    env.state.confirmResultado = false;
+    await env.ventana.Offline.eliminarReciente('siembra', 77);
+    assert.deepEqual(env.leerJson(core.CLAVE_COLA) || [], []);
+    await env.ventana.Offline.editarReciente('siembra', 999);
+    assert.equal(env.texto('#offlineAlerta'), 'La operación reciente ya no está disponible.');
+    await env.ventana.Offline.eliminarReciente('gasto', 999);
+    assert.equal(env.texto('#offlineAlerta'), 'La operación reciente ya no está disponible.');
+  });
+
+  it('preserva y mueve el adjunto al reemplazar una actualización pendiente', async () => {
+    const bootstrap = core.normalizarBootstrap(bootstrapBase({ operacionesRecientes: [recienteView()] }));
+    const itemUp = itemBase({
+      claveIdempotencia: 'up-foto-old',
+      accion: 'actualizar',
+      idEntidad: 77,
+      idTipoActividad: 2,
+      adjunto: { nombreArchivo: 'previa.jpg', contentType: 'image/jpeg', tamanoBytes: 4000 },
+      payload: {
+        idLabor: 77,
+        idLote: 10,
+        lotesIds: [10],
+        fecha: '2026-12-22',
+        tipoIdActividad: 2,
+        observacion: 'Vieja',
+        idCicloCultivo: 44,
+        claveIdempotencia: 'up-foto-old',
+        datosEspecificos: { costo: 100, esDolar: false, idCultivo: 7 }
+      }
+    });
+    const fake = crearIndexedDBFake({ sinClonar: true, soporteGetAllKeys: true });
+    const estado = fake.state.stores.get('estado') || new Map();
+    const blobPrevio = { size: 4000, type: 'image/jpeg' };
+    estado.set(core.CLAVE_BOOTSTRAP, bootstrap);
+    estado.set(CLAVE_IDENTIDAD_OFFLINE, core.identidadDe(bootstrap));
+    estado.set(core.CLAVE_COLA, [itemUp]);
+    estado.set(core.claveAdjunto('up-foto-old'), blobPrevio);
+    fake.state.stores.set('estado', estado);
+
+    const env = crearEntorno({
+      indexedDB: fake.indexedDB,
+      navigator: { onLine: false },
+      cookie: cookieOffline(core.identidadDe(bootstrap))
+    });
+    env.ejecutarReady();
+    await drenar();
+    assert.equal(env.hijos('#offlineColaBody').length, 1);
+
+    await env.ventana.Offline.editarReciente('siembra', 77);
+    assert.match(env.texto('#offlineFotoInfo'), /previa\.jpg/);
+    env.valor('#offlineObservacion', 'Nueva versión');
+    await env.ventana.Offline.encolar();
+    await drenar();
+
+    const store = fake.state.stores.get('estado');
+    const cola = store.get(core.CLAVE_COLA);
+    assert.equal(cola.length, 1);
+    assert.equal(cola[0].accion, 'actualizar');
+    assert.equal(cola[0].payload.observacion, 'Nueva versión');
+    assert.deepEqual(cola[0].adjunto, itemUp.adjunto);
+    assert.equal(store.has(core.claveAdjunto('up-foto-old')), false);
+    assert.deepEqual(store.get(core.claveAdjunto(cola[0].claveIdempotencia)), blobPrevio);
+  });
+});
+
+describe('offline.js: sync con foto por XHR/FormData y limpieza de adjuntos', () => {
+  function crearFakeXhr() {
+    const instancias = [];
+    class FakeFormData {
+      constructor() {
+        this.entradas = [];
+      }
+      append(nombre, valor, nombreArchivo) {
+        this.entradas.push({ nombre, valor, nombreArchivo });
+      }
+    }
+    class FakeXhr {
+      constructor() {
+        this.headers = {};
+        this.openArgs = null;
+        this.body = null;
+        this.status = 0;
+        this.responseText = '';
+        this.onload = null;
+        this.onerror = null;
+        instancias.push(this);
+      }
+      open(metodo, url, asincrono) {
+        this.openArgs = [metodo, url, asincrono];
+      }
+      setRequestHeader(nombre, valor) {
+        this.headers[nombre] = valor;
+      }
+      send(cuerpo) {
+        this.body = cuerpo;
+      }
+      responder(status, cuerpo) {
+        this.status = status;
+        this.responseText = cuerpo === null ? '' : JSON.stringify(cuerpo);
+        if (typeof this.onload === 'function') {
+          this.onload();
+        }
+      }
+    }
+    return { instancias, FakeFormData, FakeXhr };
+  }
+
+  it('sube la foto tras crear, mantiene el item si falla por red y reintenta sin duplicar create', async () => {
+    const fake = crearIndexedDBFake({ sinClonar: true, soporteGetAllKeys: true });
+    const xhr = crearFakeXhr();
+    let generacion = 0;
+    const creates = [];
+    const env = crearEntorno({
+      indexedDB: fake.indexedDB,
+      onAjax: conDatos((opciones) => {
+        if (opciones.url === '/Actividad/CrearLabor') {
+          creates.push(JSON.parse(opciones.data));
+          return { ok: { success: true, object: 88, message: ganchoMensaje(creates.length) }, xhr: { status: 200 } };
+        }
+        return { ok: { success: true }, xhr: { status: 200 } };
+      }, () => `token-${++generacion}`)
+    });
+    function ganchoMensaje(n) {
+      return n > 1 ? 'Operación ya sincronizada.' : 'OK';
+    }
+    env.ejecutarReady();
+    await drenar();
+    env.ventana.XMLHttpRequest = xhr.FakeXhr;
+    env.ventana.FormData = xhr.FakeFormData;
+    env.ventana.URL = { createObjectURL: () => 'blob:preview', revokeObjectURL: () => {} };
+
+    prepararSiembra(env, { observacion: 'Con foto sync' });
+    await env.ventana.Offline.seleccionarFoto(archivoFoto(), depsFotoBasicos(5000).deps);
+    await env.ventana.Offline.encolar();
+    await drenar();
+    const store = fake.state.stores.get('estado');
+    const clave = store.get(core.CLAVE_COLA)[0].claveIdempotencia;
+    assert.deepEqual(store.get(core.claveAdjunto(clave)), { size: 5000, type: 'image/jpeg' });
+
+    const primeraSync = env.ventana.Offline.sincronizar();
+    await drenar();
+    assert.equal(creates.length, 1);
+    assert.equal(creates[0].claveIdempotencia, clave);
+    assert.equal(xhr.instancias.length, 1);
+    const subida1 = xhr.instancias[0];
+    assert.deepEqual(subida1.openArgs, ['POST', '/Adjunto/Subir', true]);
+    assert.equal(subida1.headers['X-CSRF-TOKEN'], 'token-2');
+    assert.equal(subida1.headers['Content-Type'], undefined);
+    assert.equal(subida1.headers['content-type'], undefined);
+    assert.ok(subida1.body instanceof xhr.FakeFormData);
+    const campos = Object.fromEntries(subida1.body.entradas.map((e) => [e.nombre, e.valor]));
+    assert.deepEqual(campos.archivo, { size: 5000, type: 'image/jpeg' });
+    assert.equal(subida1.body.entradas.find((e) => e.nombre === 'archivo').nombreArchivo, 'foto campo.jpg');
+    assert.equal(campos.tipo, 'siembra');
+    assert.equal(campos.idEntidad, '88');
+
+    // Falla de red en la foto: no duplica create, conserva item con id y blob.
+    subida1.responder(500, { success: false, message: 'Servidor caído' });
+    await primeraSync;
+    await drenar();
+    let cola = store.get(core.CLAVE_COLA);
+    assert.equal(cola.length, 1);
+    assert.equal(cola[0].estado, 'pendiente');
+    assert.equal(cola[0].idEntidad, 88);
+    assert.ok(cola[0].adjunto);
+    assert.deepEqual(store.get(core.claveAdjunto(clave)), { size: 5000, type: 'image/jpeg' });
+    assert.match(env.texto('#offlineAlerta'), /foto adjunta/);
+    assert.equal(env.clases('#offlineAlerta').has('alert-warning'), true);
+    assert.equal(env.estado('#btnOfflineSincronizar').props.disabled, false);
+
+    // Reintento: repite create con la misma clave y luego sube sólo la foto.
+    const segundaSync = env.ventana.Offline.sincronizar();
+    await drenar();
+    assert.equal(creates.length, 2);
+    assert.equal(creates[1].claveIdempotencia, clave);
+    assert.equal(xhr.instancias.length, 2);
+    xhr.instancias[1].responder(200, { success: true, object: { id: 7 }, message: 'OK' });
+    await segundaSync;
+    await drenar();
+    assert.deepEqual(store.get(core.CLAVE_COLA), []);
+    assert.equal(store.has(core.claveAdjunto(clave)), false);
+    assert.equal(env.texto('#offlineAlerta'), 'Se sincronizó 1 operación.');
+    assert.equal(env.clases('#offlineAlerta').has('alert-success'), true);
+  });
+
+  it('error 4xx al subir foto marca error claro y permite eliminar/reintentar', async () => {
+    const fake = crearIndexedDBFake({ sinClonar: true, soporteGetAllKeys: true });
+    const xhr = crearFakeXhr();
+    const env = crearEntorno({
+      indexedDB: fake.indexedDB,
+      onAjax: conDatos((opciones) => {
+        if (opciones.url === '/Gasto/Create') {
+          return { ok: { success: true, object: { id: 55 } }, xhr: { status: 200 } };
+        }
+        return { ok: { success: true }, xhr: { status: 200 } };
+      }, 'token')
+    });
+    env.ejecutarReady();
+    await drenar();
+    env.ventana.XMLHttpRequest = xhr.FakeXhr;
+    env.ventana.FormData = xhr.FakeFormData;
+    env.ventana.URL = { createObjectURL: () => 'blob:preview', revokeObjectURL: () => {} };
+    env.valor('#offlineTipoOperacion', 'gasto');
+    env.disparar('#offlineTipoOperacion', 'change');
+    env.valor('#offlineGasto', '1');
+    env.valor('#offlineCosto', '50');
+    env.valor('#offlineFecha', '2026-12-22');
+    await env.ventana.Offline.seleccionarFoto(archivoFoto(), depsFotoBasicos(3333).deps);
+    await env.ventana.Offline.encolar();
+    await drenar();
+    const promesa = env.ventana.Offline.sincronizar();
+    await drenar();
+    xhr.instancias[0].responder(400, { success: false, message: 'La foto no es válida.' });
+    await promesa;
+    await drenar();
+    const cola = fake.state.stores.get('estado').get(core.CLAVE_COLA);
+    assert.equal(cola.length, 1);
+    assert.equal(cola[0].estado, 'error');
+    assert.equal(cola[0].error, 'La foto no es válida.');
+    assert.match(env.texto('#offlineAlerta'), /No se pudieron sincronizar 1 operaciones/);
+    assert.ok(textosDe(env.hijos('#offlineColaBody')[0]).includes('La foto no es válida.'));
+    const botones = buscarHijos(env.hijos('#offlineColaBody')[0], (h) => h.tag === 'button');
+    assert.deepEqual(botones.map((b) => b.texto), ['Reintentar', 'Editar', 'Eliminar']);
+  });
+
+  it('al editar un crear con idEntidad guarda una actualización, mueve la foto y sincroniza EditarLabor', async () => {
+    const bootstrap = core.normalizarBootstrap(bootstrapBase());
+    const item = itemBase({
+      claveIdempotencia: 'crear-con-id',
+      accion: 'crear',
+      idEntidad: 88,
+      idTipoActividad: 2,
+      etiqueta: 'Siembra · Lote 1 · 2026-12-22',
+      fecha: '2026-12-22',
+      payload: {
+        claveIdempotencia: 'crear-con-id',
+        fecha: '2026-12-22',
+        lotesIds: [10],
+        tipoIdActividad: 2,
+        observacion: 'Original',
+        datosEspecificos: { costo: 0, esDolar: false, idCultivo: 7 }
+      },
+      adjunto: { nombreArchivo: 'foto.jpg', contentType: 'image/jpeg', tamanoBytes: 5000 }
+    });
+    const fake = crearIndexedDBFake({ sinClonar: true, soporteGetAllKeys: true });
+    const store = new Map();
+    fake.state.stores.set('estado', store);
+    const blob = { size: 5000, type: 'image/jpeg' };
+    store.set(core.CLAVE_BOOTSTRAP, bootstrap);
+    store.set(CLAVE_IDENTIDAD_OFFLINE, core.identidadDe(bootstrap));
+    store.set(core.CLAVE_COLA, [item]);
+    store.set(core.claveAdjunto('crear-con-id'), blob);
+
+    const xhr = crearFakeXhr();
+    const llamadas = [];
+    const env = crearEntorno({
+      indexedDB: fake.indexedDB,
+      cookie: cookieOffline(core.identidadDe(bootstrap)),
+      onAjax: conDatos((opciones) => {
+        llamadas.push({
+          url: opciones.url,
+          type: opciones.type,
+          data: opciones.data ? JSON.parse(opciones.data) : null
+        });
+        return { ok: { success: true }, xhr: { status: 200 } };
+      }, 'tok')
+    });
+    env.ejecutarReady();
+    await drenar();
+
+    assert.equal(env.hijos('#offlineColaBody').length, 1);
+    assert.equal(await env.ventana.Offline.editarItemCola('crear-con-id'), true);
+    env.valor('#offlineObservacion', 'Editada con id');
+    env.valor('#offlineCosto', '150');
+    await env.ventana.Offline.encolar();
+    await drenar();
+
+    const cola = store.get(core.CLAVE_COLA);
+    assert.equal(cola.length, 1);
+    const actualizar = cola[0];
+    assert.equal(actualizar.accion, 'actualizar');
+    assert.equal(actualizar.idEntidad, 88);
+    assert.equal(actualizar.idTipoActividad, 2);
+    assert.notEqual(actualizar.claveIdempotencia, 'crear-con-id');
+    assert.equal(actualizar.payload.idLabor, 88);
+    assert.equal(actualizar.payload.idLote, 10);
+    assert.equal(actualizar.payload.idCicloCultivo, 44);
+    assert.equal(actualizar.payload.observacion, 'Editada con id');
+    assert.equal(actualizar.payload.datosEspecificos.costo, 150);
+    assert.equal(actualizar.payload.claveIdempotencia, actualizar.claveIdempotencia);
+    assert.deepEqual(actualizar.adjunto, item.adjunto);
+    assert.equal(store.has(core.claveAdjunto('crear-con-id')), false);
+    assert.deepEqual(store.get(core.claveAdjunto(actualizar.claveIdempotencia)), blob);
+    assert.equal(env.texto('#offlineAlerta'), 'Cambios guardados en la cola.');
+
+    env.ventana.XMLHttpRequest = xhr.FakeXhr;
+    env.ventana.FormData = xhr.FakeFormData;
+    const promesa = env.ventana.Offline.sincronizar();
+    await drenar();
+    assert.equal(llamadas.length, 1);
+    assert.equal(llamadas[0].url, '/Actividad/EditarLabor');
+    assert.equal(llamadas[0].type, 'POST');
+    assert.equal(llamadas[0].data.idLabor, 88);
+    assert.equal(llamadas[0].data.idCicloCultivo, 44);
+    assert.equal(llamadas.some((l) => l.url === '/Actividad/CrearLabor'), false);
+    assert.equal(xhr.instancias.length, 1);
+    assert.equal(xhr.instancias[0].openArgs[1], '/Adjunto/Subir');
+    assert.equal(xhr.instancias[0].body.entradas.find((e) => e.nombre === 'idEntidad').valor, '88');
+    xhr.instancias[0].responder(200, { success: true, object: { id: 1 } });
+    await promesa;
+    await drenar();
+    assert.deepEqual(store.get(core.CLAVE_COLA), []);
+    assert.equal(store.has(core.claveAdjunto(actualizar.claveIdempotencia)), false);
+    assert.equal(llamadas.some((l) => l.url === '/Actividad/CrearLabor'), false);
+  });
+
+  it('al editar un crear de gasto con idEntidad sincroniza Gasto/Update y no Gasto/Create', async () => {
+    const bootstrap = core.normalizarBootstrap(bootstrapBase());
+    const item = itemBase({
+      claveIdempotencia: 'gasto-con-id',
+      accion: 'crear',
+      tipo: 'gasto',
+      idEntidad: 55,
+      idTipoActividad: null,
+      etiqueta: 'Gasto · Combustible · 2026-12-22',
+      fecha: '2026-12-22',
+      payload: {
+        claveIdempotencia: 'gasto-con-id',
+        tipoGasto: 1,
+        observacion: 'Original',
+        fecha: '2026-12-22',
+        costo: 50,
+        esDolar: false
+      }
+    });
+    const fake = crearIndexedDBFake({ sinClonar: true, soporteGetAllKeys: true });
+    const store = new Map();
+    fake.state.stores.set('estado', store);
+    store.set(core.CLAVE_BOOTSTRAP, bootstrap);
+    store.set(CLAVE_IDENTIDAD_OFFLINE, core.identidadDe(bootstrap));
+    store.set(core.CLAVE_COLA, [item]);
+
+    const llamadas = [];
+    const env = crearEntorno({
+      indexedDB: fake.indexedDB,
+      cookie: cookieOffline(core.identidadDe(bootstrap)),
+      onAjax: conDatos((opciones) => {
+        llamadas.push({
+          url: opciones.url,
+          type: opciones.type,
+          data: opciones.data ? JSON.parse(opciones.data) : null
+        });
+        return { ok: { success: true }, xhr: { status: 200 } };
+      }, 'tok')
+    });
+    env.ejecutarReady();
+    await drenar();
+
+    assert.equal(await env.ventana.Offline.editarItemCola('gasto-con-id'), true);
+    env.valor('#offlineObservacion', 'Gasto editado');
+    env.valor('#offlineCosto', '75');
+    await env.ventana.Offline.encolar();
+    await drenar();
+
+    const cola = store.get(core.CLAVE_COLA);
+    assert.equal(cola.length, 1);
+    const actualizar = cola[0];
+    assert.equal(actualizar.accion, 'actualizar');
+    assert.equal(actualizar.tipo, 'gasto');
+    assert.equal(actualizar.idEntidad, 55);
+    assert.equal(actualizar.idTipoActividad, null);
+    assert.equal(actualizar.payload.id, 55);
+    assert.equal(actualizar.payload.observacion, 'Gasto editado');
+    assert.equal(actualizar.payload.costo, 75);
+    assert.equal('lotesIds' in actualizar.payload, false);
+
+    await env.ventana.Offline.sincronizar();
+    await drenar();
+    assert.equal(llamadas.length, 1);
+    assert.equal(llamadas[0].url, '/Gasto/Update');
+    assert.equal(llamadas[0].type, 'PUT');
+    assert.equal(llamadas[0].data.id, 55);
+    assert.equal(llamadas.some((l) => l.url === '/Gasto/Create'), false);
+    assert.deepEqual(store.get(core.CLAVE_COLA), []);
+  });
+
+  it('limpia adjuntos al eliminar item, limpiar pendientes y cambiar identidad', async () => {
+    const fake = crearIndexedDBFake({ sinClonar: true, soporteGetAllKeys: true });
+    const store = new Map();
+    fake.state.stores.set('estado', store);
+    const cache = core.normalizarBootstrap(bootstrapBase());
+    const item = itemBase({ claveIdempotencia: 'con-adjunto', adjunto: { nombreArchivo: 'f.jpg', contentType: 'image/jpeg', tamanoBytes: 100 } });
+    store.set(core.CLAVE_BOOTSTRAP, cache);
+    store.set(CLAVE_IDENTIDAD_OFFLINE, core.identidadDe(cache));
+    store.set(core.CLAVE_COLA, [item]);
+    store.set(core.claveAdjunto('con-adjunto'), { size: 100, type: 'image/jpeg' });
+
+    const env = crearEntorno({
+      indexedDB: fake.indexedDB,
+      navigator: { onLine: false },
+      cookie: cookieOffline(core.identidadDe(cache))
+    });
+    env.ejecutarReady();
+    await drenar();
+    assert.equal(env.hijos('#offlineColaBody').length, 1);
+    env.state.confirmResultado = true;
+    await env.ventana.Offline.eliminarItem('con-adjunto');
+    await drenar();
+    assert.equal(store.has(core.claveAdjunto('con-adjunto')), false);
+    assert.deepEqual(store.get(core.CLAVE_COLA), []);
+
+    // limpiarPendientes también borra blobs de todos los items.
+    store.set(core.CLAVE_COLA, [item, itemBase({ claveIdempotencia: 'otra' })]);
+    store.set(core.claveAdjunto('con-adjunto'), { size: 100, type: 'image/jpeg' });
+    store.set(core.claveAdjunto('otra'), { size: 200, type: 'image/jpeg' });
+    env.ventana.localStorage.setItem(core.CLAVE_COLA, JSON.stringify([item, itemBase({ claveIdempotencia: 'otra' })]));
+    const env2 = crearEntorno({
+      indexedDB: fake.indexedDB,
+      navigator: { onLine: false },
+      cookie: cookieOffline(core.identidadDe(cache))
+    });
+    env2.ejecutarReady();
+    await drenar();
+    env2.state.confirmResultado = true;
+    await env2.ventana.Offline.limpiarPendientes();
+    await drenar();
+    assert.equal(store.has(core.claveAdjunto('con-adjunto')), false);
+    assert.equal(store.has(core.claveAdjunto('otra')), false);
+
+    // Cambio de identidad: limpia adjuntos (incluidos huérfanos por prefijo) aunque no estén en la cola.
+    store.set(core.CLAVE_COLA, [item]);
+    store.set(core.claveAdjunto('con-adjunto'), { size: 100, type: 'image/jpeg' });
+    store.set(core.claveAdjunto('huerfano'), { size: 50, type: 'image/jpeg' });
+    env2.state.onAjax = () => datosOk(bootstrapBase({ idUsuario: 10 }));
+    env2.ventana.navigator.onLine = true;
+    await env2.ventana.Offline.cargarDatos(cache);
+    await drenar(20);
+    assert.equal(store.has(core.claveAdjunto('con-adjunto')), false);
+    assert.equal(store.has(core.claveAdjunto('huerfano')), false);
+    assert.deepEqual(store.get(core.CLAVE_COLA) || [], []);
+  });
+
+  it('usa data URL en localStorage como fallback si no hay IndexedDB y limpia por prefijo', async () => {
+    const env = crearEntorno({
+      navigator: { onLine: false },
+      core,
+      cookie: cookieOffline({ idLicencia: 5, idUsuario: 9, idCampania: 3 })
+    });
+    // Sin datos cargados el Offline igual expone los helpers de adjunto.
+    env.ventana.FileReader = class FakeFileReader {
+      readAsDataURL(blob) {
+        this.result = 'data:image/jpeg;base64,QUJD';
+        this.onload();
+      }
+    };
+    env.ventana.atob = () => 'ABC';
+    env.ventana.Blob = class FakeBlob {
+      constructor(partes, opciones) {
+        this.partes = partes;
+        this.type = opciones && opciones.type;
+        this.size = partes[0] && partes[0].length;
+      }
+    };
+    await env.ventana.Offline.guardarAdjunto('clave-local', { size: 3, type: 'image/jpeg' });
+    const claveLocal = core.claveAdjunto('clave-local');
+    assert.equal(env.ventana.localStorage.getItem(claveLocal), 'data:image/jpeg;base64,QUJD');
+    const recuperado = await env.ventana.Offline.leerAdjunto('clave-local');
+    assert.equal(recuperado.type, 'image/jpeg');
+    assert.deepEqual(Array.from(recuperado.partes[0]), [65, 66, 67]);
+    env.ventana.localStorage.setItem(core.claveAdjunto('huerfano-local'), 'data:image/jpeg;base64,QUJD');
+    env.state.confirmResultado = false;
+    await env.ventana.Offline.limpiarPendientes();
+    // limpiarPendientes pide confirmación; sin confirmación no borra.
+    assert.equal(env.ventana.localStorage.getItem(claveLocal), 'data:image/jpeg;base64,QUJD');
+    env.state.confirmResultado = true;
+    await env.ventana.Offline.limpiarPendientes();
+    assert.equal(env.ventana.localStorage.getItem(claveLocal), null);
+    assert.equal(env.ventana.localStorage.getItem(core.claveAdjunto('huerfano-local')), null);
+  });
+
+  it('tolera fallos de limpieza de adjuntos y ausencia de getAllKeys', async () => {
+    const fake = crearIndexedDBFake({ sinClonar: true, soporteGetAllKeys: false });
+    const store = new Map();
+    fake.state.stores.set('estado', store);
+    const cache = core.normalizarBootstrap(bootstrapBase());
+    const item = itemBase({ claveIdempotencia: 'k', adjunto: { nombreArchivo: 'f.jpg', contentType: 'image/jpeg', tamanoBytes: 100 } });
+    store.set(core.CLAVE_BOOTSTRAP, cache);
+    store.set(CLAVE_IDENTIDAD_OFFLINE, core.identidadDe(cache));
+    store.set(core.CLAVE_COLA, [item]);
+    store.set(core.claveAdjunto('k'), { size: 100, type: 'image/jpeg' });
+    const env = crearEntorno({
+      indexedDB: fake.indexedDB,
+      navigator: { onLine: false },
+      cookie: cookieOffline(core.identidadDe(cache))
+    });
+    env.ejecutarReady();
+    await drenar();
+    env.state.confirmResultado = true;
+    await env.ventana.Offline.limpiarPendientes();
+    await drenar();
+    assert.equal(store.has(core.claveAdjunto('k')), false);
+  });
+});
+
+describe('offline.js: limpieza de adjuntos al filtrar la cola por identidad', () => {
+  it('al cargar bootstrap de otra identidad sin cachePrevio filtra la cola y borra solo los adjuntos ajenos', async () => {
+    const fake = crearIndexedDBFake({ sinClonar: true, soporteGetAllKeys: true });
+    const store = new Map();
+    fake.state.stores.set('estado', store);
+    const itemAjeno = itemBase({
+      claveIdempotencia: 'ajena',
+      idUsuario: 9,
+      adjunto: { nombreArchivo: 'ajena.jpg', contentType: 'image/jpeg', tamanoBytes: 100 }
+    });
+    const itemPropio = itemBase({
+      claveIdempotencia: 'propia',
+      idUsuario: 10,
+      adjunto: { nombreArchivo: 'propia.jpg', contentType: 'image/jpeg', tamanoBytes: 200 }
+    });
+    store.set(core.CLAVE_COLA, [itemAjeno, itemPropio]);
+    store.set(core.claveAdjunto('ajena'), { size: 100, type: 'image/jpeg' });
+    store.set(core.claveAdjunto('propia'), { size: 200, type: 'image/jpeg' });
+
+    const env = crearEntorno({
+      indexedDB: fake.indexedDB,
+      cookie: cookieOffline({ idLicencia: 5, idUsuario: 10, idCampania: 3 }),
+      onAjax: () => datosOk(bootstrapBase({ idUsuario: 10 }))
+    });
+    env.ejecutarReady();
+    await drenar();
+
+    assert.equal(env.clases('#offlineFormCard').has('d-none'), false);
+    assert.equal(env.hijos('#offlineColaBody').length, 1);
+    assert.deepEqual(
+      (store.get(core.CLAVE_COLA) || []).map((i) => i.claveIdempotencia),
+      ['propia']
+    );
+    assert.equal(store.has(core.claveAdjunto('ajena')), false);
+    assert.deepEqual(store.get(core.claveAdjunto('propia')), { size: 200, type: 'image/jpeg' });
+  });
+
+  it('tolera fallos de limpieza de adjuntos sin romper la carga de la cola', async () => {
+    const fake = crearIndexedDBFake({ sinClonar: true, soporteGetAllKeys: true, failWrite: false });
+    const store = new Map();
+    fake.state.stores.set('estado', store);
+    const cache = core.normalizarBootstrap(bootstrapBase({ idUsuario: 10 }));
+    const itemAjeno = itemBase({ claveIdempotencia: 'ajena', idUsuario: 9 });
+    const itemPropio = itemBase({ claveIdempotencia: 'propia', idUsuario: 10 });
+    store.set(core.CLAVE_BOOTSTRAP, cache);
+    store.set(CLAVE_IDENTIDAD_OFFLINE, core.identidadDe(cache));
+    store.set(core.CLAVE_COLA, [itemAjeno, itemPropio]);
+    // Clave de adjunto con nombre inválido no rompe el resto del filtrado.
+    store.set(core.claveAdjunto('ajena'), { size: 100, type: 'image/jpeg' });
+    const env = crearEntorno({
+      indexedDB: fake.indexedDB,
+      navigator: { onLine: false },
+      cookie: cookieOffline(core.identidadDe(cache))
+    });
+    env.ejecutarReady();
+    await drenar();
+    assert.equal(env.hijos('#offlineColaBody').length, 1);
+    assert.deepEqual(
+      (store.get(core.CLAVE_COLA) || []).map((i) => i.claveIdempotencia),
+      ['propia']
+    );
+  });
+});
+
+describe('visores de foto en Actividad y Gasto (estático)', () => {
+  const RUTA_ACT_VIEW = path.join(RAIZ_WEB, 'Views', 'Actividad', 'Index.cshtml');
+  const RUTA_GASTO_VIEW = path.join(RAIZ_WEB, 'Views', 'Gasto', 'Index.cshtml');
+  const fuenteActJs = fs.readFileSync(path.join(RAIZ_WEB, 'wwwroot', 'js', 'views', 'actividad.js'), 'utf8');
+  const fuenteGastoJs = fs.readFileSync(path.join(RAIZ_WEB, 'wwwroot', 'js', 'views', 'gasto.js'), 'utf8');
+
+  it('usa modal Bootstrap 5, AJAX al endpoint y descarga self-host sin fetch', () => {
+    for (const ruta of [RUTA_ACT_VIEW, RUTA_GASTO_VIEW]) {
+      const vista = fs.readFileSync(ruta, 'utf8');
+      assert.match(vista, /id="modalFotoOperacion"/);
+      assert.match(vista, /data-bs-dismiss="modal"/);
+      assert.match(vista, /id="fotoOperacionImagen"/);
+      assert.match(vista, /id="fotoOperacionSinFoto"/);
+      assert.doesNotMatch(vista, /\son[a-z]+\s*=\s*["']/i);
+    }
+    const actView = fs.readFileSync(RUTA_ACT_VIEW, 'utf8');
+    assert.match(actView, /btn-foto/);
+    assert.match(actView, /data-tipo-actividad="@actividad\.TipoActividad"/);
+
+    for (const fuente of [fuenteActJs, fuenteGastoJs]) {
+      assert.doesNotMatch(fuente, /\bfetch\s*\(/);
+      assert.match(fuente, /\/Adjunto\/ObtenerPorOperacion/);
+      assert.match(fuente, /\/Adjunto\/Descargar\//);
+      assert.match(fuente, /bootstrap\.Modal\.getOrCreateInstance/);
+      assert.match(fuente, /Sin foto asociada\./);
+    }
+    assert.match(fuenteActJs, /mapearTipoActividadAdjunto/);
+    assert.match(fuenteActJs, /'fertilizacion'/);
+    assert.match(fuenteGastoJs, /tipo: 'gasto'/);
   });
 });

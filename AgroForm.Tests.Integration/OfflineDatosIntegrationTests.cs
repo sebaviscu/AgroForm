@@ -83,6 +83,11 @@ public sealed class OfflineDatosIntegrationTests
             userContext,
             accessor);
         var unidadService = new UnidadMedidaService(context);
+        var recentService = new OfflineRecentService(
+            unitOfWork,
+            NullLogger<OfflineRecentService>.Instance,
+            userContext,
+            Mock.Of<Microsoft.Extensions.Configuration.IConfiguration>());
 
         var controller = new OfflineController(
             NullLogger<OfflineController>.Instance,
@@ -92,7 +97,8 @@ public sealed class OfflineDatosIntegrationTests
             cultivoService,
             catalogoService,
             unidadService,
-            antiforgery);
+            antiforgery,
+            recentService);
 
         var httpContext = new DefaultHttpContext
         {

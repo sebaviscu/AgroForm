@@ -518,61 +518,60 @@ namespace AgroForm.Business.Services
 
         public async Task<OperationResult<bool>> SaveActividadAsync(List<ILabor> actividades)
         {
-            IDbContextTransaction? transaccion = null;
             try
             {
-                transaccion = _dbContext.Database.IsRelational() && _dbContext.Database.CurrentTransaction == null
-                    ? await _dbContext.Database.BeginTransactionAsync()
-                    : null;
-
-                foreach (var actividad in actividades)
+                return await EfTransactionHelper.ExecuteAsync<bool>(_dbContext, async () =>
                 {
-                    var errorReferencia = await ValidarReferenciasLaborAsync(actividad);
-                    if (errorReferencia != null)
+                    foreach (var actividad in actividades)
                     {
-                        return OperationResult<bool>.Failure(errorReferencia, "VALIDATION_ERROR");
+                        // Un reintento de la execution strategy debe reinsertar
+                        // las entidades nuevas, no reutilizar el Id del intento
+                        // anterior que fue revertido. También se desprenden las
+                        // navegaciones que EF pudo fijar en el intento previo.
+                        actividad.Id = 0;
+                        LimpiarNavegacionesDeEntidad(actividad);
                     }
 
-                    var tipoClr = actividad.GetType();
-                    if (!_reposPorTipoClr.TryGetValue(tipoClr, out var repoObj))
+                    foreach (var actividad in actividades)
                     {
-                        _logger.LogWarning("No existe repositorio para el tipo CLR {Tipo}", tipoClr.Name);
-                        continue;
+                        var errorReferencia = await ValidarReferenciasLaborAsync(actividad);
+                        if (errorReferencia != null)
+                        {
+                            return OperationResult<bool>.Failure(errorReferencia, "VALIDATION_ERROR");
+                        }
+
+                        var tipoClr = actividad.GetType();
+                        if (!_reposPorTipoClr.TryGetValue(tipoClr, out var repoObj))
+                        {
+                            _logger.LogWarning("No existe repositorio para el tipo CLR {Tipo}", tipoClr.Name);
+                            continue;
+                        }
+
+                        dynamic repo = repoObj;
+                        await repo.AddAsync((dynamic)actividad);
                     }
 
-                    dynamic repo = repoObj;
-                    await repo.AddAsync((dynamic)actividad);
-                }
+                    await _unitOfWork.SaveAsync();
 
-                await _unitOfWork.SaveAsync();
-
-                foreach (var actividad in actividades)
-                {
-                    var sincronizacion = await _stockService.SincronizarConsumoLaborAsync(actividad);
-                    if (!sincronizacion.Success)
+                    foreach (var actividad in actividades)
                     {
-                        return OperationResult<bool>.Failure(
-                            sincronizacion.ErrorMessage, sincronizacion.ErrorCode);
+                        var sincronizacion = await _stockService.SincronizarConsumoLaborAsync(actividad);
+                        if (!sincronizacion.Success)
+                        {
+                            return OperationResult<bool>.Failure(
+                                sincronizacion.ErrorMessage, sincronizacion.ErrorCode);
+                        }
                     }
-                }
 
-                await _unitOfWork.SaveAsync();
-
-                if (transaccion != null)
-                    await transaccion.CommitAsync();
-
-                return OperationResult<bool>.SuccessResult(true);
+                    await _unitOfWork.SaveAsync();
+                    return OperationResult<bool>.SuccessResult(true);
+                });
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error guardando actividades");
                 return OperationResult<bool>.Failure(
                     "Ocurrió un problema al guardar la actividad.", "DATABASE_ERROR");
-            }
-            finally
-            {
-                if (transaccion != null)
-                    await transaccion.DisposeAsync();
             }
         }
 
@@ -698,42 +697,59 @@ namespace AgroForm.Business.Services
 
         public async Task DeteleActividadAsync(int idActividad, TipoActividadEnum idTipoActividad)
         {
-            if (!_reposPorTipo.TryGetValue(idTipoActividad, out var repoObj)) return;
+            await EliminarActividadAsync(idActividad, idTipoActividad);
+        }
 
-            IDbContextTransaction? transaccion = null;
+        public async Task<OperationResult> EliminarActividadAsync(int idActividad, TipoActividadEnum idTipoActividad)
+        {
+            if (!_reposPorTipo.TryGetValue(idTipoActividad, out var repoObj))
+                return OperationResult.Failure("El tipo de actividad no es válido.", "VALIDATION_ERROR");
+
             try
             {
-                transaccion = _dbContext.Database.IsRelational() && _dbContext.Database.CurrentTransaction == null
-                    ? await _dbContext.Database.BeginTransactionAsync()
-                    : null;
+                return await EfTransactionHelper.ExecuteAsync(_dbContext, async () =>
+                {
+                    dynamic repo = repoObj;
+                    object? existente = await repo.GetByIdAsync(idActividad);
+                    if (existente == null)
+                    {
+                        return OperationResult.Failure(
+                            "La labor no existe o no pertenece a su licencia.", "NOT_FOUND");
+                    }
 
-                dynamic repo = repoObj;
-                if (!await repo.DeleteByIdAsync(idActividad))
-                    return;
+                    var reversion = await _stockService.RevertirConsumoLaborAsync(idActividad, (int)idTipoActividad);
+                    if (!reversion.Success)
+                    {
+                        return OperationResult.Failure(reversion.ErrorMessage, reversion.ErrorCode);
+                    }
 
-                var reversion = await _stockService.RevertirConsumoLaborAsync(idActividad, (int)idTipoActividad);
-                if (!reversion.Success)
-                    throw new InvalidOperationException(reversion.ErrorMessage);
+                    await repo.DeleteAsync((dynamic)existente);
 
-                await _unitOfWork.SaveAsync();
+                    var tipoAdjunto = TiposAdjuntoOperacion.DesdeTipoActividad(idTipoActividad);
+                    if (tipoAdjunto != null)
+                    {
+                        var repoAdjuntos = _unitOfWork.Repository<AdjuntoOperacion>();
+                        var adjuntos = await repoAdjuntos.Query()
+                            .Where(a => a.TipoEntidad == tipoAdjunto && a.IdEntidad == idActividad)
+                            .ToListAsync();
+                        if (adjuntos.Count > 0)
+                            await repoAdjuntos.DeleteRangeAsync(adjuntos);
+                    }
 
-                if (transaccion != null)
-                    await transaccion.CommitAsync();
+                    await _unitOfWork.SaveAsync();
+                    return OperationResult.SuccessResult();
+                });
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al borrar la entidad con ID {IdActividad}", idActividad);
-            }
-            finally
-            {
-                if (transaccion != null)
-                    await transaccion.DisposeAsync();
+                return OperationResult.Failure(
+                    "Ocurrió un problema al eliminar la labor.", "DATABASE_ERROR");
             }
         }
 
         public async Task<OperationResult<ILabor>> UpdateActividadAsync(ILabor actividad)
         {
-            IDbContextTransaction? transaccion = null;
             try
             {
                 if (actividad == null || actividad.Id <= 0)
@@ -749,71 +765,73 @@ namespace AgroForm.Business.Services
                     return OperationResult<ILabor>.Failure($"Tipo de actividad no soportado: {tipoClr.Name}", "UNSUPPORTED_TYPE");
                 }
 
-                // Cargar la fila real y validar la licencia antes de copiar.
-                // FindAsync puede saltar el query filter; la comparación
-                // explícita mantiene el aislamiento multi-licencia.
-                var existente = await _dbContext.FindAsync(tipoClr, new object[] { actividad.Id }) as ILabor;
-                var licenciaActual = _userContext.IdLicencia;
-
-                if (existente == null
-                    || (!_userContext.IsSuperAdmin
-                        && (!licenciaActual.HasValue || existente.IdLicencia != licenciaActual)))
+                return await EfTransactionHelper.ExecuteAsync<ILabor>(_dbContext, async () =>
                 {
-                    return OperationResult<ILabor>.Failure(
-                        "La labor no existe o no pertenece a su licencia.",
-                        "NOT_FOUND");
-                }
+                    // Cargar la fila real y validar la licencia antes de copiar.
+                    // FindAsync puede saltar el query filter; la comparación
+                    // explícita mantiene el aislamiento multi-licencia.
+                    var existente = await _dbContext.FindAsync(tipoClr, new object[] { actividad.Id }) as ILabor;
+                    var licenciaActual = _userContext.IdLicencia;
 
-                var stockValidation = await _stockService.ValidarConsumoLaborAsync(actividad);
-                if (!stockValidation.Success)
-                {
-                    return OperationResult<ILabor>.Failure(
-                        stockValidation.ErrorMessage, stockValidation.ErrorCode);
-                }
+                    if (existente == null
+                        || (!_userContext.IsSuperAdmin
+                            && (!licenciaActual.HasValue || existente.IdLicencia != licenciaActual)))
+                    {
+                        return OperationResult<ILabor>.Failure(
+                            "La labor no existe o no pertenece a su licencia.",
+                            "NOT_FOUND");
+                    }
 
-                transaccion = _dbContext.Database.IsRelational() && _dbContext.Database.CurrentTransaction == null
-                    ? await _dbContext.Database.BeginTransactionAsync()
-                    : null;
+                    var stockValidation = await _stockService.ValidarConsumoLaborAsync(actividad);
+                    if (!stockValidation.Success)
+                    {
+                        return OperationResult<ILabor>.Failure(
+                            stockValidation.ErrorMessage, stockValidation.ErrorCode);
+                    }
 
-                CopiarPropiedadesEditables(existente, actividad);
+                    CopiarPropiedadesEditables(existente, actividad);
 
-                var errorReferencia = await ValidarReferenciasLaborAsync(existente);
-                if (errorReferencia != null)
-                {
-                    return OperationResult<ILabor>.Failure(errorReferencia, "VALIDATION_ERROR");
-                }
+                    var errorReferencia = await ValidarReferenciasLaborAsync(existente);
+                    if (errorReferencia != null)
+                    {
+                        return OperationResult<ILabor>.Failure(errorReferencia, "VALIDATION_ERROR");
+                    }
 
-                dynamic repo = repoObj;
-                if (!await repo.UpdateAsync((dynamic)existente))
-                {
-                    return OperationResult<ILabor>.Failure(
-                        "La labor no existe o no pertenece a su licencia.",
-                        "NOT_FOUND");
-                }
+                    dynamic repo = repoObj;
+                    if (!await repo.UpdateAsync((dynamic)existente))
+                    {
+                        return OperationResult<ILabor>.Failure(
+                            "La labor no existe o no pertenece a su licencia.",
+                            "NOT_FOUND");
+                    }
 
-                var sincronizacion = await _stockService.SincronizarConsumoLaborAsync(existente);
-                if (!sincronizacion.Success)
-                {
-                    return OperationResult<ILabor>.Failure(
-                        sincronizacion.ErrorMessage, sincronizacion.ErrorCode);
-                }
+                    var sincronizacion = await _stockService.SincronizarConsumoLaborAsync(existente);
+                    if (!sincronizacion.Success)
+                    {
+                        return OperationResult<ILabor>.Failure(
+                            sincronizacion.ErrorMessage, sincronizacion.ErrorCode);
+                    }
 
-                await _unitOfWork.SaveAsync();
-
-                if (transaccion != null)
-                    await transaccion.CommitAsync();
-
-                return OperationResult<ILabor>.SuccessResult(existente);
+                    await _unitOfWork.SaveAsync();
+                    return OperationResult<ILabor>.SuccessResult(existente);
+                });
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error editar actividad tipo {Tipo}", actividad.GetType().Name);
                 return OperationResult<ILabor>.Failure($"Ocurrió un problema al actualizar el registro.", "DATABASE_ERROR");
             }
-            finally
+        }
+
+        private void LimpiarNavegacionesDeEntidad(object entidad)
+        {
+            var entityType = _dbContext.Model.FindEntityType(entidad.GetType())!;
+            foreach (var navegacion in entityType.GetNavigations())
             {
-                if (transaccion != null)
-                    await transaccion.DisposeAsync();
+                if (navegacion.IsCollection)
+                    continue;
+
+                entidad.GetType().GetProperty(navegacion.Name)!.SetValue(entidad, null);
             }
         }
 
@@ -849,7 +867,14 @@ namespace AgroForm.Business.Services
 
             foreach (var propiedad in propiedades)
             {
-                propiedad.SetValue(destino, propiedad.GetValue(origen));
+                var valor = propiedad.GetValue(origen);
+
+                // El payload de edición offline puede omitir IdCicloCultivo
+                // (queda el default 0): preservar el ciclo real de la labor.
+                if (propiedad.Name == "IdCicloCultivo" && Convert.ToInt32(valor) <= 0)
+                    continue;
+
+                propiedad.SetValue(destino, valor);
             }
         }
 
