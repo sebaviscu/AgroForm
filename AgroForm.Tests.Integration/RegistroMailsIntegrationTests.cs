@@ -1,12 +1,16 @@
+using AgroForm.Business.Contracts;
 using AgroForm.Business.Services;
 using AgroForm.Business.Utilities;
 using AgroForm.Data.DBContext;
+using AgroForm.Data.Security;
+using AgroForm.Model;
 using AgroForm.Model.Auditoria;
 using AgroForm.Model.Tenancy;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
 
 namespace AgroForm.Tests.Integration;
 
@@ -111,8 +115,15 @@ DELETE FROM dbo.TokensUsuario WHERE TokenHash = @Hash1 OR TokenHash = @Hash2 OR 
         }
     }
 
+    private static IUserContext CrearUserContextSuperAdmin()
+    {
+        var userContext = new Mock<IUserContext>();
+        userContext.SetupGet(u => u.IsSuperAdmin).Returns(true);
+        return userContext.Object;
+    }
+
     [Fact]
-    public async Task EmailEnviado_EsGlobalSinRlsYPermiteInsertarAlLoginDeAplicacion()
+    public async Task EmailEnviado_RequiereSystemScopeYAppNoTienePermiso()
     {
         var sufijo = Guid.NewGuid().ToString("N")[..8];
         var destinatario = $"integracion-{sufijo}@test.local";
@@ -120,6 +131,12 @@ DELETE FROM dbo.TokensUsuario WHERE TokenHash = @Hash1 OR TokenHash = @Hash2 OR 
         await using var appLicencia1 = await OpenAsync(_fixture.AppConnectionString, 1, sistema: false);
         try
         {
+            await using (var select = appLicencia1.CreateCommand())
+            {
+                select.CommandText = "SELECT COUNT(*) FROM dbo.EmailEnviado;";
+                await Assert.ThrowsAsync<SqlException>(() => select.ExecuteScalarAsync());
+            }
+
             await using (var insert = appLicencia1.CreateCommand())
             {
                 insert.CommandText = """
@@ -127,18 +144,28 @@ INSERT INTO dbo.EmailEnviado (Fecha, Tipo, Destinatarios, Asunto, CuerpoHtml, Es
 VALUES (SYSUTCDATETIME(), N'Integracion', @Destinatario, N'Asunto integración', N'<p>Hola</p>', N'Enviado', N'RindeCampo');
 """;
                 insert.Parameters.AddWithValue("@Destinatario", destinatario);
-                await insert.ExecuteNonQueryAsync();
+                await Assert.ThrowsAsync<SqlException>(() => insert.ExecuteNonQueryAsync());
             }
 
-            await using var appLicencia2 = await OpenAsync(_fixture.AppConnectionString, 2, sistema: false);
-            var visibles = await ScalarAsync(appLicencia2,
+            await using var system = await OpenAsync(_fixture.SystemConnectionString, null, sistema: true);
+            await using (var insertSystem = system.CreateCommand())
+            {
+                insertSystem.CommandText = """
+INSERT INTO dbo.EmailEnviado (Fecha, Tipo, Destinatarios, Asunto, CuerpoHtml, Estado, Emisor)
+VALUES (SYSUTCDATETIME(), N'Integracion', @Destinatario, N'Asunto integración', N'<p>Hola</p>', N'Enviado', N'RindeCampo');
+""";
+                insertSystem.Parameters.AddWithValue("@Destinatario", destinatario);
+                await insertSystem.ExecuteNonQueryAsync();
+            }
+
+            var visibles = await ScalarAsync(system,
                 "SELECT COUNT(*) FROM dbo.EmailEnviado WHERE Destinatarios = @Destinatario",
                 ("@Destinatario", destinatario));
             Assert.Equal(1, visibles);
         }
         finally
         {
-            // El login de aplicación ya no tiene DELETE sobre EmailEnviado:
+            // El login de aplicación no tiene DELETE sobre EmailEnviado:
             // la limpieza del test usa la conexión administradora.
             await using var admin = await OpenAsync(_fixture.AdminConnectionString, null, sistema: true);
             await using var cleanup = admin.CreateCommand();
@@ -156,7 +183,8 @@ VALUES (SYSUTCDATETIME(), N'Integracion', @Destinatario, N'Asunto integración',
         var accessor = new TenantScopeAccessor();
 
         var options = new DbContextOptionsBuilder<AppDbContext>()
-            .UseSqlServer(_fixture.AdminConnectionString)
+            .UseSqlServer(_fixture.AppConnectionString)
+            .AddInterceptors(new TenantSessionContextInterceptor(accessor, _fixture.SystemConnectionString))
             .Options;
 
         var configuration = new ConfigurationBuilder()
@@ -170,7 +198,11 @@ VALUES (SYSUTCDATETIME(), N'Integracion', @Destinatario, N'Asunto integración',
         await using (var context = new AppDbContext(options, NullLogger<AppDbContext>.Instance, accessor))
         {
             var uow = new UnitOfWork(context);
-            var auditoria = new EmailAuditoriaService(uow, NullLogger<EmailAuditoriaService>.Instance);
+            var auditoria = new EmailAuditoriaService(
+                uow,
+                NullLogger<EmailAuditoriaService>.Instance,
+                Mock.Of<IUserContext>(),
+                accessor);
             var emailService = new EmailService(configuration, NullLogger<EmailService>.Instance, auditoria);
 
             await emailService.EnviarActivacionCuentaAsync(
@@ -188,7 +220,11 @@ VALUES (SYSUTCDATETIME(), N'Integracion', @Destinatario, N'Asunto integración',
 
             await using var verifyContext = new AppDbContext(options, NullLogger<AppDbContext>.Instance, accessor);
             var verifyUow = new UnitOfWork(verifyContext);
-            var verifyAuditoria = new EmailAuditoriaService(verifyUow, NullLogger<EmailAuditoriaService>.Instance);
+            var verifyAuditoria = new EmailAuditoriaService(
+                verifyUow,
+                NullLogger<EmailAuditoriaService>.Instance,
+                CrearUserContextSuperAdmin(),
+                accessor);
             var resumenes = await verifyAuditoria.ListarAsync(new EmailEnviadoFiltro { Texto = destinatario });
             var resumen = Assert.Single(resumenes);
 

@@ -7,6 +7,7 @@ using AgroForm.Model;
 using AgroForm.Web.Utilities;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging;
 using Xunit;
@@ -89,6 +90,57 @@ namespace AgroForm.Tests.Security
 
             await Assert.ThrowsAnyAsync<OperationCanceledException>(
                 () => check.CheckHealthAsync(new HealthCheckContext(), cts.Token));
+        }
+
+        [Fact]
+        public async Task HealthChecksRegistrados_SeEjecutanEnParalelo()
+        {
+            // DefaultHealthCheckService corre los checks en paralelo: si fuera
+            // secuencial, el primer check esperaría 3 s al segundo y el total
+            // superaría ese umbral. Así /health queda acotado por el timeout
+            // individual (~5 s) y no por la suma.
+            var iniciados = 0;
+            var ambosIniciados = new TaskCompletionSource<bool>(
+                TaskCreationOptions.RunContinuationsAsynchronously);
+
+            IHealthCheck CrearCheck() => new CheckParalelo(async ct =>
+            {
+                if (Interlocked.Increment(ref iniciados) == 2)
+                    ambosIniciados.TrySetResult(true);
+
+                await Task.WhenAny(ambosIniciados.Task, Task.Delay(TimeSpan.FromSeconds(3), ct));
+            });
+
+            var services = new ServiceCollection();
+            services.AddLogging();
+            services.AddHealthChecks()
+                .AddCheck("primero", CrearCheck())
+                .AddCheck("segundo", CrearCheck());
+            using var provider = services.BuildServiceProvider();
+            var healthService = provider.GetRequiredService<HealthCheckService>();
+            var sw = Stopwatch.StartNew();
+
+            var report = await healthService.CheckHealthAsync();
+
+            sw.Stop();
+            Assert.Equal(2, iniciados);
+            Assert.Equal(HealthStatus.Healthy, report.Status);
+            Assert.True(sw.Elapsed < TimeSpan.FromSeconds(2),
+                $"Los health checks tardaron {sw.Elapsed}; DefaultHealthCheckService debe ejecutarlos en paralelo.");
+        }
+
+        private sealed class CheckParalelo : IHealthCheck
+        {
+            private readonly Func<CancellationToken, Task> _accion;
+
+            public CheckParalelo(Func<CancellationToken, Task> accion) => _accion = accion;
+
+            public async Task<HealthCheckResult> CheckHealthAsync(
+                HealthCheckContext context, CancellationToken cancellationToken = default)
+            {
+                await _accion(cancellationToken);
+                return HealthCheckResult.Healthy();
+            }
         }
 
         [Fact]
@@ -242,6 +294,107 @@ namespace AgroForm.Tests.Security
             Assert.False(excedido.IsAcquired);
             foreach (var lease in leases)
                 lease.Dispose();
+        }
+
+        [Fact]
+        public void SoloAutomationControllerYRateLimitPolicies_LeenAutomationApiKey()
+        {
+            var raiz = Raiz;
+            var archivos = new[] { "AgroForm.Web", "AgroForm.Business" }
+                .SelectMany(carpeta => Directory.EnumerateFiles(
+                    Path.Combine(raiz, carpeta), "*.cs", SearchOption.AllDirectories))
+                .Where(a => !a.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase)
+                         && !a.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+            static string SinComentarios(string texto)
+                => System.Text.RegularExpressions.Regex.Replace(
+                    System.Text.RegularExpressions.Regex.Replace(
+                        texto, @"/\*.*?\*/", string.Empty,
+                        System.Text.RegularExpressions.RegexOptions.Singleline),
+                    @"(?m)//.*$", string.Empty);
+
+            static bool LeeConfigAutomation(string contenido)
+                => LeeConfigAutomationDirecta(contenido)
+                || LeeConfigAutomationIndirecta(contenido);
+
+            var lectores = archivos
+                .Where(a => LeeConfigAutomation(SinComentarios(File.ReadAllText(a))))
+                .Select(a => Path.GetRelativePath(raiz, a).Replace('\\', '/'))
+                .OrderBy(a => a, StringComparer.Ordinal)
+                .ToList();
+
+            Assert.Equal(
+                new[]
+                {
+                    "AgroForm.Web/Controllers/AutomationController.cs",
+                    "AgroForm.Web/Utilities/RateLimitPolicies.cs"
+                },
+                lectores);
+
+            // Los controllers y servicios satelitales usan API keys por licencia
+            // (IApiKeyService), nunca la credencial global de automatización.
+            var satelite = archivos
+                .Where(a => Path.GetFileName(a).StartsWith("Satelite", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            Assert.NotEmpty(satelite);
+            foreach (var archivo in satelite)
+            {
+                var contenido = SinComentarios(File.ReadAllText(archivo));
+                Assert.DoesNotContain("Automation:ApiKey", contenido, StringComparison.Ordinal);
+                Assert.DoesNotContain("Automation", contenido, StringComparison.Ordinal);
+            }
+        }
+
+        private static bool LeeConfigAutomationDirecta(string contenido)
+            => contenido.Contains("Automation:ApiKey", StringComparison.Ordinal)
+            || contenido.Contains("GetSection(\"Automation\")", StringComparison.Ordinal)
+            || contenido.Contains("[\"Automation\"]", StringComparison.Ordinal);
+
+        /// <summary>
+        /// Detecta lecturas de la configuración Automation:ApiKey por literales
+        /// equivalentes (GetValue/GetSection/indexer/case-insensitive), por
+        /// concatenación de "Automation" con otro texto o por la variable de
+        /// entorno Automation__ApiKey. No usa "Automation" suelto para evitar
+        /// falsos positivos con el nombre del controller en Program.cs.
+        /// </summary>
+        private static bool LeeConfigAutomationIndirecta(string contenido)
+        {
+            if (contenido.Contains("Automation__ApiKey", StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            var patronCadena = new System.Text.RegularExpressions.Regex(
+                @"\$?""(?:\\.|""|[^""\\])*""|@""(?:""""|[^""])*""",
+                System.Text.RegularExpressions.RegexOptions.Singleline);
+            foreach (System.Text.RegularExpressions.Match match in patronCadena.Matches(contenido))
+            {
+                var literal = match.Value;
+                var inicioComillas = literal.IndexOf('"');
+                if (inicioComillas < 0)
+                    continue;
+
+                var valor = literal[inicioComillas..].Trim('"').Replace("\"\"", "\"");
+                if (valor.Equals("Automation", StringComparison.OrdinalIgnoreCase)
+                    || valor.StartsWith("Automation:", StringComparison.OrdinalIgnoreCase)
+                    || valor.StartsWith("Automation__", StringComparison.OrdinalIgnoreCase)
+                    || valor.Contains("Automation__ApiKey", StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        [Fact]
+        public void Program_HabilitaAuditoriaDeInformacionDeAutomationController()
+        {
+            // Valida el encadenamiento completo del override de Serilog, no sólo
+            // la presencia del nombre del controller en Program.cs.
+            var patron = new System.Text.RegularExpressions.Regex(
+                @"\.\s*MinimumLevel\s*\.\s*Override\s*\(\s*""AgroForm\.Web\.Controllers\.AutomationController""\s*,\s*(?:Serilog\.Events\.)?LogEventLevel\.Information\s*\)",
+                System.Text.RegularExpressions.RegexOptions.Singleline);
+            Assert.Single(patron.Matches(ProgramCs).Cast<System.Text.RegularExpressions.Match>());
         }
 
         [Fact]

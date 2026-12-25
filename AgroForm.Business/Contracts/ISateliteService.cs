@@ -76,10 +76,11 @@ namespace AgroForm.Business.Contracts
         /// Statistical API para el rango solicitado.
         /// </summary>
         /// <param name="idLote">ID del lote a actualizar</param>
+        /// <param name="idLicenciaEsperada">Licencia a la que debe pertenecer el lote (obligatoria)</param>
         /// <param name="fechaDesde">Fecha desde (opcional, default: 30 días atrás)</param>
         /// <param name="fechaHasta">Fecha hasta (opcional, default: hoy)</param>
         /// <returns>Resultado con la cantidad de registros insertados o el error controlado</returns>
-        Task<OperationResult<int>> ActualizarIndicesLoteAsync(int idLote, DateTime? fechaDesde = null, DateTime? fechaHasta = null);
+        Task<OperationResult<int>> ActualizarIndicesLoteAsync(int idLote, int idLicenciaEsperada, DateTime? fechaDesde = null, DateTime? fechaHasta = null);
 
         /// <summary>
         /// Verifica la salud del servicio satelital probando la conexión con Copernicus OIDC.

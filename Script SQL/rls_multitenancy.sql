@@ -204,8 +204,10 @@ GRANT SELECT ON dbo.UnidadesMedida TO agroform_app_role;
 GRANT SELECT ON dbo.CamposLaborUnidad TO agroform_app_role;
 GRANT SELECT ON dbo.CamposLaborUnidadPermitida TO agroform_app_role;
 
--- Auditoría de mails: se insertan registros y se consultan desde SuperAdmin.
-GRANT SELECT, INSERT ON dbo.EmailEnviado TO agroform_app_role;
+-- Auditoría de mails: tabla global sensible. Sólo se accede dentro de un
+-- scope de sistema (login agroform_system); se revoca el grant por tabla
+-- para que el script sea idempotente sobre bases ya desplegadas.
+REVOKE SELECT, INSERT, UPDATE, DELETE ON dbo.EmailEnviado FROM agroform_app_role;
 
 -- Las API keys se consultan sólo dentro de scope de sistema; el rol de app
 -- conserva SELECT para que RLS siga siendo la barrera si se consulta desde
@@ -217,6 +219,12 @@ IF OBJECT_ID(N'dbo.OperacionesIdempotentes', N'U') IS NOT NULL
     GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.OperacionesIdempotentes TO agroform_app_role;
 
 GRANT EXECUTE ON SCHEMA::dbo TO agroform_app_role;
+
+-- Permiso de metadata (no de datos) para que la guardia runtime pueda leer
+-- sys.security_policies y verificar que TenantPolicy existe y está habilitada.
+-- No habilita DML ni modifica la RLS; el fallback conductual del guardia
+-- sigue funcionando si una base conserva la política anterior sin este grant.
+GRANT VIEW DEFINITION TO agroform_app_role;
 GO
 
 /* ------------------------------------------------------------------
@@ -435,6 +443,42 @@ RETURN
        OR @IdLicencia = CAST(SESSION_CONTEXT(N'IdLicencia') AS INT);
 GO
 
+-- Licencias: tabla global sensible con columna Id. La lectura permite la
+-- licencia propia (SESSION_CONTEXT('IdLicencia')) o el scope de sistema; la
+-- escritura (INSERT/UPDATE/DELETE) queda reservada al scope de sistema.
+CREATE OR ALTER FUNCTION dbo.fn_LicenciaReadPredicate(@IdLicencia INT)
+RETURNS TABLE
+WITH SCHEMABINDING
+AS
+RETURN
+    SELECT 1 AS [Resultado]
+    WHERE @IdLicencia = CAST(SESSION_CONTEXT(N'IdLicencia') AS INT)
+       OR (CAST(SESSION_CONTEXT(N'EsSistema') AS INT) = 1
+           AND (IS_ROLEMEMBER(N'agroform_system_role') = 1 OR USER_NAME() = N'agroform_system' OR IS_ROLEMEMBER(N'db_owner') = 1));
+GO
+
+CREATE OR ALTER FUNCTION dbo.fn_LicenciaWritePredicate(@IdLicencia INT)
+RETURNS TABLE
+WITH SCHEMABINDING
+AS
+RETURN
+    SELECT 1 AS [Resultado]
+    WHERE CAST(SESSION_CONTEXT(N'EsSistema') AS INT) = 1
+      AND (IS_ROLEMEMBER(N'agroform_system_role') = 1 OR USER_NAME() = N'agroform_system' OR IS_ROLEMEMBER(N'db_owner') = 1);
+GO
+
+-- Tablas globales de sólo sistema (p. ej. auditoría de emails): lectura y
+-- escritura requieren scope de sistema explícito.
+CREATE OR ALTER FUNCTION dbo.fn_SystemOnlyPredicate(@Id BIGINT)
+RETURNS TABLE
+WITH SCHEMABINDING
+AS
+RETURN
+    SELECT 1 AS [Resultado]
+    WHERE CAST(SESSION_CONTEXT(N'EsSistema') AS INT) = 1
+      AND (IS_ROLEMEMBER(N'agroform_system_role') = 1 OR USER_NAME() = N'agroform_system' OR IS_ROLEMEMBER(N'db_owner') = 1);
+GO
+
 /* ------------------------------------------------------------------
    4. Política de seguridad
    (La política anterior se quitó antes de recrear las funciones.)
@@ -485,6 +529,10 @@ CREATE SECURITY POLICY dbo.TenantPolicy
     ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.EnlacesPortalPublico,
     ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.NotasLicencia,
     ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.AdjuntoOperacion,
+    -- Globals sensibles: Licencias se filtra por Id propio/sistema;
+    -- EmailEnviado sólo es visible dentro de un scope de sistema.
+    ADD FILTER PREDICATE dbo.fn_LicenciaReadPredicate(Id) ON dbo.Licencias,
+    ADD FILTER PREDICATE dbo.fn_SystemOnlyPredicate(Id) ON dbo.EmailEnviado,
 
     -- Escrituras: ninguna fila puede nacer, quedar asignada ni borrarse
     -- fuera de la licencia de la sesión o de un scope de sistema.
@@ -623,7 +671,14 @@ CREATE SECURITY POLICY dbo.TenantPolicy
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.NotasLicencia BEFORE DELETE,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.AdjuntoOperacion AFTER INSERT,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.AdjuntoOperacion AFTER UPDATE,
-    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.AdjuntoOperacion BEFORE DELETE
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.AdjuntoOperacion BEFORE DELETE,
+    -- Escritura de Licencias y EmailEnviado: sólo scope de sistema.
+    ADD BLOCK PREDICATE dbo.fn_LicenciaWritePredicate(Id) ON dbo.Licencias AFTER INSERT,
+    ADD BLOCK PREDICATE dbo.fn_LicenciaWritePredicate(Id) ON dbo.Licencias AFTER UPDATE,
+    ADD BLOCK PREDICATE dbo.fn_LicenciaWritePredicate(Id) ON dbo.Licencias BEFORE DELETE,
+    ADD BLOCK PREDICATE dbo.fn_SystemOnlyPredicate(Id) ON dbo.EmailEnviado AFTER INSERT,
+    ADD BLOCK PREDICATE dbo.fn_SystemOnlyPredicate(Id) ON dbo.EmailEnviado AFTER UPDATE,
+    ADD BLOCK PREDICATE dbo.fn_SystemOnlyPredicate(Id) ON dbo.EmailEnviado BEFORE DELETE
     WITH (STATE = ON);
 GO
 

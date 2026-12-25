@@ -85,14 +85,7 @@ public sealed class SqlServerFixture : IAsyncLifetime
         var appLoginExists = await LoginExistsAsync(_loginName);
         var systemLoginExists = await LoginExistsAsync(_systemLogin);
 
-        var rlsScript = ReadScript("rls_multitenancy.sql")
-            .Replace("AgroForm", _databaseName, StringComparison.Ordinal)
-            .Replace("agroform_app", _loginName, StringComparison.Ordinal)
-            .Replace("N'agroform_system'", $"N'{_systemLogin}'", StringComparison.Ordinal)
-            .Replace("CAMBIAR_ESTA_CLAVE_ANTES_DE_EJECUTAR", _loginPassword, StringComparison.Ordinal)
-            .Replace("CAMBIAR_ESTA_CLAVE_SYSTEM_ANTES_DE_EJECUTAR", _systemPassword, StringComparison.Ordinal);
-
-        await ExecuteScriptAsync(_adminConnectionString, rlsScript);
+        await ExecuteScriptAsync(_adminConnectionString, ConstruirScriptRls());
 
         // El script RLS crea ambos logins con CHECK_POLICY = ON y las claves
         // aleatorias de esta corrida. Si el login quedó de una ejecución
@@ -189,6 +182,21 @@ VALUES (1, 'Lote propio', 1, 1), (2, 'Lote ajeno', 2, 2);
 
         await ExecuteScriptAsync(AdminConnectionString, sql);
     }
+
+    /// <summary>
+    /// Reejecuta el script real de RLS sobre la base descartable del fixture
+    /// para verificar que sigue siendo idempotente.
+    /// </summary>
+    public async Task ReaplicarRlsMultitenancyAsync()
+        => await ExecuteScriptAsync(_adminConnectionString, ConstruirScriptRls());
+
+    private string ConstruirScriptRls()
+        => ReadScript("rls_multitenancy.sql")
+            .Replace("AgroForm", _databaseName, StringComparison.Ordinal)
+            .Replace("agroform_app", _loginName, StringComparison.Ordinal)
+            .Replace("N'agroform_system'", $"N'{_systemLogin}'", StringComparison.Ordinal)
+            .Replace("CAMBIAR_ESTA_CLAVE_ANTES_DE_EJECUTAR", _loginPassword, StringComparison.Ordinal)
+            .Replace("CAMBIAR_ESTA_CLAVE_SYSTEM_ANTES_DE_EJECUTAR", _systemPassword, StringComparison.Ordinal);
 
     private static string ReadScript(string fileName)
     {

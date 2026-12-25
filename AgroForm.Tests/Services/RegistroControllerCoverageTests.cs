@@ -366,7 +366,8 @@ namespace AgroForm.Tests.Services
                 Mock.Of<ILicenciaService>(),
                 Mock.Of<IUserContext>(),
                 Mock.Of<IWebHostEnvironment>(),
-                new MemoryCache(new MemoryCacheOptions()));
+                new MemoryCache(new MemoryCacheOptions()),
+                new AgroForm.Model.Tenancy.TenantScopeAccessor());
 
             var httpContext = new DefaultHttpContext
             {

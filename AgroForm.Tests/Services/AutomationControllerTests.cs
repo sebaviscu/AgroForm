@@ -453,6 +453,52 @@ namespace AgroForm.Tests.Services
         }
 
         [Fact]
+        public async Task ConsultarLluvia_RegistraAuditoriaConIdLicenciaSinApiKeyNiPayload()
+        {
+            var fecha = new DateTime(2026, 12, 15);
+            var logger = new LoggerLista<AutomationController>();
+            var controller = new AutomationController(
+                logger,
+                CrearConfiguracion(ApiKey),
+                _dolarService.Object,
+                _monedaService.Object,
+                _lluviaService.Object);
+            _lluviaService
+                .Setup(s => s.ProcesarDiaAsync(fecha, 7, true, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(OperationResult<ResumenLluviaAutomaticaDto>.SuccessResult(CrearResumen(fecha)));
+
+            var result = await controller.ConsultarLluvia(ApiKey, fecha: "2026-12-15", idLicencia: 7);
+
+            Assert.IsType<OkObjectResult>(result);
+            var auditoria = Assert.Single(logger.Entradas, e => e.Nivel == LogLevel.Information);
+            Assert.Contains("lluvia/consultar", auditoria.Mensaje, StringComparison.Ordinal);
+            Assert.Contains("idLicencia", auditoria.Mensaje, StringComparison.Ordinal);
+            Assert.Contains("7", auditoria.Mensaje, StringComparison.Ordinal);
+            Assert.All(logger.Entradas, entrada =>
+            {
+                Assert.DoesNotContain(ApiKey, entrada.Mensaje, StringComparison.Ordinal);
+                Assert.DoesNotContain("2026-12-15", entrada.Mensaje, StringComparison.Ordinal);
+            });
+        }
+
+        private sealed class LoggerLista<T> : ILogger<T>
+        {
+            public List<(LogLevel Nivel, string Mensaje)> Entradas { get; } = new();
+
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+            public bool IsEnabled(LogLevel logLevel) => true;
+
+            public void Log<TState>(
+                LogLevel logLevel,
+                EventId eventId,
+                TState state,
+                Exception? exception,
+                Func<TState, Exception?, string> formatter)
+                => Entradas.Add((logLevel, formatter(state, exception)));
+        }
+
+        [Fact]
         public async Task ConsultarLluvia_ConRequestAborted_PropagaElTokenDelRequest()
         {
             var ayer = TimeHelper.GetArgentinaTime().Date.AddDays(-1);

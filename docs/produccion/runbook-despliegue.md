@@ -49,7 +49,8 @@ No iniciar el despliegue si alguno de estos puntos falla.
 - [ ] `ConnectionStrings:SQL`/`SQLSystem`, Copernicus y `Automation:ApiKey` (global, si se usan `/api/automation/*`) están en los `appsettings*.json` locales del entorno (ignorados por Git) o en bóveda/variables de entorno; nunca versionados.
 - [ ] `DataProtection__KeysPath` apunta a un directorio persistente fuera del artefacto de publicación.
 - [ ] `Copernicus__TileCacheRoot` apunta a un directorio persistente y escribible.
-- [ ] `Automation__ApiKey` está definida si se usan los endpoints globales `/api/automation/*` (no se usa para `/satelite/*`; cada licencia tiene su API key en `dbo.ApiKeysLicencia`, creada por SuperAdmin desde `/ApiKey/Crear`).
+- [ ] `Automation__ApiKey` está definida si se usan los endpoints globales `/api/automation/*` (credencial global de sistema; no se usa en frontend ni para `/satelite/*`; cada licencia tiene su API key en `dbo.ApiKeysLicencia`, creada por SuperAdmin desde `/ApiKey/Crear`).
+- [ ] `Tenancy__SkipSqlGuard` está ausente o en `false` en Production/Staging (un bypass sólo se admite en Development/Testing y queda en log `Critical`).
 - [ ] `Copernicus__ClientId` y `Copernicus__ClientSecret` están definidos si se usa la funcionalidad satelital.
 - [ ] `ASPNETCORE_DETAILEDERRORS` está en `false` en producción.
 
@@ -98,7 +99,10 @@ La aplicación falla al arrancar si falta `ConnectionStrings:SQL`, `ConnectionSt
 | `Copernicus__TileCacheMaxFiles` | Opcional | Tope de archivos del caché de tiles | Default `50000`. Se aplica junto con `TileCacheDias` y el tope de bytes. |
 | `Copernicus__ClientId` | Para satélite | Cliente OAuth de Copernicus | Secreto de configuración; no es password de usuario. |
 | `Copernicus__ClientSecret` | Para satélite | Secreto OAuth de Copernicus | Bóveda/variable de entorno. |
-| `Automation__ApiKey` | Para automatización global | API key de endpoints `/api/automation/*` (dólar, lluvia global, resumen) | No sirve para `/satelite/*`. Si está vacía, esos endpoints globales devuelven 401. Las API keys satelitales son por licencia (tabla `ApiKeysLicencia`, `/ApiKey/*`). |
+| `Automation__ApiKey` | Para automatización global | API key de endpoints `/api/automation/*` (dólar, lluvia global, resumen) | Credencial de sistema **global**: no debe usarse en frontend ni en `/satelite/*` (ahí se usan API keys por licencia de `ApiKeysLicencia`/`/ApiKey/*`). Si está vacía, esos endpoints globales devuelven 401. Las invocaciones de lluvia se auditan con `idLicencia` sin clave ni payload. |
+| `Tenancy__AppRole` | Opcional | Rol SQL esperado para el login de aplicación | Default `agroform_app_role`. La guardia de arranque y `/health` fallan si `ConnectionStrings:SQL` no pertenece a este rol o si tiene privilegios que evaden RLS. No cambiar salvo que el script RLS defina otro rol. |
+| `Tenancy__SystemRole` | Opcional | Rol SQL esperado para el login de sistema | Default `agroform_system_role`. La guardia falla si `ConnectionStrings:SQLSystem` no pertenece a este rol o es igual a `SQL`. |
+| `Tenancy__SkipSqlGuard` | **Sólo Development/Testing** | Omite la guardia SQL/RLS al arrancar | Debe quedar `false`/ausente en Production/Staging: allí se ignora (se registra `Critical`) y la guardia se ejecuta igual. Un bypass en Development/Testing también registra `Critical`; no usarlo en QA compartido sin justificarlo. Alias: `Tenancy__EnforceSqlGuard=false` (mismo comportamiento). |
 | `OpenMeteo__BaseUrl` | Opcional | Cliente Open-Meteo (`OpenMeteoService`) | Default `https://api.open-meteo.com` (tier free no comercial, datos CC BY 4.0; la UI muestra atribución). |
 | `OpenMeteo__Timezone` | Opcional | Zona horaria de lluvia diaria | Default `America/Argentina/Buenos_Aires`. |
 | `Cors__AllowedOrigins__0` | Solo si hay frontend cruzado | Origen permitido | Si está vacío, el código permite solo orígenes `localhost`. Revisar antes de publicar. |
@@ -116,7 +120,7 @@ Notas:
 
 - `agroform_app`: login de la aplicación, miembro de `agroform_app_role`, sin ownership, sin `db_owner`, sin `sysadmin`. RLS se aplica.
 - `agroform_system`: login de sistema, miembro de `agroform_system_role`. El interceptor lo usa **solo** cuando el código abre `BeginSystemScope` (login, consola de administración, jobs). No debe usarse como conexión por defecto.
-- Ambos logins necesitan `SELECT, INSERT, UPDATE, DELETE` y `EXECUTE` sobre `dbo`; el script RLS concede esos permisos a los roles.
+- `agroform_app_role` no tiene DML a nivel schema: el script RLS concede permisos explícitos por tabla (sin DML en `EmailEnviado`, sólo `SELECT` en `Licencias`, `SELECT` en catálogos globales, `VIEW DEFINITION` sólo para metadata de la política) y `EXECUTE` sobre `dbo` para `sp_labores`. `agroform_system_role` conserva DML sobre `dbo` para los scopes de sistema. Si una verificación manual contradice esto, detené el despliegue: la guardia de arranque debe fallar cerrada.
 - No agregues `MultipleActiveResultSets=True` salvo que se justifique; no es necesario para el patrón actual.
 - En producción, usá `Encrypt=True` y un certificado válido. `TrustServerCertificate=True` solo como excepción documentada y con red controlada.
 
@@ -252,7 +256,7 @@ Para una base nueva, el orden recomendado es:
 3. `Script SQL/fks_compuestas.sql` - agrega claves alternas y FKs `(Id, IdLicencia)`. Es idempotente.
 4. Semilla de catálogos (opcional pero necesaria para operar): `insert.sql` revisado, que ya no contiene usuarios. Ver 6.2.
 5. `Script SQL/IX_indices.sql` - crea los índices de forma idempotente (incluye índices de tokens y auditoría de mails).
-6. `Script SQL/rls_multitenancy.sql` - crea logins/roles, backfill y política RLS (`TokensUsuario` en FILTER/BLOCK; `EmailEnviado` no lleva RLS). Ejecutar con cuenta administradora.
+6. `Script SQL/rls_multitenancy.sql` - crea logins/roles, backfill y política RLS (todas las tablas de tenancy + globales sensibles `Licencias` y `EmailEnviado`; `TokensUsuario` en FILTER/BLOCK). Ejecutar con cuenta administradora y `sqlcmd -I` (ver 5.5 y 5.8).
 7. Bootstrap del primer SuperAdmin. Ver 6.3.
 
 Para una base existente (actualización incremental): hacer backup, ejecutar `Script SQL/migracion_2026_12.sql` (crea `TokensUsuario`/`EmailEnviado` si faltan, hace el backfill único de `Usuarios.EmailConfirmed` al crear `TokensUsuario`, amplía `Licencias.NombreContacto` a `NVARCHAR(150)` y aplica los demás cambios incrementales; es idempotente), luego `Script SQL/IX_indices.sql`, `Script SQL/fks_compuestas.sql`, `Script SQL/sp_labores.sql` y por último `Script SQL/rls_multitenancy.sql` con cuenta administradora. No re-ejecutar `base_datos.sql` sobre una base existente.
@@ -301,7 +305,7 @@ $script = $script.Replace('CAMBIAR_ESTA_CLAVE_SYSTEM_ANTES_DE_EJECUTAR', $sysPwd
 $tmp = Join-Path $env:TEMP ("agroform-rls-{0}.sql" -f (Get-Date -Format 'yyyyMMddHHmmss'))
 Set-Content -LiteralPath $tmp -Value $script -Encoding UTF8
 
-sqlcmd -S $server -E -b -f 65001 -i $tmp
+sqlcmd -S $server -E -b -f 65001 -I -i $tmp
 
 Remove-Item -LiteralPath $tmp -Force
 Remove-Variable appPwd, sysPwd, appSecure, sysSecure
@@ -381,6 +385,38 @@ SELECT COUNT(*) AS Todo FROM dbo.Campos; -- esperado todas; solo funciona con ro
 La última prueba debe ejecutarse con `agroform_system`, no con `agroform_app`: el login de aplicación no debe poder saltar RLS solo seteando `EsSistema`.
 
 > RLS bloquea `DELETE` cross-tenant con predicados `BEFORE DELETE` en las tablas de tenant, además del FILTER de lectura y del write guard de la aplicación. `TRUNCATE TABLE` no pasa por el predicado: no des acceso SQL crudo a usuarios ni jobs no confiables. Ver `Script SQL/rls_multitenancy.sql`, notas operativas.
+
+### 5.8. Orden de despliegue del endurecimiento RLS (25/12/2026)
+
+Aplica al actualizar una base existente con el `rls_multitenancy.sql` nuevo (RLS sobre
+`Licencias`/`EmailEnviado`, `GRANT VIEW DEFINITION` para metadata y guardia runtime). La
+aplicación nueva es compatible con la política vieja **sólo si** la guardia puede
+comprobar la política: con el script anterior y `dbo.Campos` vacía, el arranque en
+Production/Staging falla cerrado (`TENANT_POLICY_DISABLED`); es el comportamiento
+esperado, no un bypass.
+
+1. **Backup previo** de la base (`runbook-backup-restore.md`). No ejecutar nunca
+   `base_datos.sql` sobre una base existente.
+2. **Desplegar la aplicación compatible** con política vieja/nueva. En producción el
+   arranque correrá la guardia: si falla por política vieja sin datos, aplicar el paso 3
+   de inmediato en la misma ventana o mantener el bypass sólo en Development/Testing,
+   nunca en Production/Staging.
+3. **Aplicar `Script SQL/rls_multitenancy.sql` actualizado** con cuenta administradora y
+   `sqlcmd -I` (ver 5.5), en ventana de mantenimiento (el script recrea `TenantPolicy`).
+4. **Verificar `/health` y la guardia**: `GET /health` debe devolver `Healthy` (incluye
+   `sql` y `sql-tenant-isolation`). Confirmar en logs que no hay `Validación de
+   aislamiento SQL/RLS falló: <Código>`; revisar que `agroform_app` no sea `db_owner`,
+   `sysadmin`, owner de la base ni miembro de `agroform_system_role`, y que
+   `ConnectionStrings:SQLSystem` sea distinta y del rol de sistema.
+5. **Probar login normal y SuperAdmin** (simulación de licencia y consola admin). Verificar
+   que un usuario de licencia no ve datos de otra y que `/health` sigue Healthy.
+6. **Rollback:** restaurar el backup (sección 10.3/10.4) o volver a la versión anterior
+   del script si sólo se revierte RLS; no revertir a medias con tráfico activo.
+
+Si la guardia falla, los códigos esperados son `APP_ROLE_MISSING`, `APP_DB_OWNER`,
+`APP_SYSTEM_ROLE`, `APP_DATABASE_OWNER`, `APP_SYSADMIN`, `TENANT_POLICY_MISSING`,
+`TENANT_POLICY_DISABLED`, `SYSTEM_ROLE_MISSING`, `SYSTEM_SAME_AS_APP`, `SQL_NOT_CONFIGURED`,
+`SQLSYSTEM_NOT_CONFIGURED` o `TIMEOUT`; los mensajes no exponen credenciales.
 
 ---
 

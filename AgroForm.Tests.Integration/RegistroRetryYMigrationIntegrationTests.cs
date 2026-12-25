@@ -166,7 +166,7 @@ EXEC sys.sp_set_session_context @key = N'EsSistema', @value = @EsSistema, @read_
             {
                 await using var context = new AppDbContext(options, NullLogger<AppDbContext>.Instance, accessor);
                 var uow = new UnitOfWork(context);
-                var auditoria = new EmailAuditoriaService(uow, NullLogger<EmailAuditoriaService>.Instance);
+                var auditoria = new EmailAuditoriaService(uow, NullLogger<EmailAuditoriaService>.Instance, Mock.Of<IUserContext>(), accessor);
                 var emailService = new EmailService(config, NullLogger<EmailService>.Instance, auditoria);
                 var registroService = new RegistroService(
                     uow,
@@ -308,7 +308,7 @@ END
                 };
 
                 var uow = new UnitOfWork(context);
-                var auditoria = new EmailAuditoriaService(uow, NullLogger<EmailAuditoriaService>.Instance);
+                var auditoria = new EmailAuditoriaService(uow, NullLogger<EmailAuditoriaService>.Instance, Mock.Of<IUserContext>(), accessor);
                 var emailService = new EmailService(config, NullLogger<EmailService>.Instance, auditoria);
                 var registro = new RegistroService(
                     uow,

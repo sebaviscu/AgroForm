@@ -534,9 +534,13 @@ namespace AgroForm.Web.Controllers
 
             try
             {
+                var licenciaActual = _userContext.IdLicencia;
+                if (!licenciaActual.HasValue)
+                    return RespuestaPlanLimit();
+
                 // Validar pertenencia antes de disparar llamadas a Copernicus.
                 var lote = await _loteService.GetByIdAsync(idLote);
-                if (!lote.Success)
+                if (!lote.Success || lote.Data == null || lote.Data.IdLicencia != licenciaActual.Value)
                     return NotFound(new { success = false, message = "Lote no encontrado." });
 
                 if (!PermitirActualizacion(idLote))
@@ -544,6 +548,7 @@ namespace AgroForm.Web.Controllers
 
                 var resultado = await _sateliteService.ActualizarIndicesLoteAsync(
                     idLote,
+                    licenciaActual.Value,
                     request?.FechaDesde,
                     request?.FechaHasta);
 
@@ -612,12 +617,14 @@ namespace AgroForm.Web.Controllers
 
                 OperationResult<int> resultado;
 
-                // El job no tiene tenant propio: scope de sistema explícito. El
-                // servicio deriva la licencia del lote (ya validada contra la key).
+                // El job no tiene tenant propio: scope de sistema explícito. Se
+                // pasa la licencia de la API key como licencia esperada para que
+                // el servicio no pueda operar sobre un lote de otra licencia.
                 using (_tenantAccessor.BeginSystemScope("scheduler satelital (api key)"))
                 {
                     resultado = await _sateliteService.ActualizarIndicesLoteAsync(
                         idLote,
+                        licenciaKey,
                         request?.FechaDesde,
                         request?.FechaHasta);
                 }

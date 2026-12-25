@@ -147,6 +147,12 @@ namespace AgroForm.Web.Controllers
             if (!IsAuthorized(apiKey))
                 return Unauthorized();
 
+            // Auditoría de invocaciones con la credencial global: sólo la
+            // licencia solicitada, nunca la API key ni datos de la solicitud.
+            _logger.LogInformation(
+                "Invocación /api/automation/lluvia/consultar: idLicencia={IdLicencia}",
+                idLicencia);
+
             try
             {
                 var cancellationToken = HttpContext?.RequestAborted ?? CancellationToken.None;

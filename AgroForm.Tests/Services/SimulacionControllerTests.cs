@@ -1,6 +1,7 @@
 using AgroForm.Business.Contracts;
 using AgroForm.Business.Services;
 using AgroForm.Model;
+using AgroForm.Model.Tenancy;
 using AgroForm.Tests.TestSupport;
 using AgroForm.Web.Controllers;
 using Microsoft.AspNetCore.Authentication;
@@ -21,6 +22,7 @@ namespace AgroForm.Tests.Services
         private readonly Mock<ICampaniaService> _campaniaService = new();
         private readonly Mock<ILicenciaService> _licenciaService = new();
         private readonly InMemorySession _session = new();
+        private readonly TenantScopeAccessor _tenantAccessor = new();
         private readonly SimulacionController _controller;
 
         public SimulacionControllerTests()
@@ -39,7 +41,8 @@ namespace AgroForm.Tests.Services
                 _userContext.Object,
                 _campaniaService.Object,
                 _licenciaService.Object,
-                protectionProvider.Object);
+                protectionProvider.Object,
+                _tenantAccessor);
 
             var authService = new Mock<IAuthenticationService>();
             authService
@@ -86,12 +89,64 @@ namespace AgroForm.Tests.Services
         }
 
         [Fact]
+        public async Task SimularLicencia_UsuarioNoSuperAdmin_NoModificaContextoNiSesion()
+        {
+            _userContext.SetupGet(u => u.IsSuperAdmin).Returns(false);
+
+            var result = await _controller.SimularLicencia(2);
+
+            var json = Assert.IsType<JsonResult>(result);
+            var body = System.Text.Json.JsonSerializer.Serialize(json.Value);
+            Assert.Contains("\"success\":false", body);
+            _userContext.Verify(u => u.SetSimulatedLicencia(It.IsAny<int?>()), Times.Never);
+            _userContext.Verify(u => u.SetSimulatedCampania(It.IsAny<int?>()), Times.Never);
+            Assert.DoesNotContain("SimulacionLicenciaId", _session.Keys);
+            Assert.DoesNotContain("SimulacionCampaniaId", _session.Keys);
+            Assert.Null(_tenantAccessor.Current);
+        }
+
+        [Fact]
+        public async Task SimularLicencia_SuperAdminCambiaALicenciaSinCampania_LimpiaCampaniaAnteriorYSesion()
+        {
+            _userContext.SetupGet(u => u.IsSuperAdmin).Returns(true);
+            _licenciaService.Setup(s => s.GetByIdAsync(2))
+                .ReturnsAsync(OperationResult<Licencia>.SuccessResult(new Licencia { Id = 2, Activo = true }));
+            _licenciaService.Setup(s => s.GetByIdAsync(3))
+                .ReturnsAsync(OperationResult<Licencia>.SuccessResult(new Licencia { Id = 3, Activo = true }));
+            _campaniaService.Setup(s => s.GetCurrentByLicencia(2))
+                .ReturnsAsync(OperationResult<Campania>.SuccessResult(new Campania { Id = 5, IdLicencia = 2 }));
+            _campaniaService.Setup(s => s.GetCurrentByLicencia(3))
+                .ReturnsAsync(OperationResult<Campania>.Failure("Sin campaña", "NOT_FOUND"));
+
+            var primera = await _controller.SimularLicencia(2);
+            Assert.Contains("\"success\":true", System.Text.Json.JsonSerializer.Serialize(Assert.IsType<JsonResult>(primera).Value));
+            Assert.NotNull(_session.GetString("SimulacionCampaniaId"));
+
+            var segunda = await _controller.SimularLicencia(3);
+
+            Assert.Contains("\"success\":true", System.Text.Json.JsonSerializer.Serialize(Assert.IsType<JsonResult>(segunda).Value));
+            Assert.DoesNotContain("SimulacionCampaniaId", _session.Keys);
+            _userContext.Verify(u => u.SetSimulatedLicencia(2), Times.Once);
+            _userContext.Verify(u => u.SetSimulatedLicencia(3), Times.Once);
+            _userContext.Verify(u => u.SetSimulatedCampania(5), Times.Once);
+            _userContext.Verify(u => u.SetSimulatedCampania(null), Times.Once);
+            Assert.Null(_tenantAccessor.Current);
+        }
+
+        [Fact]
         public async Task SimularLicencia_SuperAdminConLicenciaValida_GuardaLaSimulacion()
         {
             _userContext.SetupGet(u => u.IsSuperAdmin).Returns(true);
             _licenciaService.Setup(s => s.GetByIdAsync(2))
                 .ReturnsAsync(OperationResult<Licencia>.SuccessResult(new Licencia { Id = 2, Activo = true }));
+            int? licenciaEnScope = null;
+            bool? scopeSistema = null;
             _campaniaService.Setup(s => s.GetCurrentByLicencia(2))
+                .Callback<int?>(_ =>
+                {
+                    licenciaEnScope = _tenantAccessor.Current?.IdLicencia;
+                    scopeSistema = _tenantAccessor.Current?.EsScopeSistema;
+                })
                 .ReturnsAsync(OperationResult<Campania>.SuccessResult(new Campania { Id = 5, IdLicencia = 2 }));
 
             var result = await _controller.SimularLicencia(2);
@@ -103,6 +158,9 @@ namespace AgroForm.Tests.Services
             Assert.NotNull(_session.GetString("SimulacionCampaniaId"));
             _userContext.Verify(u => u.SetSimulatedLicencia(2), Times.Once);
             _userContext.Verify(u => u.SetSimulatedCampania(5), Times.Once);
+            Assert.Equal(2, licenciaEnScope);
+            Assert.False(scopeSistema);
+            Assert.Null(_tenantAccessor.Current);
         }
 
         [Fact]

@@ -31,19 +31,22 @@ namespace AgroForm.Business.Services
         private readonly ITenantScopeAccessor _tenantAccessor;
         private readonly IEmailService _emailService;
         private readonly IConfiguration _configuration;
+        private readonly ISesionInvalidacionService? _sesionInvalidacion;
 
         public RegistroService(
             IUnitOfWork unitOfWork,
             ILogger<RegistroService> logger,
             ITenantScopeAccessor tenantAccessor,
             IEmailService emailService,
-            IConfiguration configuration)
+            IConfiguration configuration,
+            ISesionInvalidacionService? sesionInvalidacion = null)
         {
             _unitOfWork = unitOfWork;
             _logger = logger;
             _tenantAccessor = tenantAccessor;
             _emailService = emailService;
             _configuration = configuration;
+            _sesionInvalidacion = sesionInvalidacion;
         }
 
         public async Task<OperationResult> RegistrarAsync(RegistroUsuarioRequest request)
@@ -316,6 +319,10 @@ namespace AgroForm.Business.Services
 
                     if (transaction != null)
                         await transaction.CommitAsync();
+
+                    // La confirmación de email cambia un dato de autorización
+                    // de la cuenta: se invalida cualquier foto cacheada.
+                    _sesionInvalidacion?.InvalidarUsuario(usuario.Id);
 
                     FinalizarContextoTrasCommit();
 

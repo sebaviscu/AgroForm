@@ -778,6 +778,68 @@ namespace AgroForm.Tests.Services
         }
 
         [Fact]
+        public async Task ObtenerPorOperacionAsync_AdjuntoDeOtraLicencia_DevuelveNull()
+        {
+            await SembrarOperacionesAsync();
+            await AddTestDataAsync(new AdjuntoOperacion
+            {
+                Id = 97,
+                IdLicencia = 2,
+                TipoEntidad = TiposAdjuntoOperacion.Gasto,
+                IdEntidad = 14,
+                NombreArchivo = "ajena.jpg",
+                ContentType = "image/jpeg",
+                TamanoBytes = 3,
+                Contenido = new byte[] { 0xFF, 0xD8, 0xFF },
+                RegistrationDate = TimeHelper.GetArgentinaTime(),
+                RegistrationUser = "otro"
+            });
+
+            var result = await CrearServicio().ObtenerPorOperacionAsync(TiposAdjuntoOperacion.Gasto, 14);
+
+            Assert.True(result.Success);
+            Assert.Null(result.Data);
+        }
+
+        [Fact]
+        public async Task ObtenerPorOperacionAsync_PropioApuntandoAOperacionAjena_DevuelveNull()
+        {
+            await SembrarOperacionesAsync();
+            await AddTestDataAsync(new Siembra
+            {
+                Id = 50,
+                IdLicencia = 2,
+                IdCampania = 1,
+                IdLote = 1,
+                IdCultivo = 1,
+                IdCicloCultivo = 1,
+                IdTipoActividad = (int)TipoActividadEnum.Siembra,
+                IdMoneda = 1,
+                Fecha = TimeHelper.GetArgentinaTime(),
+                RegistrationDate = TimeHelper.GetArgentinaTime(),
+                RegistrationUser = "otro"
+            });
+            await AddTestDataAsync(new AdjuntoOperacion
+            {
+                Id = 98,
+                IdLicencia = 1,
+                TipoEntidad = TiposAdjuntoOperacion.Siembra,
+                IdEntidad = 50,
+                NombreArchivo = "cruzado.jpg",
+                ContentType = "image/jpeg",
+                TamanoBytes = 3,
+                Contenido = new byte[] { 0xFF, 0xD8, 0xFF },
+                RegistrationDate = TimeHelper.GetArgentinaTime(),
+                RegistrationUser = TestUserAuth.UserName
+            });
+
+            var result = await CrearServicio().ObtenerPorOperacionAsync(TiposAdjuntoOperacion.Siembra, 50);
+
+            Assert.True(result.Success);
+            Assert.Null(result.Data);
+        }
+
+        [Fact]
         public async Task ObtenerPorOperacionAsync_OperacionDeCampaniaAnterior_DevuelveMetadata()
         {
             await SembrarOperacionesAsync();

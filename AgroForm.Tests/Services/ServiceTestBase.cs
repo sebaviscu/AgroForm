@@ -174,6 +174,7 @@ namespace AgroForm.Tests.Services
             services.AddScoped<IRegistroClimaService, RegistroClimaService>();
             services.AddScoped<ITipoActividadService, TipoActividadService>();
             services.AddScoped<IUsuarioService, UsuarioService>();
+            services.AddScoped<ISesionInvalidacionService, SesionInvalidacionService>();
             services.AddScoped<ICicloCultivoService, CicloCultivoService>();
             services.AddScoped<IReportService, ReportService>();
             services.AddScoped<ISateliteService, SateliteService>();

@@ -53,6 +53,93 @@ public sealed class LicenciaServiceIntegrationTests
     }
 
     [Fact]
+    public async Task LicenciaService_ConRls_UsuarioSoloLeeLaPropiaYLoginUsaScopeExplicito()
+    {
+        var accessor = new TenantScopeAccessor();
+        var userContext = new Mock<IUserContext>();
+        userContext.SetupGet(u => u.IsSuperAdmin).Returns(false);
+        userContext.SetupGet(u => u.IdLicencia).Returns(1);
+        userContext.SetupGet(u => u.UserName).Returns("u1");
+
+        await using var context = CrearContexto(accessor);
+        var service = new LicenciaService(
+            new UnitOfWork(context),
+            NullLogger<ServiceBase<Licencia>>.Instance,
+            userContext.Object,
+            accessor);
+
+        using (accessor.BeginScope(new TenantScope(1, null, 1, "u1", esSuperAdmin: false)))
+        {
+            var propia = await service.GetByIdAsync(1);
+            Assert.True(propia.Success, propia.ErrorMessage);
+            Assert.Equal(1, propia.Data!.Id);
+
+            var ajena = await service.GetByIdAsync(2);
+            Assert.False(ajena.Success);
+            Assert.Equal("NOT_FOUND", ajena.ErrorCode);
+
+            var listadoUsuario = await service.GetAllAsync();
+            Assert.True(listadoUsuario.Success, listadoUsuario.ErrorMessage);
+            var unica = Assert.Single(listadoUsuario.Data!);
+            Assert.Equal(1, unica.Id);
+
+            var loginPropia = await service.ObtenerParaLoginAsync(1);
+            Assert.True(loginPropia.Success, loginPropia.ErrorMessage);
+
+            var loginAjena = await service.ObtenerParaLoginAsync(2);
+            Assert.False(loginAjena.Success);
+            Assert.Equal("NOT_FOUND", loginAjena.ErrorCode);
+        }
+
+        // La consola SuperAdmin sigue listando todas las licencias con system scope.
+        var adminContext = new Mock<IUserContext>();
+        adminContext.SetupGet(u => u.IsSuperAdmin).Returns(true);
+        adminContext.SetupGet(u => u.UserName).Returns("root");
+        await using var adminDb = CrearContexto(accessor);
+        var adminService = new LicenciaService(
+            new UnitOfWork(adminDb),
+            NullLogger<ServiceBase<Licencia>>.Instance,
+            adminContext.Object,
+            accessor);
+        var todas = await adminService.GetAllAsync();
+        Assert.True(todas.Success, todas.ErrorMessage);
+        Assert.Contains(todas.Data!, l => l.Id == 1);
+        Assert.Contains(todas.Data!, l => l.Id == 2);
+    }
+
+    [Fact]
+    public async Task LicenciaService_UsuarioDeLicenciaSinScope_AbreScopePropioBajoRlsYLoRestaura()
+    {
+        var accessor = new TenantScopeAccessor();
+        var userContext = new Mock<IUserContext>();
+        userContext.SetupGet(u => u.IsSuperAdmin).Returns(false);
+        userContext.SetupGet(u => u.IdLicencia).Returns(1);
+        userContext.SetupGet(u => u.IdUsuario).Returns(1);
+        userContext.SetupGet(u => u.UserName).Returns("u1");
+
+        Assert.Null(accessor.Current);
+
+        await using var context = CrearContexto(accessor);
+        var service = new LicenciaService(
+            new UnitOfWork(context),
+            NullLogger<ServiceBase<Licencia>>.Instance,
+            userContext.Object,
+            accessor);
+
+        var propia = await service.GetByIdAsync(1);
+
+        Assert.True(propia.Success, propia.ErrorMessage);
+        Assert.Equal(1, propia.Data!.Id);
+        Assert.Null(accessor.Current);
+        Assert.Null(accessor.CurrentSystemScopeId);
+
+        // Sin scope activo no puede leer una licencia ajena bajo RLS.
+        var ajena = await service.GetByIdAsync(2);
+        Assert.False(ajena.Success);
+        Assert.Equal("NOT_FOUND", ajena.ErrorCode);
+    }
+
+    [Fact]
     public async Task LicenciaService_SuperAdmin_ConLoginAppRestringido_CreaActualizaYBorraConSystemScope()
     {
         var razon = "IT Licencia " + Guid.NewGuid().ToString("N")[..8];

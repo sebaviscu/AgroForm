@@ -280,6 +280,33 @@ namespace AgroForm.Tests.Services
         }
 
         [Fact]
+        public async Task UpdateAsync_DeOtraLicencia_DevuelveNotFoundYNoModifica()
+        {
+            await AddTestDataAsync(new Campo
+            {
+                Id = 1,
+                Nombre = "Campo Ajeno",
+                IdLicencia = 2,
+                RegistrationUser = "otro"
+            });
+
+            var payload = new Campo
+            {
+                Id = 1,
+                Nombre = "Campo Hackeado",
+                IdLicencia = 1
+            };
+
+            var result = await _campoService.UpdateAsync(payload);
+
+            Assert.False(result.Success);
+            Assert.Equal("NOT_FOUND", result.ErrorCode);
+            var guardado = await DbContext.Campos.IgnoreQueryFilters().AsNoTracking().SingleAsync(c => c.Id == 1);
+            Assert.Equal("Campo Ajeno", guardado.Nombre);
+            Assert.Equal(2, guardado.IdLicencia);
+        }
+
+        [Fact]
         public async Task DeleteAsync_DebeEliminarSoloDeLicenciaActual()
         {
             // Arrange
@@ -332,6 +359,7 @@ namespace AgroForm.Tests.Services
             // Assert
             Assert.False(result.Success);
             Assert.Equal("NOT_FOUND", result.ErrorCode);
+            Assert.NotNull(await DbContext.Campos.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(c => c.Id == 1));
         }
 
         [Fact]

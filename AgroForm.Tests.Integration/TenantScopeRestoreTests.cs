@@ -142,6 +142,48 @@ public sealed class TenantScopeRestoreTests
         Assert.Equal(0, await ContarCamposAsync(connection));
     }
 
+    [Fact]
+    public async Task MultiplesCiclosAppSistemaApp_ConservanCredencialesDeAppYCierranSinFuga()
+    {
+        var accessor = new TenantScopeAccessor();
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseSqlServer(_fixture.AppConnectionString)
+            .AddInterceptors(new TenantSessionContextInterceptor(accessor, _fixture.SystemConnectionString))
+            .Options;
+        await using var context = new AppDbContext(options, NullLogger<AppDbContext>.Instance, accessor);
+        var connection = context.Database.GetDbConnection();
+
+        using (accessor.BeginScope(new TenantScope(1, 1, 1, "test", esSuperAdmin: false)))
+        {
+            await context.Database.OpenConnectionAsync();
+            Assert.True(EsCadenaDeApp(connection.ConnectionString));
+            await context.Database.CloseConnectionAsync();
+        }
+
+        for (var ciclo = 0; ciclo < 2; ciclo++)
+        {
+            using (accessor.BeginSystemScope($"ciclo sistema {ciclo}"))
+            {
+                await context.Database.OpenConnectionAsync();
+                Assert.True(EsLoginDeSistema(connection.ConnectionString));
+                Assert.Equal(2, await ContarCamposAsync(connection));
+                await context.Database.CloseConnectionAsync();
+            }
+
+            using (accessor.BeginScope(new TenantScope(1, 1, 1, "test", esSuperAdmin: false)))
+            {
+                await context.Database.OpenConnectionAsync();
+                Assert.True(EsCadenaDeApp(connection.ConnectionString));
+                Assert.Equal(_fixture.LoginName, await LeerUsuarioAsync(connection));
+                Assert.Equal(0, await LeerSessionContextIntAsync(connection, "EsSistema"));
+                Assert.Equal(1, await ContarCamposAsync(connection));
+                await context.Database.CloseConnectionAsync();
+            }
+        }
+
+        Assert.True(EsCadenaDeApp(connection.ConnectionString));
+    }
+
     private bool EsCadenaDeApp(string connectionString) =>
         MismoLogin(connectionString, _fixture.AppConnectionString);
 

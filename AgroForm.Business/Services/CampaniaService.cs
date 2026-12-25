@@ -297,13 +297,23 @@ namespace AgroForm.Business.Services
                 if (idLicencia == null)
                     return OperationResult<Campania>.Failure("ID de licencia no proporcionado", "BAD_REQUEST");
 
-                // Se llama desde el login, antes de que exista tenant en contexto.
-                // El filtro explícito por idLicencia mantiene el aislamiento.
-                using var _ = _tenantAccessor.BeginSystemScope("login: campaña en curso por licencia");
+                // Fail-closed: se consulta bajo un scope de licencia activo y no
+                // de sistema. Login abre un TenantScope de la licencia del usuario
+                // ya autenticado y la simulación SuperAdmin abre un TenantScope
+                // de la licencia simulada. Un scope ausente, de sistema o de otra
+                // licencia no debe devolver datos.
+                var scope = _tenantAccessor.Current;
+                if (scope == null
+                    || scope.EsScopeSistema
+                    || scope.IdLicencia != idLicencia.Value)
+                {
+                    return OperationResult<Campania>.Failure(
+                        "No existe una Campaña en curso para esta licencia", "NOT_FOUND");
+                }
 
                 var campania = await GetQuery()
                     .Where(_ => _.EstadosCampania == EnumClass.EstadosCamapaña.EnCurso || _.EstadosCampania == EnumClass.EstadosCamapaña.Planificada)
-                    .FirstOrDefaultAsync(_ => _.IdLicencia == idLicencia);
+                    .FirstOrDefaultAsync(_ => _.IdLicencia == idLicencia.Value);
 
                 if (campania == null)
                 {

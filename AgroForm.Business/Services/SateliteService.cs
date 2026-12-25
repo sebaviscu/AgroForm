@@ -416,7 +416,7 @@ namespace AgroForm.Business.Services
         /// En producción, Activepieces orquesta las actualizaciones.
         /// </summary>
         public async Task<OperationResult<int>> ActualizarIndicesLoteAsync(
-            int idLote, DateTime? fechaDesde = null, DateTime? fechaHasta = null)
+            int idLote, int idLicenciaEsperada, DateTime? fechaDesde = null, DateTime? fechaHasta = null)
         {
             var stopwatch = System.Diagnostics.Stopwatch.StartNew();
             var ahoraArgentina = TimeHelper.GetArgentinaTime();
@@ -424,32 +424,39 @@ namespace AgroForm.Business.Services
             var fechaHastaEfectiva = NormalizarFinDiaUtc(fechaHasta ?? ahoraArgentina);
             var registrosInsertados = 0;
             var stacScenes = new List<(DateTime Fecha, decimal CloudCover)>();
+
+            if (idLicenciaEsperada <= 0)
+            {
+                _logger.LogWarning("No se encontró el lote {IdLote} para la licencia esperada {IdLicencia}.",
+                    idLote, idLicenciaEsperada);
+                return OperationResult<int>.Failure("Lote no encontrado.", "NOT_FOUND");
+            }
+
+            // La licencia queda sin verificar hasta confirmar que el lote
+            // pertenece a idLicenciaEsperada: si la consulta inicial falla, el
+            // catch no debe auditar con un IdLote de pertenencia no comprobada.
             int? licenciaId = null;
 
             try
             {
-                // 0. Resolver la licencia desde el lote (fuente de verdad) y no solo
-                // desde el contexto: cubre SuperAdmin y jobs en scope de sistema.
-                var licenciaContexto = _userContext.IdLicencia;
+                // 0. El lote debe pertenecer a la licencia esperada (la del usuario
+                // o la de la API key ya validada). Aunque el llamador esté en
+                // scope de sistema, un lote de otra licencia se comporta como
+                // NOT_FOUND y no genera índices, logs ni llamadas externas.
                 var lote = await _unitOfWork.Repository<Lote>().Query()
-                    .Where(l => l.Id == idLote
-                             && (!licenciaContexto.HasValue || l.IdLicencia == licenciaContexto))
+                    .Where(l => l.Id == idLote && l.IdLicencia == idLicenciaEsperada)
                     .Select(l => new { l.IdLicencia, l.IdCampo, l.IdCampania })
                     .FirstOrDefaultAsync();
 
                 if (lote == null)
                 {
-                    _logger.LogWarning("No se encontró el lote {IdLote} para la licencia activa.", idLote);
-                    // Sin licencia resoluble no se puede persistir LogConsultaSatelital (tenant estricto).
+                    _logger.LogWarning(
+                        "No se encontró el lote {IdLote} para la licencia esperada {IdLicencia}.",
+                        idLote, idLicenciaEsperada);
                     return OperationResult<int>.Failure("Lote no encontrado.", "NOT_FOUND");
                 }
 
-                licenciaId = lote.IdLicencia ?? licenciaContexto;
-                if (!licenciaId.HasValue)
-                {
-                    _logger.LogWarning("El lote {IdLote} no tiene licencia asignada.", idLote);
-                    return OperationResult<int>.Failure("El lote no tiene licencia asignada.", "LICENSE_MISSING");
-                }
+                licenciaId = lote.IdLicencia ?? idLicenciaEsperada;
 
                 // 1. Obtener geometría del lote (necesaria para Statistical API y STAC)
                 var geometria = await _unitOfWork.Repository<LoteGeometria>().Query()
@@ -655,10 +662,13 @@ namespace AgroForm.Business.Services
                 stopwatch.Stop();
                 _logger.LogError(ex, "Error al actualizar índices satelitales del lote {IdLote}", idLote);
 
-                await LogConsultaAsync(idLote, "TIME_SERIES", "ALL",
-                    fechaDesdeEfectiva, fechaHastaEfectiva,
-                    stopwatch.ElapsedMilliseconds, false, ex.Message,
-                    idLicencia: licenciaId);
+                if (licenciaId.HasValue)
+                {
+                    await LogConsultaAsync(idLote, "TIME_SERIES", "ALL",
+                        fechaDesdeEfectiva, fechaHastaEfectiva,
+                        stopwatch.ElapsedMilliseconds, false, ex.Message,
+                        idLicencia: licenciaId);
+                }
 
                 return OperationResult<int>.Failure(
                     "Ocurrió un error al actualizar los índices satelitales.", "COPERNICUS_UPDATE_ERROR");

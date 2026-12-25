@@ -32,18 +32,21 @@ namespace AgroForm.Business.Services
         private readonly ITenantScopeAccessor _tenantAccessor;
         private readonly IEmailService? _emailService;
         private readonly int _graciaDias;
+        private readonly ISesionInvalidacionService? _sesionInvalidacion;
 
         public SuscripcionVigenciaService(
             IUnitOfWork unitOfWork,
             ILogger<SuscripcionVigenciaService> logger,
             ITenantScopeAccessor tenantAccessor,
             IEmailService? emailService = null,
-            Microsoft.Extensions.Configuration.IConfiguration? configuration = null)
+            Microsoft.Extensions.Configuration.IConfiguration? configuration = null,
+            ISesionInvalidacionService? sesionInvalidacion = null)
         {
             _unitOfWork = unitOfWork;
             _logger = logger;
             _tenantAccessor = tenantAccessor;
             _emailService = emailService;
+            _sesionInvalidacion = sesionInvalidacion;
 
             var gracia = DefaultGraciaDias;
             if (int.TryParse(configuration?["MercadoPago:GraciaDias"], out var configurada) && configurada >= 0)
@@ -89,6 +92,7 @@ namespace AgroForm.Business.Services
                     .ToDictionary(g => g.Key, g => g.OrderByDescending(s => s.Id).ToList());
 
                 var avisos = new List<(Licencia Licencia, string Mensaje)>();
+                var licenciasConCambioDeSesion = new List<int>();
                 var cambios = 0;
 
                 foreach (var licencia in licencias)
@@ -96,11 +100,21 @@ namespace AgroForm.Business.Services
                     if (!licencia.Activo || !suscripcionesPorLicencia.TryGetValue(licencia.Id, out var lista))
                         continue;
 
+                    var activoAntes = licencia.Activo;
+                    var esPruebaAntes = licencia.EsPrueba;
+                    var finPruebaAntes = licencia.FechaFinPrueba;
+
                     var resultado = EvaluarLicencia(licencia, lista, ahora);
                     if (!resultado.Cambio)
                         continue;
 
                     cambios++;
+                    if (licencia.Activo != activoAntes
+                        || licencia.EsPrueba != esPruebaAntes
+                        || licencia.FechaFinPrueba != finPruebaAntes)
+                    {
+                        licenciasConCambioDeSesion.Add(licencia.Id);
+                    }
                     if (!string.IsNullOrWhiteSpace(resultado.Aviso))
                         avisos.Add((licencia, resultado.Aviso!));
 
@@ -121,6 +135,12 @@ namespace AgroForm.Business.Services
                 }
 
                 await _unitOfWork.SaveAsync();
+
+                if (_sesionInvalidacion != null)
+                {
+                    foreach (var idLicenciaAfectada in licenciasConCambioDeSesion)
+                        await _sesionInvalidacion.InvalidarLicenciaAsync(idLicenciaAfectada);
+                }
 
                 foreach (var aviso in avisos)
                 {

@@ -45,6 +45,7 @@ namespace AgroForm.Business.Services
         private readonly bool _useSandbox;
         private readonly int _graciaDias;
         private readonly IEmailService? _emailService;
+        private readonly ISesionInvalidacionService? _sesionInvalidacion;
 
         public SuscripcionMercadoPagoService(
             IUnitOfWork unitOfWork,
@@ -53,13 +54,15 @@ namespace AgroForm.Business.Services
             ITenantScopeAccessor tenantAccessor,
             IMercadoPagoSuscripcionClient mercadoPagoClient,
             IConfiguration? configuration = null,
-            IEmailService? emailService = null)
+            IEmailService? emailService = null,
+            ISesionInvalidacionService? sesionInvalidacion = null)
             : base(unitOfWork, logger, userContext)
         {
             _tenantAccessor = tenantAccessor;
             _mercadoPagoClient = mercadoPagoClient;
             _configuration = configuration;
             _emailService = emailService;
+            _sesionInvalidacion = sesionInvalidacion;
 
             _useSandbox = bool.TryParse(configuration?["MercadoPago:UseSandbox"], out var useSandbox) && useSandbox;
             var gracia = DefaultGraciaDias;
@@ -909,6 +912,10 @@ namespace AgroForm.Business.Services
             if (plan != null)
                 suscripcion.IdPlan = plan.Id;
 
+            var activoAntes = licencia.Activo;
+            var esPruebaAntes = licencia.EsPrueba;
+            var finPruebaAntes = licencia.FechaFinPrueba;
+
             ActualizarSuscripcionDesdePreapproval(suscripcion, dto, plan, ahora);
             await AplicarEstadoLicenciaAsync(licencia, suscripcion, plan, ahora, cancellationToken);
             suscripcion.ModificationDate = ahora;
@@ -917,6 +924,14 @@ namespace AgroForm.Business.Services
             if (esNueva)
                 await _repository.AddAsync(suscripcion);
             await _unitOfWork.SaveAsync();
+
+            if (_sesionInvalidacion != null
+                && (licencia.Activo != activoAntes
+                    || licencia.EsPrueba != esPruebaAntes
+                    || licencia.FechaFinPrueba != finPruebaAntes))
+            {
+                await _sesionInvalidacion.InvalidarLicenciaAsync(licencia.Id);
+            }
 
             return OperationResult<SuscripcionMercadoPago>.SuccessResult(suscripcion);
         }
@@ -952,6 +967,10 @@ namespace AgroForm.Business.Services
             if (licencia == null)
                 return OperationResult<AplicacionPago>.Failure(
                     "La licencia de la suscripción no existe.", "NOT_FOUND");
+
+            var activoAntes = licencia.Activo;
+            var esPruebaAntes = licencia.EsPrueba;
+            var finPruebaAntes = licencia.FechaFinPrueba;
 
             PlanLicencia? plan = null;
             if (suscripcion.IdPlan.HasValue)
@@ -1087,6 +1106,14 @@ namespace AgroForm.Business.Services
             }
 
             await _unitOfWork.SaveAsync();
+
+            if (_sesionInvalidacion != null
+                && (licencia.Activo != activoAntes
+                    || licencia.EsPrueba != esPruebaAntes
+                    || licencia.FechaFinPrueba != finPruebaAntes))
+            {
+                await _sesionInvalidacion.InvalidarLicenciaAsync(licencia.Id);
+            }
 
             if (mensajeAviso != null && asuntoAviso != null && suscripcion.IdLicencia.HasValue)
             {

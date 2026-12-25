@@ -1,5 +1,6 @@
 using AgroForm.Business.Contracts;
 using AgroForm.Business.Externos.DolarApi;
+using AgroForm.Business.Services;
 using AgroForm.Model;
 using AgroForm.Web.Controllers;
 using AgroForm.Web.Models;
@@ -228,6 +229,125 @@ namespace AgroForm.Tests.Security
 
             await Assert.ThrowsAsync<AccessViolationException>(
                 () => controller.GetAll());
+        }
+
+        [Theory]
+        [InlineData("Create")]
+        [InlineData("Update")]
+        [InlineData("Delete")]
+        public async Task Moneda_EscrituraConAdministradorDeLicencia_EsRechazada(string accion)
+        {
+            var controller = new MonedaController(
+                Mock.Of<ILogger<MonedaController>>(),
+                new Mock<IMonedaService>(MockBehavior.Strict).Object,
+                Mock.Of<IDolarApiService>());
+            Configurar(controller, Roles.Administrador);
+
+            Func<Task<IActionResult>> ejecutar = accion switch
+            {
+                "Create" => () => controller.Create(new MonedaVM()),
+                "Update" => () => controller.Update(new MonedaVM()),
+                _ => () => controller.Delete(1)
+            };
+
+            await Assert.ThrowsAsync<AccessViolationException>(ejecutar);
+        }
+
+        [Theory]
+        [InlineData("Create")]
+        [InlineData("Update")]
+        [InlineData("Delete")]
+        public async Task TipoActividad_EscrituraConAdministradorDeLicencia_EsRechazada(string accion)
+        {
+            var controller = new TipoActividadController(
+                Mock.Of<ILogger<TipoActividadController>>(),
+                new Mock<ITipoActividadService>(MockBehavior.Strict).Object);
+            Configurar(controller, Roles.Administrador);
+
+            Func<Task<IActionResult>> ejecutar = accion switch
+            {
+                "Create" => () => controller.Create(new TipoActividadVM()),
+                "Update" => () => controller.Update(new TipoActividadVM()),
+                _ => () => controller.Delete(1)
+            };
+
+            await Assert.ThrowsAsync<AccessViolationException>(ejecutar);
+        }
+
+        [Fact]
+        public async Task Moneda_UpdateYDeleteConSuperAdmin_LleganAlServicio()
+        {
+            var service = new Mock<IMonedaService>();
+            service.Setup(s => s.UpdateAsync(It.IsAny<Moneda>()))
+                .ReturnsAsync(OperationResult<Moneda>.SuccessResult(new Moneda { Id = 1 }));
+            service.Setup(s => s.DeleteAsync(1))
+                .ReturnsAsync(OperationResult.SuccessResult());
+
+            var controller = new MonedaController(
+                Mock.Of<ILogger<MonedaController>>(),
+                service.Object,
+                Mock.Of<IDolarApiService>());
+            Configurar(controller, Roles.SuperAdmin);
+
+            Assert.IsType<OkObjectResult>(await controller.Update(new MonedaVM { Id = 1 }));
+            Assert.IsType<OkObjectResult>(await controller.Delete(1));
+            service.Verify(s => s.UpdateAsync(It.IsAny<Moneda>()), Times.Once);
+            service.Verify(s => s.DeleteAsync(1), Times.Once);
+        }
+
+        [Fact]
+        public async Task TipoActividad_UpdateYDeleteConSuperAdmin_LleganAlServicio()
+        {
+            var service = new Mock<ITipoActividadService>();
+            service.Setup(s => s.UpdateAsync(It.IsAny<TipoActividad>()))
+                .ReturnsAsync(OperationResult<TipoActividad>.SuccessResult(new TipoActividad { Id = 1 }));
+            service.Setup(s => s.DeleteAsync(1))
+                .ReturnsAsync(OperationResult.SuccessResult());
+
+            var controller = new TipoActividadController(
+                Mock.Of<ILogger<TipoActividadController>>(),
+                service.Object);
+            Configurar(controller, Roles.SuperAdmin);
+
+            Assert.IsType<OkObjectResult>(await controller.Update(new TipoActividadVM { Id = 1 }));
+            Assert.IsType<OkObjectResult>(await controller.Delete(1));
+            service.Verify(s => s.UpdateAsync(It.IsAny<TipoActividad>()), Times.Once);
+            service.Verify(s => s.DeleteAsync(1), Times.Once);
+        }
+
+        [Theory]
+        [InlineData("GetAllDataTable")]
+        [InlineData("GetAllWithDetailsAsync")]
+        [InlineData("GetById")]
+        [InlineData("Create")]
+        [InlineData("Update")]
+        [InlineData("Delete")]
+        [InlineData("CreateWithAdmin")]
+        [InlineData("CreatePagoLicencia")]
+        [InlineData("DeletePagoLicencia")]
+        [InlineData("GetByIdWithPagos")]
+        public async Task Licencia_AccionSuperAdmin_ConAdministradorDeLicencia_EsRechazada(string accion)
+        {
+            var controller = new LicenciaController(
+                Mock.Of<ILogger<LicenciaController>>(),
+                new Mock<ILicenciaService>(MockBehavior.Strict).Object);
+            Configurar(controller, Roles.Administrador);
+
+            Func<Task<IActionResult>> ejecutar = accion switch
+            {
+                "GetAllDataTable" => () => controller.GetAllDataTable(),
+                "GetAllWithDetailsAsync" => () => controller.GetAllWithDetailsAsync(),
+                "GetById" => () => controller.GetById(1),
+                "Create" => () => controller.Create(new LicenciaVM()),
+                "Update" => () => controller.Update(new LicenciaVM()),
+                "Delete" => () => controller.Delete(1),
+                "CreateWithAdmin" => () => controller.CreateWithAdmin(new LicenciaConUsuarioVM()),
+                "CreatePagoLicencia" => () => controller.CreatePagoLicencia(new PagoLicenciaVM()),
+                "DeletePagoLicencia" => () => controller.DeletePagoLicencia(1),
+                _ => () => controller.GetByIdWithPagos(1)
+            };
+
+            await Assert.ThrowsAsync<AccessViolationException>(ejecutar);
         }
     }
 }

@@ -178,7 +178,8 @@ namespace AgroForm.Tests.Security
                 new Mock<ILicenciaService>().Object,
                 new Mock<IUserContext>().Object,
                 new Mock<IWebHostEnvironment>().Object,
-                new MemoryCache(new MemoryCacheOptions()))
+                new MemoryCache(new MemoryCacheOptions()),
+                new AgroForm.Model.Tenancy.TenantScopeAccessor())
             {
                 ControllerContext = new ControllerContext
                 {

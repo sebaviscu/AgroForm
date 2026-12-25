@@ -323,9 +323,13 @@ namespace AgroForm.Tests.Services
 
         public EmailServiceCoverageTestsAuditoria()
         {
+            var userContext = new Mock<IUserContext>();
+            userContext.SetupGet(u => u.IsSuperAdmin).Returns(true);
             _service = new EmailAuditoriaService(
                 GetService<IUnitOfWork>(),
-                NullLogger<EmailAuditoriaService>.Instance);
+                NullLogger<EmailAuditoriaService>.Instance,
+                userContext.Object,
+                TenantAccessor);
         }
 
         private static EmailEnviado CrearMail(
@@ -463,7 +467,9 @@ namespace AgroForm.Tests.Services
 
             var service = new EmailAuditoriaService(
                 unitOfWork.Object,
-                NullLogger<EmailAuditoriaService>.Instance);
+                NullLogger<EmailAuditoriaService>.Instance,
+                Mock.Of<IUserContext>(),
+                TenantAccessor);
 
             await service.RegistrarAsync(email);
 

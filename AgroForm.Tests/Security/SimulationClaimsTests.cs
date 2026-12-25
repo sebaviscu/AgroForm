@@ -30,6 +30,7 @@ namespace AgroForm.Tests.Security
             public Mock<IUserContext> UserContext { get; } = new();
             public Mock<ICampaniaService> CampaniaService { get; } = new();
             public Mock<ILicenciaService> LicenciaService { get; } = new();
+            public AgroForm.Model.Tenancy.TenantScopeAccessor TenantAccessor { get; } = new();
             public InMemorySession Session { get; } = new();
             public DefaultHttpContext HttpContext { get; }
             public SimulacionController Controller { get; }
@@ -92,7 +93,8 @@ namespace AgroForm.Tests.Security
                     UserContext.Object,
                     CampaniaService.Object,
                     LicenciaService.Object,
-                    provider.Object)
+                    provider.Object,
+                    TenantAccessor)
                 {
                     ControllerContext = new ControllerContext { HttpContext = httpContext },
                     Url = Mock.Of<IUrlHelper>()
@@ -218,6 +220,27 @@ namespace AgroForm.Tests.Security
             Assert.Null(LeerClaim(escenario.HttpContext, "Licencia"));
             Assert.Null(LeerClaim(escenario.HttpContext, "Campania"));
             Assert.DoesNotContain("SimulacionLicenciaId", escenario.Session.Keys);
+            Assert.DoesNotContain("SimulacionCampaniaId", escenario.Session.Keys);
+        }
+
+        [Fact]
+        public async Task SimularLicencia_CambiarALicenciaSinCampania_LimpiaCampaniaAnterior()
+        {
+            var escenario = new Escenario(
+                Roles.SuperAdmin,
+                superAdmin: true,
+                ("Licencia", "1"),
+                ("Campania", "1"));
+            escenario.ConfigurarLicencia(2, 5);
+            escenario.ConfigurarLicencia(3, campaniaId: null);
+
+            AssertJsonSuccess(await escenario.Controller.SimularLicencia(2), true);
+            Assert.Equal("2", LeerClaim(escenario.HttpContext, "Licencia"));
+            Assert.Equal("5", LeerClaim(escenario.HttpContext, "Campania"));
+
+            AssertJsonSuccess(await escenario.Controller.SimularLicencia(3), true);
+            Assert.Equal("3", LeerClaim(escenario.HttpContext, "Licencia"));
+            Assert.Null(LeerClaim(escenario.HttpContext, "Campania"));
             Assert.DoesNotContain("SimulacionCampaniaId", escenario.Session.Keys);
         }
 

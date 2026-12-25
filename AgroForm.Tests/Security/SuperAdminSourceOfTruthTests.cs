@@ -49,7 +49,7 @@ namespace AgroForm.Tests.Security
                 .ReturnsAsync(OperationResult<Usuario>.SuccessResult(usuario));
 
             var licenciaService = new Mock<ILicenciaService>();
-            licenciaService.Setup(s => s.GetByIdAsync(1))
+            licenciaService.Setup(s => s.ObtenerParaLoginAsync(1))
                 .ReturnsAsync(OperationResult<Licencia>.SuccessResult(licencia));
 
             return await UtilidadService.ValidarSesionAsync(
@@ -112,7 +112,7 @@ namespace AgroForm.Tests.Security
             userService.Setup(s => s.ValidateUserAsync(email, password)).ReturnsAsync(true);
 
             var licenciaService = new Mock<ILicenciaService>();
-            licenciaService.Setup(s => s.GetByIdAsync(1))
+            licenciaService.Setup(s => s.ObtenerParaLoginAsync(1))
                 .ReturnsAsync(OperationResult<Licencia>.SuccessResult(new Licencia { Id = 1, Activo = false }));
 
             var controller = new AccessController(
@@ -122,7 +122,8 @@ namespace AgroForm.Tests.Security
                 licenciaService.Object,
                 new Mock<IUserContext>().Object,
                 new Mock<IWebHostEnvironment>().Object,
-                new MemoryCache(new MemoryCacheOptions()));
+                new MemoryCache(new MemoryCacheOptions()),
+                new AgroForm.Model.Tenancy.TenantScopeAccessor());
 
             controller.ControllerContext = new ControllerContext
             {

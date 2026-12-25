@@ -288,6 +288,40 @@ namespace AgroForm.Tests.Services
         }
 
         [Fact]
+        public async Task UpdateAsync_DeOtraLicencia_DevuelveNotFoundYNoModifica()
+        {
+            await AddTestDataAsync(new Gasto
+            {
+                Id = 1,
+                TipoGasto = EnumClass.TipoGastoEnum.Otros,
+                Observacion = "Gasto Ajeno",
+                Costo = 100,
+                IdLicencia = 2,
+                IdCampania = 1,
+                RegistrationUser = "otro"
+            });
+
+            var payload = new Gasto
+            {
+                Id = 1,
+                TipoGasto = EnumClass.TipoGastoEnum.Otros,
+                Observacion = "Gasto Hackeado",
+                Costo = 1,
+                IdLicencia = 1,
+                IdCampania = 1
+            };
+
+            var result = await _gastoService.UpdateAsync(payload);
+
+            Assert.False(result.Success);
+            Assert.Equal("NOT_FOUND", result.ErrorCode);
+            var guardado = await DbContext.Gastos.IgnoreQueryFilters().AsNoTracking().SingleAsync(g => g.Id == 1);
+            Assert.Equal("Gasto Ajeno", guardado.Observacion);
+            Assert.Equal(100m, guardado.Costo);
+            Assert.Equal(2, guardado.IdLicencia);
+        }
+
+        [Fact]
         public async Task DeleteAsync_DebeEliminarSoloDeLicenciaActual()
         {
             // Arrange
@@ -345,6 +379,7 @@ namespace AgroForm.Tests.Services
             // Assert
             Assert.False(result.Success);
             Assert.Equal("NOT_FOUND", result.ErrorCode);
+            Assert.NotNull(await DbContext.Gastos.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(g => g.Id == 1));
         }
 
         [Fact]

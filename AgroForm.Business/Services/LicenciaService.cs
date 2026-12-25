@@ -16,26 +16,107 @@ namespace AgroForm.Business.Services
 
         public readonly IGenericRepository<PagoLicencia> _pagoLicenciaRepository;
         private readonly ITenantScopeAccessor _tenantAccessor;
+        private readonly ISesionInvalidacionService? _sesionInvalidacion;
 
-        public LicenciaService(IUnitOfWork unitOfWork, ILogger<ServiceBase<Licencia>> logger, IUserContext userContext, ITenantScopeAccessor tenantAccessor)
+        public LicenciaService(
+            IUnitOfWork unitOfWork,
+            ILogger<ServiceBase<Licencia>> logger,
+            IUserContext userContext,
+            ITenantScopeAccessor tenantAccessor,
+            ISesionInvalidacionService? sesionInvalidacion = null)
             : base(unitOfWork, logger, userContext)
         {
             _pagoLicenciaRepository = _unitOfWork.Repository<PagoLicencia>();
             _tenantAccessor = tenantAccessor;
+            _sesionInvalidacion = sesionInvalidacion;
+        }
+
+        public override async Task<OperationResult<List<Licencia>>> GetAllAsync()
+        {
+            try
+            {
+                // La consola de administración (SuperAdmin) lista licencias de
+                // todas las cuentas; la RLS sobre Licencias exige el scope de
+                // sistema explícito para SuperAdmin.
+                using var scope = _userContext.IsSuperAdmin
+                    ? _tenantAccessor.BeginSystemScope("consulta admin de licencias")
+                    : null;
+
+                if (!_userContext.IsSuperAdmin)
+                {
+                    // Licencia es una entidad global sin query filter EF: la
+                    // guarda de servicio filtra explícitamente la licencia
+                    // propia y nunca cae a listar todas si falta el contexto.
+                    if (!_userContext.IdLicencia.HasValue)
+                        return OperationResult<List<Licencia>>.SuccessResult(new List<Licencia>());
+
+                    var propia = _userContext.IdLicencia.Value;
+                    var licencias = await _repository.Query()
+                        .AsNoTracking()
+                        .Where(l => l.Id == propia)
+                        .ToListAsync();
+                    return OperationResult<List<Licencia>>.SuccessResult(licencias);
+                }
+
+                return await base.GetAllAsync();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error al leer todas las licencias");
+                return OperationResult<List<Licencia>>.Failure("No se pudieron leer los registros.", "DATABASE_ERROR");
+            }
         }
 
         public override async Task<OperationResult<Licencia>> GetByIdAsync(int id)
         {
             try
             {
+                if (!_userContext.IsSuperAdmin)
+                {
+                    // Un usuario de licencia sólo puede leer su propia licencia.
+                    // Si el id no coincide (o no hay licencia en contexto) se
+                    // responde NOT_FOUND sin consultar la base para no filtrar
+                    // existencia. La RLS sobre Licencias refuerza el aislamiento.
+                    if (!_userContext.IdLicencia.HasValue || _userContext.IdLicencia.Value != id)
+                        return OperationResult<Licencia>.Failure("No se encontró la licencia", "NOT_FOUND");
+
+                    var licenciaPropia = _userContext.IdLicencia.Value;
+                    var scopeActual = _tenantAccessor.Current;
+
+                    // En HTTP normalmente ya hay un TenantScope del request. Si
+                    // no hay scope activo (job/contexto sin middleware) se abre
+                    // uno explícito de la licencia propia para que la RLS de
+                    // Licencias pueda leer la fila. No se pisa un scope ajeno
+                    // ni uno de sistema: un scope ajeno falla cerrado.
+                    IDisposable? scopePropio = null;
+                    if (scopeActual == null)
+                    {
+                        scopePropio = _tenantAccessor.BeginScope(new TenantScope(
+                            licenciaPropia,
+                            null,
+                            _userContext.IdUsuario,
+                            _userContext.UserName ?? string.Empty,
+                            esSuperAdmin: false));
+                    }
+                    else if (!scopeActual.EsScopeSistema && scopeActual.IdLicencia != licenciaPropia)
+                    {
+                        return OperationResult<Licencia>.Failure("No se encontró la licencia", "NOT_FOUND");
+                    }
+
+                    using (scopePropio)
+                    {
+                        var propia = await GetQuery().Include(_ => _.PagoLicencias).FirstOrDefaultAsync(l => l.Id == id);
+                        if (propia == null)
+                            return OperationResult<Licencia>.Failure("No se encontró la licencia", "NOT_FOUND");
+
+                        return OperationResult<Licencia>.SuccessResult(propia);
+                    }
+                }
+
                 // La consola de administración (SuperAdmin) necesita ver los pagos
                 // de cualquier licencia. Es un scope de sistema explícito.
-                using var scope = _userContext.IsSuperAdmin
-                    ? _tenantAccessor.BeginSystemScope("consulta admin de licencia")
-                    : null;
-
-                var query = GetQuery().Include(_ => _.PagoLicencias).FirstOrDefaultAsync(l => l.Id == id);
-                var licencia = await query;
+                using var scope = _tenantAccessor.BeginSystemScope("consulta admin de licencia");
+                var licencia = await GetQuery().Include(_ => _.PagoLicencias).FirstOrDefaultAsync(l => l.Id == id);
 
                 if (licencia == null)
                     return OperationResult<Licencia>.Failure("No se encontró la licencia", "NOT_FOUND");
@@ -46,6 +127,37 @@ namespace AgroForm.Business.Services
             {
                 _logger.LogError(ex, "Error al leer la licencia con ID {Id}", id);
                 return OperationResult<Licencia>.Failure($"Ocurrió un problema al leer la licencia.", "DATABASE_ERROR");
+            }
+        }
+
+        public async Task<OperationResult<Licencia>> ObtenerParaLoginAsync(int idLicencia)
+        {
+            var scope = _tenantAccessor.Current;
+            if (idLicencia <= 0
+                || scope == null
+                || scope.EsScopeSistema
+                || scope.IdLicencia != idLicencia)
+            {
+                // Sin el scope explícito de esa licencia no se consulta la base:
+                // evita leer otra licencia incluso si el llamador pasa otro id.
+                return OperationResult<Licencia>.Failure("No se encontró la licencia", "NOT_FOUND");
+            }
+
+            try
+            {
+                var licencia = await GetQuery()
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(l => l.Id == idLicencia);
+
+                if (licencia == null)
+                    return OperationResult<Licencia>.Failure("No se encontró la licencia", "NOT_FOUND");
+
+                return OperationResult<Licencia>.SuccessResult(licencia);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error al leer la licencia {IdLicencia} para login", idLicencia);
+                return OperationResult<Licencia>.Failure("Ocurrió un problema al leer la licencia.", "DATABASE_ERROR");
             }
         }
 
@@ -130,12 +242,21 @@ namespace AgroForm.Business.Services
                 : null;
 
             PlanLicencia? planCambio = null;
+            var cambiaSesion = false;
             if (entity != null)
             {
                 try
                 {
                     var existente = await _unitOfWork.Repository<Licencia>().Query()
+                        .AsNoTracking()
                         .FirstOrDefaultAsync(l => l.Id == entity.Id);
+                    if (existente != null)
+                    {
+                        // Sólo los campos que revalida ValidarSesionAsync.
+                        cambiaSesion = existente.Activo != entity.Activo
+                            || existente.EsPrueba != entity.EsPrueba
+                            || existente.FechaFinPrueba != entity.FechaFinPrueba;
+                    }
                     if (existente != null
                         && entity.IdPlan.HasValue
                         && entity.IdPlan != existente.IdPlan)
@@ -156,34 +277,43 @@ namespace AgroForm.Business.Services
             }
 
             var result = await base.UpdateAsync(entity);
-            if (!result.Success || planCambio == null || result.Data == null)
+            if (!result.Success)
                 return result;
 
-            try
+            if (planCambio != null && result.Data != null)
             {
-                var licencia = result.Data;
-                licencia.IdPlan = planCambio.Id;
-                licencia.EsPlanGratuito = string.Equals(
-                    planCambio.Codigo, PlanLicencia.CodigoGratuito, StringComparison.OrdinalIgnoreCase);
-                var ahora = TimeHelper.GetArgentinaTime();
-                if (licencia.EsPrueba && !licencia.FechaFinPrueba.HasValue && planCambio.DiasPrueba > 0)
-                    licencia.FechaFinPrueba = ahora.AddDays(planCambio.DiasPrueba);
-                await _unitOfWork.Repository<AuditoriaAdmin>().AddAsync(new AuditoriaAdmin
+                try
                 {
-                    IdLicenciaAfectada = licencia.Id,
-                    Accion = "Plan de licencia cambiado",
-                    Detalle = $"Licencia {licencia.Id} asignada al plan {planCambio.Id} ({planCambio.Codigo}) desde edición de licencia.",
-                    Usuario = string.IsNullOrWhiteSpace(_userContext.UserName) ? "sistema" : _userContext.UserName,
-                    Fecha = ahora
-                });
-                await _unitOfWork.SaveAsync();
-                return result;
+                    var licencia = result.Data;
+                    licencia.IdPlan = planCambio.Id;
+                    licencia.EsPlanGratuito = string.Equals(
+                        planCambio.Codigo, PlanLicencia.CodigoGratuito, StringComparison.OrdinalIgnoreCase);
+                    var ahora = TimeHelper.GetArgentinaTime();
+                    if (licencia.EsPrueba && !licencia.FechaFinPrueba.HasValue && planCambio.DiasPrueba > 0)
+                        licencia.FechaFinPrueba = ahora.AddDays(planCambio.DiasPrueba);
+                    await _unitOfWork.Repository<AuditoriaAdmin>().AddAsync(new AuditoriaAdmin
+                    {
+                        IdLicenciaAfectada = licencia.Id,
+                        Accion = "Plan de licencia cambiado",
+                        Detalle = $"Licencia {licencia.Id} asignada al plan {planCambio.Id} ({planCambio.Codigo}) desde edición de licencia.",
+                        Usuario = string.IsNullOrWhiteSpace(_userContext.UserName) ? "sistema" : _userContext.UserName,
+                        Fecha = ahora
+                    });
+                    await _unitOfWork.SaveAsync();
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Error al aplicar el cambio de plan de la licencia con ID {Id}", entity.Id);
+                    if (cambiaSesion)
+                        await InvalidarLicenciaAsync(entity.Id);
+                    return OperationResult<Licencia>.Failure("No se pudo actualizar el registro.", "DATABASE_ERROR");
+                }
             }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error al aplicar el cambio de plan de la licencia con ID {Id}", entity.Id);
-                return OperationResult<Licencia>.Failure("No se pudo actualizar el registro.", "DATABASE_ERROR");
-            }
+
+            if (cambiaSesion)
+                await InvalidarLicenciaAsync(entity.Id);
+
+            return result;
         }
 
         public override async Task<OperationResult<List<Licencia>>> UpdateRangeAsync(List<Licencia> entityList)
@@ -191,7 +321,45 @@ namespace AgroForm.Business.Services
             using var scope = _userContext.IsSuperAdmin
                 ? _tenantAccessor.BeginSystemScope("actualización de licencias")
                 : null;
-            return await base.UpdateRangeAsync(entityList);
+
+            var cambianSesion = new HashSet<int>();
+            try
+            {
+                var ids = entityList?.Where(l => l != null).Select(l => l.Id).Distinct().ToList() ?? new List<int>();
+                if (ids.Count > 0)
+                {
+                    var existentes = await _unitOfWork.Repository<Licencia>().Query()
+                        .AsNoTracking()
+                        .Where(l => ids.Contains(l.Id))
+                        .ToListAsync();
+                    foreach (var entidad in entityList!)
+                    {
+                        var existente = existentes.FirstOrDefault(l => l.Id == entidad.Id);
+                        if (existente != null
+                            && (existente.Activo != entidad.Activo
+                                || existente.EsPrueba != entidad.EsPrueba
+                                || existente.FechaFinPrueba != entidad.FechaFinPrueba))
+                        {
+                            cambianSesion.Add(entidad.Id);
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                // La comparación previa sólo decide la invalidación; base.UpdateRangeAsync
+                // devuelve el contrato de error habitual.
+                _logger.LogWarning(ex, "No se pudo leer el estado previo de las licencias a actualizar");
+            }
+
+            var result = await base.UpdateRangeAsync(entityList);
+            if (result.Success)
+            {
+                foreach (var idLicencia in cambianSesion)
+                    await InvalidarLicenciaAsync(idLicencia);
+            }
+
+            return result;
         }
 
         public override async Task<OperationResult> DeleteAsync(int id)
@@ -199,6 +367,9 @@ namespace AgroForm.Business.Services
             using var scope = _userContext.IsSuperAdmin
                 ? _tenantAccessor.BeginSystemScope("baja de licencia")
                 : null;
+            // Se invalida antes del borrado porque la baja en cascada elimina
+            // los usuarios y después ya no podrían resolverse sus ids.
+            await InvalidarLicenciaAsync(id);
             return await base.DeleteAsync(id);
         }
 
@@ -207,7 +378,18 @@ namespace AgroForm.Business.Services
             using var scope = _userContext.IsSuperAdmin
                 ? _tenantAccessor.BeginSystemScope("baja de licencias")
                 : null;
+            if (ids != null)
+            {
+                foreach (var id in ids)
+                    await InvalidarLicenciaAsync(id);
+            }
             return await base.DeleteRangeAsync(ids);
+        }
+
+        private async Task InvalidarLicenciaAsync(int idLicencia)
+        {
+            if (_sesionInvalidacion != null)
+                await _sesionInvalidacion.InvalidarLicenciaAsync(idLicencia);
         }
 
         public async Task<OperationResult<Licencia>> CreateLicenseWithAdminAsync(Licencia licencia, string adminName, string adminEmail, string adminPassword)

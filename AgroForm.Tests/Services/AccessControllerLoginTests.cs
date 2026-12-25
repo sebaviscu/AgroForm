@@ -26,9 +26,11 @@ namespace AgroForm.Tests.Services
         private readonly Mock<IUserContext> _mockUserContext;
         private readonly Mock<IWebHostEnvironment> _mockWebHostEnv;
         private readonly IMemoryCache _cache;
+        private readonly AgroForm.Model.Tenancy.TenantScopeAccessor _tenantAccessor = new();
 
         private readonly AccessController _controller;
         private InMemorySession _session = null!;
+        private ClaimsPrincipal? _ultimoPrincipal;
 
         public AccessControllerLoginTests()
         {
@@ -46,7 +48,7 @@ namespace AgroForm.Tests.Services
             _controller = CrearController();
         }
 
-        private AccessController CrearController()
+        private AccessController CrearController(ISuscripcionVigenciaService? suscripcionVigenciaService = null)
         {
             return new AccessController(
                 _mockLogger.Object,
@@ -55,7 +57,9 @@ namespace AgroForm.Tests.Services
                 _mockLicenciaService.Object,
                 _mockUserContext.Object,
                 _mockWebHostEnv.Object,
-                _cache
+                _cache,
+                _tenantAccessor,
+                suscripcionVigenciaService
             );
         }
 
@@ -66,6 +70,7 @@ namespace AgroForm.Tests.Services
             var authServiceMock = new Mock<IAuthenticationService>();
             authServiceMock
                 .Setup(_ => _.SignInAsync(It.IsAny<HttpContext>(), It.IsAny<string>(), It.IsAny<ClaimsPrincipal>(), It.IsAny<AuthenticationProperties>()))
+                .Callback<HttpContext, string, ClaimsPrincipal, AuthenticationProperties>((_, _, principal, _) => _ultimoPrincipal = principal)
                 .Returns(Task.CompletedTask);
 
             services.AddSingleton<IAuthenticationService>(authServiceMock.Object);
@@ -135,6 +140,9 @@ namespace AgroForm.Tests.Services
             var viewResult = Assert.IsType<ViewResult>(result);
             Assert.Equal("Email o contraseña incorrectos.", viewResult.ViewData["Error"]);
             Assert.False(_controller.ControllerContext.HttpContext.Response.Headers.ContainsKey("Clear-Site-Data"));
+            Assert.Null(_tenantAccessor.Current);
+            _mockLicenciaService.Verify(s => s.ObtenerParaLoginAsync(It.IsAny<int>()), Times.Never);
+            _mockCampaniaService.Verify(s => s.GetCurrentByLicencia(It.IsAny<int?>()), Times.Never);
         }
 
         [Fact]
@@ -169,7 +177,7 @@ namespace AgroForm.Tests.Services
             var licenciaInactiva = new Licencia { Id = 1, Activo = false };
 
             _mockUserService.Setup(x => x.GetUserByEmailAsync(email)).ReturnsAsync(user);
-            _mockLicenciaService.Setup(x => x.GetByIdAsync(1)).ReturnsAsync(OperationResult<Licencia>.SuccessResult(licenciaInactiva));
+            _mockLicenciaService.Setup(x => x.ObtenerParaLoginAsync(1)).ReturnsAsync(OperationResult<Licencia>.SuccessResult(licenciaInactiva));
 
             var result = await _controller.Login(email, password, false);
 
@@ -213,7 +221,7 @@ namespace AgroForm.Tests.Services
             var licenciaActiva = new Licencia { Id = 1, Activo = true };
 
             _mockUserService.Setup(x => x.GetUserByEmailAsync(email)).ReturnsAsync(user);
-            _mockLicenciaService.Setup(x => x.GetByIdAsync(1)).ReturnsAsync(OperationResult<Licencia>.SuccessResult(licenciaActiva));
+            _mockLicenciaService.Setup(x => x.ObtenerParaLoginAsync(1)).ReturnsAsync(OperationResult<Licencia>.SuccessResult(licenciaActiva));
             _mockCampaniaService.Setup(x => x.GetCurrentByLicencia(1)).ReturnsAsync(OperationResult<Campania>.Failure("No hay campaña"));
 
             var result = await _controller.Login(email, password, false);
@@ -222,6 +230,206 @@ namespace AgroForm.Tests.Services
             Assert.Equal("Index", redirectResult.ActionName);
             Assert.Equal("Home", redirectResult.ControllerName);
             Assert.False(_controller.ControllerContext.HttpContext.Response.Headers.ContainsKey("Clear-Site-Data"));
+        }
+
+        [Fact]
+        public async Task Login_ConLicenciaActiva_ValidaLicenciaYCampaniaEnScopeDeLaLicenciaYLoCierra()
+        {
+            SetupHttpContextForLogin();
+            var email = "scope@example.com";
+            var user = new Usuario
+            {
+                Id = 1, Email = email, Nombre = "Scope", IdLicencia = 7,
+                SuperAdmin = false, EmailConfirmed = true
+            };
+            var licenciaActiva = new Licencia { Id = 7, Activo = true };
+            int? licenciaEnValidacion = null;
+            int? licenciaEnCampania = null;
+
+            _mockUserService.Setup(x => x.GetUserByEmailAsync(email)).ReturnsAsync(user);
+            _mockLicenciaService
+                .Setup(x => x.ObtenerParaLoginAsync(7))
+                .Callback<int>(_ => licenciaEnValidacion = _tenantAccessor.Current?.IdLicencia)
+                .ReturnsAsync(OperationResult<Licencia>.SuccessResult(licenciaActiva));
+            _mockCampaniaService
+                .Setup(x => x.GetCurrentByLicencia(7))
+                .Callback<int?>(_ => licenciaEnCampania = _tenantAccessor.Current?.IdLicencia)
+                .ReturnsAsync(OperationResult<Campania>.Failure("No hay campaña"));
+
+            var result = await _controller.Login(email, "password123", false);
+
+            Assert.IsType<RedirectToActionResult>(result);
+            Assert.Equal(7, licenciaEnValidacion);
+            Assert.Equal(7, licenciaEnCampania);
+            Assert.Null(_tenantAccessor.Current);
+        }
+
+        [Fact]
+        public async Task Login_LicenciaInactiva_CierraElScopeAlSalirYNoBuscaCampania()
+        {
+            SetupHttpContextForLogin();
+            var email = "inactiva@example.com";
+            var user = new Usuario
+            {
+                Id = 1, Email = email, Nombre = "Licencia Inactiva", IdLicencia = 5,
+                SuperAdmin = false, EmailConfirmed = true
+            };
+            int? licenciaEnValidacion = null;
+
+            _mockUserService.Setup(x => x.GetUserByEmailAsync(email)).ReturnsAsync(user);
+            _mockLicenciaService
+                .Setup(x => x.ObtenerParaLoginAsync(5))
+                .Callback<int>(_ => licenciaEnValidacion = _tenantAccessor.Current?.IdLicencia)
+                .ReturnsAsync(OperationResult<Licencia>.SuccessResult(new Licencia { Id = 5, Activo = false }));
+
+            var result = await _controller.Login(email, "password123", false);
+
+            var viewResult = Assert.IsType<ViewResult>(result);
+            Assert.Equal("Su licencia está deshabilitada. Contacte al administrador.", viewResult.ViewData["Error"]);
+            Assert.Equal(5, licenciaEnValidacion);
+            Assert.Null(_tenantAccessor.Current);
+            _mockCampaniaService.Verify(s => s.GetCurrentByLicencia(It.IsAny<int?>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task Login_PruebaVencida_CierraElScopeAlSalirYNoBuscaCampania()
+        {
+            SetupHttpContextForLogin();
+            var email = "prueba-scope@example.com";
+            var user = new Usuario
+            {
+                Id = 1, Email = email, Nombre = "Prueba", IdLicencia = 5,
+                SuperAdmin = false, EmailConfirmed = true
+            };
+            int? licenciaEnValidacion = null;
+
+            _mockUserService.Setup(x => x.GetUserByEmailAsync(email)).ReturnsAsync(user);
+            _mockLicenciaService
+                .Setup(x => x.ObtenerParaLoginAsync(5))
+                .Callback<int>(_ => licenciaEnValidacion = _tenantAccessor.Current?.IdLicencia)
+                .ReturnsAsync(OperationResult<Licencia>.SuccessResult(new Licencia
+                {
+                    Id = 5,
+                    Activo = true,
+                    EsPrueba = true,
+                    FechaFinPrueba = TimeHelper.GetArgentinaTime().AddDays(-1)
+                }));
+
+            var result = await _controller.Login(email, "password123", false);
+
+            var viewResult = Assert.IsType<ViewResult>(result);
+            Assert.Equal("Su licencia de prueba ha expirado. Contacte al administrador.", viewResult.ViewData["Error"]);
+            Assert.Equal(5, licenciaEnValidacion);
+            Assert.Null(_tenantAccessor.Current);
+            _mockCampaniaService.Verify(s => s.GetCurrentByLicencia(It.IsAny<int?>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task Login_SuscripcionSuspendeLicencia_RechazaYCierraElScope()
+        {
+            SetupHttpContextForLogin();
+            var email = "suspendida@example.com";
+            var user = new Usuario
+            {
+                Id = 1, Email = email, Nombre = "Suspendida", IdLicencia = 5,
+                SuperAdmin = false, EmailConfirmed = true
+            };
+            var vigencia = new Mock<ISuscripcionVigenciaService>();
+            int? licenciaEnVigencia = null;
+            vigencia
+                .Setup(v => v.EvaluarLicenciaAsync(5, It.IsAny<CancellationToken>()))
+                .Callback<int, CancellationToken>((_, _) => licenciaEnVigencia = _tenantAccessor.Current?.IdLicencia)
+                .ReturnsAsync(true);
+
+            _mockUserService.Setup(x => x.GetUserByEmailAsync(email)).ReturnsAsync(user);
+            _mockLicenciaService
+                .Setup(x => x.ObtenerParaLoginAsync(5))
+                .ReturnsAsync(OperationResult<Licencia>.SuccessResult(new Licencia { Id = 5, Activo = false }));
+
+            var controller = CrearController(vigencia.Object);
+            controller.ControllerContext = _controller.ControllerContext;
+            controller.Url = _controller.Url;
+            var result = await controller.Login(email, "password123", false);
+
+            var viewResult = Assert.IsType<ViewResult>(result);
+            Assert.Equal("Su licencia está deshabilitada. Contacte al administrador.", viewResult.ViewData["Error"]);
+            Assert.Equal(5, licenciaEnVigencia);
+            Assert.Null(_tenantAccessor.Current);
+            vigencia.Verify(v => v.EvaluarLicenciaAsync(5, It.IsAny<CancellationToken>()), Times.Once);
+            _mockCampaniaService.Verify(s => s.GetCurrentByLicencia(It.IsAny<int?>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task Login_ExitosoConCampania_EmiteClaimsDeSuLicenciaYCampaniaYReseteaCampaniaActiva()
+        {
+            SetupHttpContextForLogin();
+            var email = "claims@example.com";
+            var user = new Usuario
+            {
+                Id = 3,
+                Email = email,
+                Nombre = "Claims",
+                IdLicencia = 7,
+                Rol = AgroForm.Model.EnumClass.Roles.Operador,
+                SuperAdmin = false,
+                Activo = true,
+                EmailConfirmed = true
+            };
+
+            _mockUserService.Setup(x => x.GetUserByEmailAsync(email)).ReturnsAsync(user);
+            _mockLicenciaService
+                .Setup(x => x.ObtenerParaLoginAsync(7))
+                .ReturnsAsync(OperationResult<Licencia>.SuccessResult(new Licencia { Id = 7, Activo = true }));
+            _mockCampaniaService
+                .Setup(x => x.GetCurrentByLicencia(7))
+                .ReturnsAsync(OperationResult<Campania>.SuccessResult(new Campania { Id = 9, Nombre = "2026/27", IdLicencia = 7 }));
+
+            var result = await _controller.Login(email, "password123", false);
+
+            Assert.IsType<RedirectToActionResult>(result);
+            Assert.NotNull(_ultimoPrincipal);
+            Assert.Equal("3", _ultimoPrincipal!.FindFirst(ClaimTypes.NameIdentifier)?.Value);
+            Assert.Equal("7", _ultimoPrincipal.FindFirst("Licencia")?.Value);
+            Assert.Equal("9", _ultimoPrincipal.FindFirst("Campania")?.Value);
+            Assert.Equal(((int)AgroForm.Model.EnumClass.Roles.Operador).ToString(),
+                _ultimoPrincipal.FindFirst(ClaimTypes.Role)?.Value);
+            _mockUserContext.Verify(u => u.SetCampaniaActiva(null), Times.Once);
+            Assert.Null(_tenantAccessor.Current);
+            var setCookie = _controller.ControllerContext.HttpContext.Response.Headers.SetCookie.ToString();
+            Assert.Contains("rindecampo_offline_identity=7.3.9", setCookie);
+        }
+
+        [Fact]
+        public async Task Login_SinCampania_EmiteClaimDeCampaniaVacia()
+        {
+            SetupHttpContextForLogin();
+            var email = "sincampania@example.com";
+            var user = new Usuario
+            {
+                Id = 3,
+                Email = email,
+                Nombre = "Sin Campaña",
+                IdLicencia = 7,
+                Rol = AgroForm.Model.EnumClass.Roles.Operador,
+                SuperAdmin = false,
+                Activo = true,
+                EmailConfirmed = true
+            };
+
+            _mockUserService.Setup(x => x.GetUserByEmailAsync(email)).ReturnsAsync(user);
+            _mockLicenciaService
+                .Setup(x => x.ObtenerParaLoginAsync(7))
+                .ReturnsAsync(OperationResult<Licencia>.SuccessResult(new Licencia { Id = 7, Activo = true }));
+            _mockCampaniaService
+                .Setup(x => x.GetCurrentByLicencia(7))
+                .ReturnsAsync(OperationResult<Campania>.Failure("No hay campaña", "NOT_FOUND"));
+
+            var result = await _controller.Login(email, "password123", false);
+
+            Assert.IsType<RedirectToActionResult>(result);
+            Assert.NotNull(_ultimoPrincipal);
+            Assert.Equal("7", _ultimoPrincipal!.FindFirst("Licencia")?.Value);
+            Assert.Equal("", _ultimoPrincipal.FindFirst("Campania")?.Value);
         }
 
         [Fact]
@@ -236,7 +444,7 @@ namespace AgroForm.Tests.Services
             var licenciaActiva = new Licencia { Id = 1, Activo = true };
 
             _mockUserService.Setup(x => x.GetUserByEmailAsync(email)).ReturnsAsync(user);
-            _mockLicenciaService.Setup(x => x.GetByIdAsync(1)).ReturnsAsync(OperationResult<Licencia>.SuccessResult(licenciaActiva));
+            _mockLicenciaService.Setup(x => x.ObtenerParaLoginAsync(1)).ReturnsAsync(OperationResult<Licencia>.SuccessResult(licenciaActiva));
             _mockCampaniaService.Setup(x => x.GetCurrentByLicencia(1)).ReturnsAsync(OperationResult<Campania>.Failure("No hay campaña"));
 
             var result = await _controller.Login(email, "password123", false);
@@ -257,7 +465,7 @@ namespace AgroForm.Tests.Services
             var licenciaActiva = new Licencia { Id = 1, Activo = true };
 
             _mockUserService.Setup(x => x.GetUserByEmailAsync(email)).ReturnsAsync(user);
-            _mockLicenciaService.Setup(x => x.GetByIdAsync(1)).ReturnsAsync(OperationResult<Licencia>.SuccessResult(licenciaActiva));
+            _mockLicenciaService.Setup(x => x.ObtenerParaLoginAsync(1)).ReturnsAsync(OperationResult<Licencia>.SuccessResult(licenciaActiva));
             _mockCampaniaService.Setup(x => x.GetCurrentByLicencia(1)).ReturnsAsync(
                 OperationResult<Campania>.SuccessResult(new Campania { Id = 7, Nombre = "2026/27", IdLicencia = 1 }));
 
@@ -282,7 +490,7 @@ namespace AgroForm.Tests.Services
             var licenciaActiva = new Licencia { Id = 1, Activo = true };
 
             _mockUserService.Setup(x => x.GetUserByEmailAsync(email)).ReturnsAsync(user);
-            _mockLicenciaService.Setup(x => x.GetByIdAsync(1)).ReturnsAsync(OperationResult<Licencia>.SuccessResult(licenciaActiva));
+            _mockLicenciaService.Setup(x => x.ObtenerParaLoginAsync(1)).ReturnsAsync(OperationResult<Licencia>.SuccessResult(licenciaActiva));
             _mockCampaniaService.Setup(x => x.GetCurrentByLicencia(1)).ReturnsAsync(OperationResult<Campania>.Failure("No hay campaña"));
 
             var result = await _controller.Login(email, "password123", false);
@@ -375,7 +583,7 @@ namespace AgroForm.Tests.Services
             _mockUserService.Setup(x => x.GetUserByEmailAsync(email)).ReturnsAsync(user);
             _mockUserService.Setup(x => x.ValidateUserAsync(email, "mal")).ReturnsAsync(false);
             _mockUserService.Setup(x => x.ValidateUserAsync(email, "bien")).ReturnsAsync(true);
-            _mockLicenciaService.Setup(x => x.GetByIdAsync(1)).ReturnsAsync(OperationResult<Licencia>.SuccessResult(licencia));
+            _mockLicenciaService.Setup(x => x.ObtenerParaLoginAsync(1)).ReturnsAsync(OperationResult<Licencia>.SuccessResult(licencia));
             _mockCampaniaService.Setup(x => x.GetCurrentByLicencia(1)).ReturnsAsync(OperationResult<Campania>.Failure("Sin campaña"));
 
             await _controller.Login(email, "mal", false);
@@ -440,7 +648,7 @@ namespace AgroForm.Tests.Services
             _mockUserService.Setup(x => x.GetUserByEmailAsync(email)).ReturnsAsync(user);
             _mockUserService.Setup(x => x.ValidateUserAsync(email, "mal")).ReturnsAsync(false);
             _mockUserService.Setup(x => x.ValidateUserAsync(email, "bien")).ReturnsAsync(true);
-            _mockLicenciaService.Setup(x => x.GetByIdAsync(1)).ReturnsAsync(OperationResult<Licencia>.SuccessResult(licencia));
+            _mockLicenciaService.Setup(x => x.ObtenerParaLoginAsync(1)).ReturnsAsync(OperationResult<Licencia>.SuccessResult(licencia));
             _mockCampaniaService.Setup(x => x.GetCurrentByLicencia(1)).ReturnsAsync(OperationResult<Campania>.Failure("Sin campaña"));
 
             // Bloqueo ya vencido y dos intentos viejos que no deben arrastrarse.
@@ -477,7 +685,7 @@ namespace AgroForm.Tests.Services
             };
 
             _mockUserService.Setup(x => x.GetUserByEmailAsync(email)).ReturnsAsync(user);
-            _mockLicenciaService.Setup(x => x.GetByIdAsync(1)).ReturnsAsync(OperationResult<Licencia>.SuccessResult(licencia));
+            _mockLicenciaService.Setup(x => x.ObtenerParaLoginAsync(1)).ReturnsAsync(OperationResult<Licencia>.SuccessResult(licencia));
 
             var result = await _controller.Login(email, "password123", false);
 

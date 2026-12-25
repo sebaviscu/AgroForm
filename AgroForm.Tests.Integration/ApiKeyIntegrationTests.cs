@@ -353,8 +353,8 @@ VALUES (1, N'Intruso', N'CCCCCCCCCCCCCCCC', @Hash, 1);
         Assert.Equal(0, await Permiso("dbo.ApiKeysLicencia", "INSERT"));
         Assert.Equal(0, await Permiso("dbo.ApiKeysLicencia", "UPDATE"));
         Assert.Equal(0, await Permiso("dbo.ApiKeysLicencia", "DELETE"));
-        Assert.Equal(1, await Permiso("dbo.EmailEnviado", "SELECT"));
-        Assert.Equal(1, await Permiso("dbo.EmailEnviado", "INSERT"));
+        Assert.Equal(0, await Permiso("dbo.EmailEnviado", "SELECT"));
+        Assert.Equal(0, await Permiso("dbo.EmailEnviado", "INSERT"));
         Assert.Equal(0, await Permiso("dbo.EmailEnviado", "UPDATE"));
         Assert.Equal(0, await Permiso("dbo.EmailEnviado", "DELETE"));
 
@@ -369,6 +369,11 @@ VALUES (1, N'Intruso', N'CCCCCCCCCCCCCCCC', @Hash, 1);
         // EXECUTE sí sigue habilitado para el SP de labores.
         Assert.Equal(1, await ScalarLongAsync(app,
             "SELECT CAST(ISNULL(HAS_PERMS_BY_NAME(N'dbo', N'SCHEMA', N'EXECUTE'), 0) AS BIGINT);"));
+
+        // VIEW DEFINITION es sólo metadata para verificar TenantPolicy; no
+        // habilita DML ni cambia los permisos de datos verificados arriba.
+        Assert.Equal(1, await ScalarLongAsync(app,
+            "SELECT CAST(ISNULL(HAS_PERMS_BY_NAME(DB_NAME(), N'DATABASE', N'VIEW DEFINITION'), 0) AS BIGINT);"));
     }
 
     // ============================================================

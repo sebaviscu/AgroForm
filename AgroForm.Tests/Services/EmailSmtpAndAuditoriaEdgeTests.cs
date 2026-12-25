@@ -371,7 +371,9 @@ namespace AgroForm.Tests.Services
 
                 var auditoria = new EmailAuditoriaService(
                     unitOfWork.Object,
-                    NullLogger<EmailAuditoriaService>.Instance);
+                    NullLogger<EmailAuditoriaService>.Instance,
+                    Mock.Of<IUserContext>(),
+                    TenantAccessor);
 
                 var mail = new EmailEnviado
                 {
@@ -412,7 +414,9 @@ namespace AgroForm.Tests.Services
 
                 var auditoria = new EmailAuditoriaService(
                     unitOfWork.Object,
-                    NullLogger<EmailAuditoriaService>.Instance);
+                    NullLogger<EmailAuditoriaService>.Instance,
+                    Mock.Of<IUserContext>(),
+                    TenantAccessor);
 
                 await auditoria.RegistrarAsync(email);
             }

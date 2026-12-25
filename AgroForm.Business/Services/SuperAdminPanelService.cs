@@ -23,17 +23,20 @@ namespace AgroForm.Business.Services
         private readonly ILogger<SuperAdminPanelService> _logger;
         private readonly IUserContext _userContext;
         private readonly ITenantScopeAccessor _tenantAccessor;
+        private readonly ISesionInvalidacionService? _sesionInvalidacion;
 
         public SuperAdminPanelService(
             IUnitOfWork unitOfWork,
             ILogger<SuperAdminPanelService> logger,
             IUserContext userContext,
-            ITenantScopeAccessor tenantAccessor)
+            ITenantScopeAccessor tenantAccessor,
+            ISesionInvalidacionService? sesionInvalidacion = null)
         {
             _unitOfWork = unitOfWork;
             _logger = logger;
             _userContext = userContext;
             _tenantAccessor = tenantAccessor;
+            _sesionInvalidacion = sesionInvalidacion;
         }
 
         public async Task<OperationResult<AdminDashboardDto>> ObtenerDashboardAsync()
@@ -609,6 +612,8 @@ namespace AgroForm.Business.Services
                 await AgregarAuditoriaAsync(idLicencia, "Prueba extendida",
                     $"+{dias} días hasta {licencia.FechaFinPrueba:yyyy-MM-dd}", ahora, _userContext.UserName ?? "sistema");
                 await _unitOfWork.SaveAsync();
+                if (_sesionInvalidacion != null)
+                    await _sesionInvalidacion.InvalidarLicenciaAsync(idLicencia);
                 return OperationResult.SuccessResult();
             }
             catch (Exception ex)
@@ -706,6 +711,8 @@ namespace AgroForm.Business.Services
                     ahora,
                     _userContext.UserName ?? "sistema");
                 await _unitOfWork.SaveAsync();
+                if (_sesionInvalidacion != null)
+                    await _sesionInvalidacion.InvalidarLicenciaAsync(idLicencia);
                 return OperationResult.SuccessResult();
             }
             catch (Exception ex)

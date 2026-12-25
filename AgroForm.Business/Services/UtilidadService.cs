@@ -22,6 +22,13 @@ namespace AgroForm.Business.Services
         /// </summary>
         public const string SessionCacheKeyPrefix = "SesionValidada:";
 
+        /// <summary>
+        /// Construye la clave de IMemoryCache usada para revalidar la sesión de
+        /// un usuario, sin duplicar el formato en los llamadores.
+        /// </summary>
+        public static string ObtenerClaveCacheSesion(int idUsuario)
+            => SessionCacheKeyPrefix + idUsuario.ToString(CultureInfo.InvariantCulture);
+
         // La cookie puede llegar a OnValidatePrincipal en cada request. Se
         // revalida contra la base como máximo una vez por minuto por usuario:
         // el resto de los requests usan la foto cacheada (usuario, rol,
@@ -126,32 +133,34 @@ namespace AgroForm.Business.Services
 
             try
             {
-                var cacheKey = SessionCacheKeyPrefix + idUsuario.ToString(CultureInfo.InvariantCulture);
+                var cacheKey = ObtenerClaveCacheSesion(idUsuario);
 
                 var datos = await cache.GetOrCreateAsync<DatosSesionUsuario?>(cacheKey, async entry =>
                 {
                     entry.AbsoluteExpirationRelativeToNow = SessionCacheDuration;
 
                     // OnValidatePrincipal corre antes de que el request abra el
-                    // scope del tenant: la consulta necesita un scope de
-                    // sistema explícito y acotado a esta validación.
-                    using var _ = tenantAccessor.BeginSystemScope("revalidación de sesión");
-
-                    var usuarioResult = await usuarioService.GetByIdAsync(idUsuario);
-                    if (!usuarioResult.Success)
+                    // scope del tenant: la consulta del usuario necesita un scope
+                    // de sistema explícito y acotado a esta validación.
+                    Usuario? usuario;
+                    using (tenantAccessor.BeginSystemScope("revalidación de sesión"))
                     {
-                        logger.LogWarning(
-                            "Sesión rechazada: no se pudo leer el usuario {IdUsuario} ({ErrorCode})",
-                            idUsuario,
-                            usuarioResult.ErrorCode);
-                        return null;
-                    }
+                        var usuarioResult = await usuarioService.GetByIdAsync(idUsuario);
+                        if (!usuarioResult.Success)
+                        {
+                            logger.LogWarning(
+                                "Sesión rechazada: no se pudo leer el usuario {IdUsuario} ({ErrorCode})",
+                                idUsuario,
+                                usuarioResult.ErrorCode);
+                            return null;
+                        }
 
-                    var usuario = usuarioResult.Data;
-                    if (usuario is null)
-                    {
-                        logger.LogWarning("Sesión rechazada: el usuario {IdUsuario} no existe", idUsuario);
-                        return null;
+                        usuario = usuarioResult.Data;
+                        if (usuario is null)
+                        {
+                            logger.LogWarning("Sesión rechazada: el usuario {IdUsuario} no existe", idUsuario);
+                            return null;
+                        }
                     }
 
                     if (!usuario.Activo)
@@ -169,7 +178,20 @@ namespace AgroForm.Business.Services
                     if (suscripcionVigenciaService != null)
                         await suscripcionVigenciaService.EvaluarLicenciaAsync(usuario.IdLicencia.Value);
 
-                    var licenciaResult = await licenciaService.GetByIdAsync(usuario.IdLicencia.Value);
+                    // Lectura de la licencia propia con un scope explícito de esa
+                    // licencia (la RLS de Licencias sólo permite la fila propia o
+                    // el scope de sistema). Se evita GetByIdAsync porque acá no
+                    // hay claims de IUserContext todavía.
+                    OperationResult<Licencia> licenciaResult;
+                    using (tenantAccessor.BeginScope(new TenantScope(
+                        usuario.IdLicencia.Value,
+                        null,
+                        usuario.Id,
+                        usuario.Nombre ?? string.Empty,
+                        esSuperAdmin: false)))
+                    {
+                        licenciaResult = await licenciaService.ObtenerParaLoginAsync(usuario.IdLicencia.Value);
+                    }
                     var licencia = licenciaResult.Success ? licenciaResult.Data : null;
 
                     return new DatosSesionUsuario(

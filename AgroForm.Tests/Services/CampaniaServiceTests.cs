@@ -271,6 +271,38 @@ namespace AgroForm.Tests.Services
         }
 
         [Fact]
+        public async Task UpdateAsync_DeOtraLicencia_DevuelveNotFoundYNoModifica()
+        {
+            await AddTestDataAsync(new Campania
+            {
+                Id = 1,
+                Nombre = "Campaña Ajena",
+                EstadosCampania = EnumClass.EstadosCamapaña.Planificada,
+                FechaInicio = TimeHelper.GetArgentinaTime(),
+                IdLicencia = 2,
+                RegistrationUser = "otro"
+            });
+
+            var payload = new Campania
+            {
+                Id = 1,
+                Nombre = "Campaña Hackeada",
+                EstadosCampania = EnumClass.EstadosCamapaña.EnCurso,
+                FechaInicio = TimeHelper.GetArgentinaTime(),
+                IdLicencia = 1
+            };
+
+            var result = await _campaniaService.UpdateAsync(payload);
+
+            Assert.False(result.Success);
+            Assert.Equal("NOT_FOUND", result.ErrorCode);
+            var guardada = await DbContext.Campanias.IgnoreQueryFilters().AsNoTracking().SingleAsync(c => c.Id == 1);
+            Assert.Equal("Campaña Ajena", guardada.Nombre);
+            Assert.Equal(EnumClass.EstadosCamapaña.Planificada, guardada.EstadosCampania);
+            Assert.Equal(2, guardada.IdLicencia);
+        }
+
+        [Fact]
         public async Task DeleteAsync_DebeEliminarSoloDeLicenciaActual()
         {
             // Arrange
@@ -329,6 +361,7 @@ namespace AgroForm.Tests.Services
             // Assert - DeleteAsync ahora valida licencia, por lo que no debe encontrar un registro de otra licencia
             Assert.False(result.Success);
             Assert.Equal("NOT_FOUND", result.ErrorCode);
+            Assert.NotNull(await DbContext.Campanias.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(c => c.Id == 1));
         }
 
         [Fact]
@@ -619,6 +652,26 @@ namespace AgroForm.Tests.Services
         }
 
         [Fact]
+        public async Task IniciarCampania_DebeRechazar_CuandoEsDeOtraLicencia()
+        {
+            await AddTestDataAsync(new Campania
+            {
+                Id = 1,
+                Nombre = "Campaña Ajena",
+                EstadosCampania = EnumClass.EstadosCamapaña.Planificada,
+                FechaInicio = TimeHelper.GetArgentinaTime(),
+                IdLicencia = 2
+            });
+
+            var result = await _campaniaService.IniciarCampania(1);
+
+            Assert.False(result.Success);
+            Assert.Equal("NOT_FOUND", result.ErrorCode);
+            var guardada = await DbContext.Campanias.IgnoreQueryFilters().AsNoTracking().SingleAsync(c => c.Id == 1);
+            Assert.Equal(EnumClass.EstadosCamapaña.Planificada, guardada.EstadosCampania);
+        }
+
+        [Fact]
         public async Task IniciarCampania_DebeRechazar_CuandoRecursoEnConflicto()
         {
             // Arrange
@@ -786,6 +839,148 @@ namespace AgroForm.Tests.Services
             Assert.Equal("BAD_REQUEST", result.ErrorCode);
         }
 
+        [Fact]
+        public async Task GetCurrentByLicencia_ScopeDeLicencia1PidiendoLicencia2_DevuelveNotFoundSinDatos()
+        {
+            // Arrange
+            await AddTestDataAsync(new Campania
+            {
+                Id = 2,
+                Nombre = "Campaña Licencia 2",
+                EstadosCampania = EnumClass.EstadosCamapaña.EnCurso,
+                FechaInicio = TimeHelper.GetArgentinaTime(),
+                IdLicencia = 2,
+                RegistrationDate = TimeHelper.GetArgentinaTime(),
+                RegistrationUser = "otro"
+            });
+
+            // Act (el scope por defecto del test es licencia 1)
+            var result = await _campaniaService.GetCurrentByLicencia(2);
+
+            // Assert
+            Assert.False(result.Success);
+            Assert.Equal("NOT_FOUND", result.ErrorCode);
+            Assert.Null(result.Data);
+        }
+
+        [Fact]
+        public async Task GetCurrentByLicencia_SinScopeActivo_DevuelveNotFound()
+        {
+            // Arrange
+            await AddTestDataAsync(new Campania
+            {
+                Id = 1,
+                Nombre = "Campaña Licencia 1",
+                EstadosCampania = EnumClass.EstadosCamapaña.EnCurso,
+                FechaInicio = TimeHelper.GetArgentinaTime(),
+                IdLicencia = 1,
+                RegistrationDate = TimeHelper.GetArgentinaTime(),
+                RegistrationUser = TestUserAuth.UserName
+            });
+            TenantAccessor.Default = null;
+
+            try
+            {
+                // Act
+                var result = await _campaniaService.GetCurrentByLicencia(1);
+
+                // Assert
+                Assert.False(result.Success);
+                Assert.Equal("NOT_FOUND", result.ErrorCode);
+                Assert.Null(result.Data);
+            }
+            finally
+            {
+                TenantAccessor.Default = new TenantScope(1, 1, 1, "testuser", esSuperAdmin: false);
+            }
+        }
+
+        [Fact]
+        public async Task GetCurrentByLicencia_EnSystemScope_DevuelveNotFound()
+        {
+            // Arrange
+            await AddTestDataAsync(new Campania
+            {
+                Id = 1,
+                Nombre = "Campaña Licencia 1",
+                EstadosCampania = EnumClass.EstadosCamapaña.EnCurso,
+                FechaInicio = TimeHelper.GetArgentinaTime(),
+                IdLicencia = 1,
+                RegistrationDate = TimeHelper.GetArgentinaTime(),
+                RegistrationUser = TestUserAuth.UserName
+            });
+
+            // Act
+            OperationResult<Campania> result;
+            using (TenantAccessor.BeginSystemScope("test campaña en curso"))
+            {
+                result = await _campaniaService.GetCurrentByLicencia(1);
+            }
+
+            // Assert
+            Assert.False(result.Success);
+            Assert.Equal("NOT_FOUND", result.ErrorCode);
+            Assert.Null(result.Data);
+        }
+
+        [Fact]
+        public async Task GetCurrentByLicencia_SuperAdminConScopeDeLicenciaSimulada_DevuelveCampaniaDeEsaLicencia()
+        {
+            // Arrange
+            await AddTestDataAsync(new Campania
+            {
+                Id = 2,
+                Nombre = "Campaña Licencia 2",
+                EstadosCampania = EnumClass.EstadosCamapaña.EnCurso,
+                FechaInicio = TimeHelper.GetArgentinaTime(),
+                IdLicencia = 2,
+                RegistrationDate = TimeHelper.GetArgentinaTime(),
+                RegistrationUser = "otro"
+            });
+
+            // Act
+            OperationResult<Campania> result;
+            using (TenantAccessor.BeginScope(new TenantScope(2, null, 1, "super", esSuperAdmin: true)))
+            {
+                result = await _campaniaService.GetCurrentByLicencia(2);
+            }
+
+            // Assert
+            Assert.True(result.Success);
+            Assert.NotNull(result.Data);
+            Assert.Equal(2, result.Data.Id);
+            Assert.Equal(2, result.Data.IdLicencia);
+        }
+
+        [Fact]
+        public async Task GetCurrentByLicencia_ConScopeDeLogin_DevuelveCampaniaPropia()
+        {
+            // Arrange
+            await AddTestDataAsync(new Campania
+            {
+                Id = 1,
+                Nombre = "Campaña Licencia 1",
+                EstadosCampania = EnumClass.EstadosCamapaña.EnCurso,
+                FechaInicio = TimeHelper.GetArgentinaTime(),
+                IdLicencia = 1,
+                RegistrationDate = TimeHelper.GetArgentinaTime(),
+                RegistrationUser = TestUserAuth.UserName
+            });
+
+            // Act
+            OperationResult<Campania> result;
+            using (TenantAccessor.BeginScope(new TenantScope(1, null, 1, "login", esSuperAdmin: false)))
+            {
+                result = await _campaniaService.GetCurrentByLicencia(1);
+            }
+
+            // Assert
+            Assert.True(result.Success);
+            Assert.NotNull(result.Data);
+            Assert.Equal(1, result.Data.Id);
+            Assert.Equal(1, result.Data.IdLicencia);
+        }
+
         // --- Tests para FinalizarCampaña ---
 
         [Fact]
@@ -827,6 +1022,61 @@ namespace AgroForm.Tests.Services
             // Assert
             Assert.False(result.Success);
             Assert.Equal("NOT_FOUND", result.ErrorCode);
+        }
+
+        [Fact]
+        public async Task FinalizarCampania_DebeRechazar_CuandoEsDeOtraLicencia()
+        {
+            await AddTestDataAsync(new Campania
+            {
+                Id = 1,
+                Nombre = "Campaña Ajena en Curso",
+                EstadosCampania = EnumClass.EstadosCamapaña.EnCurso,
+                FechaInicio = TimeHelper.GetArgentinaTime(),
+                IdLicencia = 2
+            });
+
+            var result = await _campaniaService.FinalizarCampaña(1);
+
+            Assert.False(result.Success);
+            Assert.Equal("NOT_FOUND", result.ErrorCode);
+            var guardada = await DbContext.Campanias.IgnoreQueryFilters().AsNoTracking().SingleAsync(c => c.Id == 1);
+            Assert.Equal(EnumClass.EstadosCamapaña.EnCurso, guardada.EstadosCampania);
+            Assert.Null(guardada.FechaFin);
+        }
+
+        [Fact]
+        public async Task ActualizarConLotes_CampaniaDeOtraLicencia_DevuelveNotFoundYNoCreaLotes()
+        {
+            await AddTestDataAsync(new Campania
+            {
+                Id = 1,
+                Nombre = "Campaña Ajena",
+                EstadosCampania = EnumClass.EstadosCamapaña.Planificada,
+                FechaInicio = TimeHelper.GetArgentinaTime(),
+                IdLicencia = 2
+            });
+
+            var payload = new Campania
+            {
+                Id = 1,
+                Nombre = "Campaña Hackeada",
+                FechaInicio = TimeHelper.GetArgentinaTime()
+            };
+            var lote = new Lote
+            {
+                Nombre = "Lote Inyectado",
+                IdCampo = 1,
+                IdCampania = 1
+            };
+
+            var result = await _campaniaService.ActualizarConLotesAsync(1, payload, new[] { lote });
+
+            Assert.False(result.Success);
+            Assert.Equal("NOT_FOUND", result.ErrorCode);
+            Assert.Equal(0, await DbContext.Lotes.IgnoreQueryFilters().CountAsync(l => l.IdCampania == 1));
+            var guardada = await DbContext.Campanias.IgnoreQueryFilters().AsNoTracking().SingleAsync(c => c.Id == 1);
+            Assert.Equal("Campaña Ajena", guardada.Nombre);
         }
 
         // ============================================================

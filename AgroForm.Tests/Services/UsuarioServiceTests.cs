@@ -282,6 +282,41 @@ namespace AgroForm.Tests.Services
         }
 
         [Fact]
+        public async Task UpdateAsync_DeOtraLicencia_DevuelveNotFoundYNoModifica()
+        {
+            await AddTestDataAsync(new Usuario
+            {
+                Id = 1,
+                Nombre = "Usuario Ajeno",
+                Email = "ajeno@ejemplo.com",
+                Activo = true,
+                IdLicencia = 2,
+                Rol = AgroForm.Model.EnumClass.Roles.Operador,
+                PasswordHash = "hash"
+            });
+
+            var payload = new Usuario
+            {
+                Id = 1,
+                Nombre = "Usuario Hackeado",
+                Email = "ajeno@ejemplo.com",
+                Activo = false,
+                IdLicencia = 1,
+                Rol = AgroForm.Model.EnumClass.Roles.Operador
+            };
+
+            var result = await _usuarioService.UpdateAsync(payload);
+
+            Assert.False(result.Success);
+            Assert.Equal("NOT_FOUND", result.ErrorCode);
+            var guardado = await DbContext.Usuarios.IgnoreQueryFilters().AsNoTracking().SingleAsync(u => u.Id == 1);
+            Assert.Equal("Usuario Ajeno", guardado.Nombre);
+            Assert.True(guardado.Activo);
+            Assert.Equal(2, guardado.IdLicencia);
+            Assert.Equal("ajeno@ejemplo.com", guardado.Email);
+        }
+
+        [Fact]
         public async Task DeleteAsync_DebeEliminarSoloDeLicenciaActual()
         {
             // Arrange
@@ -340,6 +375,7 @@ namespace AgroForm.Tests.Services
             // Assert
             Assert.False(result.Success);
             Assert.Equal("NOT_FOUND", result.ErrorCode);
+            Assert.NotNull(await DbContext.Usuarios.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(u => u.Id == 1));
         }
 
         [Fact]
@@ -552,6 +588,105 @@ namespace AgroForm.Tests.Services
 
             Assert.False(result.Success);
             Assert.Equal("FORBIDDEN", result.ErrorCode);
+        }
+
+        [Fact]
+        public async Task UpdateAsync_BanderaSuperAdminDelPayload_NoSeCopia()
+        {
+            await AddTestDataAsync(new Usuario
+            {
+                Id = 1,
+                Nombre = "Operador",
+                Email = "operador@ejemplo.com",
+                Activo = true,
+                IdLicencia = 1,
+                Rol = AgroForm.Model.EnumClass.Roles.Operador,
+                PasswordHash = "hash"
+            });
+
+            var payload = new Usuario
+            {
+                Id = 1,
+                Nombre = "Operador Editado",
+                Email = "operador@ejemplo.com",
+                Activo = true,
+                Rol = AgroForm.Model.EnumClass.Roles.Operador,
+                SuperAdmin = true
+            };
+
+            var result = await _usuarioService.UpdateAsync(payload);
+
+            Assert.True(result.Success, result.ErrorMessage);
+            var guardado = await DbContext.Usuarios.AsNoTracking().SingleAsync(u => u.Id == 1);
+            Assert.Equal("Operador Editado", guardado.Nombre);
+            Assert.False(guardado.SuperAdmin);
+            Assert.Equal(AgroForm.Model.EnumClass.Roles.Operador, guardado.Rol);
+        }
+
+        [Fact]
+        public async Task UpdateRangeAsync_NoPermiteAsignarSuperAdminYNoModifica()
+        {
+            await AddTestDataAsync(new Usuario
+            {
+                Id = 1,
+                Nombre = "Operador",
+                Email = "operador@ejemplo.com",
+                Activo = true,
+                IdLicencia = 1,
+                Rol = AgroForm.Model.EnumClass.Roles.Operador,
+                PasswordHash = "hash"
+            });
+
+            var result = await _usuarioService.UpdateRangeAsync(new List<Usuario>
+            {
+                new()
+                {
+                    Id = 1,
+                    Nombre = "Operador",
+                    Email = "operador@ejemplo.com",
+                    Activo = true,
+                    Rol = AgroForm.Model.EnumClass.Roles.SuperAdmin
+                }
+            });
+
+            Assert.False(result.Success);
+            Assert.Equal("FORBIDDEN", result.ErrorCode);
+            var guardado = await DbContext.Usuarios.AsNoTracking().SingleAsync(u => u.Id == 1);
+            Assert.Equal(AgroForm.Model.EnumClass.Roles.Operador, guardado.Rol);
+        }
+
+        [Fact]
+        public async Task UpdateRangeAsync_DeOtraLicencia_DevuelveNotFoundYNoModifica()
+        {
+            await AddTestDataAsync(new Usuario
+            {
+                Id = 1,
+                Nombre = "Usuario Ajeno",
+                Email = "ajeno@ejemplo.com",
+                Activo = true,
+                IdLicencia = 2,
+                Rol = AgroForm.Model.EnumClass.Roles.Operador,
+                PasswordHash = "hash"
+            });
+
+            var result = await _usuarioService.UpdateRangeAsync(new List<Usuario>
+            {
+                new()
+                {
+                    Id = 1,
+                    Nombre = "Hackeado",
+                    Email = "ajeno@ejemplo.com",
+                    Activo = false,
+                    Rol = AgroForm.Model.EnumClass.Roles.Operador
+                }
+            });
+
+            Assert.False(result.Success);
+            Assert.Equal("NOT_FOUND", result.ErrorCode);
+            var guardado = await DbContext.Usuarios.IgnoreQueryFilters().AsNoTracking().SingleAsync(u => u.Id == 1);
+            Assert.Equal("Usuario Ajeno", guardado.Nombre);
+            Assert.True(guardado.Activo);
+            Assert.Equal(2, guardado.IdLicencia);
         }
 
         [Fact]
@@ -920,6 +1055,78 @@ namespace AgroForm.Tests.Services
             Assert.Equal("Actualizado", guardado.Nombre);
             Assert.False(guardado.Activo);
             Assert.Equal(1, guardado.IdLicencia);
+        }
+
+        [Fact]
+        public async Task UpdateRangeAsync_NormalizaEmailAntesDePersistir()
+        {
+            await AddTestDataAsync(new Usuario
+            {
+                Id = 1,
+                Nombre = "Original",
+                Email = "original@ejemplo.com",
+                Activo = true,
+                IdLicencia = 1,
+                Rol = AgroForm.Model.EnumClass.Roles.Administrador,
+                PasswordHash = "hash"
+            });
+
+            var result = await _usuarioService.UpdateRangeAsync(new List<Usuario>
+            {
+                new()
+                {
+                    Id = 1,
+                    Nombre = "Original",
+                    Email = "  NUEVO@Ejemplo.COM  ",
+                    Activo = true,
+                    Rol = AgroForm.Model.EnumClass.Roles.Administrador
+                }
+            });
+
+            Assert.True(result.Success, result.ErrorMessage);
+            var guardado = await DbContext.Usuarios.AsNoTracking().SingleAsync(u => u.Id == 1);
+            Assert.Equal("nuevo@ejemplo.com", guardado.Email);
+        }
+
+        [Fact]
+        public async Task UpdateRangeAsync_EmailDuplicado_DevuelveFalloYNoModifica()
+        {
+            await AddTestDataAsync(new Usuario
+            {
+                Id = 1,
+                Nombre = "Uno",
+                Email = "uno@ejemplo.com",
+                Activo = true,
+                IdLicencia = 1,
+                Rol = AgroForm.Model.EnumClass.Roles.Administrador,
+                PasswordHash = "hash"
+            });
+            await AddTestDataAsync(new Usuario
+            {
+                Id = 2,
+                Nombre = "Dos",
+                Email = "dos@ejemplo.com",
+                Activo = true,
+                IdLicencia = 1,
+                Rol = AgroForm.Model.EnumClass.Roles.Operador,
+                PasswordHash = "hash"
+            });
+
+            var result = await _usuarioService.UpdateRangeAsync(new List<Usuario>
+            {
+                new()
+                {
+                    Id = 1,
+                    Nombre = "Uno",
+                    Email = "DOS@ejemplo.com",
+                    Activo = true,
+                    Rol = AgroForm.Model.EnumClass.Roles.Administrador
+                }
+            });
+
+            Assert.False(result.Success);
+            var guardado = await DbContext.Usuarios.AsNoTracking().SingleAsync(u => u.Id == 1);
+            Assert.Equal("uno@ejemplo.com", guardado.Email);
         }
     }
 }

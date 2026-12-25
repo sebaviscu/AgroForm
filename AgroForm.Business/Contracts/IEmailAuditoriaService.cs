@@ -13,10 +13,16 @@ namespace AgroForm.Business.Contracts
         /// </summary>
         Task RegistrarAsync(EmailEnviado email, CancellationToken ct = default);
 
-        /// <summary>Lista los mails para el visor, sin el cuerpo HTML. Orden descendente por fecha.</summary>
+        /// <summary>
+        /// Lista los mails para el visor, sin el cuerpo HTML. Orden descendente por fecha.
+        /// Sólo SuperAdmin: un usuario sin ese rol recibe una lista vacía sin consultar la base.
+        /// </summary>
         Task<IReadOnlyList<EmailEnviadoResumen>> ListarAsync(EmailEnviadoFiltro filtro, CancellationToken ct = default);
 
-        /// <summary>Devuelve un mail completo (incluye CuerpoHtml) para la vista previa.</summary>
+        /// <summary>
+        /// Devuelve un mail completo (incluye CuerpoHtml) para la vista previa.
+        /// Sólo SuperAdmin: un usuario sin ese rol recibe null sin consultar la base.
+        /// </summary>
         Task<EmailEnviado?> ObtenerAsync(long id, CancellationToken ct = default);
     }
 }

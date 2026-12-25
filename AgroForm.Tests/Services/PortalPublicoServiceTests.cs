@@ -233,6 +233,47 @@ namespace AgroForm.Tests.Services
         }
 
         [Fact]
+        public async Task Crear_NoAceptaCampoDeOtraLicencia()
+        {
+            await SembrarBaseAsync();
+
+            var result = await CrearServicio().CrearAsync(1, 3, null);
+
+            Assert.False(result.Success);
+            Assert.Equal("VALIDATION_ERROR", result.ErrorCode);
+            Assert.Contains("campo", result.ErrorMessage);
+        }
+
+        [Fact]
+        public async Task ListarYRevocar_EnlacesDeOtraLicencia_NoSeExponenNiSeModifican()
+        {
+            await SembrarBaseAsync();
+            await SembrarEnlaceAsync(1, 1, "propio");
+            await SembrarEnlaceAsync(2, 3, "ajeno");
+            var service = CrearServicio();
+
+            var listado = await service.ListarAsync();
+            Assert.True(listado.Success);
+            var propio = Assert.Single(listado.Data!);
+            Assert.Equal(1, propio.IdCampania);
+
+            var ajeno = await DbContext.Set<EnlacePortalPublico>()
+                .IgnoreQueryFilters()
+                .AsNoTracking()
+                .SingleAsync(e => e.IdCampania == 3);
+
+            var revocar = await service.RevocarAsync(ajeno.Id);
+            Assert.False(revocar.Success);
+            Assert.Equal("NOT_FOUND", revocar.ErrorCode);
+            var sigue = await DbContext.Set<EnlacePortalPublico>()
+                .IgnoreQueryFilters()
+                .AsNoTracking()
+                .SingleAsync(e => e.Id == ajeno.Id);
+            Assert.False(sigue.Revocado);
+            Assert.Null(sigue.FechaRevocacion);
+        }
+
+        [Fact]
         public async Task ObtenerPublico_TokenInvalidoExpiradoRevocadoOCampaniaInexistente_DevuelveNotFoundGenerico()
         {
             await SembrarBaseAsync();

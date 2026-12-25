@@ -80,6 +80,11 @@ public class Program
                 .MinimumLevel.Override(
                     "AgroForm.Business.Services.ApiKeyService",
                     Serilog.Events.LogEventLevel.Information)
+                // Auditoría de invocaciones de /api/automation/*: sólo idLicencia,
+                // nunca Automation:ApiKey ni el payload.
+                .MinimumLevel.Override(
+                    "AgroForm.Web.Controllers.AutomationController",
+                    Serilog.Events.LogEventLevel.Information)
                 .Enrich.FromLogContext()
                 .Filter.ByExcluding(logEvent =>
                     logEvent.Exception is UnauthorizedAccessException)
@@ -285,8 +290,16 @@ public class Program
                 options.AddInterceptors(sp.GetRequiredService<TenantSessionContextInterceptor>());
             });
 
+            builder.Services.AddSingleton<ISqlTenantIsolationProbe, SqlClientTenantIsolationProbe>();
+            builder.Services.AddSingleton<SqlTenantIsolationGuard>();
+
+            // DefaultHealthCheckService ejecuta los checks registrados en
+            // paralelo: /health queda acotado por el timeout de ~5 s del probe
+            // más lento (cada uno tiene su OverallTimeoutSeconds = 5), no por
+            // la suma de ambos.
             builder.Services.AddHealthChecks()
-                .AddCheck<SqlConnectivityHealthCheck>("sql");
+                .AddCheck<SqlConnectivityHealthCheck>("sql")
+                .AddCheck<SqlTenantSecurityHealthCheck>("sql-tenant-isolation");
 
             builder.Services.AddRateLimiter(options =>
             {
@@ -488,6 +501,18 @@ public class Program
             });
 
             var app = builder.Build();
+
+            // Guardia runtime fail-closed de aislamiento SQL/RLS: valida antes
+            // de exponer la aplicación que el login de app no evade RLS y que
+            // TenantPolicy está habilitada. En Production/Staging aborta el
+            // arranque si falla; el bypass explícito sólo aplica a
+            // Development/Testing.
+            SqlTenantIsolationStartupPolicy.ValidarAsync(
+                builder.Configuration,
+                app.Environment,
+                app.Services.GetRequiredService<SqlTenantIsolationGuard>(),
+                app.Services.GetRequiredService<ILogger<Program>>())
+                .GetAwaiter().GetResult();
 
             // 0. Debe ir antes de HttpsRedirection, del rate limiter y de
             // cualquier lectura de RemoteIpAddress: reemplaza la IP/esquema

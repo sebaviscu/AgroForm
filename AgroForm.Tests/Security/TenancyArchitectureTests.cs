@@ -297,9 +297,11 @@ namespace AgroForm.Tests.Security
         public void Produccion_NoUsaIgnoreQueryFilters()
         {
             var raiz = Path.GetDirectoryName(BuscarArchivo("AgroForm.sln"))!;
-            var archivos = new[] { "AgroForm.Business", "AgroForm.Data" }
+            var archivos = new[] { "AgroForm.Business", "AgroForm.Data", "AgroForm.Web" }
                 .SelectMany(carpeta => Directory.GetFiles(
-                    Path.Combine(raiz, carpeta), "*.cs", SearchOption.AllDirectories));
+                    Path.Combine(raiz, carpeta), "*.cs", SearchOption.AllDirectories))
+                .Where(a => !a.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase)
+                         && !a.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase));
 
             var infractores = archivos
                 .Where(a => File.ReadAllText(a).Contains("IgnoreQueryFilters", StringComparison.Ordinal))

@@ -12,6 +12,7 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
 using static AgroForm.Model.EnumClass;
 
 namespace AgroForm.Tests.Integration;
@@ -44,7 +45,7 @@ public sealed class RegistroFlujoIntegrationTests
         ITenantScopeAccessor accessor,
         IConfiguration configuration)
     {
-        var auditoria = new EmailAuditoriaService(unitOfWork, NullLogger<EmailAuditoriaService>.Instance);
+        var auditoria = new EmailAuditoriaService(unitOfWork, NullLogger<EmailAuditoriaService>.Instance, Mock.Of<IUserContext>(), accessor);
         var emailService = new EmailService(configuration, NullLogger<EmailService>.Instance, auditoria);
         return new RegistroService(
             unitOfWork,

@@ -30,18 +30,21 @@ namespace AgroForm.Business.Services
         private readonly PasswordHasher<Usuario> _passwordHasher;
         private readonly ITenantScopeAccessor _tenantAccessor;
         private readonly IPlanLicenciaService _planLicenciaService;
+        private readonly ISesionInvalidacionService? _sesionInvalidacion;
 
         public UsuarioService(
             IUnitOfWork unitOfWork,
             ILogger<ServiceBase<Usuario>> logger,
             IUserContext userContext,
             ITenantScopeAccessor tenantAccessor,
-            IPlanLicenciaService planLicenciaService)
+            IPlanLicenciaService planLicenciaService,
+            ISesionInvalidacionService? sesionInvalidacion = null)
             : base(unitOfWork, logger, userContext)
         {
             _passwordHasher = new PasswordHasher<Usuario>();
             _tenantAccessor = tenantAccessor;
             _planLicenciaService = planLicenciaService;
+            _sesionInvalidacion = sesionInvalidacion;
         }
 
         public override async Task<OperationResult<Usuario>> CreateAsync(Usuario entity)
@@ -158,7 +161,137 @@ namespace AgroForm.Business.Services
                 return OperationResult<Usuario>.Failure("El email ingresado ya existe");
             }
 
-            return await base.UpdateAsync(entity);
+            // La invalidación de sesión sólo aplica a campos mutables que
+            // afectan la autorización/validez de la cookie (rol, activo, email).
+            // IdLicencia y EmailConfirmed son [NonUpdatable] y UpdateAsync no
+            // los copia; sus cambios pasan por flujos dedicados.
+            var cambiaAutorizacion = false;
+            try
+            {
+                var existente = await _repository.Query()
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(u => u.Id == entity.Id);
+                if (existente != null)
+                {
+                    cambiaAutorizacion = existente.Rol != entity.Rol
+                        || existente.Activo != entity.Activo
+                        || !string.Equals(existente.Email, entity.Email, StringComparison.OrdinalIgnoreCase);
+                }
+            }
+            catch (Exception ex)
+            {
+                // La lectura previa es sólo para decidir la invalidación; el
+                // resultado de la operación lo reporta base.UpdateAsync.
+                _logger.LogWarning(ex, "No se pudo leer el estado previo del usuario {Id}", entity.Id);
+            }
+
+            var result = await base.UpdateAsync(entity);
+            if (result.Success && cambiaAutorizacion)
+                _sesionInvalidacion?.InvalidarUsuario(entity.Id);
+
+            return result;
+        }
+
+        public override async Task<OperationResult> DeleteAsync(int id)
+        {
+            var result = await base.DeleteAsync(id);
+            if (result.Success)
+                _sesionInvalidacion?.InvalidarUsuario(id);
+            return result;
+        }
+
+        public override async Task<OperationResult> DeleteRangeAsync(List<int> ids)
+        {
+            var result = await base.DeleteRangeAsync(ids);
+            if (result.Success && ids != null)
+            {
+                foreach (var id in ids.Distinct())
+                    _sesionInvalidacion?.InvalidarUsuario(id);
+            }
+            return result;
+        }
+
+        public override async Task<OperationResult<List<Usuario>>> UpdateRangeAsync(List<Usuario> entityList)
+        {
+            if (entityList == null)
+                return await base.UpdateRangeAsync(entityList);
+
+            // UpdateAsync bloquea la escalada a SuperAdmin para usuarios de
+            // licencia; el rango debe aplicar la misma regla antes de copiar
+            // propiedades mutables.
+            if (!_userContext.IsSuperAdmin
+                && entityList.Any(u => u != null && (u.Rol == Roles.SuperAdmin || u.SuperAdmin)))
+            {
+                return OperationResult<List<Usuario>>.Failure(
+                    "No tiene permisos para asignar el rol SuperAdmin.",
+                    "FORBIDDEN");
+            }
+
+            // Paridad con UpdateAsync: normalizar el email antes de comparar y
+            // de persistir, y rechazar duplicados dentro del rango o contra la base.
+            var entidades = entityList.Where(u => u != null).ToList();
+            foreach (var entidad in entidades)
+                entidad.Email = NormalizarEmail(entidad.Email);
+
+            var emailsNoVacios = entidades
+                .Select(u => u.Email)
+                .Where(e => !string.IsNullOrWhiteSpace(e))
+                .ToList();
+            if (emailsNoVacios.Count != emailsNoVacios.Distinct(StringComparer.OrdinalIgnoreCase).Count())
+            {
+                return OperationResult<List<Usuario>>.Failure("El email ingresado ya existe");
+            }
+
+            foreach (var entidad in entidades.Where(u => !string.IsNullOrWhiteSpace(u.Email)))
+            {
+                var existenteConEmail = await GetUserByEmailAsync(entidad.Email);
+                if (existenteConEmail != null && existenteConEmail.Id != entidad.Id)
+                {
+                    return OperationResult<List<Usuario>>.Failure("El email ingresado ya existe");
+                }
+            }
+
+            var cambianAutorizacion = new HashSet<int>();
+            try
+            {
+                var ids = entityList.Where(u => u != null).Select(u => u.Id).Distinct().ToList();
+                if (ids.Count > 0)
+                {
+                    var existentes = await _repository.Query()
+                        .AsNoTracking()
+                        .Where(u => ids.Contains(u.Id))
+                        .Select(u => new { u.Id, u.Rol, u.Activo, u.Email })
+                        .ToListAsync();
+
+                    foreach (var entidad in entityList.Where(u => u != null))
+                    {
+                        var existente = existentes.FirstOrDefault(e => e.Id == entidad.Id);
+                        if (existente != null
+                            && (existente.Rol != entidad.Rol
+                                || existente.Activo != entidad.Activo
+                                || !string.Equals(
+                                    existente.Email,
+                                    NormalizarEmail(entidad.Email),
+                                    StringComparison.OrdinalIgnoreCase)))
+                        {
+                            cambianAutorizacion.Add(entidad.Id);
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "No se pudo leer el estado previo de los usuarios a actualizar");
+            }
+
+            var result = await base.UpdateRangeAsync(entityList);
+            if (result.Success)
+            {
+                foreach (var id in cambianAutorizacion)
+                    _sesionInvalidacion?.InvalidarUsuario(id);
+            }
+
+            return result;
         }
 
         public static string NormalizarEmail(string? email)

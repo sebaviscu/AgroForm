@@ -318,6 +318,41 @@ namespace AgroForm.Tests.Services
         }
 
         [Fact]
+        public async Task UpdateAsync_DeOtraLicencia_DevuelveNotFoundYNoModifica()
+        {
+            await AddTestDataAsync(new Campo { Id = 1, Nombre = "Campo Propio", IdLicencia = 1 });
+            await AddTestDataAsync(new Lote
+            {
+                Id = 1,
+                Nombre = "Lote Ajeno",
+                SuperficieHectareas = 50,
+                IdLicencia = 2,
+                IdCampania = 1,
+                IdCampo = 1,
+                RegistrationUser = "otro"
+            });
+
+            var payload = new Lote
+            {
+                Id = 1,
+                Nombre = "Lote Hackeado",
+                SuperficieHectareas = 99,
+                IdLicencia = 1,
+                IdCampania = 1,
+                IdCampo = 1
+            };
+
+            var result = await _loteService.UpdateAsync(payload);
+
+            Assert.False(result.Success);
+            Assert.Equal("NOT_FOUND", result.ErrorCode);
+            var guardado = await DbContext.Lotes.IgnoreQueryFilters().AsNoTracking().SingleAsync(l => l.Id == 1);
+            Assert.Equal("Lote Ajeno", guardado.Nombre);
+            Assert.Equal(50m, guardado.SuperficieHectareas);
+            Assert.Equal(2, guardado.IdLicencia);
+        }
+
+        [Fact]
         public async Task DeleteAsync_DebeEliminarSoloDeLicenciaActual()
         {
             // Arrange
@@ -379,6 +414,7 @@ namespace AgroForm.Tests.Services
             // Assert
             Assert.False(result.Success);
             Assert.Equal("NOT_FOUND", result.ErrorCode);
+            Assert.NotNull(await DbContext.Lotes.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(l => l.Id == 1));
         }
 
         [Fact]
@@ -1068,6 +1104,28 @@ namespace AgroForm.Tests.Services
             Assert.Equal(2, guardado.IdCampania);
             Assert.Equal(1, guardado.IdLicencia);
             Assert.Equal(1, await DbContext.Campos.CountAsync());
+        }
+
+        [Fact]
+        public async Task CreateRangeForCampaniaAsync_CampaniaDeOtraLicencia_DevuelveValidationErrorYNoPersiste()
+        {
+            await SembrarLicenciaYCampoAsync(esPlanGratuito: false);
+            await AddTestDataAsync(new Campania
+            {
+                Id = 2,
+                Nombre = "Campaña Ajena",
+                IdLicencia = 2,
+                EstadosCampania = EstadosCamapaña.Planificada
+            });
+
+            var result = await _loteService.CreateRangeForCampaniaAsync(new List<Lote>
+            {
+                new() { Nombre = "Lote inyectado", IdCampo = 1, IdCampania = 2 }
+            }, 2);
+
+            Assert.False(result.Success);
+            Assert.Equal("VALIDATION_ERROR", result.ErrorCode);
+            Assert.Equal(0, await DbContext.Lotes.IgnoreQueryFilters().CountAsync());
         }
 
         [Fact]

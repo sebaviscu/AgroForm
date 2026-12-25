@@ -1,9 +1,13 @@
+using AgroForm.Business.Contracts;
 using AgroForm.Business.Services;
 using AgroForm.Data.DBContext;
+using AgroForm.Data.Repository;
 using AgroForm.Model;
 using AgroForm.Model.Auditoria;
+using AgroForm.Model.Tenancy;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
 
 namespace AgroForm.Tests.Services
 {
@@ -11,9 +15,20 @@ namespace AgroForm.Tests.Services
     {
         private readonly EmailAuditoriaService _service;
 
+        private static IUserContext CrearUserContext(bool superAdmin)
+        {
+            var userContext = new Mock<IUserContext>();
+            userContext.SetupGet(u => u.IsSuperAdmin).Returns(superAdmin);
+            return userContext.Object;
+        }
+
         public EmailAuditoriaServiceTests()
         {
-            _service = new EmailAuditoriaService(GetService<IUnitOfWork>(), NullLogger<EmailAuditoriaService>.Instance);
+            _service = new EmailAuditoriaService(
+                GetService<IUnitOfWork>(),
+                NullLogger<EmailAuditoriaService>.Instance,
+                CrearUserContext(superAdmin: true),
+                TenantAccessor);
         }
 
         private static EmailEnviado CrearMail(string tipo, string estado, string destinatario, string asunto,
@@ -163,6 +178,207 @@ namespace AgroForm.Tests.Services
 
             Assert.NotNull(mail);
             Assert.Equal("<p>cuerpo</p>", mail!.CuerpoHtml);
+        }
+
+        [Fact]
+        public async Task RegistrarAsync_AbreSystemScopeAcotadoAlGuardar()
+        {
+            var unitOfWork = new ScopeRecordingUnitOfWork(GetService<IUnitOfWork>(), TenantAccessor);
+            var service = new EmailAuditoriaService(
+                unitOfWork,
+                NullLogger<EmailAuditoriaService>.Instance,
+                CrearUserContext(superAdmin: false),
+                TenantAccessor);
+
+            await service.RegistrarAsync(CrearMail(
+                TipoEmail.ActivacionCuenta,
+                EstadoEmailEnviado.Omitido,
+                "scope@example.com",
+                "Asunto scope",
+                TimeHelper.GetArgentinaTime()));
+
+            Assert.True(unitOfWork.ScopeEsSistemaAlGuardar);
+            Assert.Null(TenantAccessor.CurrentSystemScopeId);
+        }
+
+        [Fact]
+        public async Task ListarAsync_NoSuperAdmin_DevuelveVacioYNoConsulta()
+        {
+            await _service.RegistrarAsync(CrearMail(
+                TipoEmail.ActivacionCuenta,
+                EstadoEmailEnviado.Enviado,
+                "visible@example.com",
+                "Asunto",
+                TimeHelper.GetArgentinaTime()));
+
+            var service = new EmailAuditoriaService(
+                GetService<IUnitOfWork>(),
+                NullLogger<EmailAuditoriaService>.Instance,
+                CrearUserContext(superAdmin: false),
+                TenantAccessor);
+
+            var resultado = await service.ListarAsync(new EmailEnviadoFiltro());
+
+            Assert.Empty(resultado);
+        }
+
+        [Fact]
+        public async Task ObtenerAsync_NoSuperAdmin_DevuelveNull()
+        {
+            await _service.RegistrarAsync(CrearMail(
+                TipoEmail.ActivacionCuenta,
+                EstadoEmailEnviado.Enviado,
+                "privado@example.com",
+                "Asunto",
+                TimeHelper.GetArgentinaTime()));
+            var id = await DbContext.EmailsEnviados.Select(e => e.Id).SingleAsync();
+
+            var service = new EmailAuditoriaService(
+                GetService<IUnitOfWork>(),
+                NullLogger<EmailAuditoriaService>.Instance,
+                CrearUserContext(superAdmin: false),
+                TenantAccessor);
+
+            var mail = await service.ObtenerAsync(id);
+
+            Assert.Null(mail);
+        }
+
+        [Fact]
+        public async Task ListarAsync_SuperAdmin_AbreSystemScopeAcotadoAlConsultar()
+        {
+            await _service.RegistrarAsync(CrearMail(
+                TipoEmail.ActivacionCuenta,
+                EstadoEmailEnviado.Enviado,
+                "scope-listar@example.com",
+                "Asunto",
+                TimeHelper.GetArgentinaTime()));
+
+            var uow = new ScopeRecordingQueryUnitOfWork(GetService<IUnitOfWork>(), TenantAccessor);
+            var service = new EmailAuditoriaService(
+                uow,
+                NullLogger<EmailAuditoriaService>.Instance,
+                CrearUserContext(superAdmin: true),
+                TenantAccessor);
+
+            var resultado = await service.ListarAsync(new EmailEnviadoFiltro());
+
+            Assert.True(uow.ScopeEsSistemaAlConsultar);
+            Assert.Single(resultado);
+            Assert.Null(TenantAccessor.CurrentSystemScopeId);
+        }
+
+        [Fact]
+        public async Task ObtenerAsync_SuperAdmin_AbreSystemScopeAcotadoAlConsultar()
+        {
+            await _service.RegistrarAsync(CrearMail(
+                TipoEmail.ActivacionCuenta,
+                EstadoEmailEnviado.Enviado,
+                "scope-obtener@example.com",
+                "Asunto",
+                TimeHelper.GetArgentinaTime()));
+            var id = await DbContext.EmailsEnviados.Select(e => e.Id).SingleAsync();
+
+            var uow = new ScopeRecordingQueryUnitOfWork(GetService<IUnitOfWork>(), TenantAccessor);
+            var service = new EmailAuditoriaService(
+                uow,
+                NullLogger<EmailAuditoriaService>.Instance,
+                CrearUserContext(superAdmin: true),
+                TenantAccessor);
+
+            var mail = await service.ObtenerAsync(id);
+
+            Assert.True(uow.ScopeEsSistemaAlConsultar);
+            Assert.NotNull(mail);
+            Assert.Null(TenantAccessor.CurrentSystemScopeId);
+        }
+
+        [Fact]
+        public async Task ListarYObtener_NoSuperAdmin_NoAbrenSystemScopeNiConsultan()
+        {
+            var accessor = new Mock<ITenantScopeAccessor>();
+            var uow = new EmailQueryFallaUnitOfWork(GetService<IUnitOfWork>());
+            var service = new EmailAuditoriaService(
+                uow,
+                NullLogger<EmailAuditoriaService>.Instance,
+                CrearUserContext(superAdmin: false),
+                accessor.Object);
+
+            Assert.Empty(await service.ListarAsync(new EmailEnviadoFiltro()));
+            Assert.Null(await service.ObtenerAsync(1));
+
+            Assert.Equal(0, uow.ConsultasEmailEnviado);
+            accessor.Verify(a => a.BeginSystemScope(It.IsAny<string>()), Times.Never);
+            accessor.Verify(a => a.BeginScope(It.IsAny<ITenantScope>()), Times.Never);
+        }
+
+        private sealed class EmailQueryFallaUnitOfWork : IUnitOfWork
+        {
+            private readonly IUnitOfWork _inner;
+            public EmailQueryFallaUnitOfWork(IUnitOfWork inner) => _inner = inner;
+            public int ConsultasEmailEnviado { get; private set; }
+            public DbContext Context => _inner.Context;
+            public IGenericRepository<T> Repository<T>() where T : class
+            {
+                if (typeof(T) == typeof(EmailEnviado))
+                {
+                    ConsultasEmailEnviado++;
+                    throw new InvalidOperationException("No debía consultar EmailEnviado sin ser SuperAdmin.");
+                }
+                return _inner.Repository<T>();
+            }
+            public Task<int> SaveAsync() => _inner.SaveAsync();
+        }
+
+        private sealed class ScopeRecordingQueryUnitOfWork : IUnitOfWork
+        {
+            private readonly IUnitOfWork _inner;
+            private readonly ITenantScopeAccessor _accessor;
+
+            public ScopeRecordingQueryUnitOfWork(IUnitOfWork inner, ITenantScopeAccessor accessor)
+            {
+                _inner = inner;
+                _accessor = accessor;
+            }
+
+            public bool ScopeEsSistemaAlConsultar { get; private set; }
+
+            public DbContext Context => _inner.Context;
+
+            public IGenericRepository<T> Repository<T>() where T : class
+            {
+                if (typeof(T) == typeof(EmailEnviado))
+                    ScopeEsSistemaAlConsultar = _accessor.Current?.EsScopeSistema == true;
+
+                return _inner.Repository<T>();
+            }
+
+            public Task<int> SaveAsync() => _inner.SaveAsync();
+        }
+
+        private sealed class ScopeRecordingUnitOfWork : IUnitOfWork
+        {
+            private readonly IUnitOfWork _inner;
+            private readonly ITenantScopeAccessor _accessor;
+
+            public ScopeRecordingUnitOfWork(IUnitOfWork inner, ITenantScopeAccessor accessor)
+            {
+                _inner = inner;
+                _accessor = accessor;
+            }
+
+            public bool ScopeEsSistemaAlGuardar { get; private set; }
+
+            public DbContext Context => _inner.Context;
+
+            public IGenericRepository<T> Repository<T>() where T : class
+                => _inner.Repository<T>();
+
+            public async Task<int> SaveAsync()
+            {
+                ScopeEsSistemaAlGuardar = _accessor.Current?.EsScopeSistema == true;
+                return await _inner.SaveAsync();
+            }
         }
     }
 }

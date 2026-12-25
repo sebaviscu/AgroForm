@@ -66,6 +66,10 @@ namespace AgroForm.Data.Security
 
         private void PrepararConexionAntesDeAbrir(DbConnection connection, DbContext? context)
         {
+            // La cadena original se captura antes de la primera apertura: una
+            // vez abierta, SqlConnection deja de exponer la contraseña.
+            AsegurarCadenaOriginal(connection);
+
             var scope = _tenantAccessor.Current;
             if (scope?.EsScopeSistema == true && !string.IsNullOrWhiteSpace(_systemConnectionString))
             {
@@ -76,6 +80,16 @@ namespace AgroForm.Data.Security
             // Fuera de system scope (o sin cadena de sistema configurada) no
             // debe quedar una cadena de sistema pendiente de un scope anterior.
             RestaurarConexionPendiente(connection);
+        }
+
+        private void AsegurarCadenaOriginal(DbConnection connection)
+        {
+            lock (_sync)
+            {
+                var state = _connections.GetOrCreateValue(connection);
+                if (string.IsNullOrEmpty(state.CadenaOriginal))
+                    state.CadenaOriginal = connection.ConnectionString;
+            }
         }
 
         private void AplicarConexionDeSistema(DbConnection connection, DbContext? context)
@@ -91,7 +105,12 @@ namespace AgroForm.Data.Security
 
             if (!state.UsandoConexionSistema)
             {
-                state.CadenaOriginal = connection.ConnectionString;
+                // SqlConnection.ConnectionString deja de exponer la contraseña
+                // después de abrirse (PersistSecurityInfo=false). Conservar la
+                // primera cadena original evita restaurar una conexión sin
+                // credenciales en el segundo ciclo app→sistema→app.
+                if (string.IsNullOrEmpty(state.CadenaOriginal))
+                    state.CadenaOriginal = connection.ConnectionString;
                 state.UsandoConexionSistema = true;
             }
 
@@ -130,8 +149,6 @@ namespace AgroForm.Data.Security
                     "No se pudo restaurar la cadena de conexión de aplicación; se aborta la apertura para no usar el login de sistema fuera del scope.",
                     ex);
             }
-
-            QuitarEstado(connection, state);
         }
 
         public override void ConnectionOpened(DbConnection connection, ConnectionEndEventData eventData)
@@ -207,8 +224,6 @@ namespace AgroForm.Data.Security
                     "No se pudo restaurar la cadena de conexión de aplicación al cerrar la conexión.",
                     ex);
             }
-
-            QuitarEstado(connection, state);
         }
 
         private void OnSystemScopeEnded(object? sender, TenantSystemScopeEndedEventArgs e)
@@ -242,7 +257,6 @@ namespace AgroForm.Data.Security
                     try
                     {
                         RestaurarCadenaOriginal(connection, state);
-                        QuitarEstado(connection, state);
                     }
                     catch (Exception ex)
                     {

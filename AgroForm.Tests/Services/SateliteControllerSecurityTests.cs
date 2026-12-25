@@ -133,7 +133,7 @@ namespace AgroForm.Tests.Services
 
             Assert.IsType<UnauthorizedObjectResult>(result);
             _sateliteService.Verify(
-                s => s.ActualizarIndicesLoteAsync(It.IsAny<int>(), It.IsAny<DateTime?>(), It.IsAny<DateTime?>()),
+                s => s.ActualizarIndicesLoteAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<DateTime?>(), It.IsAny<DateTime?>()),
                 Times.Never);
         }
 
@@ -147,7 +147,7 @@ namespace AgroForm.Tests.Services
             Assert.IsType<UnauthorizedObjectResult>(result);
             _loteService.Verify(s => s.GetByIdAsync(It.IsAny<int>()), Times.Never);
             _sateliteService.Verify(
-                s => s.ActualizarIndicesLoteAsync(It.IsAny<int>(), It.IsAny<DateTime?>(), It.IsAny<DateTime?>()),
+                s => s.ActualizarIndicesLoteAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<DateTime?>(), It.IsAny<DateTime?>()),
                 Times.Never);
         }
 
@@ -162,7 +162,7 @@ namespace AgroForm.Tests.Services
             Assert.IsType<BadRequestObjectResult>(result);
             _loteService.Verify(s => s.GetByIdAsync(It.IsAny<int>()), Times.Never);
             _sateliteService.Verify(
-                s => s.ActualizarIndicesLoteAsync(It.IsAny<int>(), It.IsAny<DateTime?>(), It.IsAny<DateTime?>()),
+                s => s.ActualizarIndicesLoteAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<DateTime?>(), It.IsAny<DateTime?>()),
                 Times.Never);
         }
 
@@ -205,7 +205,7 @@ namespace AgroForm.Tests.Services
                 .Setup(s => s.GetByIdAsync(5))
                 .ReturnsAsync(OperationResult<Lote>.SuccessResult(new Lote { Id = 5, IdLicencia = 1 }));
             _sateliteService
-                .Setup(s => s.ActualizarIndicesLoteAsync(5, null, null))
+                .Setup(s => s.ActualizarIndicesLoteAsync(5, 1, null, null))
                 .ReturnsAsync(OperationResult<int>.Failure(
                     "Copernicus no devolvió estadísticas completas para el lote.", "COPERNICUS_API_ERROR"));
 
@@ -239,7 +239,7 @@ namespace AgroForm.Tests.Services
 
             Assert.IsType<NotFoundObjectResult>(result);
             _sateliteService.Verify(
-                s => s.ActualizarIndicesLoteAsync(It.IsAny<int>(), It.IsAny<DateTime?>(), It.IsAny<DateTime?>()),
+                s => s.ActualizarIndicesLoteAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<DateTime?>(), It.IsAny<DateTime?>()),
                 Times.Never);
         }
 
@@ -251,7 +251,7 @@ namespace AgroForm.Tests.Services
                 .Setup(s => s.GetByIdAsync(5))
                 .ReturnsAsync(OperationResult<Lote>.SuccessResult(new Lote { Id = 5, IdLicencia = 1 }));
             _sateliteService
-                .Setup(s => s.ActualizarIndicesLoteAsync(5, null, null))
+                .Setup(s => s.ActualizarIndicesLoteAsync(5, 1, null, null))
                 .ReturnsAsync(OperationResult<int>.SuccessResult(3));
 
             var primera = await _controller.ActualizarIndicesLoteApi(5);
@@ -261,7 +261,7 @@ namespace AgroForm.Tests.Services
             var limitada = Assert.IsType<ObjectResult>(segunda);
             Assert.Equal(StatusCodes.Status429TooManyRequests, limitada.StatusCode);
             _sateliteService.Verify(
-                s => s.ActualizarIndicesLoteAsync(5, null, null),
+                s => s.ActualizarIndicesLoteAsync(5, 1, null, null),
                 Times.Once);
         }
 
@@ -273,7 +273,7 @@ namespace AgroForm.Tests.Services
                 .Setup(s => s.GetByIdAsync(5))
                 .ReturnsAsync(OperationResult<Lote>.SuccessResult(new Lote { Id = 5, IdLicencia = 1 }));
             _sateliteService
-                .Setup(s => s.ActualizarIndicesLoteAsync(5, null, null))
+                .Setup(s => s.ActualizarIndicesLoteAsync(5, 1, null, null))
                 .ReturnsAsync(OperationResult<int>.Failure(
                     "No se pudo autenticar contra Copernicus.", "COPERNICUS_AUTH_FAILED"));
 
@@ -294,7 +294,7 @@ namespace AgroForm.Tests.Services
                 .Setup(s => s.GetByIdAsync(5))
                 .ReturnsAsync(OperationResult<Lote>.SuccessResult(new Lote { Id = 5, IdLicencia = 1 }));
             _sateliteService
-                .Setup(s => s.ActualizarIndicesLoteAsync(5, null, null))
+                .Setup(s => s.ActualizarIndicesLoteAsync(5, 1, null, null))
                 .ReturnsAsync(OperationResult<int>.Failure(
                     "El lote no tiene geometría simplificada cargada.", "GEOMETRY_MISSING"));
 
@@ -311,7 +311,7 @@ namespace AgroForm.Tests.Services
                 .Setup(s => s.GetByIdAsync(5))
                 .ReturnsAsync(OperationResult<Lote>.SuccessResult(new Lote { Id = 5, IdLicencia = 1 }));
             _sateliteService
-                .Setup(s => s.ActualizarIndicesLoteAsync(5, null, null))
+                .Setup(s => s.ActualizarIndicesLoteAsync(5, 1, null, null))
                 .ThrowsAsync(new InvalidOperationException("detalle interno de SQL Server"));
 
             var result = await _controller.ActualizarIndicesLote(5);
@@ -334,8 +334,62 @@ namespace AgroForm.Tests.Services
 
             Assert.IsType<NotFoundObjectResult>(result);
             _sateliteService.Verify(
-                s => s.ActualizarIndicesLoteAsync(It.IsAny<int>(), It.IsAny<DateTime?>(), It.IsAny<DateTime?>()),
+                s => s.ActualizarIndicesLoteAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<DateTime?>(), It.IsAny<DateTime?>()),
                 Times.Never);
+        }
+
+        [Fact]
+        public async Task ActualizarConCookie_LoteDeOtraLicencia_DevuelveNotFoundYNoActualiza()
+        {
+            _loteService
+                .Setup(s => s.GetByIdAsync(5))
+                .ReturnsAsync(OperationResult<Lote>.SuccessResult(new Lote { Id = 5, IdLicencia = 2 }));
+
+            var result = await _controller.ActualizarIndicesLote(5);
+
+            Assert.IsType<NotFoundObjectResult>(result);
+            _sateliteService.Verify(
+                s => s.ActualizarIndicesLoteAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<DateTime?>(), It.IsAny<DateTime?>()),
+                Times.Never);
+        }
+
+        [Fact]
+        public async Task ActualizarConCookie_PasaLicenciaDelUsuarioComoEsperada()
+        {
+            _loteService
+                .Setup(s => s.GetByIdAsync(5))
+                .ReturnsAsync(OperationResult<Lote>.SuccessResult(new Lote { Id = 5, IdLicencia = 1 }));
+            _sateliteService
+                .Setup(s => s.ActualizarIndicesLoteAsync(5, 1, null, null))
+                .ReturnsAsync(OperationResult<int>.SuccessResult(0));
+
+            var result = await _controller.ActualizarIndicesLote(5);
+
+            Assert.IsType<OkObjectResult>(result);
+            _sateliteService.Verify(
+                s => s.ActualizarIndicesLoteAsync(5, 1, null, null),
+                Times.Once);
+        }
+
+        [Fact]
+        public async Task ActualizarApi_PasaLicenciaDeLaApiKeyComoEsperada()
+        {
+            _controller.HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity());
+            ConApiKeyValida(idLicencia: 2);
+            _loteService
+                .Setup(s => s.GetByIdAsync(5))
+                .ReturnsAsync(OperationResult<Lote>.SuccessResult(new Lote { Id = 5, IdLicencia = 2 }));
+            _sateliteService
+                .Setup(s => s.ActualizarIndicesLoteAsync(5, 2, null, null))
+                .ReturnsAsync(OperationResult<int>.SuccessResult(1));
+
+            var result = await _controller.ActualizarIndicesLoteApi(5);
+
+            Assert.IsType<OkObjectResult>(result);
+            _sateliteService.Verify(
+                s => s.ActualizarIndicesLoteAsync(5, 2, null, null),
+                Times.Once);
+            _planLicenciaService.Verify(s => s.PermiteSateliteAsync(2), Times.Once);
         }
 
         [Fact]
@@ -603,7 +657,7 @@ namespace AgroForm.Tests.Services
                 s => s.GetLotesPendientesAsync(It.IsAny<int>(), It.IsAny<int?>()),
                 Times.Never);
             _sateliteService.Verify(
-                s => s.ActualizarIndicesLoteAsync(It.IsAny<int>(), It.IsAny<DateTime?>(), It.IsAny<DateTime?>()),
+                s => s.ActualizarIndicesLoteAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<DateTime?>(), It.IsAny<DateTime?>()),
                 Times.Never);
             _loteService.Verify(s => s.GetByIdAsync(It.IsAny<int>()), Times.Never);
             _campoService.Verify(s => s.GetByIdAsync(It.IsAny<int>()), Times.Never);
@@ -615,9 +669,13 @@ namespace AgroForm.Tests.Services
             _userContext.SetupGet(u => u.IdLicencia).Returns((int?)null);
 
             AssertPlanLimit(await _controller.GetIndicesLote(5));
+            AssertPlanLimit(await _controller.ActualizarIndicesLote(5));
 
             _planLicenciaService.Verify(s => s.PermiteSateliteAsync(It.IsAny<int>()), Times.Never);
             _loteService.Verify(s => s.GetByIdAsync(It.IsAny<int>()), Times.Never);
+            _sateliteService.Verify(
+                s => s.ActualizarIndicesLoteAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<DateTime?>(), It.IsAny<DateTime?>()),
+                Times.Never);
         }
 
         [Fact]
@@ -641,7 +699,7 @@ namespace AgroForm.Tests.Services
                 s => s.GetLotesPendientesAsync(It.IsAny<int>(), It.IsAny<int?>()),
                 Times.Never);
             _sateliteService.Verify(
-                s => s.ActualizarIndicesLoteAsync(It.IsAny<int>(), It.IsAny<DateTime?>(), It.IsAny<DateTime?>()),
+                s => s.ActualizarIndicesLoteAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<DateTime?>(), It.IsAny<DateTime?>()),
                 Times.Never);
             _loteService.Verify(s => s.GetByIdAsync(It.IsAny<int>()), Times.Never);
         }
@@ -683,7 +741,7 @@ namespace AgroForm.Tests.Services
                 s => s.GetLotesPendientesAsync(It.IsAny<int>(), It.IsAny<int?>()),
                 Times.Never);
             _sateliteService.Verify(
-                s => s.ActualizarIndicesLoteAsync(It.IsAny<int>(), It.IsAny<DateTime?>(), It.IsAny<DateTime?>()),
+                s => s.ActualizarIndicesLoteAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<DateTime?>(), It.IsAny<DateTime?>()),
                 Times.Never);
         }
 
@@ -709,7 +767,7 @@ namespace AgroForm.Tests.Services
                 s => s.GetLotesPendientesAsync(It.IsAny<int>(), It.IsAny<int?>()),
                 Times.Never);
             _sateliteService.Verify(
-                s => s.ActualizarIndicesLoteAsync(It.IsAny<int>(), It.IsAny<DateTime?>(), It.IsAny<DateTime?>()),
+                s => s.ActualizarIndicesLoteAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<DateTime?>(), It.IsAny<DateTime?>()),
                 Times.Never);
         }
     }

@@ -779,6 +779,42 @@ namespace AgroForm.Tests.Services
         }
 
         [Fact]
+        public async Task SaveActividadAsync_RiegoConCatalogoDeOtraLicencia_DevuelveValidationError()
+        {
+            var campania = new Campania { Id = 1, Nombre = "Campaña 2024", IdLicencia = 1 };
+            var campo = new Campo { Id = 1, Nombre = "Campo Test", IdLicencia = 1 };
+            var lote = new Lote { Id = 1, Nombre = "Lote Test", IdCampo = 1, IdLicencia = 1 };
+            var tipoActividad = new TipoActividad { Id = 1, Nombre = "Riego", Icono = "water", ColorIcono = "blue" };
+            var metodoAjeno = new Catalogo
+            {
+                Id = 2,
+                Tipo = EnumClass.TipoCatalogoEnum.MetodoRiego,
+                Nombre = "Método ajeno",
+                IdLicencia = 2
+            };
+
+            await AddTestDataAsync(campania);
+            await AddTestDataAsync(campo);
+            await AddTestDataAsync(lote);
+            await AddTestDataAsync(tipoActividad);
+            await AddTestDataAsync(metodoAjeno);
+
+            var riego = new Riego
+            {
+                IdCampania = 1,
+                IdLote = 1,
+                IdTipoActividad = (int)TipoActividadEnum.Riego,
+                IdMetodoRiego = 2,
+                Fecha = TimeHelper.GetArgentinaTime()
+            };
+
+            var result = await _actividadService.SaveActividadAsync(new List<ILabor> { riego });
+
+            Assert.False(result.Success);
+            Assert.Equal("VALIDATION_ERROR", result.ErrorCode);
+        }
+
+        [Fact]
         public async Task UpdateActividadAsync_ConLoteDeOtraLicencia_DevuelveValidationError()
         {
             var loteAjeno = new Lote { Id = 2, Nombre = "Lote ajeno", IdCampo = 1, IdLicencia = 2 };
@@ -819,6 +855,134 @@ namespace AgroForm.Tests.Services
 
             Assert.False(result.Success);
             Assert.Equal("VALIDATION_ERROR", result.ErrorCode);
+        }
+
+        [Fact]
+        public async Task UpdateActividadAsync_DeOtraLicencia_DevuelveNotFoundYNoModifica()
+        {
+            await AddTestDataAsync(new Siembra
+            {
+                Id = 1,
+                IdLicencia = 2,
+                IdCampania = 1,
+                IdLote = 1,
+                IdCultivo = 1,
+                IdCicloCultivo = 1,
+                IdTipoActividad = (int)TipoActividadEnum.Siembra,
+                IdMoneda = 1,
+                Fecha = TimeHelper.GetArgentinaTime(),
+                Observacion = "Labor ajena",
+                RegistrationUser = "otro"
+            });
+
+            var payload = new Siembra
+            {
+                Id = 1,
+                IdLicencia = 1,
+                IdCampania = 1,
+                IdLote = 1,
+                IdCultivo = 1,
+                IdCicloCultivo = 1,
+                IdTipoActividad = (int)TipoActividadEnum.Siembra,
+                IdMoneda = 1,
+                Fecha = TimeHelper.GetArgentinaTime(),
+                Observacion = "Labor hackeada"
+            };
+
+            var result = await _actividadService.UpdateActividadAsync(payload);
+
+            Assert.False(result.Success);
+            Assert.Equal("NOT_FOUND", result.ErrorCode);
+            using (TenantAccessor.BeginSystemScope("verificar labor ajena"))
+            {
+                var guardada = await DbContext.Siembras.AsNoTracking().SingleAsync(s => s.Id == 1);
+                Assert.Equal("Labor ajena", guardada.Observacion);
+                Assert.Equal(2, guardada.IdLicencia);
+            }
+        }
+
+        [Fact]
+        public async Task GetLaboresByAsync_DeOtraLicencia_DevuelveNull()
+        {
+            await AddTestDataAsync(new Siembra
+            {
+                Id = 1,
+                IdLicencia = 2,
+                IdCampania = 1,
+                IdLote = 1,
+                IdCultivo = 1,
+                IdCicloCultivo = 1,
+                IdTipoActividad = (int)TipoActividadEnum.Siembra,
+                IdMoneda = 1,
+                Fecha = TimeHelper.GetArgentinaTime()
+            });
+
+            var resultado = await _actividadService.GetLaboresByAsync(1, TipoActividadEnum.Siembra);
+
+            Assert.Null(resultado);
+        }
+
+        [Fact]
+        public async Task GetLaboresByAsyncLegacy_NoIncluyeLaboresDeOtraLicencia()
+        {
+            var campaniaPropia = new Campania { Id = 1, Nombre = "Campaña Propia", IdLicencia = 1 };
+            var campoPropio = new Campo { Id = 1, Nombre = "Campo Propio", IdLicencia = 1 };
+            var lotePropio = new Lote { Id = 1, Nombre = "Lote Propio", IdCampo = 1, Campo = campoPropio, IdLicencia = 1 };
+            var campaniaAjena = new Campania { Id = 2, Nombre = "Campaña Ajena", IdLicencia = 2 };
+            var campoAjeno = new Campo { Id = 2, Nombre = "Campo Ajeno", IdLicencia = 2 };
+            var loteAjeno = new Lote { Id = 2, Nombre = "Lote Ajeno", IdCampo = 2, Campo = campoAjeno, IdLicencia = 2 };
+            var cultivo = new Cultivo { Id = 1, Nombre = "Soja" };
+            var tipoActividad = new TipoActividad { Id = 1, Nombre = "Siembra", Icono = "seed", ColorIcono = "#0f0" };
+
+            await AddTestDataAsync(campaniaPropia);
+            await AddTestDataAsync(campoPropio);
+            await AddTestDataAsync(lotePropio);
+            await AddTestDataAsync(campaniaAjena);
+            await AddTestDataAsync(campoAjeno);
+            await AddTestDataAsync(loteAjeno);
+            await AddTestDataAsync(cultivo);
+            await AddTestDataAsync(tipoActividad);
+
+            await AddTestDataAsync(new Siembra
+            {
+                Id = 1,
+                IdLicencia = 1,
+                IdCampania = 1,
+                IdLote = 1,
+                IdCultivo = 1,
+                IdTipoActividad = 1,
+                Fecha = TimeHelper.GetArgentinaTime(),
+                Superficie = 10,
+                Cultivo = cultivo,
+                Campania = campaniaPropia,
+                Lote = lotePropio,
+                TipoActividad = tipoActividad,
+                RegistrationUser = "testuser",
+                RegistrationDate = TimeHelper.GetArgentinaTime()
+            });
+            await AddTestDataAsync(new Siembra
+            {
+                Id = 2,
+                IdLicencia = 2,
+                IdCampania = 2,
+                IdLote = 2,
+                IdCultivo = 1,
+                IdTipoActividad = 1,
+                Fecha = TimeHelper.GetArgentinaTime(),
+                Superficie = 99,
+                Cultivo = cultivo,
+                Campania = campaniaAjena,
+                Lote = loteAjeno,
+                TipoActividad = tipoActividad,
+                RegistrationUser = "otro",
+                RegistrationDate = TimeHelper.GetArgentinaTime()
+            });
+
+            var result = await _actividadService.GetLaboresByAsyncLegacy();
+
+            Assert.True(result.Success);
+            var labor = Assert.Single(result.Data);
+            Assert.Equal("Lote Propio", labor.Lote);
         }
 
         [Fact]

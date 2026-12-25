@@ -80,12 +80,12 @@ namespace AgroForm.Tests.Security
             var licenciaService = new Mock<ILicenciaService>();
             if (licencia is null)
             {
-                licenciaService.Setup(s => s.GetByIdAsync(It.IsAny<int>()))
+                licenciaService.Setup(s => s.ObtenerParaLoginAsync(It.IsAny<int>()))
                     .ReturnsAsync(OperationResult<Licencia>.Failure("No se encontró la licencia", "NOT_FOUND"));
             }
             else
             {
-                licenciaService.Setup(s => s.GetByIdAsync(It.IsAny<int>()))
+                licenciaService.Setup(s => s.ObtenerParaLoginAsync(It.IsAny<int>()))
                     .ReturnsAsync(OperationResult<Licencia>.SuccessResult(licencia));
             }
 
@@ -336,7 +336,28 @@ namespace AgroForm.Tests.Security
                 NullLogger.Instance);
 
             Assert.True(valido);
-            licenciaService.Verify(s => s.GetByIdAsync(It.IsAny<int>()), Times.Never);
+            licenciaService.Verify(s => s.ObtenerParaLoginAsync(It.IsAny<int>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task Sesion_UsuarioSinLicenciaNoSuperAdmin_EsRechazada()
+        {
+            var licenciaService = new Mock<ILicenciaService>();
+            var usuarioService = new Mock<IUsuarioService>();
+            usuarioService.Setup(s => s.GetByIdAsync(1))
+                .ReturnsAsync(OperationResult<Usuario>.SuccessResult(
+                    UsuarioValido(idLicencia: null)));
+
+            var valido = await UtilidadService.ValidarSesionAsync(
+                CrearPrincipal(rol: "1", licencia: null),
+                usuarioService.Object,
+                licenciaService.Object,
+                new TenantScopeAccessor(),
+                new MemoryCache(new MemoryCacheOptions()),
+                NullLogger.Instance);
+
+            Assert.False(valido);
+            licenciaService.Verify(s => s.ObtenerParaLoginAsync(It.IsAny<int>()), Times.Never);
         }
 
         [Fact]
@@ -351,7 +372,7 @@ namespace AgroForm.Tests.Security
                 .ReturnsAsync(OperationResult<Usuario>.SuccessResult(UsuarioValido()));
 
             var licenciaService = new Mock<ILicenciaService>();
-            licenciaService.Setup(s => s.GetByIdAsync(1))
+            licenciaService.Setup(s => s.ObtenerParaLoginAsync(1))
                 .ReturnsAsync(OperationResult<Licencia>.SuccessResult(new Licencia { Id = 1, Activo = true }));
 
             var valido = await UtilidadService.ValidarSesionAsync(
@@ -369,13 +390,46 @@ namespace AgroForm.Tests.Security
         }
 
         [Fact]
+        public async Task Sesion_LeeLaLicenciaDentroDeUnScopeExplicitoDeLaLicencia()
+        {
+            var accessor = new TenantScopeAccessor();
+            var usuarioService = new Mock<IUsuarioService>();
+            usuarioService.Setup(s => s.GetByIdAsync(1))
+                .ReturnsAsync(OperationResult<Usuario>.SuccessResult(UsuarioValido()));
+
+            var licenciaService = new Mock<ILicenciaService>();
+            int? licenciaEnScope = null;
+            var scopeEraSistema = true;
+            licenciaService.Setup(s => s.ObtenerParaLoginAsync(1))
+                .Callback<int>(_ =>
+                {
+                    licenciaEnScope = accessor.Current?.IdLicencia;
+                    scopeEraSistema = accessor.Current?.EsScopeSistema == true;
+                })
+                .ReturnsAsync(OperationResult<Licencia>.SuccessResult(new Licencia { Id = 1, Activo = true }));
+
+            var valido = await UtilidadService.ValidarSesionAsync(
+                CrearPrincipal(),
+                usuarioService.Object,
+                licenciaService.Object,
+                accessor,
+                new MemoryCache(new MemoryCacheOptions()),
+                NullLogger.Instance);
+
+            Assert.True(valido);
+            Assert.Equal(1, licenciaEnScope);
+            Assert.False(scopeEraSistema);
+            Assert.Null(accessor.Current);
+        }
+
+        [Fact]
         public async Task Sesion_EvaluaVigenciaDeSuscripcionAntesDeValidarLicencia()
         {
             var usuarioService = new Mock<IUsuarioService>();
             usuarioService.Setup(s => s.GetByIdAsync(1))
                 .ReturnsAsync(OperationResult<Usuario>.SuccessResult(UsuarioValido()));
             var licenciaService = new Mock<ILicenciaService>();
-            licenciaService.Setup(s => s.GetByIdAsync(1))
+            licenciaService.Setup(s => s.ObtenerParaLoginAsync(1))
                 .ReturnsAsync(OperationResult<Licencia>.SuccessResult(new Licencia { Id = 1, Activo = true }));
             var vigencia = new Mock<ISuscripcionVigenciaService>();
             vigencia.Setup(v => v.EvaluarLicenciaAsync(1, It.IsAny<CancellationToken>()))
@@ -404,7 +458,7 @@ namespace AgroForm.Tests.Security
                 .ReturnsAsync(OperationResult<Usuario>.SuccessResult(UsuarioValido()));
 
             var licenciaService = new Mock<ILicenciaService>();
-            licenciaService.Setup(s => s.GetByIdAsync(1))
+            licenciaService.Setup(s => s.ObtenerParaLoginAsync(1))
                 .ReturnsAsync(OperationResult<Licencia>.SuccessResult(new Licencia { Id = 1, Activo = true }));
 
             var accessor = new TenantScopeAccessor();
@@ -418,7 +472,7 @@ namespace AgroForm.Tests.Security
             Assert.True(primero);
             Assert.True(segundo);
             usuarioService.Verify(s => s.GetByIdAsync(1), Times.Once);
-            licenciaService.Verify(s => s.GetByIdAsync(1), Times.Once);
+            licenciaService.Verify(s => s.ObtenerParaLoginAsync(1), Times.Once);
         }
     }
 }

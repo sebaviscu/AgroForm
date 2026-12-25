@@ -687,6 +687,35 @@ namespace AgroForm.Tests.Services
             var r4 = await campaniaAjena.PrevisualizarAsync("x.csv", Utf8(csv));
             Assert.False(r4.Success);
             Assert.Equal("NO_CAMPAIGN", r4.ErrorCode);
+            var r5 = await campaniaAjena.ConfirmarAsync("x.csv", Utf8(csv));
+            Assert.False(r5.Success);
+            Assert.Equal("NO_CAMPAIGN", r5.ErrorCode);
+            Assert.Equal(0, await DbContext.Campos.IgnoreQueryFilters().CountAsync());
+            Assert.Equal(0, await DbContext.Lotes.IgnoreQueryFilters().CountAsync());
+        }
+
+        [Fact]
+        public async Task ConfirmarAsync_CampoConMismoNombreEnOtraLicencia_CreaCampoPropio()
+        {
+            await SeedCampaniaAsync();
+            await AddTestDataAsync(CrearCampo(20, 2, "Campo Compartido"));
+
+            var csv = "Campo,Lote,Superficie (Ha),Latitud,Longitud\n" +
+                      "Campo Compartido,Lote Nuevo,5,-34,-58\n";
+
+            var result = await CrearServicio().ConfirmarAsync("x.csv", Utf8(csv));
+
+            Assert.True(result.Success, result.ErrorMessage);
+            Assert.Equal(1, result.Data!.CamposCreados);
+            Assert.Equal(1, result.Data.LotesCreados);
+
+            DbContext.ChangeTracker.Clear();
+            var campos = await DbContext.Campos.IgnoreQueryFilters().AsNoTracking().ToListAsync();
+            Assert.Equal(2, campos.Count);
+            var propio = Assert.Single(campos, c => c.IdLicencia == 1);
+            Assert.Equal("Campo Compartido", propio.Nombre);
+            var ajeno = Assert.Single(campos, c => c.IdLicencia == 2);
+            Assert.Equal(20, ajeno.Id);
         }
 
         [Fact]

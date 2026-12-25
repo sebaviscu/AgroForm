@@ -1,10 +1,12 @@
 using AgroForm.Model;
+using AgroForm.Model.Tenancy;
 using AgroForm.Web.Utilities;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc;
 using AgroForm.Business.Contracts;
+using AgroForm.Business.Services;
 using System.Security.Claims;
 
 namespace AgroForm.Web.Controllers
@@ -23,13 +25,15 @@ namespace AgroForm.Web.Controllers
         private readonly IUserContext _userContext;
         private readonly ICampaniaService _campaniaService;
         private readonly ILicenciaService _licenciaService;
+        private readonly ITenantScopeAccessor _tenantAccessor;
         private readonly IDataProtector _protector;
 
-        public SimulacionController(IUserContext userContext, ICampaniaService campaniaService, ILicenciaService licenciaService, IDataProtectionProvider protectionProvider)
+        public SimulacionController(IUserContext userContext, ICampaniaService campaniaService, ILicenciaService licenciaService, IDataProtectionProvider protectionProvider, ITenantScopeAccessor tenantAccessor)
         {
             _userContext = userContext;
             _campaniaService = campaniaService;
             _licenciaService = licenciaService;
+            _tenantAccessor = tenantAccessor;
             _protector = protectionProvider.CreateProtector("AgroForm.Simulation");
         }
 
@@ -82,7 +86,19 @@ namespace AgroForm.Web.Controllers
                 // Determinar campaña actual de la licencia simulada y persistirla también.
                 // Si la nueva licencia no tiene campaña, hay que limpiar la anterior:
                 // de lo contrario quedaría una campaña de otra licencia en contexto.
-                var campaniaResult = await _campaniaService.GetCurrentByLicencia(licenciaId);
+                // Se abre un scope explícito de la licencia simulada (autorizado
+                // sólo para SuperAdmin, ya validado arriba) para que la búsqueda
+                // de campaña no dependa de un scope de sistema.
+                OperationResult<Campania> campaniaResult;
+                using (var simulacionScope = _tenantAccessor.BeginScope(new TenantScope(
+                    licenciaId,
+                    idCampania: null,
+                    _userContext.IdUsuario,
+                    _userContext.UserName ?? string.Empty,
+                    esSuperAdmin: true)))
+                {
+                    campaniaResult = await _campaniaService.GetCurrentByLicencia(licenciaId);
+                }
                 int? campaniaIdToSet = null;
                 if (campaniaResult.Success && campaniaResult.Data != null)
                 {

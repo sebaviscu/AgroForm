@@ -1,6 +1,7 @@
 using AgroForm.Business.Contracts;
 using AgroForm.Business.Services;
 using AgroForm.Model;
+using AgroForm.Model.Tenancy;
 using AgroForm.Web.Models;
 using AgroForm.Web.Utilities;
 using AgroForm.Model.Configuracion;
@@ -24,6 +25,7 @@ namespace AgroForm.Web.Controllers
         private readonly IUserContext _userContext;
         private readonly IWebHostEnvironment _env;
         private readonly IMemoryCache _cache;
+        private readonly ITenantScopeAccessor _tenantAccessor;
         private readonly ISuscripcionVigenciaService? _suscripcionVigenciaService;
 
         // Lockout por cuenta: 3 intentos fallidos bloquean 15 minutos. Vive en
@@ -43,6 +45,7 @@ namespace AgroForm.Web.Controllers
             IUserContext userContext,
             IWebHostEnvironment env,
             IMemoryCache cache,
+            ITenantScopeAccessor tenantAccessor,
             ISuscripcionVigenciaService? suscripcionVigenciaService = null)
         {
             _logger = logger;
@@ -52,6 +55,7 @@ namespace AgroForm.Web.Controllers
             _userContext = userContext;
             _env = env;
             _cache = cache;
+            _tenantAccessor = tenantAccessor;
             _suscripcionVigenciaService = suscripcionVigenciaService;
         }
 
@@ -264,42 +268,58 @@ namespace AgroForm.Web.Controllers
                 return View();
             }
 
-            // Validar que la licencia esté activa (excepto para SuperAdmin)
-            if (user.Rol != Roles.SuperAdmin)
+            // Un usuario normal sin licencia no puede iniciar sesión.
+            if (user.Rol != Roles.SuperAdmin && !user.IdLicencia.HasValue)
             {
-                if (!user.IdLicencia.HasValue)
-                {
-                    RegistrarIntentoFallido(attemptKey, lockoutKey, normalizedEmail);
-                    ViewBag.Error = "Usuario sin licencia asignada. Contacte al administrador.";
-                    return View();
-                }
+                RegistrarIntentoFallido(attemptKey, lockoutKey, normalizedEmail);
+                ViewBag.Error = "Usuario sin licencia asignada. Contacte al administrador.";
+                return View();
+            }
 
-                if (_suscripcionVigenciaService != null)
-                    await _suscripcionVigenciaService.EvaluarLicenciaAsync(user.IdLicencia.Value);
-
-                var licenciaResult = await _licenciaService.GetByIdAsync(user.IdLicencia.Value);
-                if (!licenciaResult.Success || !licenciaResult.Data.Activo)
+            // Scope explícito de la licencia candidata, abierto sólo después de
+            // validar credenciales/estado/email y acotado a la validación de
+            // licencia y a la búsqueda de campaña. La RLS sobre Licencias exige
+            // este contexto (o un scope de sistema) para leer la fila propia.
+            OperationResult<Campania> campaniaResult;
+            using (var licenciaScope = user.IdLicencia.HasValue
+                ? _tenantAccessor.BeginScope(new TenantScope(
+                    user.IdLicencia.Value,
+                    null,
+                    user.Id,
+                    user.Nombre ?? string.Empty,
+                    esSuperAdmin: user.Rol == Roles.SuperAdmin))
+                : null)
+            {
+                // Validar que la licencia esté activa (excepto para SuperAdmin)
+                if (user.Rol != Roles.SuperAdmin)
                 {
-                    RegistrarIntentoFallido(attemptKey, lockoutKey, normalizedEmail);
-                    ViewBag.Error = "Su licencia está deshabilitada. Contacte al administrador.";
-                    return View();
-                }
+                    if (_suscripcionVigenciaService != null)
+                        await _suscripcionVigenciaService.EvaluarLicenciaAsync(user.IdLicencia!.Value);
 
-                // Validar que la licencia de prueba no haya expirado
-                if (licenciaResult.Data.EsPrueba && licenciaResult.Data.FechaFinPrueba.HasValue)
-                {
-                    if (licenciaResult.Data.FechaFinPrueba.Value.Date <= TimeHelper.GetArgentinaTime().Date)
+                    var licenciaResult = await _licenciaService.ObtenerParaLoginAsync(user.IdLicencia!.Value);
+                    if (!licenciaResult.Success || licenciaResult.Data == null || !licenciaResult.Data.Activo)
                     {
                         RegistrarIntentoFallido(attemptKey, lockoutKey, normalizedEmail);
-                        ViewBag.Error = "Su licencia de prueba ha expirado. Contacte al administrador.";
+                        ViewBag.Error = "Su licencia está deshabilitada. Contacte al administrador.";
                         return View();
                     }
+
+                    // Validar que la licencia de prueba no haya expirado
+                    if (licenciaResult.Data.EsPrueba && licenciaResult.Data.FechaFinPrueba.HasValue)
+                    {
+                        if (licenciaResult.Data.FechaFinPrueba.Value.Date <= TimeHelper.GetArgentinaTime().Date)
+                        {
+                            RegistrarIntentoFallido(attemptKey, lockoutKey, normalizedEmail);
+                            ViewBag.Error = "Su licencia de prueba ha expirado. Contacte al administrador.";
+                            return View();
+                        }
+                    }
                 }
+
+                // Buscar campaña actual
+                _userContext.SetCampaniaActiva(null);
+                campaniaResult = await _campaniaService.GetCurrentByLicencia(user.IdLicencia);
             }
-            
-            // Buscar campaña actual
-            _userContext.SetCampaniaActiva(null);
-            var campaniaResult = await _campaniaService.GetCurrentByLicencia(user.IdLicencia);
             var idCampania = campaniaResult.Data?.Id.ToString() ?? string.Empty;
 
             var claims = new List<Claim>

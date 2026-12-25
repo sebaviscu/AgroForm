@@ -5,6 +5,7 @@ using AgroForm.Data.DBContext;
 using AgroForm.Data.Repository;
 using AgroForm.Model;
 using AgroForm.Model.Actividades;
+using AgroForm.Model.Tenancy;
 using AgroForm.Web.Models;
 using Mapster;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -35,8 +36,16 @@ namespace AgroForm.Tests.Services
                 DiasPrueba = 30
             };
 
+        private static IUserContext CrearSuperAdmin()
+        {
+            var userContext = new Mock<IUserContext>();
+            userContext.SetupGet(u => u.IsSuperAdmin).Returns(true);
+            userContext.SetupGet(u => u.UserName).Returns("root");
+            return userContext.Object;
+        }
+
         [Fact]
-        public async Task GetAllAsync_DebeRetornarTodasLasLicencias()
+        public async Task GetAllAsync_SuperAdmin_DebeRetornarTodasLasLicencias()
         {
             // Arrange
             var licencia1 = new Licencia 
@@ -64,13 +73,70 @@ namespace AgroForm.Tests.Services
             await AddTestDataAsync(licencia2);
             await AddTestDataAsync(licencia3);
 
+            var service = CrearServicioConContexto(CrearSuperAdmin(), TenantAccessor);
+
             // Act
-            var result = await _licenciaService.GetAllAsync();
+            var result = await service.GetAllAsync();
 
             // Assert
             Assert.True(result.Success);
             Assert.NotNull(result.Data);
-            Assert.Equal(3, result.Data.Count); // Todas las licencias (sin filtro por licencia)
+            Assert.Equal(3, result.Data.Count); // SuperAdmin: todas las licencias
+        }
+
+        [Fact]
+        public async Task GetAllAsync_UsuarioDeLicencia_SoloDevuelveLaPropia()
+        {
+            await AddTestDataAsync(new Licencia { Id = 1, RazonSocial = "Propia", Activo = true });
+            await AddTestDataAsync(new Licencia { Id = 2, RazonSocial = "Ajena", Activo = true });
+            await AddTestDataAsync(new Licencia { Id = 3, RazonSocial = "Otra ajena", Activo = true });
+
+            var userContext = new Mock<IUserContext>();
+            userContext.SetupGet(u => u.IsSuperAdmin).Returns(false);
+            userContext.SetupGet(u => u.IdLicencia).Returns(1);
+            var service = CrearServicioConContexto(userContext.Object, TenantAccessor);
+
+            var result = await service.GetAllAsync();
+
+            Assert.True(result.Success);
+            var licencia = Assert.Single(result.Data!);
+            Assert.Equal(1, licencia.Id);
+            Assert.Equal("Propia", licencia.RazonSocial);
+        }
+
+        [Fact]
+        public async Task GetAllAsync_UsuarioDeLicenciaSinLicenciaEnContexto_DevuelveVacio()
+        {
+            await AddTestDataAsync(new Licencia { Id = 1, RazonSocial = "Propia", Activo = true });
+
+            var userContext = new Mock<IUserContext>();
+            userContext.SetupGet(u => u.IsSuperAdmin).Returns(false);
+            userContext.SetupGet(u => u.IdLicencia).Returns((int?)null);
+            var service = CrearServicioConContexto(userContext.Object, TenantAccessor);
+
+            var result = await service.GetAllAsync();
+
+            Assert.True(result.Success);
+            Assert.NotNull(result.Data);
+            Assert.Empty(result.Data!);
+        }
+
+        [Fact]
+        public async Task GetAllWithDetailsAsync_UsuarioDeLicencia_SoloDevuelveLaPropia()
+        {
+            await AddTestDataAsync(new Licencia { Id = 1, RazonSocial = "Propia", Activo = true });
+            await AddTestDataAsync(new Licencia { Id = 2, RazonSocial = "Ajena", Activo = true });
+
+            var userContext = new Mock<IUserContext>();
+            userContext.SetupGet(u => u.IsSuperAdmin).Returns(false);
+            userContext.SetupGet(u => u.IdLicencia).Returns(1);
+            var service = CrearServicioConContexto(userContext.Object, TenantAccessor);
+
+            var result = await service.GetAllWithDetailsAsync();
+
+            Assert.True(result.Success);
+            var licencia = Assert.Single(result.Data!);
+            Assert.Equal(1, licencia.Id);
         }
 
         [Fact]
@@ -86,7 +152,7 @@ namespace AgroForm.Tests.Services
         }
 
         [Fact]
-        public async Task GetAllWithDetailsAsync_DebeRetornarTodasLasLicencias()
+        public async Task GetAllWithDetailsAsync_SuperAdmin_DebeRetornarTodasLasLicencias()
         {
             // Arrange
             var licencia1 = new Licencia 
@@ -107,13 +173,15 @@ namespace AgroForm.Tests.Services
             await AddTestDataAsync(licencia1);
             await AddTestDataAsync(licencia2);
 
+            var service = CrearServicioConContexto(CrearSuperAdmin(), TenantAccessor);
+
             // Act
-            var result = await _licenciaService.GetAllWithDetailsAsync();
+            var result = await service.GetAllWithDetailsAsync();
 
             // Assert
             Assert.True(result.Success);
             Assert.NotNull(result.Data);
-            Assert.Equal(2, result.Data.Count); // Todas las licencias (sin filtro por licencia)
+            Assert.Equal(2, result.Data.Count); // SuperAdmin: todas las licencias
         }
 
         [Fact]
@@ -610,6 +678,188 @@ namespace AgroForm.Tests.Services
 
             Assert.False(result.Success);
             Assert.Equal("NOT_FOUND", result.ErrorCode);
+        }
+
+        private LicenciaService CrearServicioConContexto(IUserContext userContext, ITenantScopeAccessor accessor)
+            => new(
+                GetService<IUnitOfWork>(),
+                NullLogger<ServiceBase<Licencia>>.Instance,
+                userContext,
+                accessor);
+
+        [Fact]
+        public async Task GetByIdAsync_NoSuperAdminOtraLicencia_DevuelveNotFoundSinConsultar()
+        {
+            await AddTestDataAsync(new Licencia { Id = 2, RazonSocial = "Empresa Ajena", Activo = true });
+            var userContext = new Mock<IUserContext>();
+            userContext.SetupGet(u => u.IsSuperAdmin).Returns(false);
+            userContext.SetupGet(u => u.IdLicencia).Returns(1);
+
+            // Si intentara consultar la base, el wrapper lanzaría: el guard
+            // debe responder NOT_FOUND sin consultar.
+            var uow = new RepositorioLicenciaFallaUnitOfWork(GetService<IUnitOfWork>());
+            var service = new LicenciaService(
+                uow,
+                NullLogger<ServiceBase<Licencia>>.Instance,
+                userContext.Object,
+                TenantAccessor);
+
+            var result = await service.GetByIdAsync(2);
+
+            Assert.False(result.Success);
+            Assert.Equal("NOT_FOUND", result.ErrorCode);
+            Assert.Equal("No se encontró la licencia", result.ErrorMessage);
+        }
+
+        [Fact]
+        public async Task GetByIdAsync_SinLicenciaEnContexto_DevuelveNotFoundSinConsultar()
+        {
+            await AddTestDataAsync(new Licencia { Id = 1, RazonSocial = "Empresa Propia", Activo = true });
+            var userContext = new Mock<IUserContext>();
+            userContext.SetupGet(u => u.IsSuperAdmin).Returns(false);
+            userContext.SetupGet(u => u.IdLicencia).Returns((int?)null);
+
+            var uow = new RepositorioLicenciaFallaUnitOfWork(GetService<IUnitOfWork>());
+            var service = new LicenciaService(
+                uow,
+                NullLogger<ServiceBase<Licencia>>.Instance,
+                userContext.Object,
+                TenantAccessor);
+
+            var result = await service.GetByIdAsync(1);
+
+            Assert.False(result.Success);
+            Assert.Equal("NOT_FOUND", result.ErrorCode);
+        }
+
+        [Fact]
+        public async Task GetByIdAsync_SuperAdmin_LeeCualquierLicencia()
+        {
+            await AddTestDataAsync(new Licencia { Id = 2, RazonSocial = "Empresa Ajena", Activo = true });
+            var userContext = new Mock<IUserContext>();
+            userContext.SetupGet(u => u.IsSuperAdmin).Returns(true);
+
+            var service = CrearServicioConContexto(userContext.Object, TenantAccessor);
+            var result = await service.GetByIdAsync(2);
+
+            Assert.True(result.Success, result.ErrorMessage);
+            Assert.Equal(2, result.Data!.Id);
+            Assert.Equal("Empresa Ajena", result.Data.RazonSocial);
+        }
+
+        [Fact]
+        public async Task ObtenerParaLoginAsync_ConScopeDeLaLicencia_DevuelveLaPropia()
+        {
+            await AddTestDataAsync(new Licencia { Id = 1, RazonSocial = "Empresa Propia", Activo = true });
+            var accessor = new TenantScopeAccessor();
+            var service = CrearServicioConContexto(Mock.Of<IUserContext>(), accessor);
+
+            using (accessor.BeginScope(new TenantScope(1, null, 1, "login", esSuperAdmin: false)))
+            {
+                var result = await service.ObtenerParaLoginAsync(1);
+
+                Assert.True(result.Success, result.ErrorMessage);
+                Assert.Equal(1, result.Data!.Id);
+            }
+        }
+
+        [Fact]
+        public async Task ObtenerParaLoginAsync_SinScope_DevuelveNotFound()
+        {
+            await AddTestDataAsync(new Licencia { Id = 1, RazonSocial = "Empresa Propia", Activo = true });
+            // Sin scope explícito: Current null y no debe consultar la base.
+            var accessor = new Mock<ITenantScopeAccessor>();
+            accessor.SetupGet(a => a.Current).Returns((ITenantScope?)null);
+            var service = CrearServicioConContexto(Mock.Of<IUserContext>(), accessor.Object);
+
+            var result = await service.ObtenerParaLoginAsync(1);
+
+            Assert.False(result.Success);
+            Assert.Equal("NOT_FOUND", result.ErrorCode);
+        }
+
+        [Fact]
+        public async Task ObtenerParaLoginAsync_ConScopeDeOtraLicencia_DevuelveNotFound()
+        {
+            await AddTestDataAsync(new Licencia { Id = 1, RazonSocial = "Empresa 1", Activo = true });
+            await AddTestDataAsync(new Licencia { Id = 2, RazonSocial = "Empresa 2", Activo = true });
+            var accessor = new TenantScopeAccessor();
+            var service = CrearServicioConContexto(Mock.Of<IUserContext>(), accessor);
+
+            using (accessor.BeginScope(new TenantScope(2, null, 2, "login", esSuperAdmin: false)))
+            {
+                var result = await service.ObtenerParaLoginAsync(1);
+
+                Assert.False(result.Success);
+                Assert.Equal("NOT_FOUND", result.ErrorCode);
+            }
+        }
+
+        [Fact]
+        public async Task ObtenerParaLoginAsync_ConScopeDeSistema_DevuelveNotFound()
+        {
+            await AddTestDataAsync(new Licencia { Id = 1, RazonSocial = "Empresa 1", Activo = true });
+            var accessor = new TenantScopeAccessor();
+            var service = CrearServicioConContexto(Mock.Of<IUserContext>(), accessor);
+
+            using (accessor.BeginSystemScope("scope de sistema no válido para login"))
+            {
+                var result = await service.ObtenerParaLoginAsync(1);
+
+                Assert.False(result.Success);
+                Assert.Equal("NOT_FOUND", result.ErrorCode);
+            }
+        }
+
+        [Fact]
+        public async Task GetByIdAsync_UsuarioDeLicenciaSinScope_AbreScopePropioYDevuelveLaPropia()
+        {
+            await AddTestDataAsync(new Licencia { Id = 1, RazonSocial = "Empresa Propia", Activo = true });
+
+            var userContext = new Mock<IUserContext>();
+            userContext.SetupGet(u => u.IsSuperAdmin).Returns(false);
+            userContext.SetupGet(u => u.IdLicencia).Returns(1);
+            userContext.SetupGet(u => u.IdUsuario).Returns(7);
+            userContext.SetupGet(u => u.UserName).Returns("u7");
+
+            ITenantScope? scopeAbierto = null;
+            var accessor = new Mock<ITenantScopeAccessor>();
+            accessor.SetupGet(a => a.Current).Returns((ITenantScope?)null);
+            accessor.Setup(a => a.BeginScope(It.IsAny<ITenantScope>()))
+                .Callback<ITenantScope>(s => scopeAbierto = s)
+                .Returns(Mock.Of<IDisposable>());
+
+            var service = CrearServicioConContexto(userContext.Object, accessor.Object);
+
+            var result = await service.GetByIdAsync(1);
+
+            Assert.True(result.Success, result.ErrorMessage);
+            Assert.Equal(1, result.Data!.Id);
+            Assert.NotNull(scopeAbierto);
+            Assert.Equal(1, scopeAbierto!.IdLicencia);
+            Assert.False(scopeAbierto.EsSuperAdmin);
+            Assert.False(scopeAbierto.EsScopeSistema);
+        }
+
+        [Fact]
+        public async Task GetByIdAsync_UsuarioDeLicenciaConScopeAjeno_DevuelveNotFound()
+        {
+            await AddTestDataAsync(new Licencia { Id = 1, RazonSocial = "Empresa Propia", Activo = true });
+
+            var userContext = new Mock<IUserContext>();
+            userContext.SetupGet(u => u.IsSuperAdmin).Returns(false);
+            userContext.SetupGet(u => u.IdLicencia).Returns(1);
+
+            var accessor = new TenantScopeAccessor();
+            var service = CrearServicioConContexto(userContext.Object, accessor);
+
+            using (accessor.BeginScope(new TenantScope(2, null, 9, "ajeno", esSuperAdmin: false)))
+            {
+                var result = await service.GetByIdAsync(1);
+
+                Assert.False(result.Success);
+                Assert.Equal("NOT_FOUND", result.ErrorCode);
+            }
         }
 
         private LicenciaService CrearServicioConUnitOfWork(IUnitOfWork unitOfWork)

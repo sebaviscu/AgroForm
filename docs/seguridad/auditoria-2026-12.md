@@ -68,9 +68,17 @@ La segunda validación externa agregó y corrigió:
 - [x] Fixture de integración: login de sistema único por corrida.
 - [x] Dashboard de Operador: GET de campos/gastos del Home sin exigir Administrador.
 - [x] Headers CSRF de vistas unificados en `X-CSRF-TOKEN`.
-- [ ] Grants RLS por tabla y FKs compuestas de `CicloCultivos`/padres opcionales: deuda P1 documentada.
+- [x] Grants RLS por tabla (T2.4): `agroform_app_role` sin DML de schema; permisos explícitos por tabla y `VIEW DEFINITION` sólo de metadata. FKs compuestas de `CicloCultivos`/padres opcionales: deuda P1 documentada.
 
+### 2.2. `Automation:ApiKey` (credencial global de sistema)
 
+`Automation:ApiKey` es una credencial de sistema **global** (no por licencia) usada únicamente por los endpoints `/api/automation/*` (cotizaciones del dólar, resumen semanal y lluvia automática). Su alcance y límites:
+
+- No debe usarse en el frontend ni exponerse en HTML/JS; se envía en el header `x-api-key` desde el job/proceso que invoca la automatización.
+- `SateliteController` y los servicios satelitales **nunca** leen `Automation:ApiKey`; usan API keys por licencia (`ApiKeyLicencia` + `IApiKeyService`), que resuelven la licencia desde la propia clave y no aceptan `idLicencia` del cliente.
+- Los lectores de la configuración quedan acotados por test estático a `AutomationController` (autenticación de `/api/automation/*`) y `RateLimitPolicies.PartitionAutomatizacion` (partición del rate limit por huella de la clave, sin registrarla).
+- Las invocaciones de `/api/automation/lluvia/consultar` se auditan en el log con `idLicencia` (nivel Information habilitado por override de Serilog), sin registrar la API key ni el payload.
+- **Pendiente Fase 2:** migrar la lluvia automática a API keys por licencia (como satélite) para eliminar el alcance cross-license de la credencial global y reducir el impacto de una filtración.
 
 ## 3. Hallazgos priorizados
 
@@ -148,10 +156,10 @@ La segunda validación externa agregó y corrigió:
 | Rate limit solo por `RemoteIpAddress` y solo en login | `ForwardedHeaders` con proxies conocidos, límites en reportes/satélite/automatización |
 | Sin CSP; CDNs sin SRI y con `latest`/sin versión fija | Fijar versiones, SRI/self-host y CSP Report-Only → enforce |
 | RLS no bloqueaba `DELETE`; bypass de `db_owner` | **Implementado:** `BEFORE DELETE` en las 26 tablas de tenant y verificación de ownership/rol. Ver §2. |
-| Grants RLS sobre todo `dbo` | **Pendiente P1:** el rol de app tiene DML sobre todas las tablas del esquema; migrar a grants por tabla (DML solo tenant y lectura de catálogos). |
+| Grants RLS sobre todo `dbo` | **Implementado T2.4 (25/12/2026):** grants explícitos por tabla; `agroform_app_role` sin DML de schema, sin DML en `EmailEnviado`, sólo `SELECT` en `Licencias`/catálogos globales, `VIEW DEFINITION` sólo para metadata de la política y `EXECUTE` en `dbo`. `agroform_system_role` conserva DML para scopes de sistema. |
 | System scope cambia la conexión y no la revierte al salir | Reset de conexión/`SESSION_CONTEXT` al disponer el scope o contexto separado |
 | Key ring en disco sin cifrado/ACL explícita | Ruta absoluta fuera del publish, ACL, cifrado y rotación |
-| Una sola `Automation:ApiKey` cross-license | Claves por licencia, hash, rotación, comparación constante, rate limit y auditoría |
+| Una sola `Automation:ApiKey` cross-license | **Documentado/auditado** (§2.2): credencial global sólo para `/api/automation/*`, nunca en frontend ni satélite, lectura acotada por test estático, comparación constante, rate limit y auditoría de `idLicencia`. Migrar lluvia a API keys por licencia queda para Fase 2. |
 | `/health` duplicado (`MapHealthChecks` + `MapGet`) y exception handlers duplicados | Dejar un solo endpoint y probar base sana/caída |
 | `/404` apunta a `Home/Error404`, que no existe | Implementar acción o redirigir a `Home/Error` |
 | Paginación de reportes sin tope | Limitar `pagina`/`tamanoPagina` y rangos de fechas/tiles |

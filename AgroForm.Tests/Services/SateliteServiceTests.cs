@@ -1,6 +1,7 @@
 using AgroForm.Business.Contracts;
 using AgroForm.Business.Services;
 using AgroForm.Data.DBContext;
+using AgroForm.Data.Repository;
 using AgroForm.Model;
 using AgroForm.Model.Satelital;
 using Microsoft.EntityFrameworkCore;
@@ -359,7 +360,7 @@ namespace AgroForm.Tests.Services
 
             var service = CrearService(config, factory);
             var result = await service.ActualizarIndicesLoteAsync(
-                1, new DateTime(2024, 1, 20), new DateTime(2024, 1, 31));
+                1, 1, new DateTime(2024, 1, 20), new DateTime(2024, 1, 31));
 
             Assert.True(result.Success);
             Assert.Equal(3, result.Data);
@@ -439,7 +440,7 @@ namespace AgroForm.Tests.Services
             var service = CrearService(config, factory);
 
             var result = await service.ActualizarIndicesLoteAsync(
-                1, new DateTime(2024, 1, 20), new DateTime(2024, 1, 31));
+                1, 1, new DateTime(2024, 1, 20), new DateTime(2024, 1, 31));
 
             Assert.True(result.Success);
             Assert.Equal(0, result.Data);
@@ -463,7 +464,7 @@ namespace AgroForm.Tests.Services
             var service = CrearService(config, factory);
 
             var result = await service.ActualizarIndicesLoteAsync(
-                1, new DateTime(2024, 1, 20), new DateTime(2024, 1, 31));
+                1, 1, new DateTime(2024, 1, 20), new DateTime(2024, 1, 31));
 
             Assert.False(result.Success);
             Assert.Equal("COPERNICUS_UPDATE_ERROR", result.ErrorCode);
@@ -494,7 +495,7 @@ namespace AgroForm.Tests.Services
             var service = CrearService(config, factory);
 
             var result = await service.ActualizarIndicesLoteAsync(
-                1, new DateTime(2024, 1, 20), new DateTime(2024, 1, 31));
+                1, 1, new DateTime(2024, 1, 20), new DateTime(2024, 1, 31));
 
             Assert.False(result.Success);
             Assert.Equal("COPERNICUS_AUTH_FAILED", result.ErrorCode);
@@ -513,7 +514,7 @@ namespace AgroForm.Tests.Services
                 throw new InvalidOperationException($"No debía llamar a {request.RequestUri}"));
             var service = CrearService(config, factory);
 
-            var result = await service.ActualizarIndicesLoteAsync(999);
+            var result = await service.ActualizarIndicesLoteAsync(999, 1);
 
             Assert.False(result.Success);
             Assert.Equal("NOT_FOUND", result.ErrorCode);
@@ -551,7 +552,7 @@ namespace AgroForm.Tests.Services
             var service = CrearService(config, factory);
 
             var result = await service.ActualizarIndicesLoteAsync(
-                1, new DateTime(2024, 1, 20), new DateTime(2024, 1, 31));
+                1, 1, new DateTime(2024, 1, 20), new DateTime(2024, 1, 31));
 
             Assert.False(result.Success);
             Assert.Equal("COPERNICUS_API_ERROR", result.ErrorCode);
@@ -589,7 +590,7 @@ namespace AgroForm.Tests.Services
             var service = CrearService(config, factory);
 
             var result = await service.ActualizarIndicesLoteAsync(
-                1, new DateTime(2024, 1, 20), new DateTime(2024, 1, 31));
+                1, 1, new DateTime(2024, 1, 20), new DateTime(2024, 1, 31));
 
             Assert.False(result.Success);
             Assert.Equal("COPERNICUS_API_ERROR", result.ErrorCode);
@@ -638,7 +639,7 @@ namespace AgroForm.Tests.Services
             var service = CrearService(config, factory);
 
             var result = await service.ActualizarIndicesLoteAsync(
-                1, new DateTime(2024, 1, 20), new DateTime(2024, 1, 31));
+                1, 1, new DateTime(2024, 1, 20), new DateTime(2024, 1, 31));
 
             Assert.False(result.Success);
             Assert.Equal("COPERNICUS_API_ERROR", result.ErrorCode);
@@ -670,7 +671,7 @@ namespace AgroForm.Tests.Services
             var service = CrearService(config, factory);
 
             var result = await service.ActualizarIndicesLoteAsync(
-                1, new DateTime(2024, 1, 20), new DateTime(2024, 1, 31));
+                1, 1, new DateTime(2024, 1, 20), new DateTime(2024, 1, 31));
 
             Assert.True(result.Success);
             Assert.Equal(0, result.Data);
@@ -703,7 +704,7 @@ namespace AgroForm.Tests.Services
             var service = CrearService(config, factory);
 
             var result = await service.ActualizarIndicesLoteAsync(
-                1, new DateTime(2024, 1, 20), new DateTime(2024, 1, 31));
+                1, 1, new DateTime(2024, 1, 20), new DateTime(2024, 1, 31));
 
             Assert.False(result.Success);
             Assert.Equal("COPERNICUS_API_ERROR", result.ErrorCode);
@@ -724,7 +725,7 @@ namespace AgroForm.Tests.Services
             var service = CrearService(config, factory);
 
             var result = await service.ActualizarIndicesLoteAsync(
-                1, new DateTime(2024, 1, 20), new DateTime(2024, 1, 31));
+                1, 1, new DateTime(2024, 1, 20), new DateTime(2024, 1, 31));
 
             Assert.False(result.Success);
             Assert.Equal("COPERNICUS_UPDATE_ERROR", result.ErrorCode);
@@ -777,7 +778,7 @@ namespace AgroForm.Tests.Services
             var service = CrearService(config, factory);
 
             var result = await service.ActualizarIndicesLoteAsync(
-                1, new DateTime(2024, 1, 20), new DateTime(2024, 1, 31));
+                1, 1, new DateTime(2024, 1, 20), new DateTime(2024, 1, 31));
 
             Assert.True(result.Success);
             Assert.Equal(1, result.Data);
@@ -818,7 +819,7 @@ namespace AgroForm.Tests.Services
             var service = CrearService(config, factory);
 
             var result = await service.ActualizarIndicesLoteAsync(
-                1, new DateTime(2024, 1, 1), new DateTime(2024, 1, 31));
+                1, 1, new DateTime(2024, 1, 1), new DateTime(2024, 1, 31));
 
             Assert.False(result.Success);
             Assert.Equal("GEOMETRY_MISSING", result.ErrorCode);
@@ -860,7 +861,7 @@ namespace AgroForm.Tests.Services
         }
 
         [Fact]
-        public async Task ActualizarIndicesLoteAsync_SystemScope_DerivaLicenciaDelLote()
+        public async Task ActualizarIndicesLoteAsync_SystemScope_ConLicenciaEsperadaCoincidentePersiste()
         {
             await SeedLoteConGeometriaAsync();
             var config = CrearConfig(Path.Combine(Path.GetTempPath(), "agroform-tiles-" + Guid.NewGuid().ToString("N")));
@@ -885,9 +886,10 @@ namespace AgroForm.Tests.Services
 
             var userContext = new Mock<IUserContext>();
             userContext.SetupGet(u => u.IdLicencia).Returns((int?)null);
+            var cache = new MemoryCache(new MemoryCacheOptions());
             var service = new SateliteService(
                 factory,
-                new MemoryCache(new MemoryCacheOptions()),
+                cache,
                 Options.Create(config),
                 Mock.Of<ILogger<SateliteService>>(),
                 GetService<IUnitOfWork>(),
@@ -897,7 +899,7 @@ namespace AgroForm.Tests.Services
             using (TenantAccessor.BeginSystemScope("test system scope"))
             {
                 result = await service.ActualizarIndicesLoteAsync(
-                    1, new DateTime(2024, 1, 20), new DateTime(2024, 1, 31));
+                    1, 1, new DateTime(2024, 1, 20), new DateTime(2024, 1, 31));
             }
 
             Assert.True(result.Success);
@@ -906,6 +908,113 @@ namespace AgroForm.Tests.Services
             var indice = await DbContext.Set<IndiceSatelital>().SingleAsync();
             Assert.Equal(1, indice.IdLicencia);
             Assert.Equal(1, indice.IdCampania);
+
+            // La actualización exitosa invalida las versiones de caché del lote
+            // y del campo con la licencia esperada (no con la clave "sys").
+            Assert.True(cache.TryGetValue<int>("Satelite_Indices_Version_Lote_1_Lic_1", out var versionLote));
+            Assert.Equal(1, versionLote);
+            Assert.True(cache.TryGetValue<int>("Satelite_Indices_Version_Campo_1_Lic_1", out var versionCampo));
+            Assert.Equal(1, versionCampo);
+            Assert.False(cache.TryGetValue<int>("Satelite_Indices_Version_Lote_1_Lic_sys", out _));
+            Assert.False(cache.TryGetValue<int>("Satelite_Indices_Version_Campo_1_Lic_sys", out _));
+        }
+
+        [Fact]
+        public async Task ActualizarIndicesLoteAsync_SystemScope_LoteDeOtraLicencia_DevuelveNotFoundYNoEscribeNada()
+        {
+            await AddTestDataAsync(new Campo { Id = 2, Nombre = "Campo Test", IdLicencia = 2 });
+            await AddTestDataAsync(new Lote { Id = 2, Nombre = "Lote Test", IdCampo = 2, IdCampania = 2, IdLicencia = 2 });
+            await AddTestDataAsync(new LoteGeometria
+            {
+                Id = 2,
+                IdLote = 2,
+                IdLicencia = 2,
+                GeometriaOriginal = """{"type":"Polygon","coordinates":[[[-61.0,-33.5],[-60.9,-33.5],[-60.9,-33.4],[-61.0,-33.4],[-61.0,-33.5]]]}""",
+                GeometriaSimplificada = """{"type":"Polygon","coordinates":[[[-61.0,-33.5],[-60.9,-33.5],[-60.9,-33.4],[-61.0,-33.4],[-61.0,-33.5]]]}"""
+            });
+
+            var config = CrearConfig(Path.Combine(Path.GetTempPath(), "agroform-tiles-" + Guid.NewGuid().ToString("N")));
+            var factory = new StubHttpClientFactory((request, _) =>
+                throw new InvalidOperationException($"No debía llamar a {request.RequestUri}"));
+
+            var userContext = new Mock<IUserContext>();
+            userContext.SetupGet(u => u.IdLicencia).Returns((int?)null);
+            var cache = new MemoryCache(new MemoryCacheOptions());
+            var service = new SateliteService(
+                factory,
+                cache,
+                Options.Create(config),
+                Mock.Of<ILogger<SateliteService>>(),
+                GetService<IUnitOfWork>(),
+                userContext.Object);
+
+            OperationResult<int> result;
+            using (TenantAccessor.BeginSystemScope("test system scope"))
+            {
+                result = await service.ActualizarIndicesLoteAsync(
+                    2, 1, new DateTime(2024, 1, 20), new DateTime(2024, 1, 31));
+            }
+
+            Assert.False(result.Success);
+            Assert.Equal("NOT_FOUND", result.ErrorCode);
+            Assert.Empty(factory.Requests);
+            DbContext.ChangeTracker.Clear();
+            using (TenantAccessor.BeginSystemScope("verificar sin escrituras"))
+            {
+                Assert.Equal(0, await DbContext.Set<IndiceSatelital>().CountAsync());
+                Assert.Equal(0, await DbContext.Set<LogConsultaSatelital>().CountAsync());
+            }
+
+            // Un lote ajeno no invalida la caché de su licencia ni la esperada.
+            Assert.False(cache.TryGetValue<int>("Satelite_Indices_Version_Lote_2_Lic_1", out _));
+            Assert.False(cache.TryGetValue<int>("Satelite_Indices_Version_Lote_2_Lic_2", out _));
+            Assert.False(cache.TryGetValue<int>("Satelite_Indices_Version_Campo_2_Lic_1", out _));
+            Assert.False(cache.TryGetValue<int>("Satelite_Indices_Version_Lote_2_Lic_sys", out _));
+        }
+
+        [Fact]
+        public async Task ActualizarIndicesLoteAsync_ErrorAlConsultarLote_NoAuditaLogSinPertenenciaVerificada()
+        {
+            var config = CrearConfig(Path.Combine(Path.GetTempPath(), "agroform-tiles-" + Guid.NewGuid().ToString("N")));
+            var factory = new StubHttpClientFactory((request, _) =>
+                throw new InvalidOperationException($"No debía llamar a {request.RequestUri}"));
+            var service = new SateliteService(
+                factory,
+                new MemoryCache(new MemoryCacheOptions()),
+                Options.Create(config),
+                Mock.Of<ILogger<SateliteService>>(),
+                new LoteQueryFallaUnitOfWork(GetService<IUnitOfWork>()),
+                GetService<IUserContext>());
+
+            OperationResult<int> result;
+            using (TenantAccessor.BeginSystemScope("test system scope"))
+            {
+                result = await service.ActualizarIndicesLoteAsync(
+                    2, 1, new DateTime(2024, 1, 20), new DateTime(2024, 1, 31));
+            }
+
+            Assert.False(result.Success);
+            Assert.Equal("COPERNICUS_UPDATE_ERROR", result.ErrorCode);
+            Assert.Empty(factory.Requests);
+            DbContext.ChangeTracker.Clear();
+            using (TenantAccessor.BeginSystemScope("verificar sin logs"))
+            {
+                Assert.Equal(0, await DbContext.Set<LogConsultaSatelital>().CountAsync());
+            }
+        }
+
+        private sealed class LoteQueryFallaUnitOfWork : IUnitOfWork
+        {
+            private readonly IUnitOfWork _inner;
+            public LoteQueryFallaUnitOfWork(IUnitOfWork inner) => _inner = inner;
+            public DbContext Context => _inner.Context;
+            public IGenericRepository<T> Repository<T>() where T : class
+            {
+                if (typeof(T) == typeof(Lote))
+                    throw new InvalidOperationException("fallo simulado al consultar lotes");
+                return _inner.Repository<T>();
+            }
+            public Task<int> SaveAsync() => _inner.SaveAsync();
         }
 
         private async Task SeedLoteConGeometriaAsync(

@@ -370,6 +370,54 @@ namespace AgroForm.Tests.Services
         }
 
         [Fact]
+        public async Task CreateAsync_ConIdLicenciaDeOtraLicenciaOGlobal_AsignaLaPropia()
+        {
+            var nuevo = new Catalogo
+            {
+                Nombre = "Plaga Nueva",
+                Tipo = TipoCatalogoEnum.Plaga,
+                Activo = true,
+                IdLicencia = 2
+            };
+
+            var result = await _catalogoService.CreateAsync(nuevo);
+
+            Assert.True(result.Success, result.ErrorMessage);
+            Assert.Equal(1, result.Data!.IdLicencia);
+            var guardado = await DbContext.Catalogos.IgnoreQueryFilters().AsNoTracking().SingleAsync(c => c.Id == result.Data.Id);
+            Assert.Equal(1, guardado.IdLicencia);
+        }
+
+        [Fact]
+        public async Task UpdateAsync_NoConvierteCatalogoPropioEnGlobal()
+        {
+            await AddTestDataAsync(new Catalogo
+            {
+                Id = 1,
+                Nombre = "Plaga Propia",
+                Tipo = TipoCatalogoEnum.Plaga,
+                Activo = true,
+                IdLicencia = 1
+            });
+
+            var payload = new Catalogo
+            {
+                Id = 1,
+                Nombre = "Plaga Editada",
+                Tipo = TipoCatalogoEnum.Plaga,
+                Activo = true,
+                IdLicencia = null
+            };
+
+            var result = await _catalogoService.UpdateAsync(payload);
+
+            Assert.True(result.Success, result.ErrorMessage);
+            var guardado = await DbContext.Catalogos.IgnoreQueryFilters().AsNoTracking().SingleAsync(c => c.Id == 1);
+            Assert.Equal(1, guardado.IdLicencia);
+            Assert.Equal("Plaga Editada", guardado.Nombre);
+        }
+
+        [Fact]
         public async Task UpdateAsync_DebeRetornarNotFound_CuandoNoExiste()
         {
             // Arrange

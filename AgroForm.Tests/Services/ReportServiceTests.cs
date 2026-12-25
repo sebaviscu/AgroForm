@@ -698,6 +698,62 @@ namespace AgroForm.Tests.Services
         }
 
         [Fact]
+        public async Task GetReporteCampoIntegralAsync_CampoDeOtraLicencia_DevuelveNotFoundSinDatos()
+        {
+            await AddTestDataAsync(new Campo
+            {
+                Id = 1,
+                Nombre = "Campo Ajeno",
+                IdLicencia = 2
+            });
+
+            var result = await _reportService.GetReporteCampoIntegralAsync(1);
+
+            Assert.False(result.Success);
+            Assert.Equal("NOT_FOUND", result.ErrorCode);
+            Assert.Null(result.Data);
+        }
+
+        [Fact]
+        public async Task GetComparativaCamposAsync_ExcluyeLotesDeOtraLicencia()
+        {
+            await AddTestDataAsync(new Campania { Id = 2, Nombre = "Campaña Ajena", IdLicencia = 2 });
+            await AddTestDataAsync(new Campo { Id = 2, Nombre = "Campo Ajeno", IdLicencia = 2 });
+            await AddTestDataAsync(new Lote
+            {
+                Id = 2,
+                Nombre = "Lote Ajeno",
+                IdLicencia = 2,
+                IdCampania = 2,
+                IdCampo = 2,
+                SuperficieHectareas = 10m
+            });
+
+            var result = await _reportService.GetComparativaCamposAsync(idCampania: 2);
+
+            Assert.True(result.Success);
+            Assert.NotNull(result.Data);
+            Assert.Empty(result.Data!);
+        }
+
+        [Fact]
+        public async Task GetComparativaCamposIntegralAsync_CampoDeOtraLicencia_NoSeExpone()
+        {
+            await AddTestDataAsync(new Campo { Id = 1, Nombre = "Campo Propio", IdLicencia = 1 });
+            await AddTestDataAsync(new Campo { Id = 2, Nombre = "Campo Ajeno", IdLicencia = 2 });
+
+            var principalAjeno = await _reportService.GetComparativaCamposIntegralAsync(2, null);
+            Assert.False(principalAjeno.Success);
+            Assert.Equal("NOT_FOUND", principalAjeno.ErrorCode);
+
+            var comparativa = await _reportService.GetComparativaCamposIntegralAsync(1, 2);
+            Assert.True(comparativa.Success, comparativa.ErrorMessage);
+            Assert.NotNull(comparativa.Data!.CampoPrincipal);
+            Assert.Equal(1, comparativa.Data.CampoPrincipal!.IdCampo);
+            Assert.Null(comparativa.Data.CampoSecundario);
+        }
+
+        [Fact]
         public async Task GetComparativaCamposIntegralAsync_DebeRetornarComparativa_CuandoCamposExisten()
         {
             // Arrange
@@ -800,6 +856,68 @@ namespace AgroForm.Tests.Services
 
             Assert.True(result.Success);
             Assert.NotNull(result.Data);
+        }
+
+        [Fact]
+        public async Task GetAplicacionesAsync_ExcluyeAplicacionesDeOtraLicencia()
+        {
+            await SeedReporteBaseAsync();
+            await AddTestDataAsync(new Pulverizacion
+            {
+                Id = 1,
+                IdLicencia = 2,
+                IdCampania = 1,
+                IdLote = 1,
+                IdCicloCultivo = 1,
+                IdTipoActividad = 3,
+                IdMoneda = 1,
+                Fecha = TimeHelper.GetArgentinaTime(),
+                CostoARS = 999m
+            });
+            await AddTestDataAsync(new Fertilizacion
+            {
+                Id = 1,
+                IdLicencia = 2,
+                IdCampania = 1,
+                IdLote = 1,
+                IdCicloCultivo = 1,
+                IdTipoActividad = 4,
+                IdMoneda = 1,
+                Fecha = TimeHelper.GetArgentinaTime(),
+                CostoARS = 999m
+            });
+
+            var result = await _reportService.GetAplicacionesAsync(idCampania: 1);
+
+            Assert.True(result.Success);
+            Assert.Equal(0, result.Data!.Kpis.TotalAplicaciones);
+            Assert.Empty(result.Data.DatosAplicaciones);
+        }
+
+        [Fact]
+        public async Task GetRendimientoCosechaAsync_ExcluyeCosechasDeOtraLicencia()
+        {
+            await SeedReporteBaseAsync();
+            await AddTestDataAsync(new Cosecha
+            {
+                Id = 1,
+                IdLicencia = 2,
+                IdCampania = 1,
+                IdLote = 1,
+                IdCultivo = 1,
+                IdCicloCultivo = 1,
+                IdTipoActividad = 7,
+                IdMoneda = 1,
+                Fecha = TimeHelper.GetArgentinaTime(),
+                Rendimiento = 99m,
+                SuperficieCosechada = 100m
+            });
+
+            var result = await _reportService.GetRendimientoCosechaAsync(idCampania: 1);
+
+            Assert.True(result.Success);
+            Assert.Equal(0, result.Data!.Kpis.TotalLotes);
+            Assert.Empty(result.Data.DatosLotes);
         }
 
         [Fact]
