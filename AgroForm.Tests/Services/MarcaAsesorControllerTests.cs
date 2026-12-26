@@ -102,6 +102,9 @@ namespace AgroForm.Tests.Services
             NombreComercial = "Agro Asesorías",
             EmailContacto = "asesor@test.local",
             TelefonoContacto = "+54 11 5555-1234",
+            ColorPrimario = "#0D6EFD",
+            ColorSecundario = "#6C757D",
+            TextoPie = "Pie del informe",
             TieneLogo = true,
             LogoVersion = "abc123"
         };
@@ -184,6 +187,9 @@ namespace AgroForm.Tests.Services
             Assert.Equal("Agro Asesorías", vm.NombreComercial);
             Assert.Equal("asesor@test.local", vm.EmailContacto);
             Assert.Equal("+54 11 5555-1234", vm.TelefonoContacto);
+            Assert.Equal("#0D6EFD", vm.ColorPrimario);
+            Assert.Equal("#6C757D", vm.ColorSecundario);
+            Assert.Equal("Pie del informe", vm.TextoPie);
             Assert.True(vm.TieneLogo);
             Assert.Equal("abc123", vm.LogoVersion);
         }
@@ -326,7 +332,10 @@ namespace AgroForm.Tests.Services
             {
                 NombreComercial = "Agro Asesorías",
                 EmailContacto = "asesor@test.local",
-                TelefonoContacto = "+54 11 5555-1234"
+                TelefonoContacto = "+54 11 5555-1234",
+                ColorPrimario = "#0D6EFD",
+                ColorSecundario = "#6C757D",
+                TextoPie = "Pie del informe"
             });
 
             var ok = Assert.IsType<OkObjectResult>(result);
@@ -334,9 +343,16 @@ namespace AgroForm.Tests.Services
             Assert.Equal("Agro Asesorías", capturado!.NombreComercial);
             Assert.Equal("asesor@test.local", capturado.EmailContacto);
             Assert.Equal("+54 11 5555-1234", capturado.TelefonoContacto);
+            Assert.Equal("#0D6EFD", capturado.ColorPrimario);
+            Assert.Equal("#6C757D", capturado.ColorSecundario);
+            Assert.Equal("Pie del informe", capturado.TextoPie);
             var response = Assert.IsType<GenericResponse<MarcaAsesorVM>>(ok.Value);
             Assert.True(response.Success);
-            Assert.Equal("Agro Asesorías", Assert.IsType<MarcaAsesorVM>(response.Object).NombreComercial);
+            var vm = Assert.IsType<MarcaAsesorVM>(response.Object);
+            Assert.Equal("Agro Asesorías", vm.NombreComercial);
+            Assert.Equal("#0D6EFD", vm.ColorPrimario);
+            Assert.Equal("#6C757D", vm.ColorSecundario);
+            Assert.Equal("Pie del informe", vm.TextoPie);
         }
 
         [Fact]

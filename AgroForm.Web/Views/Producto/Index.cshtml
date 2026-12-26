@@ -43,6 +43,10 @@
                             <th>Nombre</th>
                             <th>Tipo</th>
                             <th>Unidad</th>
+                            <th>Registro SENASA</th>
+                            <th>Principio activo</th>
+                            <th class="text-end">Carencia (días)</th>
+                            <th class="text-end">Reingreso (h)</th>
                             <th class="text-end">Stock mínimo</th>
                             <th class="text-end">Stock actual</th>
                             <th class="text-center">Estado</th>
@@ -106,6 +110,26 @@
                             <input type="number" class="form-control" id="productoCostoReferencia" step="0.01" min="0" />
                             <div class="invalid-feedback">El costo debe ser mayor o igual a cero.</div>
                             <div class="form-text">Informativo: el costo real surge de las compras y movimientos.</div>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="productoRegistroSENASA" class="form-label">Registro SENASA</label>
+                            <input type="text" class="form-control" id="productoRegistroSENASA" maxlength="50" />
+                            <div class="invalid-feedback">El registro SENASA no puede superar los 50 caracteres.</div>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="productoPrincipioActivo" class="form-label">Principio activo</label>
+                            <input type="text" class="form-control" id="productoPrincipioActivo" maxlength="200" />
+                            <div class="invalid-feedback">El principio activo no puede superar los 200 caracteres.</div>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="productoCarenciaDias" class="form-label">Carencia (días)</label>
+                            <input type="number" class="form-control" id="productoCarenciaDias" min="0" step="1" />
+                            <div class="invalid-feedback">La carencia debe ser un entero mayor o igual a cero.</div>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="productoPeriodoReingresoHoras" class="form-label">Período de reingreso (horas)</label>
+                            <input type="number" class="form-control" id="productoPeriodoReingresoHoras" min="0" step="1" />
+                            <div class="invalid-feedback">El período de reingreso debe ser un entero mayor o igual a cero.</div>
                         </div>
                         <div class="col-12">
                             <label for="productoObservacion" class="form-label">Observación</label>

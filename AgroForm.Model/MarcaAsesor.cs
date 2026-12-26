@@ -10,6 +10,9 @@ namespace AgroForm.Model
         public string NombreComercial { get; set; } = string.Empty;
         public string? EmailContacto { get; set; }
         public string? TelefonoContacto { get; set; }
+        public string? ColorPrimario { get; set; }
+        public string? ColorSecundario { get; set; }
+        public string? TextoPie { get; set; }
         public byte[]? LogoContenido { get; set; }
         public string? LogoContentType { get; set; }
         public string? LogoVersion { get; set; }

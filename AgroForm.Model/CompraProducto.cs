@@ -9,6 +9,8 @@ namespace AgroForm.Model
         public DateOnly Fecha { get; set; }
         public string? Proveedor { get; set; }
         public string? NumeroComprobante { get; set; }
+        public string? NumeroRemito { get; set; }
+        public DateOnly? FechaRemito { get; set; }
         public string? Observacion { get; set; }
         public decimal Total { get; set; }
         public decimal TotalARS { get; set; }

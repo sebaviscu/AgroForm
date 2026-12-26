@@ -170,6 +170,18 @@ namespace AgroForm.Business.Services
                             "El número de comprobante no puede superar los 100 caracteres.", "VALIDATION_ERROR");
                     }
 
+                    entity.NumeroRemito = string.IsNullOrWhiteSpace(entity.NumeroRemito)
+                        ? null
+                        : entity.NumeroRemito.Trim();
+                    if (entity.NumeroRemito != null && entity.NumeroRemito.Length > 100)
+                    {
+                        return OperationResult<CompraProducto>.Failure(
+                            "El número de remito no puede superar los 100 caracteres.", "VALIDATION_ERROR");
+                    }
+
+                    if (entity.FechaRemito.HasValue && entity.FechaRemito.Value == default)
+                        entity.FechaRemito = null;
+
                     if (entity.Observacion != null && entity.Observacion.Length > 500)
                     {
                         return OperationResult<CompraProducto>.Failure(
@@ -430,6 +442,8 @@ namespace AgroForm.Business.Services
                 partes.Add($"Proveedor: {compra.Proveedor}");
             if (!string.IsNullOrWhiteSpace(compra.NumeroComprobante))
                 partes.Add($"Comprobante: {compra.NumeroComprobante}");
+            if (!string.IsNullOrWhiteSpace(compra.NumeroRemito))
+                partes.Add($"Remito: {compra.NumeroRemito}");
             if (!string.IsNullOrWhiteSpace(compra.Observacion))
                 partes.Add(compra.Observacion);
             var observacion = string.Join(" - ", partes);

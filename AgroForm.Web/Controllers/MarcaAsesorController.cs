@@ -77,7 +77,10 @@ namespace AgroForm.Web.Controllers
                 {
                     NombreComercial = dto.NombreComercial,
                     EmailContacto = dto.EmailContacto,
-                    TelefonoContacto = dto.TelefonoContacto
+                    TelefonoContacto = dto.TelefonoContacto,
+                    ColorPrimario = dto.ColorPrimario,
+                    ColorSecundario = dto.ColorSecundario,
+                    TextoPie = dto.TextoPie
                 });
 
                 if (!result.Success)

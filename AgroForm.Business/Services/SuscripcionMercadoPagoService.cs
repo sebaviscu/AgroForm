@@ -1432,6 +1432,9 @@ namespace AgroForm.Business.Services
                 PermiteMarcaAsesor = plan.PermiteMarcaAsesor,
                 PermiteSatelite = plan.PermiteSatelite,
                 PermiteIA = plan.PermiteIA,
+                PermiteWhatsApp = plan.PermiteWhatsApp,
+                CupoWhatsAppMes = plan.CupoWhatsAppMes,
+                CupoIAMes = plan.CupoIAMes,
                 Activo = plan.Activo,
                 Orden = plan.Orden,
                 MercadoPagoPreapprovalPlanId = plan.MercadoPagoPreapprovalPlanId

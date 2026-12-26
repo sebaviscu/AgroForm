@@ -455,3 +455,108 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_AdjuntoOperacion_IdLi
     CREATE INDEX IX_AdjuntoOperacion_IdLicencia ON dbo.AdjuntoOperacion(IdLicencia);
 GO
 
+-- ============================================
+-- FASE 2: captura conversacional, alertas/push, órdenes de trabajo,
+-- documentos extraídos, importación de mapas y cartera de asesores
+-- ============================================
+IF OBJECT_ID(N'dbo.VinculosWhatsApp', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_VinculosWhatsApp_IdLicencia' AND object_id = OBJECT_ID(N'dbo.VinculosWhatsApp'))
+    CREATE INDEX IX_VinculosWhatsApp_IdLicencia ON dbo.VinculosWhatsApp(IdLicencia);
+GO
+IF OBJECT_ID(N'dbo.VinculosWhatsApp', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_VinculosWhatsApp_IdUsuario' AND object_id = OBJECT_ID(N'dbo.VinculosWhatsApp'))
+    CREATE INDEX IX_VinculosWhatsApp_IdUsuario ON dbo.VinculosWhatsApp(IdUsuario);
+GO
+IF OBJECT_ID(N'dbo.VinculosWhatsApp', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_VinculosWhatsApp_IdLicencia_TelefonoNormalizado' AND object_id = OBJECT_ID(N'dbo.VinculosWhatsApp'))
+    CREATE UNIQUE INDEX UX_VinculosWhatsApp_IdLicencia_TelefonoNormalizado ON dbo.VinculosWhatsApp(IdLicencia, TelefonoNormalizado) WHERE [Activo] = 1;
+GO
+IF OBJECT_ID(N'dbo.CapturasEntrantes', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_CapturasEntrantes_ProveedorMessageId' AND object_id = OBJECT_ID(N'dbo.CapturasEntrantes'))
+    CREATE UNIQUE INDEX UX_CapturasEntrantes_ProveedorMessageId ON dbo.CapturasEntrantes(ProveedorMessageId);
+GO
+IF OBJECT_ID(N'dbo.CapturasEntrantes', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_CapturasEntrantes_IdLicencia' AND object_id = OBJECT_ID(N'dbo.CapturasEntrantes'))
+    CREATE INDEX IX_CapturasEntrantes_IdLicencia ON dbo.CapturasEntrantes(IdLicencia);
+GO
+IF OBJECT_ID(N'dbo.CapturasEntrantes', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_CapturasEntrantes_IdUsuario' AND object_id = OBJECT_ID(N'dbo.CapturasEntrantes'))
+    CREATE INDEX IX_CapturasEntrantes_IdUsuario ON dbo.CapturasEntrantes(IdUsuario);
+GO
+IF OBJECT_ID(N'dbo.ConsumosServicio', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_ConsumosServicio_IdLicencia' AND object_id = OBJECT_ID(N'dbo.ConsumosServicio'))
+    CREATE INDEX IX_ConsumosServicio_IdLicencia ON dbo.ConsumosServicio(IdLicencia);
+GO
+IF OBJECT_ID(N'dbo.ConsumosServicio', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_ConsumosServicio_IdLicencia_Servicio_Periodo' AND object_id = OBJECT_ID(N'dbo.ConsumosServicio'))
+    CREATE UNIQUE INDEX UX_ConsumosServicio_IdLicencia_Servicio_Periodo ON dbo.ConsumosServicio(IdLicencia, Servicio, Periodo);
+GO
+IF OBJECT_ID(N'dbo.ReglasAlerta', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_ReglasAlerta_IdLicencia' AND object_id = OBJECT_ID(N'dbo.ReglasAlerta'))
+    CREATE INDEX IX_ReglasAlerta_IdLicencia ON dbo.ReglasAlerta(IdLicencia);
+GO
+IF OBJECT_ID(N'dbo.ReglasAlerta', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_ReglasAlerta_IdLicencia_Activa' AND object_id = OBJECT_ID(N'dbo.ReglasAlerta'))
+    CREATE INDEX IX_ReglasAlerta_IdLicencia_Activa ON dbo.ReglasAlerta(IdLicencia, Activa);
+GO
+IF OBJECT_ID(N'dbo.PreferenciasAlertaUsuario', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_PreferenciasAlertaUsuario_IdLicencia' AND object_id = OBJECT_ID(N'dbo.PreferenciasAlertaUsuario'))
+    CREATE INDEX IX_PreferenciasAlertaUsuario_IdLicencia ON dbo.PreferenciasAlertaUsuario(IdLicencia);
+GO
+IF OBJECT_ID(N'dbo.PreferenciasAlertaUsuario', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_PreferenciasAlertaUsuario_IdLicencia_IdUsuario_Canal' AND object_id = OBJECT_ID(N'dbo.PreferenciasAlertaUsuario'))
+    CREATE UNIQUE INDEX UX_PreferenciasAlertaUsuario_IdLicencia_IdUsuario_Canal ON dbo.PreferenciasAlertaUsuario(IdLicencia, IdUsuario, Canal);
+GO
+IF OBJECT_ID(N'dbo.AlertasEnviadas', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_AlertasEnviadas_IdLicencia' AND object_id = OBJECT_ID(N'dbo.AlertasEnviadas'))
+    CREATE INDEX IX_AlertasEnviadas_IdLicencia ON dbo.AlertasEnviadas(IdLicencia);
+GO
+IF OBJECT_ID(N'dbo.AlertasEnviadas', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_AlertasEnviadas_IdLicencia_ClaveDedupe_Canal' AND object_id = OBJECT_ID(N'dbo.AlertasEnviadas'))
+    CREATE UNIQUE INDEX UX_AlertasEnviadas_IdLicencia_ClaveDedupe_Canal ON dbo.AlertasEnviadas(IdLicencia, ClaveDedupe, Canal);
+GO
+IF OBJECT_ID(N'dbo.SuscripcionesPush', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_SuscripcionesPush_IdLicencia' AND object_id = OBJECT_ID(N'dbo.SuscripcionesPush'))
+    CREATE INDEX IX_SuscripcionesPush_IdLicencia ON dbo.SuscripcionesPush(IdLicencia);
+GO
+IF OBJECT_ID(N'dbo.SuscripcionesPush', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_SuscripcionesPush_IdUsuario' AND object_id = OBJECT_ID(N'dbo.SuscripcionesPush'))
+    CREATE INDEX IX_SuscripcionesPush_IdUsuario ON dbo.SuscripcionesPush(IdUsuario);
+GO
+IF OBJECT_ID(N'dbo.SuscripcionesPush', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_SuscripcionesPush_IdLicencia_EndpointHash' AND object_id = OBJECT_ID(N'dbo.SuscripcionesPush'))
+    CREATE UNIQUE INDEX UX_SuscripcionesPush_IdLicencia_EndpointHash ON dbo.SuscripcionesPush(IdLicencia, EndpointHash);
+GO
+IF OBJECT_ID(N'dbo.OrdenesTrabajo', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_OrdenesTrabajo_IdLicencia' AND object_id = OBJECT_ID(N'dbo.OrdenesTrabajo'))
+    CREATE INDEX IX_OrdenesTrabajo_IdLicencia ON dbo.OrdenesTrabajo(IdLicencia);
+GO
+IF OBJECT_ID(N'dbo.OrdenesTrabajo', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_OrdenesTrabajo_IdLicencia_IdCampania' AND object_id = OBJECT_ID(N'dbo.OrdenesTrabajo'))
+    CREATE INDEX IX_OrdenesTrabajo_IdLicencia_IdCampania ON dbo.OrdenesTrabajo(IdLicencia, IdCampania);
+GO
+IF OBJECT_ID(N'dbo.OrdenesTrabajo', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_OrdenesTrabajo_IdCampania_Estado' AND object_id = OBJECT_ID(N'dbo.OrdenesTrabajo'))
+    CREATE INDEX IX_OrdenesTrabajo_IdCampania_Estado ON dbo.OrdenesTrabajo(IdCampania, Estado);
+GO
+IF OBJECT_ID(N'dbo.OrdenesTrabajoDetalle', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_OrdenesTrabajoDetalle_IdLicencia' AND object_id = OBJECT_ID(N'dbo.OrdenesTrabajoDetalle'))
+    CREATE INDEX IX_OrdenesTrabajoDetalle_IdLicencia ON dbo.OrdenesTrabajoDetalle(IdLicencia);
+GO
+IF OBJECT_ID(N'dbo.OrdenesTrabajoDetalle', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_OrdenesTrabajoDetalle_IdOrdenTrabajo' AND object_id = OBJECT_ID(N'dbo.OrdenesTrabajoDetalle'))
+    CREATE INDEX IX_OrdenesTrabajoDetalle_IdOrdenTrabajo ON dbo.OrdenesTrabajoDetalle(IdOrdenTrabajo);
+GO
+IF OBJECT_ID(N'dbo.EnlacesOrdenTrabajo', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_EnlacesOrdenTrabajo_TokenHash' AND object_id = OBJECT_ID(N'dbo.EnlacesOrdenTrabajo'))
+    CREATE UNIQUE INDEX UX_EnlacesOrdenTrabajo_TokenHash ON dbo.EnlacesOrdenTrabajo(TokenHash);
+GO
+IF OBJECT_ID(N'dbo.EnlacesOrdenTrabajo', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_EnlacesOrdenTrabajo_IdLicencia' AND object_id = OBJECT_ID(N'dbo.EnlacesOrdenTrabajo'))
+    CREATE INDEX IX_EnlacesOrdenTrabajo_IdLicencia ON dbo.EnlacesOrdenTrabajo(IdLicencia);
+GO
+IF OBJECT_ID(N'dbo.EnlacesOrdenTrabajo', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_EnlacesOrdenTrabajo_IdOrdenTrabajo' AND object_id = OBJECT_ID(N'dbo.EnlacesOrdenTrabajo'))
+    CREATE INDEX IX_EnlacesOrdenTrabajo_IdOrdenTrabajo ON dbo.EnlacesOrdenTrabajo(IdOrdenTrabajo);
+GO
+IF OBJECT_ID(N'dbo.DocumentosExtraidos', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_DocumentosExtraidos_IdLicencia' AND object_id = OBJECT_ID(N'dbo.DocumentosExtraidos'))
+    CREATE INDEX IX_DocumentosExtraidos_IdLicencia ON dbo.DocumentosExtraidos(IdLicencia);
+GO
+IF OBJECT_ID(N'dbo.ImportacionesMapa', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_ImportacionesMapa_IdLicencia' AND object_id = OBJECT_ID(N'dbo.ImportacionesMapa'))
+    CREATE INDEX IX_ImportacionesMapa_IdLicencia ON dbo.ImportacionesMapa(IdLicencia);
+GO
+IF OBJECT_ID(N'dbo.ImportacionesMapa', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_ImportacionesMapa_IdLicencia_IdCampania' AND object_id = OBJECT_ID(N'dbo.ImportacionesMapa'))
+    CREATE INDEX IX_ImportacionesMapa_IdLicencia_IdCampania ON dbo.ImportacionesMapa(IdLicencia, IdCampania);
+GO
+IF OBJECT_ID(N'dbo.MapasLoteResumen', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_MapasLoteResumen_IdLicencia' AND object_id = OBJECT_ID(N'dbo.MapasLoteResumen'))
+    CREATE INDEX IX_MapasLoteResumen_IdLicencia ON dbo.MapasLoteResumen(IdLicencia);
+GO
+IF OBJECT_ID(N'dbo.MapasLoteResumen', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_MapasLoteResumen_IdImportacionMapa' AND object_id = OBJECT_ID(N'dbo.MapasLoteResumen'))
+    CREATE INDEX IX_MapasLoteResumen_IdImportacionMapa ON dbo.MapasLoteResumen(IdImportacionMapa);
+GO
+IF OBJECT_ID(N'dbo.MapasLoteResumen', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_MapasLoteResumen_IdLote' AND object_id = OBJECT_ID(N'dbo.MapasLoteResumen'))
+    CREATE INDEX IX_MapasLoteResumen_IdLote ON dbo.MapasLoteResumen(IdLote);
+GO
+IF OBJECT_ID(N'dbo.ClientesAsesor', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_ClientesAsesor_IdLicencia' AND object_id = OBJECT_ID(N'dbo.ClientesAsesor'))
+    CREATE INDEX IX_ClientesAsesor_IdLicencia ON dbo.ClientesAsesor(IdLicencia);
+GO
+IF OBJECT_ID(N'dbo.Campos', N'U') IS NOT NULL AND COL_LENGTH('dbo.Campos', 'IdClienteAsesor') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Campos_IdClienteAsesor' AND object_id = OBJECT_ID(N'dbo.Campos'))
+    CREATE INDEX IX_Campos_IdClienteAsesor ON dbo.Campos(IdClienteAsesor);
+GO
+

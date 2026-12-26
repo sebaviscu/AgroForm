@@ -33,6 +33,9 @@ namespace AgroForm.Business.Contracts
         [JsonPropertyName("daily_units")]
         public object? DailyUnits { get; set; }
         public OpenMeteoDaily? Daily { get; set; }
+        [JsonPropertyName("hourly_units")]
+        public object? HourlyUnits { get; set; }
+        public OpenMeteoHourly? Hourly { get; set; }
     }
 
     public class OpenMeteoCurrent
@@ -63,5 +66,18 @@ namespace AgroForm.Business.Contracts
         public List<double>? PrecipitationSum { get; set; }
         [JsonPropertyName("precipitation_probability_max")]
         public List<double>? PrecipitationProbabilityMax { get; set; }
+        [JsonPropertyName("wind_speed_10m_max")]
+        public List<double>? WindSpeed10mMax { get; set; }
+    }
+
+    public class OpenMeteoHourly
+    {
+        public List<string>? Time { get; set; }
+        [JsonPropertyName("temperature_2m")]
+        public List<double?>? Temperature2m { get; set; }
+        [JsonPropertyName("relative_humidity_2m")]
+        public List<double?>? RelativeHumidity2m { get; set; }
+        [JsonPropertyName("wind_speed_10m")]
+        public List<double?>? WindSpeed10m { get; set; }
     }
 }

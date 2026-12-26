@@ -115,6 +115,12 @@
         var numeroComprobante = limpiarTexto(entrada.numeroComprobante);
         if (numeroComprobante.length > 100) errores.push('El número de comprobante no puede superar los 100 caracteres.');
 
+        var numeroRemito = limpiarTexto(entrada.numeroRemito);
+        if (numeroRemito.length > 100) errores.push('El número de remito no puede superar los 100 caracteres.');
+
+        var fechaRemito = limpiarTexto(entrada.fechaRemito);
+        if (fechaRemito !== '' && !fechaIsoValida(fechaRemito)) errores.push('Ingresá una fecha de remito válida.');
+
         var observacion = limpiarTexto(entrada.observacion);
         if (observacion.length > 500) errores.push('La observación no puede superar los 500 caracteres.');
 
@@ -155,6 +161,8 @@
                 fecha: fecha,
                 proveedor: proveedor || null,
                 numeroComprobante: numeroComprobante || null,
+                numeroRemito: numeroRemito || null,
+                fechaRemito: fechaRemito || null,
                 observacion: observacion || null,
                 idDeposito: idDeposito,
                 esDolar: entrada.esDolar,
@@ -245,6 +253,18 @@
                 {
                     data: 'numeroComprobante',
                     render: function (data, type) { return renderTexto(data, type); }
+                },
+                {
+                    data: 'numeroRemito',
+                    render: function (data, type, row) {
+                        if (type !== 'display') return data;
+                        if (data === null || data === undefined || data === '') return '<span class="text-muted">-</span>';
+                        var texto = String(data);
+                        if (row && row.fechaRemito) {
+                            texto += ' (' + formatearFecha(row.fechaRemito) + ')';
+                        }
+                        return escapeHtml(texto);
+                    }
                 },
                 {
                     data: 'campaniaNombre',
@@ -478,6 +498,8 @@
         $('#compraFecha').val(hoyIso());
         $('#compraProveedor').val('');
         $('#compraNumeroComprobante').val('');
+        $('#compraNumeroRemito').val('');
+        $('#compraFechaRemito').val('');
         $('#compraObservacion').val('');
         $('#compraMoneda').val('ARS');
         $('#detalleCompraBody').empty();
@@ -499,6 +521,8 @@
             fecha: $('#compraFecha').val(),
             proveedor: $('#compraProveedor').val(),
             numeroComprobante: $('#compraNumeroComprobante').val(),
+            numeroRemito: $('#compraNumeroRemito').val(),
+            fechaRemito: $('#compraFechaRemito').val(),
             observacion: $('#compraObservacion').val(),
             idDeposito: $('#compraDeposito').val(),
             esDolar: $('#compraMoneda').val() === 'USD',
@@ -547,6 +571,8 @@
         $('#detalleCompraFecha').text(formatearFecha(compra.fecha));
         $('#detalleCompraProveedor').text(compra.proveedor || '-');
         $('#detalleCompraComprobante').text(compra.numeroComprobante || '-');
+        $('#detalleCompraRemito').text(compra.numeroRemito || '-');
+        $('#detalleCompraFechaRemito').text(formatearFecha(compra.fechaRemito));
         $('#detalleCompraCampania').text(compra.campaniaNombre || '-');
         $('#detalleCompraDeposito').text(compra.depositoNombre || '-');
         $('#detalleCompraMoneda').text(moneda);

@@ -82,6 +82,12 @@ public sealed class SqlServerFixture : IAsyncLifetime
             .Replace("AgroForm", _databaseName, StringComparison.Ordinal);
         await ExecuteScriptAsync(_adminConnectionString, migrationScript);
 
+        // Fase 2: aplicar la migración incremental también en la base descartable
+        // para validar sintaxis/idempotencia junto al esquema base actualizado.
+        var migrationFase2 = ReadScript("migracion_2027_04.sql")
+            .Replace("AgroForm", _databaseName, StringComparison.Ordinal);
+        await ExecuteScriptAsync(_adminConnectionString, migrationFase2);
+
         var appLoginExists = await LoginExistsAsync(_loginName);
         var systemLoginExists = await LoginExistsAsync(_systemLogin);
 
@@ -263,3 +269,7 @@ SELECT CASE WHEN SUSER_ID(@login) IS NULL THEN 0 ELSE 1 END;
 
 [CollectionDefinition("SqlServer")]
 public sealed class SqlServerCollection : ICollectionFixture<SqlServerFixture>;
+
+// Fase 2: base descartable propia para no contaminar la semilla de la suite histórica.
+[CollectionDefinition("SqlServerFase2")]
+public sealed class SqlServerFase2Collection : ICollectionFixture<SqlServerFixture>;

@@ -1,0 +1,194 @@
+@{
+    ViewData["Title"] = "Capturas entrantes";
+}
+
+<div class="container-fluid">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+        <div>
+            <h1 class="h3 fw-bold mb-1">
+                <i class="ph ph-tray-arrow-down text-primary me-2"></i>Capturas entrantes
+            </h1>
+            <p class="text-muted mb-0">
+                Revisá los borradores recibidos por WhatsApp, corregilos si hace falta y confirmalos para crear la labor o el gasto.
+            </p>
+        </div>
+    </div>
+
+    <div id="capturaAlerta" class="alert d-none" role="alert"></div>
+
+    <div id="capturaApp"
+         data-listar-url="/Captura/Listar"
+         data-obtener-url="/Captura/Obtener"
+         data-confirmar-url="/Captura/Confirmar"
+         data-editar-url="/Captura/Editar"
+         data-cancelar-url="/Captura/Cancelar"
+         data-reintentar-url="/Captura/Reintentar">
+        <div class="card shadow-sm mb-3">
+            <div class="card-body">
+                <div class="row g-2 align-items-end">
+                    <div class="col-md-3">
+                        <label for="filtroEstado" class="form-label">Estado</label>
+                        <select class="form-select" id="filtroEstado">
+                            <option value="">Todos</option>
+                            <option value="1">Pendiente de confirmación</option>
+                            <option value="2">Confirmada</option>
+                            <option value="3">Cancelada</option>
+                            <option value="4">Error</option>
+                            <option value="5">Expirada</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label for="filtroTipo" class="form-label">Tipo de mensaje</label>
+                        <select class="form-select" id="filtroTipo">
+                            <option value="">Todos</option>
+                            <option value="1">Texto</option>
+                            <option value="2">Audio</option>
+                            <option value="3">Imagen</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <button type="button" id="btnFiltrar" class="btn btn-outline-primary">
+                            <i class="ph ph-funnel me-1"></i>Filtrar
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table id="tblCapturas" class="table table-striped table-hover w-100">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Fecha</th>
+                                <th>Tipo</th>
+                                <th>Estado</th>
+                                <th>Usuario</th>
+                                <th>Resumen</th>
+                                <th class="text-center">Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="modalCaptura" tabindex="-1" aria-labelledby="modalCapturaLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="modalCapturaLabel">Detalle de captura</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                @Html.AntiForgeryToken()
+                <input type="hidden" id="capturaId" value="" />
+
+                <div class="mb-2 small text-muted">
+                    <span>Estado: <strong id="detalleEstado">-</strong></span>
+                    <span class="ms-3">Fecha límite: <strong id="detalleExpira">-</strong></span>
+                </div>
+                <div class="alert alert-danger d-none" id="detalleError" role="alert"></div>
+                <div class="mb-3">
+                    <label class="form-label">Texto original</label>
+                    <div class="form-control-plaintext border rounded p-2 bg-light" id="detalleTexto">-</div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Transcripción</label>
+                    <div class="form-control-plaintext border rounded p-2 bg-light" id="detalleTranscripcion">-</div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Resumen del borrador</label>
+                    <div class="form-control-plaintext border rounded p-2 bg-light" id="detalleResumen">-</div>
+                </div>
+
+                <h6>Editar borrador</h6>
+                <div class="row g-2">
+                    <div class="col-md-3">
+                        <label for="editTipo" class="form-label">Tipo</label>
+                        <select class="form-select" id="editTipo">
+                            <option value="Labor">Labor</option>
+                            <option value="Gasto">Gasto</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label for="editTipoLabor" class="form-label">Labor</label>
+                        <select class="form-select" id="editTipoLabor">
+                            <option value="">-</option>
+                            <option value="Pulverizacion">Pulverización</option>
+                            <option value="Fertilizacion">Fertilización</option>
+                            <option value="Siembra">Siembra</option>
+                            <option value="OtrasLabores">Otras labores</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label for="editTipoGasto" class="form-label">Gasto</label>
+                        <select class="form-select" id="editTipoGasto">
+                            <option value="">-</option>
+                            <option value="Sueldo">Sueldo</option>
+                            <option value="Combustible">Combustible</option>
+                            <option value="Mantenimiento">Mantenimiento</option>
+                            <option value="Impuestos">Impuestos</option>
+                            <option value="Insumos">Insumos</option>
+                            <option value="Otros">Otros</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label for="editFecha" class="form-label">Fecha</label>
+                        <input type="date" class="form-control" id="editFecha" />
+                    </div>
+                    <div class="col-md-4">
+                        <label for="editLote" class="form-label">Lote</label>
+                        <input type="text" class="form-control" id="editLote" maxlength="150" />
+                    </div>
+                    <div class="col-md-4">
+                        <label for="editCultivo" class="form-label">Cultivo</label>
+                        <input type="text" class="form-control" id="editCultivo" maxlength="150" />
+                    </div>
+                    <div class="col-md-4">
+                        <label for="editProducto" class="form-label">Producto</label>
+                        <input type="text" class="form-control" id="editProducto" maxlength="150" />
+                    </div>
+                    <div class="col-md-3">
+                        <label for="editDosis" class="form-label">Dosis</label>
+                        <input type="number" class="form-control" id="editDosis" step="0.01" min="0" />
+                    </div>
+                    <div class="col-md-3">
+                        <label for="editUnidad" class="form-label">Unidad</label>
+                        <input type="text" class="form-control" id="editUnidad" maxlength="30" />
+                    </div>
+                    <div class="col-md-3">
+                        <label for="editCosto" class="form-label">Costo</label>
+                        <input type="number" class="form-control" id="editCosto" step="0.01" min="0" />
+                    </div>
+                    <div class="col-md-3">
+                        <label for="editObservacion" class="form-label">Observación</label>
+                        <input type="text" class="form-control" id="editObservacion" maxlength="500" />
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-danger btn-sm me-auto" id="btnCancelarCaptura">
+                    Cancelar captura
+                </button>
+                <button type="button" class="btn btn-outline-secondary btn-sm" id="btnReintentarCaptura">
+                    Reintentar extracción
+                </button>
+                <button type="button" class="btn btn-outline-primary btn-sm" id="btnGuardarBorrador">
+                    Guardar cambios
+                </button>
+                <button type="button" class="btn btn-success btn-sm" id="btnConfirmarCaptura">
+                    Confirmar y crear
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/views/captura.js" asp-append-version="true"></script>
+}

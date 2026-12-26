@@ -9,7 +9,7 @@
                 <i class="ph ph-storefront text-primary me-2"></i>Marca del asesor
             </h1>
             <p class="text-muted mb-0">
-                Personalizá el nombre, los datos de contacto y el logo que se muestran en el cierre de campaña y en el enlace compartido.
+                Personalizá el nombre, los datos de contacto, los colores, el texto del pie y el logo que se muestran en el cierre de campaña y en el enlace compartido.
             </p>
         </div>
     </div>
@@ -49,6 +49,49 @@
                                        maxlength="50" placeholder="+54 11 5555-5555" />
                                 <div class="invalid-feedback">Ingresá un teléfono válido (números, espacios, +, -, paréntesis y puntos).</div>
                             </div>
+                        </div>
+                        <div class="row g-3 mt-1">
+                            <div class="col-md-6">
+                                <label for="colorPrimario" class="form-label">Color primario</label>
+                                <div class="input-group">
+                                    <input type="color" class="form-control form-control-color" id="colorPrimarioPicker"
+                                           value="#0d6efd" aria-label="Selector de color primario"
+                                           data-color-target="#colorPrimario" />
+                                    <input type="text" class="form-control" id="colorPrimario" name="colorPrimario"
+                                           maxlength="7" placeholder="#RRGGBB" autocomplete="off"
+                                           data-color-picker="#colorPrimarioPicker" />
+                                    <button type="button" class="btn btn-outline-secondary" id="btnLimpiarColorPrimario"
+                                            data-color-clear="#colorPrimario" aria-label="Quitar color primario">
+                                        <i class="ph ph-x"></i>
+                                    </button>
+                                </div>
+                                <div class="form-text">Hex de 3 o 6 dígitos (ej.: #0D6EFD o #FFF). Vacío usa el color estándar.</div>
+                                <div class="invalid-feedback">Usá un color hexadecimal válido (#RGB o #RRGGBB).</div>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="colorSecundario" class="form-label">Color secundario</label>
+                                <div class="input-group">
+                                    <input type="color" class="form-control form-control-color" id="colorSecundarioPicker"
+                                           value="#6c757d" aria-label="Selector de color secundario"
+                                           data-color-target="#colorSecundario" />
+                                    <input type="text" class="form-control" id="colorSecundario" name="colorSecundario"
+                                           maxlength="7" placeholder="#RRGGBB" autocomplete="off"
+                                           data-color-picker="#colorSecundarioPicker" />
+                                    <button type="button" class="btn btn-outline-secondary" id="btnLimpiarColorSecundario"
+                                            data-color-clear="#colorSecundario" aria-label="Quitar color secundario">
+                                        <i class="ph ph-x"></i>
+                                    </button>
+                                </div>
+                                <div class="form-text">Hex de 3 o 6 dígitos (ej.: #6C757D o #000). Vacío usa el color estándar.</div>
+                                <div class="invalid-feedback">Usá un color hexadecimal válido (#RGB o #RRGGBB).</div>
+                            </div>
+                        </div>
+                        <div class="mb-0 mt-3">
+                            <label for="textoPie" class="form-label">Texto del pie de informes</label>
+                            <textarea class="form-control" id="textoPie" name="textoPie" rows="3" maxlength="500"
+                                      placeholder="Ej.: Informe generado por Asesoría Agronómica Pérez - Todos los derechos reservados."></textarea>
+                            <div class="form-text">Hasta 500 caracteres, sin saltos de línea ni caracteres de control.</div>
+                            <div class="invalid-feedback">El texto del pie no puede superar los 500 caracteres ni contener caracteres inválidos.</div>
                         </div>
                         <div class="d-flex justify-content-end mt-4">
                             <button type="submit" class="btn btn-primary" id="btnGuardarMarca">

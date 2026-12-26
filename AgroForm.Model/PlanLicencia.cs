@@ -29,6 +29,10 @@ namespace AgroForm.Model
         public bool PermiteMarcaAsesor { get; set; }
         public bool PermiteSatelite { get; set; }
         public bool PermiteIA { get; set; }
+        public bool PermiteWhatsApp { get; set; }
+        // null = sin límite; 0 = sin cupo.
+        public int? CupoWhatsAppMes { get; set; }
+        public int? CupoIAMes { get; set; }
         public bool Activo { get; set; } = true;
         public int Orden { get; set; }
         public string? MercadoPagoPreapprovalPlanId { get; set; }

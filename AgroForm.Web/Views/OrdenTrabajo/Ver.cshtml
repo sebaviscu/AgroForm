@@ -1,0 +1,230 @@
+@model AgroForm.Business.Contracts.OrdenTrabajoPublicoDto
+@{
+    ViewData["Title"] = $"Orden de trabajo - {Model.NombreCampania}";
+    Layout = null;
+    var marca = Model.Marca ?? new AgroForm.Business.Contracts.MarcaAsesorPublicaDto();
+    var logoValido = !string.IsNullOrWhiteSpace(marca.LogoDataUri)
+        && marca.LogoDataUri.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase);
+    var tieneMarca = logoValido
+        || !string.IsNullOrWhiteSpace(marca.NombreComercial)
+        || !string.IsNullOrWhiteSpace(marca.EmailContacto)
+        || !string.IsNullOrWhiteSpace(marca.TelefonoContacto);
+    var detalles = Model.Detalles ?? new List<AgroForm.Business.Contracts.OrdenTrabajoDetallePublicoDto>();
+    var tokenUrl = Uri.EscapeDataString(Model.Token);
+}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="application-name" content="RindeCampo" />
+    <meta name="theme-color" content="#198754" />
+    <title>Orden de trabajo @Model.TipoLaborNombre - RindeCampo</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/5.3.9/bootstrap.min.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/lib/phosphor-icons/2.1.2/style.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/landing.css" asp-append-version="true" />
+</head>
+<body class="bg-light">
+    <div class="container py-4" style="max-width: 960px;">
+        <header class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+            <div class="d-flex align-items-center gap-3">
+                @if (logoValido)
+                {
+                    <img src="@marca.LogoDataUri" alt="Logo del asesor" style="max-height: 64px; max-width: 180px;" />
+                }
+                <div>
+                    @if (!string.IsNullOrWhiteSpace(marca.NombreComercial))
+                    {
+                        <div class="h4 mb-0">@marca.NombreComercial</div>
+                    }
+                    else if (!tieneMarca)
+                    {
+                        <div class="h4 mb-0 text-success">RindeCampo</div>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(marca.EmailContacto) || !string.IsNullOrWhiteSpace(marca.TelefonoContacto))
+                    {
+                        <div class="text-muted small">
+                            @if (!string.IsNullOrWhiteSpace(marca.EmailContacto))
+                            {
+                                <span>@marca.EmailContacto</span>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(marca.TelefonoContacto))
+                            {
+                                <span class="ms-2">@marca.TelefonoContacto</span>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+            <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle">@Model.EstadoNombre</span>
+        </header>
+
+        <div class="card shadow-sm border-0 mb-4">
+            <div class="card-body p-4">
+                <p class="text-success text-uppercase small fw-bold mb-1">Orden de trabajo</p>
+                <h1 class="h2 mb-2">@Model.TipoLaborNombre</h1>
+                <p class="text-muted mb-2">
+                    Campaña @Model.NombreCampania · Campo @Model.NombreCampo@(string.IsNullOrWhiteSpace(Model.NombreLote) ? "" : " · Lote " + Model.NombreLote)
+                </p>
+                <p class="text-muted small mb-0">
+                    Fecha planificada: @Model.FechaPlanificada.ToString("dd/MM/yyyy") · Enlace válido hasta @Model.FechaExpiracion.ToString("dd/MM/yyyy")
+                </p>
+            </div>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(Model.Observaciones) || !string.IsNullOrWhiteSpace(Model.CondicionesTecnicas))
+        {
+            <div class="card shadow-sm border-0 mb-4">
+                <div class="card-body">
+                    @if (!string.IsNullOrWhiteSpace(Model.Observaciones))
+                    {
+                        <h2 class="h6">Observaciones</h2>
+                        <p class="mb-3">@Model.Observaciones</p>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(Model.CondicionesTecnicas))
+                    {
+                        <h2 class="h6">Condiciones técnicas</h2>
+                        <p class="mb-0">@Model.CondicionesTecnicas</p>
+                    }
+                </div>
+            </div>
+        }
+
+        <div class="card shadow-sm border-0 mb-4">
+            <div class="card-body">
+                <h2 class="h5 mb-3">Productos e insumos</h2>
+                @if (detalles.Count == 0)
+                {
+                    <p class="text-muted small mb-0">La orden no tiene productos detallados.</p>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Producto</th>
+                                    <th class="text-end">Dosis</th>
+                                    <th>Unidad</th>
+                                    <th>SENASA</th>
+                                    <th class="text-end">Carencia</th>
+                                    <th class="text-end">Reingreso</th>
+                                    <th>Observación</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var detalle in detalles)
+                                {
+                                    <tr>
+                                        <td>@detalle.Producto</td>
+                                        <td class="text-end">@(detalle.Dosis.HasValue ? detalle.Dosis.Value.ToString("0.####") : "-")</td>
+                                        <td>@(string.IsNullOrWhiteSpace(detalle.Unidad) ? "-" : detalle.Unidad)</td>
+                                        <td>
+                                            @if (!string.IsNullOrWhiteSpace(detalle.RegistroSENASA) || !string.IsNullOrWhiteSpace(detalle.PrincipioActivo))
+                                            {
+                                                @if (!string.IsNullOrWhiteSpace(detalle.RegistroSENASA))
+                                                {
+                                                    <div class="small">Registro: @detalle.RegistroSENASA</div>
+                                                }
+                                                @if (!string.IsNullOrWhiteSpace(detalle.PrincipioActivo))
+                                                {
+                                                    <div class="small text-muted">@detalle.PrincipioActivo</div>
+                                                }
+                                            }
+                                            else
+                                            {
+                                                <span class="text-muted">-</span>
+                                            }
+                                        </td>
+                                        <td class="text-end">@(detalle.CarenciaDias.HasValue ? detalle.CarenciaDias.Value + " días" : "-")</td>
+                                        <td class="text-end">@(detalle.PeriodoReingresoHoras.HasValue ? detalle.PeriodoReingresoHoras.Value + " h" : "-")</td>
+                                        <td>@(string.IsNullOrWhiteSpace(detalle.Observacion) ? "-" : detalle.Observacion)</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </div>
+
+        @if (Model.Confirmada)
+        {
+            <div class="alert alert-success" role="status">
+                <div class="fw-semibold mb-1"><i class="ph ph-check-circle me-1"></i>Orden confirmada</div>
+                <div>
+                    Fecha de confirmación: @(Model.FechaConfirmacion.HasValue ? Model.FechaConfirmacion.Value.ToString("dd/MM/yyyy HH:mm") : "-")
+                </div>
+                @if (!string.IsNullOrWhiteSpace(Model.ObservacionesConfirmacion))
+                {
+                    <div class="mt-1">Observaciones: @Model.ObservacionesConfirmacion</div>
+                }
+            </div>
+        }
+        else if (Model.Cancelada)
+        {
+            <div class="alert alert-warning" role="alert">
+                <i class="ph ph-warning me-1"></i>La orden de trabajo fue cancelada.
+            </div>
+        }
+        else if (Model.PuedeConfirmar)
+        {
+            <div class="card shadow-sm border-0 mb-4" id="confirmarOrdenCard">
+                <div class="card-body">
+                    <h2 class="h5 mb-1">Confirmar ejecución</h2>
+                    <p class="text-muted small mb-3">Registrá la fecha real y observaciones de la ejecución. La confirmación genera la labor en la campaña.</p>
+                    <div id="confirmarOrdenAlerta" class="alert d-none" role="alert"></div>
+                    <form id="formConfirmarOrden"
+                          action="/OrdenTrabajo/Confirmar/@tokenUrl"
+                          data-token="@Model.Token"
+                          novalidate>
+                        @Html.AntiForgeryToken()
+                        <div class="row g-3">
+                            <div class="col-md-4">
+                                <label for="confirmarFechaReal" class="form-label">Fecha real <span class="text-danger">*</span></label>
+                                <input type="date" class="form-control" id="confirmarFechaReal"
+                                       value="@Model.FechaActual.ToString("yyyy-MM-dd")" required />
+                                <div class="invalid-feedback">Ingresá la fecha real de ejecución.</div>
+                            </div>
+                            <div class="col-md-8">
+                                <label for="confirmarObservaciones" class="form-label">Observaciones</label>
+                                <textarea class="form-control" id="confirmarObservaciones" rows="2" maxlength="1000"></textarea>
+                            </div>
+                        </div>
+                        <div class="mt-3">
+                            <button type="submit" class="btn btn-success" id="btnConfirmarOrden">
+                                <i class="ph ph-check me-1"></i>Confirmar ejecución
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        }
+        else
+        {
+            <div class="alert alert-info" role="status">
+                <i class="ph ph-info me-1"></i>
+                @(Model.PermiteConfirmar
+                    ? "Esta orden no está pendiente de confirmación."
+                    : "Este enlace es solo de consulta y no permite confirmar la ejecución.")
+            </div>
+        }
+
+        <footer class="text-center text-muted small py-3 border-top">
+            @if (tieneMarca)
+            {
+                <span>Orden compartida por @(string.IsNullOrWhiteSpace(marca.NombreComercial) ? "el asesor" : marca.NombreComercial) · Generado con RindeCampo</span>
+            }
+            else
+            {
+                <span>Generado con RindeCampo</span>
+            }
+        </footer>
+    </div>
+
+    <script src="~/lib/jquery/4.1.0/jquery.min.js" asp-append-version="true"></script>
+    <script src="~/js/views/ordenTrabajoPublico.js" asp-append-version="true"></script>
+</body>
+</html>

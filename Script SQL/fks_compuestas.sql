@@ -27,6 +27,13 @@ IF OBJECT_ID(N'dbo.ComprasProducto', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 
     ALTER TABLE dbo.ComprasProducto ADD CONSTRAINT UQ_ComprasProducto_Id_IdLicencia UNIQUE (Id, IdLicencia);
 IF OBJECT_ID(N'dbo.CompraProductoDetalle', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.key_constraints WHERE name = N'UQ_CompraProductoDetalle_Id_IdLicencia')
     ALTER TABLE dbo.CompraProductoDetalle ADD CONSTRAINT UQ_CompraProductoDetalle_Id_IdLicencia UNIQUE (Id, IdLicencia);
+/* Fase 2: padres de tablas hijas de tenant */
+IF OBJECT_ID(N'dbo.OrdenesTrabajo', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.key_constraints WHERE name = N'UQ_OrdenesTrabajo_Id_IdLicencia')
+    ALTER TABLE dbo.OrdenesTrabajo ADD CONSTRAINT UQ_OrdenesTrabajo_Id_IdLicencia UNIQUE (Id, IdLicencia);
+IF OBJECT_ID(N'dbo.ImportacionesMapa', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.key_constraints WHERE name = N'UQ_ImportacionesMapa_Id_IdLicencia')
+    ALTER TABLE dbo.ImportacionesMapa ADD CONSTRAINT UQ_ImportacionesMapa_Id_IdLicencia UNIQUE (Id, IdLicencia);
+IF OBJECT_ID(N'dbo.ClientesAsesor', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.key_constraints WHERE name = N'UQ_ClientesAsesor_Id_IdLicencia')
+    ALTER TABLE dbo.ClientesAsesor ADD CONSTRAINT UQ_ClientesAsesor_Id_IdLicencia UNIQUE (Id, IdLicencia);
 GO
 
 DECLARE @tabla SYSNAME;
@@ -102,6 +109,26 @@ IF OBJECT_ID(N'dbo.MovimientosStock', N'U') IS NOT NULL AND OBJECT_ID(N'dbo.Comp
    AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_MovimientosStock_CompraProductoDetalle_Tenant')
     ALTER TABLE dbo.MovimientosStock WITH CHECK ADD CONSTRAINT FK_MovimientosStock_CompraProductoDetalle_Tenant
         FOREIGN KEY (IdCompraProductoDetalle, IdLicencia) REFERENCES dbo.CompraProductoDetalle(Id, IdLicencia);
+GO
+
+/* Fase 2: hijas de tenant (detalles, enlaces, resúmenes y cliente del campo) */
+IF OBJECT_ID(N'dbo.OrdenesTrabajoDetalle', N'U') IS NOT NULL AND OBJECT_ID(N'dbo.OrdenesTrabajo', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_OrdenesTrabajoDetalle_OrdenesTrabajo_Tenant')
+    ALTER TABLE dbo.OrdenesTrabajoDetalle WITH CHECK ADD CONSTRAINT FK_OrdenesTrabajoDetalle_OrdenesTrabajo_Tenant
+        FOREIGN KEY (IdOrdenTrabajo, IdLicencia) REFERENCES dbo.OrdenesTrabajo(Id, IdLicencia);
+IF OBJECT_ID(N'dbo.EnlacesOrdenTrabajo', N'U') IS NOT NULL AND OBJECT_ID(N'dbo.OrdenesTrabajo', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_EnlacesOrdenTrabajo_OrdenesTrabajo_Tenant')
+    ALTER TABLE dbo.EnlacesOrdenTrabajo WITH CHECK ADD CONSTRAINT FK_EnlacesOrdenTrabajo_OrdenesTrabajo_Tenant
+        FOREIGN KEY (IdOrdenTrabajo, IdLicencia) REFERENCES dbo.OrdenesTrabajo(Id, IdLicencia);
+IF OBJECT_ID(N'dbo.MapasLoteResumen', N'U') IS NOT NULL AND OBJECT_ID(N'dbo.ImportacionesMapa', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_MapasLoteResumen_ImportacionesMapa_Tenant')
+    ALTER TABLE dbo.MapasLoteResumen WITH CHECK ADD CONSTRAINT FK_MapasLoteResumen_ImportacionesMapa_Tenant
+        FOREIGN KEY (IdImportacionMapa, IdLicencia) REFERENCES dbo.ImportacionesMapa(Id, IdLicencia);
+IF OBJECT_ID(N'dbo.Campos', N'U') IS NOT NULL AND OBJECT_ID(N'dbo.ClientesAsesor', N'U') IS NOT NULL
+   AND COL_LENGTH('dbo.Campos', 'IdClienteAsesor') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_Campos_ClientesAsesor_Tenant')
+    ALTER TABLE dbo.Campos WITH CHECK ADD CONSTRAINT FK_Campos_ClientesAsesor_Tenant
+        FOREIGN KEY (IdClienteAsesor, IdLicencia) REFERENCES dbo.ClientesAsesor(Id, IdLicencia);
 GO
 
 PRINT 'FKs compuestas (Id, IdLicencia) aplicadas.';

@@ -25,8 +25,11 @@
     var MAX_NOMBRE = 150;
     var MAX_EMAIL = 256;
     var MAX_TELEFONO = 50;
+    var MAX_TEXTO_PIE = 500;
     var RE_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     var RE_TELEFONO = /^[0-9+()\-.\s]+$/;
+    var RE_COLOR_HEX = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+    var RE_CONTROL = /[\u0000-\u001F\u007F]/;
     var MENSAJE_LOGO_REQUERIDO = 'Seleccioná una imagen para el logo.';
 
     function textoPlano(valor) {
@@ -87,12 +90,32 @@
         return { valido: errores.length === 0, errores: errores };
     }
 
+    function normalizarColorHex(valor) {
+        var texto = textoPlano(valor).trim();
+        if (texto === '') {
+            return '';
+        }
+        if (!RE_COLOR_HEX.test(texto)) {
+            return null;
+        }
+        if (texto.length === 4) {
+            var r = texto.charAt(1);
+            var g = texto.charAt(2);
+            var b = texto.charAt(3);
+            return ('#' + r + r + g + g + b + b).toUpperCase();
+        }
+        return texto.toUpperCase();
+    }
+
     function normalizarDatosMarca(datos) {
         var obj = datos && typeof datos === 'object' && !Array.isArray(datos) ? datos : {};
         return {
             nombreComercial: textoPlano(obj.nombreComercial).trim(),
             emailContacto: textoPlano(obj.emailContacto).trim(),
-            telefonoContacto: textoPlano(obj.telefonoContacto).trim()
+            telefonoContacto: textoPlano(obj.telefonoContacto).trim(),
+            colorPrimario: textoPlano(obj.colorPrimario).trim(),
+            colorSecundario: textoPlano(obj.colorSecundario).trim(),
+            textoPie: textoPlano(obj.textoPie).trim()
         };
     }
 
@@ -118,11 +141,33 @@
             }
         }
 
+        var colorPrimario = normalizarColorHex(normalizados.colorPrimario);
+        if (colorPrimario === null) {
+            errores.push('El color primario debe ser un color hexadecimal válido (#RGB o #RRGGBB).');
+        }
+
+        var colorSecundario = normalizarColorHex(normalizados.colorSecundario);
+        if (colorSecundario === null) {
+            errores.push('El color secundario debe ser un color hexadecimal válido (#RGB o #RRGGBB).');
+        }
+
+        if (normalizados.textoPie) {
+            if (normalizados.textoPie.length > MAX_TEXTO_PIE) {
+                errores.push('El texto del pie no puede superar los 500 caracteres.');
+            }
+            if (RE_CONTROL.test(normalizados.textoPie)) {
+                errores.push('El texto del pie contiene caracteres inválidos.');
+            }
+        }
+
         return {
             valido: errores.length === 0,
             nombreComercial: normalizados.nombreComercial,
             emailContacto: normalizados.emailContacto,
             telefonoContacto: normalizados.telefonoContacto,
+            colorPrimario: colorPrimario === null ? '' : colorPrimario,
+            colorSecundario: colorSecundario === null ? '' : colorSecundario,
+            textoPie: normalizados.textoPie,
             errores: errores
         };
     }
@@ -139,7 +184,10 @@
             payload: {
                 nombreComercial: validacion.nombreComercial,
                 emailContacto: validacion.emailContacto,
-                telefonoContacto: validacion.telefonoContacto
+                telefonoContacto: validacion.telefonoContacto,
+                colorPrimario: validacion.colorPrimario,
+                colorSecundario: validacion.colorSecundario,
+                textoPie: validacion.textoPie
             }
         };
     }
@@ -257,6 +305,9 @@
             nombreComercial: textoPlano(datos.nombreComercial),
             emailContacto: textoPlano(datos.emailContacto),
             telefonoContacto: textoPlano(datos.telefonoContacto),
+            colorPrimario: textoPlano(datos.colorPrimario),
+            colorSecundario: textoPlano(datos.colorSecundario),
+            textoPie: textoPlano(datos.textoPie),
             tieneLogo: datos.tieneLogo === true,
             logoVersion: textoPlano(datos.logoVersion)
         };
@@ -291,11 +342,13 @@
 
     return {
         MAX_LOGO_BYTES: MAX_LOGO_BYTES,
+        MAX_TEXTO_PIE: MAX_TEXTO_PIE,
         EXTENSIONES_LOGO: EXTENSIONES_LOGO,
         TIPOS_MIME_LOGO: TIPOS_MIME_LOGO,
         MIME_GENERICO: MIME_GENERICO,
         normalizarExtension: normalizarExtension,
         normalizarTipoMime: normalizarTipoMime,
+        normalizarColorHex: normalizarColorHex,
         validarLogo: validarLogo,
         validarMarca: validarMarca,
         construirPayloadMarca: construirPayloadMarca,

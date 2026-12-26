@@ -1,0 +1,313 @@
+@{
+    ViewData["Title"] = "Alertas";
+    var rol = User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value ?? string.Empty;
+    var esAdmin = rol == ((int)AgroForm.Model.EnumClass.Roles.Administrador).ToString()
+        || rol == ((int)AgroForm.Model.EnumClass.Roles.SuperAdmin).ToString();
+    var vapidPublicKey = ViewBag.VapidPublicKey as string ?? string.Empty;
+}
+
+<div class="container-fluid" id="alertasApp"
+     data-role="@rol"
+     data-puede-administrar="@(esAdmin ? "true" : "false")"
+     data-vapid-public-key="@vapidPublicKey">
+    @Html.AntiForgeryToken()
+
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+        <div>
+            <h1 class="h3 fw-bold mb-1">
+                <i class="ph ph-bell-ringing text-primary me-2"></i>Alertas
+            </h1>
+            <p class="text-muted mb-0">Configurá reglas de heladas, lluvia, ventana de aplicación, recordatorios y stock mínimo, y recibí avisos por app, email y push.</p>
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <button type="button" id="btnEvaluarAhora" class="btn btn-outline-primary btn-sm @(esAdmin ? "" : "d-none")">
+                <i class="ph ph-play-circle me-1"></i>Evaluar ahora
+            </button>
+            <button type="button" id="btnNuevaRegla" class="btn btn-primary btn-sm @(esAdmin ? "" : "d-none")">
+                <i class="ph ph-plus-circle me-1"></i>Nueva regla
+            </button>
+        </div>
+    </div>
+
+    <div id="alertasMensaje" class="alert d-none" role="alert"></div>
+
+    <div class="row g-4 mb-4">
+        <div class="col-12 col-lg-8">
+            <div class="card shadow-sm h-100">
+                <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                    <span class="fw-semibold"><i class="ph ph-sliders-horizontal me-1"></i>Reglas configuradas</span>
+                    <button type="button" id="btnRefrescarReglas" class="btn btn-outline-secondary btn-sm">
+                        <i class="ph ph-arrows-clockwise me-1"></i>Actualizar
+                    </button>
+                </div>
+                <div class="card-body">
+                    <div class="table-responsive">
+                        <table id="tblReglas" class="table table-striped table-hover w-100">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Descripción</th>
+                                    <th>Tipo</th>
+                                    <th>Campo / Lote</th>
+                                    <th>Canales</th>
+                                    <th class="text-center">Estado</th>
+                                    <th class="text-center" style="width: 130px;">Acciones</th>
+                                </tr>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-12 col-lg-4">
+            <div class="card shadow-sm h-100">
+                <div class="card-header bg-white fw-semibold">
+                    <i class="ph ph-device-mobile me-1"></i>Notificaciones push
+                </div>
+                <div class="card-body">
+                    <p class="small text-muted">
+                        Activá las notificaciones push en este dispositivo para recibir las alertas de RindeCampo aun con la app cerrada.
+                    </p>
+                    <div id="pushEstado" class="alert alert-secondary small mb-3">Verificando compatibilidad del dispositivo...</div>
+                    <div class="d-flex flex-wrap gap-2">
+                        <button type="button" id="btnActivarPush" class="btn btn-success btn-sm">
+                            <i class="ph ph-bell me-1"></i>Activar notificaciones
+                        </button>
+                        <button type="button" id="btnDesactivarPush" class="btn btn-outline-danger btn-sm d-none">
+                            <i class="ph ph-bell-slash me-1"></i>Desactivar
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card shadow-sm mb-4">
+        <div class="card-header bg-white fw-semibold">
+            <i class="ph ph-toggle-right me-1"></i>Mis preferencias de canales
+        </div>
+        <div class="card-body">
+            <p class="small text-muted mb-3">Podés desactivar un canal para tu usuario o configurar un horario silencioso (hora Argentina).</p>
+            <form id="formPreferencias" novalidate>
+                <div class="row g-3 align-items-end">
+                    <div class="col-6 col-md-3">
+                        <div class="form-check form-switch">
+                            <input class="form-check-input" type="checkbox" id="prefAppActivo" checked />
+                            <label class="form-check-label" for="prefAppActivo">En la app</label>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="form-check form-switch">
+                            <input class="form-check-input" type="checkbox" id="prefEmailActivo" checked />
+                            <label class="form-check-label" for="prefEmailActivo">Email</label>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="form-check form-switch">
+                            <input class="form-check-input" type="checkbox" id="prefPushActivo" checked />
+                            <label class="form-check-label" for="prefPushActivo">Push</label>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="form-check form-switch">
+                            <input class="form-check-input" type="checkbox" id="prefWhatsappActivo" checked />
+                            <label class="form-check-label" for="prefWhatsappActivo">WhatsApp</label>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label for="prefHoraDesde" class="form-label">Silencio desde</label>
+                        <input type="number" class="form-control" id="prefHoraDesde" min="0" max="23" placeholder="Ej.: 22" />
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label for="prefHoraHasta" class="form-label">Silencio hasta</label>
+                        <input type="number" class="form-control" id="prefHoraHasta" min="0" max="23" placeholder="Ej.: 7" />
+                    </div>
+                    <div class="col-12 col-md-6 d-flex justify-content-md-end">
+                        <button type="submit" id="btnGuardarPreferencias" class="btn btn-primary btn-sm">
+                            <i class="ph ph-check-circle me-1"></i>Guardar preferencias
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="card shadow-sm">
+        <div class="card-header bg-white d-flex justify-content-between align-items-center">
+            <span class="fw-semibold"><i class="ph ph-clock-counter-clockwise me-1"></i>Historial de alertas</span>
+            <button type="button" id="btnRefrescarHistorial" class="btn btn-outline-secondary btn-sm">
+                <i class="ph ph-arrows-clockwise me-1"></i>Actualizar
+            </button>
+        </div>
+        <div class="card-body">
+            <div class="table-responsive">
+                <table id="tblHistorial" class="table table-sm table-striped w-100">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Fecha</th>
+                            <th>Tipo</th>
+                            <th>Canal</th>
+                            <th>Estado</th>
+                            <th>Mensaje</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="modalRegla" tabindex="-1" aria-labelledby="modalReglaLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <form id="formRegla" novalidate>
+                <div class="modal-header">
+                    <h5 class="modal-title" id="modalReglaLabel">Nueva regla de alerta</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body">
+                    <input type="hidden" id="reglaId" value="" />
+                    <div class="row g-3">
+                        <div class="col-md-8">
+                            <label for="reglaDescripcion" class="form-label">Descripción</label>
+                            <input type="text" class="form-control" id="reglaDescripcion" maxlength="300" placeholder="Ej.: Helada lote 3" />
+                        </div>
+                        <div class="col-md-4">
+                            <label for="reglaTipo" class="form-label">Tipo <span class="text-danger">*</span></label>
+                            <select class="form-select" id="reglaTipo">
+                                <option value="1">Helada</option>
+                                <option value="2">Lluvia</option>
+                                <option value="3">Ventana de aplicación</option>
+                                <option value="4">Recordatorio</option>
+                                <option value="5">Stock mínimo</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="reglaCampo" class="form-label">Campo</label>
+                            <select class="form-select" id="reglaCampo">
+                                <option value="">Todos / sin campo</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="reglaLote" class="form-label">Lote</label>
+                            <select class="form-select" id="reglaLote">
+                                <option value="">Sin lote</option>
+                            </select>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label">Canales <span class="text-danger">*</span></label>
+                            <div class="d-flex flex-wrap gap-3">
+                                <div class="form-check">
+                                    <input class="form-check-input canal-regla" type="checkbox" id="canalApp" value="app" checked />
+                                    <label class="form-check-label" for="canalApp">App</label>
+                                </div>
+                                <div class="form-check">
+                                    <input class="form-check-input canal-regla" type="checkbox" id="canalEmail" value="email" />
+                                    <label class="form-check-label" for="canalEmail">Email</label>
+                                </div>
+                                <div class="form-check">
+                                    <input class="form-check-input canal-regla" type="checkbox" id="canalPush" value="push" />
+                                    <label class="form-check-label" for="canalPush">Push</label>
+                                </div>
+                                <div class="form-check">
+                                    <input class="form-check-input canal-regla" type="checkbox" id="canalWhatsapp" value="whatsapp" />
+                                    <label class="form-check-label" for="canalWhatsapp">WhatsApp</label>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="col-12 parametros-regla" data-tipo-param="1">
+                            <label for="paramHeladaTemp" class="form-label">Temperatura mínima (°C) <span class="text-danger">*</span></label>
+                            <input type="number" class="form-control" id="paramHeladaTemp" step="0.1" placeholder="Ej.: 0" />
+                        </div>
+
+                        <div class="col-12 parametros-regla d-none" data-tipo-param="2">
+                            <div class="row g-3">
+                                <div class="col-md-6">
+                                    <label for="paramLluviaMm" class="form-label">Lluvia acumulada (mm)</label>
+                                    <input type="number" class="form-control" id="paramLluviaMm" step="0.1" min="0" placeholder="Ej.: 20" />
+                                </div>
+                                <div class="col-md-6">
+                                    <label for="paramLluviaProb" class="form-label">Probabilidad mínima (%)</label>
+                                    <input type="number" class="form-control" id="paramLluviaProb" step="1" min="0" max="100" placeholder="Ej.: 70" />
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="col-12 parametros-regla d-none" data-tipo-param="3">
+                            <div class="row g-3">
+                                <div class="col-6 col-md-3">
+                                    <label for="paramViento" class="form-label">Viento máx. (km/h) <span class="text-danger">*</span></label>
+                                    <input type="number" class="form-control" id="paramViento" step="1" min="0" />
+                                </div>
+                                <div class="col-6 col-md-3">
+                                    <label for="paramDeltaMin" class="form-label">ΔT mín. (°C) <span class="text-danger">*</span></label>
+                                    <input type="number" class="form-control" id="paramDeltaMin" step="0.1" />
+                                </div>
+                                <div class="col-6 col-md-3">
+                                    <label for="paramDeltaMax" class="form-label">ΔT máx. (°C) <span class="text-danger">*</span></label>
+                                    <input type="number" class="form-control" id="paramDeltaMax" step="0.1" />
+                                </div>
+                                <div class="col-6 col-md-3">
+                                    <label for="paramLluviaMax" class="form-label">Lluvia máx. (mm) <span class="text-danger">*</span></label>
+                                    <input type="number" class="form-control" id="paramLluviaMax" step="0.1" min="0" />
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="col-12 parametros-regla d-none" data-tipo-param="4">
+                            <div class="row g-3">
+                                <div class="col-md-5">
+                                    <label for="paramFechaHora" class="form-label">Fecha y hora <span class="text-danger">*</span></label>
+                                    <input type="datetime-local" class="form-control" id="paramFechaHora" />
+                                </div>
+                                <div class="col-md-7">
+                                    <label for="paramMensaje" class="form-label">Mensaje <span class="text-danger">*</span></label>
+                                    <input type="text" class="form-control" id="paramMensaje" maxlength="300" />
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="col-12 parametros-regla d-none" data-tipo-param="5">
+                            <div class="row g-3">
+                                <div class="col-md-5">
+                                    <label for="paramProducto" class="form-label">Producto <span class="text-danger">*</span></label>
+                                    <select class="form-select" id="paramProducto">
+                                        <option value="">Seleccioná un producto</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-4">
+                                    <label for="paramDeposito" class="form-label">Depósito</label>
+                                    <select class="form-select" id="paramDeposito">
+                                        <option value="">Todos</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-3">
+                                    <label for="paramUmbral" class="form-label">Umbral <span class="text-danger">*</span></label>
+                                    <input type="number" class="form-control" id="paramUmbral" step="0.01" min="0" />
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="col-12">
+                            <div class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox" id="reglaActiva" checked />
+                                <label class="form-check-label" for="reglaActiva">Regla activa</label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-primary" id="btnGuardarRegla">Guardar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/views/alertas.js" asp-append-version="true"></script>
+    <script src="~/js/views/push.js" asp-append-version="true"></script>
+}

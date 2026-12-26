@@ -8,7 +8,7 @@
 
 > **Nota sobre datos dinámicos:** precios, funcionalidades y sitios de competidores fueron relevados el 21/12/2026 y cambian rápido. Antes de una decisión comercial o de inversión, verificar la fuente original (enlaces en la sección 12). Las notas de "no declarado" significan que no se encontró información pública; no implican que la función no exista en un plan superior.
 
-> **Actualización 24/12/2026:** el estado actual de RindeCampo, la tabla de fases y las brechas competitivas priorizadas (tras Fase 0 y Fase 1) están en `docs/producto/estado-y-brechas-2026-12-24.md`. Las secciones 2.2, 4 (fila "AgroForm (hoy)"), 6 y 7 de este documento son la foto del 21/12/2026 y quedaron parcialmente superadas por Fase 0 y Fase 1.
+> **Actualización 24/12/2026:** el estado actual de RindeCampo, la tabla de fases y las brechas competitivas priorizadas (tras Fase 0 y Fase 1) están en `docs/producto/estado-y-brechas-2026-12-24.md`. Las secciones 2.2, 4 (fila "AgroForm (hoy)"), 6 y 7 de este documento son la foto del 21/12/2026 y quedaron parcialmente superadas por Fase 0 y Fase 1. **Plan operativo de paridad Fase 2 (25/12/2026):** `plans/plan-fase-2-2026-12-25.md`.
 
 > **Nota sobre documentos previos:** `plans/landing-page-plan.md` usa la marca "AgroLab", menciona un módulo Ganadero y precios sin validar. Queda **desactualizado** frente a este documento y a la hoja de ruta; debe reemplazarse o reescribirse cuando se construya la landing de RindeCampo.
 
@@ -190,6 +190,7 @@ Tras Fase 0 y Fase 1, la fila "AgroForm (hoy)" del relevamiento inicial quedó p
 - **Labores:** Sí (9 tipos profundos). **Costos/margen:** Sí (ARS/USD, precios configurables + granos.ar, ventas/ingresos/margen real). **Cierre/informes:** Sí (PDF de cierre, Reporte Integral, portal público read-only y marca del asesor). **Stock/insumos:** Sí (por depósito, compras como gasto, consumo desde labores, stock negativo permitido). **Móvil/offline:** Sí (PWA offline v2: altas, edición y eliminación de 5 tipos de labor/gasto, operaciones recientes de 7 días, foto opcional JPEG ≤300 KB en SQL con RLS; sin push; pendiente prueba manual en dispositivo físico). **Satélite/clima:** Parcial/Sí (Open-Meteo, Copernicus/Sentinel básico segmentado por plan con `PermiteSatelite`, `PermiteIA` reservado para Fase 2; sin ambientes, prescripción ni mapas de rinde). **WhatsApp/IA:** No. **Maquinaria/precisión:** No (sólo import CSV/KML/GeoJSON). **ARCA/contabilidad:** No. **Ganadería:** No.
 - **Brechas principales:** captura WhatsApp/voz/foto+IA, alertas proactivas, integraciones de maquinaria/BCR/ARCA export, white label completo/PWA avanzada y operación/validación comercial.
 - Detalle completo, tabla de fases y próximos pasos: `docs/producto/estado-y-brechas-2026-12-24.md`.
+- **Plan de paridad competitiva Fase 2 (25/12/2026):** `plans/plan-fase-2-2026-12-25.md` define el alcance para alcanzar la paridad mínima antes del lanzamiento 2027/28 (captura WhatsApp/voz/foto+IA, alertas proactivas+push, órdenes de trabajo/contratistas/SENASA, export contable/ARCA y mercados ampliados, integraciones de maquinaria con fallback Shapefile/CSV y white label/cartera/portal del productor/roles), con checklist must-have y olas 0–7. Regla: no lanzar sin cubrir al menos lo mismo que la competencia en las capacidades P0.
 
 ---
 

@@ -283,6 +283,9 @@ namespace AgroForm.Business.Services
                     PermiteMarcaAsesor = limites.PermiteMarcaAsesor,
                     PermiteSatelite = limites.PermiteSatelite,
                     PermiteIA = limites.PermiteIA,
+                    PermiteWhatsApp = limites.PermiteWhatsApp,
+                    CupoWhatsAppMes = limites.CupoWhatsAppMes,
+                    CupoIAMes = limites.CupoIAMes,
                     MaxCampos = limites.MaxCampos ?? 0,
                     MaxLotes = limites.MaxLotes ?? 0,
                     MaxHectareas = limites.MaxHectareas ?? 0m,
@@ -358,6 +361,8 @@ namespace AgroForm.Business.Services
                     return OperationResult<PlanLicencia>.Failure("El código y el nombre del plan son obligatorios.", "VALIDATION_ERROR");
                 if (plan.PrecioMensual < 0)
                     return OperationResult<PlanLicencia>.Failure("El precio del plan no puede ser negativo.", "VALIDATION_ERROR");
+                if (plan.CupoWhatsAppMes < 0 || plan.CupoIAMes < 0)
+                    return OperationResult<PlanLicencia>.Failure("Los cupos mensuales no pueden ser negativos.", "VALIDATION_ERROR");
                 if (await repo.Query().AnyAsync(p => p.Codigo == codigo))
                     return OperationResult<PlanLicencia>.Failure("Ya existe un plan con ese código.", "VALIDATION_ERROR");
 
@@ -372,7 +377,7 @@ namespace AgroForm.Business.Services
                 await AgregarAuditoriaPlanAsync(
                     null,
                     "Plan creado",
-                    $"Código {plan.Codigo}; nombre {plan.Nombre}; precio {plan.PrecioMensual}; periodicidad {plan.PeriodicidadMeses} mes(es); satelite={plan.PermiteSatelite}; ia={plan.PermiteIA}.",
+                    $"Código {plan.Codigo}; nombre {plan.Nombre}; precio {plan.PrecioMensual}; periodicidad {plan.PeriodicidadMeses} mes(es); satelite={plan.PermiteSatelite}; ia={plan.PermiteIA}; whatsapp={plan.PermiteWhatsApp}; cupoWhatsApp={plan.CupoWhatsAppMes}; cupoIA={plan.CupoIAMes}.",
                     plan.RegistrationDate.Value);
                 await _unitOfWork.SaveAsync();
                 return OperationResult<PlanLicencia>.SuccessResult(plan);
@@ -401,6 +406,8 @@ namespace AgroForm.Business.Services
                     return OperationResult<PlanLicencia>.Failure("El nombre del plan es obligatorio.", "VALIDATION_ERROR");
                 if (plan.PrecioMensual < 0)
                     return OperationResult<PlanLicencia>.Failure("El precio del plan no puede ser negativo.", "VALIDATION_ERROR");
+                if (plan.CupoWhatsAppMes < 0 || plan.CupoIAMes < 0)
+                    return OperationResult<PlanLicencia>.Failure("Los cupos mensuales no pueden ser negativos.", "VALIDATION_ERROR");
 
                 original.Nombre = nombre;
                 original.Descripcion = plan.Descripcion;
@@ -416,6 +423,9 @@ namespace AgroForm.Business.Services
                 original.PermiteMarcaAsesor = plan.PermiteMarcaAsesor;
                 original.PermiteSatelite = plan.PermiteSatelite;
                 original.PermiteIA = plan.PermiteIA;
+                original.PermiteWhatsApp = plan.PermiteWhatsApp;
+                original.CupoWhatsAppMes = plan.CupoWhatsAppMes;
+                original.CupoIAMes = plan.CupoIAMes;
                 original.Activo = plan.Activo;
                 original.Orden = plan.Orden;
                 original.MercadoPagoPreapprovalPlanId = plan.MercadoPagoPreapprovalPlanId;
@@ -425,7 +435,7 @@ namespace AgroForm.Business.Services
                 await AgregarAuditoriaPlanAsync(
                     null,
                     "Plan actualizado",
-                    $"Plan {original.Id} ({original.Codigo}): precio {original.PrecioMensual}; límites campos={original.MaxCampos}, ha={original.MaxHectareas}, lotes={original.MaxLotes}, usuarios={original.MaxUsuarios}, campañas={original.MaxCampanias}, pdf={original.MaxPdfPorCampania}, marca={original.PermiteMarcaAsesor}, satelite={original.PermiteSatelite}, ia={original.PermiteIA}, activo={original.Activo}.",
+                    $"Plan {original.Id} ({original.Codigo}): precio {original.PrecioMensual}; límites campos={original.MaxCampos}, ha={original.MaxHectareas}, lotes={original.MaxLotes}, usuarios={original.MaxUsuarios}, campañas={original.MaxCampanias}, pdf={original.MaxPdfPorCampania}, marca={original.PermiteMarcaAsesor}, satelite={original.PermiteSatelite}, ia={original.PermiteIA}, whatsapp={original.PermiteWhatsApp}, cupoWhatsApp={original.CupoWhatsAppMes}, cupoIA={original.CupoIAMes}, activo={original.Activo}.",
                     original.ModificationDate.Value);
                 await _unitOfWork.SaveAsync();
                 return OperationResult<PlanLicencia>.SuccessResult(original);
@@ -579,6 +589,9 @@ namespace AgroForm.Business.Services
                         PermiteMarcaAsesor = plan.PermiteMarcaAsesor,
                         PermiteSatelite = plan.PermiteSatelite,
                         PermiteIA = plan.PermiteIA,
+                        PermiteWhatsApp = plan.PermiteWhatsApp,
+                        CupoWhatsAppMes = plan.CupoWhatsAppMes,
+                        CupoIAMes = plan.CupoIAMes,
                         MaxCampos = plan.MaxCampos,
                         MaxHectareas = plan.MaxHectareas,
                         MaxLotes = plan.MaxLotes,
@@ -601,6 +614,9 @@ namespace AgroForm.Business.Services
                     PermiteMarcaAsesor = false,
                     PermiteSatelite = false,
                     PermiteIA = false,
+                    PermiteWhatsApp = false,
+                    CupoWhatsAppMes = 0,
+                    CupoIAMes = 0,
                     MaxCampos = MaxCampos,
                     MaxHectareas = MaxHectareas,
                     MaxLotes = MaxLotes,
@@ -881,6 +897,9 @@ namespace AgroForm.Business.Services
             public bool PermiteMarcaAsesor { get; init; }
             public bool PermiteSatelite { get; init; }
             public bool PermiteIA { get; init; }
+            public bool PermiteWhatsApp { get; init; }
+            public int? CupoWhatsAppMes { get; init; }
+            public int? CupoIAMes { get; init; }
             public int? MaxCampos { get; init; }
             public decimal? MaxHectareas { get; init; }
             public int? MaxLotes { get; init; }

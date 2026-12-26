@@ -42,6 +42,7 @@
                             <th>Fecha</th>
                             <th>Proveedor</th>
                             <th>Comprobante</th>
+                            <th>Remito</th>
                             <th>Campaña</th>
                             <th>Depósito</th>
                             <th class="text-end">Total ARS</th>
@@ -94,13 +95,22 @@
                             </select>
                         </div>
                         <div class="col-md-4">
+                            <label for="compraNumeroRemito" class="form-label">N° de remito</label>
+                            <input type="text" class="form-control" id="compraNumeroRemito" maxlength="100" />
+                            <div class="invalid-feedback">El número de remito no puede superar los 100 caracteres.</div>
+                        </div>
+                        <div class="col-md-4">
+                            <label for="compraFechaRemito" class="form-label">Fecha de remito</label>
+                            <input type="date" class="form-control" id="compraFechaRemito" />
+                        </div>
+                        <div class="col-md-4">
                             <label for="compraDeposito" class="form-label">Depósito destino <span class="text-danger">*</span></label>
                             <select class="form-select" id="compraDeposito" required>
                                 <option value="">Seleccione un depósito...</option>
                             </select>
                             <div class="invalid-feedback">Seleccioná el depósito que recibe la mercadería.</div>
                         </div>
-                        <div class="col-md-8">
+                        <div class="col-12">
                             <label for="compraObservacion" class="form-label">Observación</label>
                             <textarea class="form-control" id="compraObservacion" rows="2" maxlength="500"></textarea>
                         </div>
@@ -160,6 +170,14 @@
                     <div class="col-md-4">
                         <div class="small text-muted">Comprobante</div>
                         <div class="fw-semibold" id="detalleCompraComprobante">-</div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="small text-muted">Remito</div>
+                        <div class="fw-semibold" id="detalleCompraRemito">-</div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="small text-muted">Fecha de remito</div>
+                        <div class="fw-semibold" id="detalleCompraFechaRemito">-</div>
                     </div>
                     <div class="col-md-4">
                         <div class="small text-muted">Campaña</div>

@@ -49,7 +49,9 @@ namespace AgroForm.Model
         public enum TipoNotificacion
         {
             LluviaAutomatica = 1,
-            Suscripcion = 2
+            Suscripcion = 2,
+            Alerta = 3,
+            Captura = 4
         }
 
         public enum TipoActividadEnum

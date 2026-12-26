@@ -1,0 +1,142 @@
+@model AgroForm.Business.Contracts.ImportacionMapaIndexDto
+@{
+    ViewData["Title"] = "Importar mapas (CSV)";
+}
+
+<div class="container-fluid">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+        <div>
+            <h1 class="h3 fw-bold mb-1">
+                <i class="ph ph-map-trifold text-primary me-2"></i>Importar mapas de rinde (CSV)
+            </h1>
+            <p class="text-muted mb-0">
+                Fallback de importación de mapas: cargá un CSV o pegá el contenido con rindes por lote de la campaña activa.
+            </p>
+        </div>
+        <a href="/ImportacionMapa/DescargarPlantilla" class="btn btn-outline-secondary" id="btnDescargarPlantillaMapa">
+            <i class="ph ph-download-simple me-1"></i>Descargar plantilla CSV
+        </a>
+    </div>
+
+    <div class="alert alert-info small" role="note">
+        <i class="ph ph-info me-1"></i>
+        La importación se guarda en la <strong>campaña activa</strong> seleccionada en la barra superior.
+        Columnas reconocidas: <strong>lote</strong> (nombre o id), <strong>rendimiento</strong> o <strong>rinde</strong>,
+        <strong>superficie</strong>, <strong>cultivo</strong>, <strong>fecha</strong> (dd/MM/yyyy o yyyy-MM-dd) y
+        <strong>observacion</strong>. Se acepta separador punto y coma (;) o coma (,) y números con coma o punto decimal.
+    </div>
+
+    <div class="card shadow-sm mb-4">
+        <div class="card-body">
+            <form id="formImportacionMapa" enctype="multipart/form-data"
+                  data-max-bytes="@Model.MaxBytes" data-max-filas="@Model.MaxFilas">
+                @Html.AntiForgeryToken()
+
+                <div class="row g-3">
+                    <div class="col-12 col-lg-6">
+                        <label for="archivoMapa" class="form-label">Archivo CSV</label>
+                        <input type="file" class="form-control" id="archivoMapa" name="archivo"
+                               accept=".csv,text/csv" />
+                        <div class="form-text">
+                            Tamaño máximo: @Model.TamanoMaximoTexto. Máximo @Model.MaxFilas filas por archivo.
+                        </div>
+                        <div class="small text-muted mt-1" id="nombreArchivoMapaSeleccionado"></div>
+                    </div>
+                    <div class="col-12 col-lg-6">
+                        <label for="nombreArchivoMapa" class="form-label">Nombre del mapa (opcional)</label>
+                        <input type="text" class="form-control" id="nombreArchivoMapa" name="nombreArchivo"
+                               maxlength="300" placeholder="Ej.: rinde_lote_1.csv" />
+                        <div class="form-text">Se usa para el archivo pegado como texto o para identificar la importación.</div>
+                    </div>
+                    <div class="col-12">
+                        <label for="contenidoCsv" class="form-label">O pegá el contenido CSV</label>
+                        <textarea class="form-control font-monospace" id="contenidoCsv" name="contenidoCsv"
+                                  rows="6" placeholder="lote;rendimiento;superficie;cultivo;fecha;observacion"></textarea>
+                    </div>
+                </div>
+
+                <div class="d-flex justify-content-end mt-3">
+                    <button type="submit" class="btn btn-primary" id="btnProcesarMapa">
+                        <i class="ph ph-upload-simple me-1"></i>Procesar CSV
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div id="importacionMapaAlerta" class="alert d-none" role="alert"></div>
+
+    <div class="card shadow-sm mb-4 d-none" id="seccionResultadoMapa">
+        <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div>
+                <h5 class="mb-0"><i class="ph ph-list-checks me-1"></i>Resultado de la importación</h5>
+                <small class="text-muted" id="resultadoMapaResumen"></small>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                <span class="badge bg-success">Importadas: <span id="resultadoMapaImportadas">0</span></span>
+                <span class="badge bg-warning text-dark">Omitidas: <span id="resultadoMapaOmitidas">0</span></span>
+                <span class="badge bg-danger">Con error: <span id="resultadoMapaErrores">0</span></span>
+            </div>
+        </div>
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-sm table-striped table-hover align-middle mb-0" id="tblResultadoMapa">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Fila</th>
+                            <th>Lote</th>
+                            <th>Estado</th>
+                            <th>Detalle</th>
+                        </tr>
+                    </thead>
+                    <tbody id="resultadoMapaBody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="card shadow-sm">
+        <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <h5 class="mb-0"><i class="ph ph-clock-counter-clockwise me-1"></i>Importaciones recientes</h5>
+            <button type="button" class="btn btn-outline-secondary btn-sm" id="btnActualizarMapas">
+                <i class="ph ph-arrows-clockwise me-1"></i>Actualizar
+            </button>
+        </div>
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-sm table-striped table-hover align-middle mb-0" id="tblImportacionesMapa">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Fecha</th>
+                            <th>Archivo</th>
+                            <th>Estado</th>
+                            <th class="text-end">Filas</th>
+                            <th>Resumen</th>
+                        </tr>
+                    </thead>
+                    <tbody id="importacionesMapaBody">
+                        @foreach (var importacion in Model.Importaciones)
+                        {
+                            <tr>
+                                <td>@(importacion.Fecha.HasValue ? importacion.Fecha.Value.ToString("dd/MM/yyyy HH:mm") : "-")</td>
+                                <td>@importacion.NombreArchivo</td>
+                                <td>@importacion.Estado</td>
+                                <td class="text-end">@importacion.FilasProcesadas</td>
+                                <td>@(importacion.MensajeError ?? (importacion.Resumenes.Count + " lote(s)"))</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="small text-muted mt-3">
+        Pendiente de Fase 2: importación de Shapefile/ISOXML y sincronización directa con APIs de maquinaria.
+        Este CSV es el fallback operativo obligatorio.
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/views/importacionMapa.js" asp-append-version="true"></script>
+}

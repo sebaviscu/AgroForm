@@ -1,0 +1,111 @@
+@{
+    ViewData["Title"] = "WhatsApp";
+}
+
+<div class="container-fluid" id="whatsappApp"
+     data-estado-url="/WhatsApp/Estado"
+     data-generar-url="/WhatsApp/GenerarCodigo"
+     data-verificar-url="/WhatsApp/Verificar"
+     data-desvincular-url="/WhatsApp/Desvincular">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+        <div>
+            <h1 class="h3 fw-bold mb-1">
+                <i class="ph ph-whatsapp-logo text-success me-2"></i>Captura por WhatsApp
+            </h1>
+            <p class="text-muted mb-0">
+                Vinculá tu teléfono para cargar labores y gastos por texto, audio o foto. La IA propone un borrador y vos confirmás antes de guardar.
+            </p>
+        </div>
+    </div>
+
+    <div id="whatsappAlerta" class="alert d-none" role="alert"></div>
+
+    <div class="row g-4">
+        <div class="col-12 col-lg-6">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <h5 class="card-title">
+                        <i class="ph ph-link me-1"></i>Estado de vinculación
+                    </h5>
+                    <dl class="row mb-3">
+                        <dt class="col-5">Estado</dt>
+                        <dd class="col-7" id="waEstado">Sin vínculo</dd>
+                        <dt class="col-5">Teléfono</dt>
+                        <dd class="col-7" id="waTelefono">-</dd>
+                        <dt class="col-5">Verificado</dt>
+                        <dd class="col-7" id="waVerificacion">-</dd>
+                        <dt class="col-5">Integración</dt>
+                        <dd class="col-7" id="waConfigurado">-</dd>
+                    </dl>
+                    <div class="small text-muted mb-3">
+                        <div>WhatsApp: <span id="waCupoWhatsApp">-</span></div>
+                        <div>IA: <span id="waCupoIA">-</span></div>
+                    </div>
+                    <button type="button" id="btnDesvincular" class="btn btn-outline-danger btn-sm d-none">
+                        <i class="ph ph-unlink me-1"></i>Desvincular teléfono
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12 col-lg-6">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <h5 class="card-title">
+                        <i class="ph ph-key me-1"></i>Vincular teléfono
+                    </h5>
+                    <form id="formTelefono" novalidate>
+                        @Html.AntiForgeryToken()
+                        <div class="mb-3">
+                            <label for="telefono" class="form-label">Teléfono con código de país</label>
+                            <input type="tel" class="form-control" id="telefono" name="telefono"
+                                   maxlength="32" required placeholder="+54 9 11 5555-5555" />
+                            <div class="form-text">Te enviamos un código de un solo uso por WhatsApp. Vence en pocos minutos.</div>
+                        </div>
+                        <button type="submit" class="btn btn-primary" id="btnGenerarCodigo">
+                            <i class="ph ph-paper-plane-tilt me-1"></i>Enviar código
+                        </button>
+                    </form>
+
+                    <hr />
+
+                    <form id="formVerificar" novalidate>
+                        <div class="row g-2 align-items-end">
+                            <div class="col-md-5">
+                                <label for="telefonoVerificar" class="form-label">Teléfono</label>
+                                <input type="tel" class="form-control" id="telefonoVerificar" name="telefonoVerificar"
+                                       maxlength="32" placeholder="+54 9 11 5555-5555" />
+                            </div>
+                            <div class="col-md-4">
+                                <label for="codigo" class="form-label">Código</label>
+                                <input type="text" class="form-control" id="codigo" name="codigo"
+                                       maxlength="16" autocomplete="one-time-code" placeholder="ABCD2345" />
+                            </div>
+                            <div class="col-md-3">
+                                <button type="submit" class="btn btn-success w-100" id="btnVerificar">
+                                    Verificar
+                                </button>
+                            </div>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card shadow-sm mt-4">
+        <div class="card-body">
+            <h6 class="card-title">Ejemplos de mensajes</h6>
+            <ul class="mb-0 small text-muted">
+                <li>“Pulvericé el lote 3 con glifosato 2 l/ha”</li>
+                <li>“Fertilicé el lote La Esperanza con urea 100 kg/ha”</li>
+                <li>“Gasté 50000 en combustible”</li>
+                <li>También podés enviar un audio o una foto con texto.</li>
+            </ul>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/views/whatsapp.js" asp-append-version="true"></script>
+}

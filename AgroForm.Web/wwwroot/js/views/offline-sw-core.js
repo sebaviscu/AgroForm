@@ -21,8 +21,8 @@
 
     var PREFIJO_CACHE = 'agroform-offline-';
     // Subir VERSION_CACHE al cambiar sw.js, los estáticos precacheados o este core.
-    // v4: incluye offline v2 (edición/eliminación, foto), gating satelital y demás JS de Fase 1.
-    var VERSION_CACHE = 'v4';
+    // v5: handlers push/notificationclick de alertas (Ola 3) además de offline v2.
+    var VERSION_CACHE = 'v5';
     var CACHE_ACTUAL = PREFIJO_CACHE + VERSION_CACHE;
     var RUTA_OFFLINE = '/Offline/Index';
     var ESTRATEGIAS = {

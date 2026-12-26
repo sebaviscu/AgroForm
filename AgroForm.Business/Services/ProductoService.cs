@@ -79,6 +79,18 @@ namespace AgroForm.Business.Services
             if (entity.Observacion != null && entity.Observacion.Length > 500)
                 return Task.FromResult(OperationResult.Failure("La observación del producto no puede superar los 500 caracteres.", "VALIDATION_ERROR"));
 
+            if (entity.RegistroSENASA != null && entity.RegistroSENASA.Length > 50)
+                return Task.FromResult(OperationResult.Failure("El registro SENASA no puede superar los 50 caracteres.", "VALIDATION_ERROR"));
+
+            if (entity.PrincipioActivo != null && entity.PrincipioActivo.Length > 200)
+                return Task.FromResult(OperationResult.Failure("El principio activo no puede superar los 200 caracteres.", "VALIDATION_ERROR"));
+
+            if (entity.CarenciaDias.HasValue && entity.CarenciaDias.Value < 0)
+                return Task.FromResult(OperationResult.Failure("Los días de carencia no pueden ser negativos.", "VALIDATION_ERROR"));
+
+            if (entity.PeriodoReingresoHoras.HasValue && entity.PeriodoReingresoHoras.Value < 0)
+                return Task.FromResult(OperationResult.Failure("El período de reingreso no puede ser negativo.", "VALIDATION_ERROR"));
+
             return ValidarReferenciasAsync(entity);
         }
 

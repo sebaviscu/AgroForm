@@ -1862,8 +1862,11 @@ namespace AgroForm.Data.DBContext
                 entity.HasIndex(e => e.Fecha).HasDatabaseName("IX_AuditoriaAdmin_Fecha");
             });
 
+            ConfigurarFase2(modelBuilder);
             ConfigurarFiltrosDeTenant(modelBuilder);
         }
+
+        partial void ConfigurarFase2(ModelBuilder modelBuilder);
 
         /// <summary>
         /// Aplica el filtro global de licencia a toda entidad multi-tenant.

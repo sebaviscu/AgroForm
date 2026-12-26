@@ -1,0 +1,77 @@
+@model AgroForm.Business.Contracts.AsistenteIAIndexDto
+@{
+    ViewData["Title"] = "Asistente IA";
+}
+
+<div class="container-fluid" id="asistenteIAApp"
+     data-habilitado="@(Model.Habilitado ? "true" : "false")"
+     data-timeout-seconds="@Model.TimeoutSeconds">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+        <div>
+            <h1 class="h3 fw-bold mb-1">
+                <i class="ph ph-robot text-primary me-2"></i>Asistente IA
+            </h1>
+            <p class="text-muted mb-0">
+                Consultas acotadas sobre los datos de tu licencia y la campaña activa. Solo responde consultas de lectura.
+            </p>
+        </div>
+    </div>
+
+    @if (!Model.Habilitado)
+    {
+        <div class="alert alert-warning" role="alert">
+            <i class="ph ph-info me-1"></i>El asistente de IA no está habilitado en este ambiente.
+        </div>
+    }
+
+    <div class="card shadow-sm mb-4">
+        <div class="card-body">
+            <form id="formAsistente" novalidate>
+                @Html.AntiForgeryToken()
+                <label for="preguntaAsistente" class="form-label">¿Qué querés consultar?</label>
+                <div class="input-group">
+                    <input type="text" class="form-control" id="preguntaAsistente" name="pregunta"
+                           maxlength="500" autocomplete="off"
+                           placeholder="Ej.: ¿Cuánto gasté en el lote 3?"
+                           disabled="@(Model.Habilitado ? null : "disabled")" />
+                    <button type="button" class="btn btn-primary" id="btnConsultar"
+                            disabled="@(Model.Habilitado ? null : "disabled")">
+                        <i class="ph ph-paper-plane-tilt me-1"></i>Consultar
+                    </button>
+                </div>
+                <div class="form-text">
+                    El asistente no ejecuta acciones ni modifica datos. Máximo 500 caracteres.
+                </div>
+            </form>
+
+            <div class="mt-3">
+                <div class="small text-muted mb-2">Sugerencias:</div>
+                <div id="sugerenciasAsistente" class="d-flex flex-wrap gap-2">
+                    @foreach (var sugerencia in Model.PreguntasEjemplo)
+                    {
+                        <button type="button" class="btn btn-outline-secondary btn-sm sugerencia-asistente"
+                                data-pregunta="@sugerencia">@sugerencia</button>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="asistenteAlerta" class="alert d-none" role="alert"></div>
+
+    <div class="card shadow-sm d-none" id="seccionRespuesta">
+        <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <h5 class="mb-0"><i class="ph ph-chat-text me-1"></i>Respuesta</h5>
+            <span class="badge bg-light text-dark" id="intencionAsistente"></span>
+        </div>
+        <div class="card-body">
+            <div class="mb-3" id="textoRespuestaAsistente"></div>
+            <div id="enlacesAsistente" class="d-flex flex-wrap gap-2 mb-2"></div>
+            <div id="sugerenciasRespuesta" class="d-flex flex-wrap gap-2"></div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/views/asistenteIA.js" asp-append-version="true"></script>
+}

@@ -1,0 +1,168 @@
+@{
+    ViewData["Title"] = "Clientes del asesor";
+    var rol = User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value ?? string.Empty;
+    var esAdmin = rol == ((int)AgroForm.Model.EnumClass.Roles.Administrador).ToString()
+        || rol == ((int)AgroForm.Model.EnumClass.Roles.SuperAdmin).ToString();
+}
+
+<div class="container-fluid" id="clienteAsesorApp" data-es-admin="@(esAdmin ? "true" : "false")">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+        <div>
+            <h1 class="h3 fw-bold mb-1">
+                <i class="ph ph-users-three text-primary me-2"></i>Cartera de clientes
+            </h1>
+            <p class="text-muted mb-0">
+                Clientes y productores de la licencia, con sus campos asignados y el resumen de superficie.
+            </p>
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <label for="filtroEstado" class="form-label mb-0 small text-muted">Estado</label>
+            <select class="form-select form-select-sm" id="filtroEstado" aria-label="Filtrar por estado">
+                <option value="">Todos</option>
+                <option value="true">Activos</option>
+                <option value="false">Inactivos</option>
+            </select>
+            <button type="button" id="btnNuevoClienteAsesor" class="btn btn-primary btn-sm">
+                <i class="ph ph-plus-circle me-1"></i>Nuevo cliente
+            </button>
+        </div>
+    </div>
+
+    <div id="clienteAsesorAlerta" class="alert d-none" role="alert"></div>
+
+    <div class="alert alert-info small" role="note">
+        <i class="ph ph-info me-1"></i>
+        La cartera está aislada por licencia: los clientes y campos de otra licencia no son visibles ni asignables.
+        La baja es lógica (el cliente queda inactivo y conserva su historial).
+    </div>
+
+    <div class="card shadow-sm">
+        <div class="card-body">
+            <div class="table-responsive">
+                <table id="tblClientesAsesor" class="table table-striped table-hover w-100">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Nombre</th>
+                            <th>CUIT</th>
+                            <th>Contacto</th>
+                            <th>Email / Teléfono</th>
+                            <th class="text-center">Estado</th>
+                            <th class="text-center">Campos</th>
+                            <th class="text-center">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tblClientesAsesorBody">
+                        <tr><td colspan="7" class="text-center text-muted">Cargando clientes...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="modalClienteAsesor" tabindex="-1" aria-labelledby="modalClienteAsesorLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <form id="formClienteAsesor" novalidate>
+                @Html.AntiForgeryToken()
+                <div class="modal-header modal-header-app">
+                    <h5 class="modal-title" id="modalClienteAsesorLabel">Nuevo cliente</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body">
+                    <input type="hidden" id="idClienteAsesor" value="" />
+                    <div class="row g-3">
+                        <div class="col-md-8">
+                            <label for="nombreClienteAsesor" class="form-label">Nombre <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control" id="nombreClienteAsesor" maxlength="200" required
+                                   placeholder="Ej.: Establecimiento La Esperanza" autocomplete="off" />
+                            <div class="invalid-feedback">Ingresá el nombre del cliente (hasta 200 caracteres).</div>
+                        </div>
+                        <div class="col-md-4">
+                            <label for="cuitClienteAsesor" class="form-label">CUIT</label>
+                            <input type="text" class="form-control" id="cuitClienteAsesor" maxlength="20"
+                                   placeholder="20-12345678-9" autocomplete="off" />
+                            <div class="invalid-feedback">Ingresá el CUIT con números y guiones (máximo 20 caracteres).</div>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="contactoClienteAsesor" class="form-label">Persona de contacto</label>
+                            <input type="text" class="form-control" id="contactoClienteAsesor" maxlength="200" autocomplete="off" />
+                            <div class="invalid-feedback">El contacto no puede superar los 200 caracteres.</div>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="emailClienteAsesor" class="form-label">Email</label>
+                            <input type="email" class="form-control" id="emailClienteAsesor" maxlength="200"
+                                   placeholder="cliente@ejemplo.com" autocomplete="off" />
+                            <div class="invalid-feedback">Ingresá un email válido (hasta 200 caracteres).</div>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="telefonoClienteAsesor" class="form-label">Teléfono</label>
+                            <input type="tel" class="form-control" id="telefonoClienteAsesor" maxlength="50" autocomplete="off" />
+                            <div class="invalid-feedback">El teléfono no puede superar los 50 caracteres.</div>
+                        </div>
+                        <div class="col-md-6 d-flex align-items-end">
+                            <div class="form-check mb-2">
+                                <input class="form-check-input" type="checkbox" id="activoClienteAsesor" checked />
+                                <label class="form-check-label" for="activoClienteAsesor">Cliente activo</label>
+                            </div>
+                        </div>
+                        <div class="col-12">
+                            <label for="observacionClienteAsesor" class="form-label">Observaciones</label>
+                            <textarea class="form-control" id="observacionClienteAsesor" rows="3" maxlength="1000"></textarea>
+                            <div class="invalid-feedback">La observación no puede superar los 1000 caracteres.</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-primary" id="btnGuardarClienteAsesor">
+                        <i class="ph ph-check-circle me-1"></i>Guardar
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="modalCamposCliente" tabindex="-1" aria-labelledby="modalCamposClienteLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header modal-header-app">
+                <h5 class="modal-title" id="modalCamposClienteLabel">Campos del cliente</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="idClienteCampos" value="" />
+                <h6 class="mb-3">
+                    <span id="nombreClienteCampos"></span>
+                    <span class="badge text-bg-secondary ms-2">Campos: <span id="conteoCamposCliente">0</span></span>
+                </h6>
+                <div class="mb-3">
+                    <label class="form-label">Campos asignados</label>
+                    <ul class="list-group" id="listaCamposAsignados">
+                        <li class="list-group-item text-muted">Sin campos asignados.</li>
+                    </ul>
+                </div>
+                <div class="mb-0">
+                    <label for="selectCampoDisponible" class="form-label">Asignar campo</label>
+                    <div class="input-group">
+                        <select class="form-select" id="selectCampoDisponible">
+                            <option value="">Seleccioná un campo...</option>
+                        </select>
+                        <button type="button" class="btn btn-primary" id="btnAsignarCampo">
+                            <i class="ph ph-plus me-1"></i>Asignar
+                        </button>
+                    </div>
+                    <div class="form-text">Se listan los campos de la licencia que todavía no están asignados a este cliente.</div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/views/clienteAsesor.js" asp-append-version="true"></script>
+}

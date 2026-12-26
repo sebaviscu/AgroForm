@@ -1,0 +1,83 @@
+@model AgroForm.Business.Contracts.ExportContableIndexDto
+@{
+    ViewData["Title"] = "Exportación contable";
+}
+
+<div class="container-fluid">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+        <div>
+            <h1 class="h3 fw-bold mb-1">
+                <i class="ph ph-file-csv text-primary me-2"></i>Exportación contable / ARCA
+            </h1>
+            <p class="text-muted mb-0">
+                Generá un paquete CSV para el contador por campaña, campo o lote, conciliado con el cierre de campaña.
+            </p>
+        </div>
+    </div>
+
+    <div class="alert alert-info small" role="note">
+        <i class="ph ph-info me-1"></i>
+        El archivo incluye gastos, compras con remito y datos SENASA, ventas de granos no anuladas y labores.
+        Las compras ya generan un gasto de campaña, por lo que se listan como detalle informativo y no se suman dos veces en los totales.
+        Formato: CSV UTF-8 con BOM, separador punto y coma (;), coma decimal es-AR, fechas dd/MM/yyyy.
+    </div>
+
+    <div class="card shadow-sm">
+        <div class="card-body">
+            <form id="formExportContable" method="post" action="/ExportContable/Descargar">
+                @Html.AntiForgeryToken()
+
+                <div class="row g-3 align-items-end">
+                    <div class="col-12 col-lg-4">
+                        <label for="exportCampania" class="form-label">Campaña <span class="text-danger">*</span></label>
+                        <select class="form-select" id="exportCampania" name="idCampania" required>
+                            <option value="">Seleccioná una campaña...</option>
+                            @foreach (var campania in Model.Campanias)
+                            {
+                                <option value="@campania.Id">@campania.Nombre</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-12 col-lg-3">
+                        <label for="exportCampo" class="form-label">Campo (opcional)</label>
+                        <select class="form-select" id="exportCampo" name="idCampo">
+                            <option value="">Todos los campos</option>
+                            @foreach (var campo in Model.Campos)
+                            {
+                                <option value="@campo.Id">@campo.Nombre</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-12 col-lg-3">
+                        <label for="exportLote" class="form-label">Lote (opcional)</label>
+                        <select class="form-select" id="exportLote" name="idLote">
+                            <option value="">Todos los lotes</option>
+                            @foreach (var lote in Model.Lotes)
+                            {
+                                <option value="@lote.Id"
+                                        data-id-campania="@lote.IdCampania"
+                                        data-id-campo="@lote.IdCampo">@lote.Nombre</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-12 col-lg-2">
+                        <button type="submit" class="btn btn-primary w-100" id="btnExportar">
+                            <i class="ph ph-download-simple me-1"></i>Descargar CSV
+                        </button>
+                    </div>
+                </div>
+
+                <div id="exportContableAlerta" class="alert d-none mt-3 mb-0" role="alert"></div>
+            </form>
+        </div>
+    </div>
+
+    <div class="small text-muted mt-3">
+        El alcance de los gastos y compras es de toda la campaña (no tienen lote). Al filtrar por campo o lote,
+        las labores y ventas se acotan al lote y las ventas sin lote no se imputan a un campo para evitar duplicados.
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/views/exportContable.js" asp-append-version="true"></script>
+}

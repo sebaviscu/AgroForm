@@ -49,6 +49,91 @@ self.addEventListener('message', (event) => {
     }
 });
 
+function urlAlertaSegura(valor) {
+    if (typeof valor !== 'string' || valor === '') {
+        return '/Alertas/Index';
+    }
+    if (valor.indexOf('/') !== 0 || valor.indexOf('//') === 0) {
+        return '/Alertas/Index';
+    }
+    return valor;
+}
+
+self.addEventListener('push', (event) => {
+    let datos = {};
+    try {
+        if (event && event.data) {
+            if (typeof event.data.json === 'function') {
+                datos = event.data.json() || {};
+            } else if (typeof event.data.text === 'function') {
+                datos = { body: event.data.text() };
+            }
+        }
+    } catch (error) {
+        datos = {};
+    }
+
+    const titulo = (typeof datos.title === 'string' && datos.title.trim() !== '')
+        ? datos.title
+        : 'Alerta RindeCampo';
+    const cuerpo = typeof datos.body === 'string' ? datos.body : '';
+    const url = urlAlertaSegura(datos.url);
+    const opciones = {
+        body: cuerpo,
+        tag: (typeof datos.tag === 'string' && datos.tag !== '') ? datos.tag : 'alerta',
+        data: { url: url },
+        icon: '/images/android-launchericon-192x192.png',
+        badge: '/images/android-launchericon-72-72.png'
+    };
+
+    const mostrar = self.registration
+        ? self.registration.showNotification(titulo, opciones)
+        : Promise.resolve();
+    if (typeof event.waitUntil === 'function') {
+        event.waitUntil(mostrar);
+    }
+});
+
+self.addEventListener('notificationclick', (event) => {
+    const notificacion = event ? event.notification : null;
+    const datos = notificacion && notificacion.data ? notificacion.data : {};
+    const url = urlAlertaSegura(datos.url);
+    if (notificacion && typeof notificacion.close === 'function') {
+        notificacion.close();
+    }
+
+    const abrir = (async () => {
+        if (self.clients && typeof self.clients.matchAll === 'function') {
+            const ventanas = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+            const lista = Array.isArray(ventanas) ? ventanas : [];
+            for (let i = 0; i < lista.length; i++) {
+                const ventana = lista[i];
+                if (ventana && typeof ventana.url === 'string'
+                    && self.location
+                    && ventana.url.indexOf(self.location.origin) === 0
+                    && typeof ventana.focus === 'function') {
+                    if (typeof ventana.navigate === 'function') {
+                        try {
+                            await ventana.navigate(url);
+                        } catch (error) {
+                            // Si la ventana no permite navegar, solo se enfoca.
+                        }
+                    }
+                    return ventana.focus();
+                }
+            }
+        }
+        if (self.clients && typeof self.clients.openWindow === 'function') {
+            return self.clients.openWindow(url);
+        }
+        return null;
+    })();
+
+    if (event && typeof event.waitUntil === 'function') {
+        event.waitUntil(abrir);
+    }
+});
+
 self.addEventListener('fetch', (event) => {
     const solicitud = event.request;
     const origen = self.location.origin;

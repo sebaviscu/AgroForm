@@ -16,6 +16,10 @@ namespace AgroForm.Business.Contracts
         public bool PermiteMarcaAsesor { get; set; }
         public bool PermiteSatelite { get; set; }
         public bool PermiteIA { get; set; }
+        public bool PermiteWhatsApp { get; set; }
+        // null = sin límite; 0 = sin cupo.
+        public int? CupoWhatsAppMes { get; set; }
+        public int? CupoIAMes { get; set; }
         public int MaxCampos { get; set; }
         public int MaxLotes { get; set; }
         public decimal MaxHectareas { get; set; }

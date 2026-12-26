@@ -20,6 +20,15 @@ namespace AgroForm.Business.Services
         public static async Task<bool> PermiteSateliteAsync(IUnitOfWork unitOfWork, Licencia? licencia)
             => await PermiteCapacidadAsync(unitOfWork, licencia, plan => plan.PermiteSatelite);
 
+        public static async Task<bool> PermiteWhatsAppAsync(IUnitOfWork unitOfWork, Licencia? licencia)
+            => await PermiteCapacidadAsync(unitOfWork, licencia, plan => plan.PermiteWhatsApp);
+
+        public static async Task<int?> CupoWhatsAppMesAsync(IUnitOfWork unitOfWork, Licencia? licencia)
+            => await CupoCapacidadAsync(unitOfWork, licencia, plan => plan.CupoWhatsAppMes);
+
+        public static async Task<int?> CupoIAMesAsync(IUnitOfWork unitOfWork, Licencia? licencia)
+            => await CupoCapacidadAsync(unitOfWork, licencia, plan => plan.CupoIAMes);
+
         private static async Task<bool> PermiteCapacidadAsync(
             IUnitOfWork unitOfWork,
             Licencia? licencia,
@@ -38,6 +47,28 @@ namespace AgroForm.Business.Services
             }
 
             return !licencia.EsPlanGratuito;
+        }
+
+        private static async Task<int?> CupoCapacidadAsync(
+            IUnitOfWork unitOfWork,
+            Licencia? licencia,
+            Func<PlanLicencia, int?> cupoDelPlan)
+        {
+            // Fail-closed: sin licencia no hay cupo disponible.
+            if (licencia == null)
+                return 0;
+
+            if (licencia.IdPlan.HasValue)
+            {
+                var idPlan = licencia.IdPlan.Value;
+                var plan = await unitOfWork.Repository<PlanLicencia>().Query()
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(p => p.Id == idPlan);
+                return plan != null ? cupoDelPlan(plan) : 0;
+            }
+
+            // Fallback legacy: plan gratuito sin cupo; pago sin límite (null).
+            return licencia.EsPlanGratuito ? 0 : null;
         }
     }
 }

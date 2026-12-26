@@ -31,6 +31,9 @@ CREATE TABLE PlanesLicencia (
     PermiteMarcaAsesor BIT NOT NULL DEFAULT 0,
     PermiteSatelite BIT NOT NULL DEFAULT 0,
     PermiteIA BIT NOT NULL DEFAULT 0,
+    PermiteWhatsApp BIT NOT NULL DEFAULT 0,
+    CupoWhatsAppMes INT NULL,
+    CupoIAMes INT NULL,
     Activo BIT NOT NULL DEFAULT 1,
     Orden INT NOT NULL DEFAULT 0,
     MercadoPagoPreapprovalPlanId NVARCHAR(100) NULL,
@@ -216,6 +219,7 @@ CREATE TABLE Campos (
     Latitud DECIMAL(18,8) NOT NULL,
     Longitud DECIMAL(18,8) NOT NULL,
 	CoordenadasPoligono NVARCHAR(MAX) NULL,
+    IdClienteAsesor INT NULL,
     RegistrationDate DATETIME NULL,
     RegistrationUser NVARCHAR(150) NULL,
     ModificationDate DATETIME NULL,
@@ -971,6 +975,9 @@ CREATE TABLE MarcasAsesor (
     NombreComercial NVARCHAR(150) NOT NULL,
     EmailContacto NVARCHAR(256) NULL,
     TelefonoContacto NVARCHAR(50) NULL,
+    ColorPrimario NVARCHAR(7) NULL,
+    ColorSecundario NVARCHAR(7) NULL,
+    TextoPie NVARCHAR(500) NULL,
     LogoContenido VARBINARY(MAX) NULL,
     LogoContentType NVARCHAR(50) NULL,
     LogoVersion NVARCHAR(64) NULL,
@@ -1229,6 +1236,10 @@ CREATE TABLE Productos (
     StockMinimo DECIMAL(18,4) NULL,
     CostoReferencia DECIMAL(18,4) NULL,
     Observacion NVARCHAR(500) NULL,
+    RegistroSENASA NVARCHAR(50) NULL,
+    PrincipioActivo NVARCHAR(200) NULL,
+    CarenciaDias INT NULL,
+    PeriodoReingresoHoras INT NULL,
     Activo BIT NOT NULL CONSTRAINT DF_Productos_Activo DEFAULT 1,
     RegistrationDate DATETIME NULL,
     RegistrationUser NVARCHAR(150) NULL,
@@ -1314,6 +1325,8 @@ CREATE TABLE ComprasProducto (
     Fecha DATE NOT NULL,
     Proveedor NVARCHAR(200) NULL,
     NumeroComprobante NVARCHAR(100) NULL,
+    NumeroRemito NVARCHAR(100) NULL,
+    FechaRemito DATE NULL,
     Observacion NVARCHAR(500) NULL,
     Total DECIMAL(18,4) NOT NULL CONSTRAINT DF_ComprasProducto_Total DEFAULT 0,
     TotalARS DECIMAL(18,4) NOT NULL CONSTRAINT DF_ComprasProducto_TotalARS DEFAULT 0,
@@ -1503,24 +1516,364 @@ CREATE INDEX IX_AuditoriaAdmin_IdLicenciaAfectada ON AuditoriaAdmin(IdLicenciaAf
 CREATE INDEX IX_AuditoriaAdmin_Fecha ON AuditoriaAdmin(Fecha);
 
 -- ============================================
+-- FASE 2: captura conversacional, alertas/push, órdenes de trabajo,
+-- documentos extraídos, importación de mapas y cartera de asesores
+-- ============================================
+CREATE TABLE dbo.VinculosWhatsApp (
+    Id INT IDENTITY(1,1) PRIMARY KEY,
+    IdLicencia INT NOT NULL,
+    IdUsuario INT NOT NULL,
+    TelefonoNormalizado NVARCHAR(32) NOT NULL,
+    Estado INT NOT NULL,
+    CodigoVerificacionHash NVARCHAR(128) NULL,
+    CodigoExpira DATETIME2 NULL,
+    FechaVerificacion DATETIME2 NULL,
+    Activo BIT NOT NULL CONSTRAINT DF_VinculosWhatsApp_Activo DEFAULT 1,
+    RegistrationDate DATETIME NULL,
+    RegistrationUser NVARCHAR(150) NULL,
+    ModificationDate DATETIME NULL,
+    ModificationUser NVARCHAR(150) NULL,
+    CONSTRAINT FK_VinculosWhatsApp_Licencias FOREIGN KEY (IdLicencia)
+        REFERENCES dbo.Licencias(Id) ON DELETE CASCADE,
+    CONSTRAINT FK_VinculosWhatsApp_Usuarios FOREIGN KEY (IdUsuario)
+        REFERENCES dbo.Usuarios(Id) ON DELETE NO ACTION
+);
+
+CREATE INDEX IX_VinculosWhatsApp_IdLicencia ON dbo.VinculosWhatsApp(IdLicencia);
+CREATE INDEX IX_VinculosWhatsApp_IdUsuario ON dbo.VinculosWhatsApp(IdUsuario);
+CREATE UNIQUE INDEX UX_VinculosWhatsApp_IdLicencia_TelefonoNormalizado
+    ON dbo.VinculosWhatsApp(IdLicencia, TelefonoNormalizado) WHERE [Activo] = 1;
+
+CREATE TABLE dbo.CapturasEntrantes (
+    Id INT IDENTITY(1,1) PRIMARY KEY,
+    IdLicencia INT NOT NULL,
+    IdUsuario INT NOT NULL,
+    Canal INT NOT NULL,
+    ProveedorMessageId NVARCHAR(200) NOT NULL,
+    TipoMensaje INT NOT NULL,
+    Texto NVARCHAR(4000) NULL,
+    Transcripcion NVARCHAR(4000) NULL,
+    BorradorJson NVARCHAR(MAX) NULL,
+    Estado INT NOT NULL,
+    IdOperacionResultado INT NULL,
+    FechaExpira DATETIME2 NULL,
+    Error NVARCHAR(1000) NULL,
+    RegistrationDate DATETIME NULL,
+    RegistrationUser NVARCHAR(150) NULL,
+    ModificationDate DATETIME NULL,
+    ModificationUser NVARCHAR(150) NULL,
+    CONSTRAINT FK_CapturasEntrantes_Licencias FOREIGN KEY (IdLicencia)
+        REFERENCES dbo.Licencias(Id) ON DELETE CASCADE,
+    CONSTRAINT FK_CapturasEntrantes_Usuarios FOREIGN KEY (IdUsuario)
+        REFERENCES dbo.Usuarios(Id) ON DELETE NO ACTION
+);
+
+CREATE UNIQUE INDEX UX_CapturasEntrantes_ProveedorMessageId
+    ON dbo.CapturasEntrantes(ProveedorMessageId);
+CREATE INDEX IX_CapturasEntrantes_IdLicencia ON dbo.CapturasEntrantes(IdLicencia);
+CREATE INDEX IX_CapturasEntrantes_IdUsuario ON dbo.CapturasEntrantes(IdUsuario);
+
+CREATE TABLE dbo.ConsumosServicio (
+    Id INT IDENTITY(1,1) PRIMARY KEY,
+    IdLicencia INT NOT NULL,
+    Servicio NVARCHAR(50) NOT NULL,
+    Periodo NVARCHAR(6) NOT NULL,
+    Cantidad INT NOT NULL,
+    TokensEntrada BIGINT NOT NULL,
+    TokensSalida BIGINT NOT NULL,
+    CostoEstimadoUsd DECIMAL(18,6) NOT NULL,
+    RegistrationDate DATETIME NULL,
+    RegistrationUser NVARCHAR(150) NULL,
+    ModificationDate DATETIME NULL,
+    ModificationUser NVARCHAR(150) NULL,
+    CONSTRAINT FK_ConsumosServicio_Licencias FOREIGN KEY (IdLicencia)
+        REFERENCES dbo.Licencias(Id) ON DELETE CASCADE
+);
+
+CREATE INDEX IX_ConsumosServicio_IdLicencia ON dbo.ConsumosServicio(IdLicencia);
+CREATE UNIQUE INDEX UX_ConsumosServicio_IdLicencia_Servicio_Periodo
+    ON dbo.ConsumosServicio(IdLicencia, Servicio, Periodo);
+
+CREATE TABLE dbo.ReglasAlerta (
+    Id INT IDENTITY(1,1) PRIMARY KEY,
+    IdLicencia INT NOT NULL,
+    IdCampo INT NULL,
+    IdLote INT NULL,
+    Tipo INT NOT NULL,
+    ParametrosJson NVARCHAR(MAX) NULL,
+    Canales NVARCHAR(100) NOT NULL,
+    IdUsuarioCreador INT NOT NULL,
+    Activa BIT NOT NULL CONSTRAINT DF_ReglasAlerta_Activa DEFAULT 1,
+    Descripcion NVARCHAR(300) NULL,
+    RegistrationDate DATETIME NULL,
+    RegistrationUser NVARCHAR(150) NULL,
+    ModificationDate DATETIME NULL,
+    ModificationUser NVARCHAR(150) NULL,
+    CONSTRAINT FK_ReglasAlerta_Licencias FOREIGN KEY (IdLicencia)
+        REFERENCES dbo.Licencias(Id) ON DELETE CASCADE
+);
+
+CREATE INDEX IX_ReglasAlerta_IdLicencia ON dbo.ReglasAlerta(IdLicencia);
+CREATE INDEX IX_ReglasAlerta_IdLicencia_Activa ON dbo.ReglasAlerta(IdLicencia, Activa);
+
+CREATE TABLE dbo.PreferenciasAlertaUsuario (
+    Id INT IDENTITY(1,1) PRIMARY KEY,
+    IdLicencia INT NOT NULL,
+    IdUsuario INT NOT NULL,
+    Canal NVARCHAR(30) NOT NULL,
+    Activo BIT NOT NULL CONSTRAINT DF_PreferenciasAlertaUsuario_Activo DEFAULT 1,
+    HoraSilencioDesde INT NULL,
+    HoraSilencioHasta INT NULL,
+    RegistrationDate DATETIME NULL,
+    RegistrationUser NVARCHAR(150) NULL,
+    ModificationDate DATETIME NULL,
+    ModificationUser NVARCHAR(150) NULL,
+    CONSTRAINT FK_PreferenciasAlertaUsuario_Licencias FOREIGN KEY (IdLicencia)
+        REFERENCES dbo.Licencias(Id) ON DELETE CASCADE
+);
+
+CREATE INDEX IX_PreferenciasAlertaUsuario_IdLicencia ON dbo.PreferenciasAlertaUsuario(IdLicencia);
+CREATE UNIQUE INDEX UX_PreferenciasAlertaUsuario_IdLicencia_IdUsuario_Canal
+    ON dbo.PreferenciasAlertaUsuario(IdLicencia, IdUsuario, Canal);
+
+CREATE TABLE dbo.AlertasEnviadas (
+    Id INT IDENTITY(1,1) PRIMARY KEY,
+    IdLicencia INT NOT NULL,
+    IdRegla INT NULL,
+    Tipo INT NOT NULL,
+    ClaveDedupe NVARCHAR(200) NOT NULL,
+    Canal NVARCHAR(30) NOT NULL,
+    Estado INT NOT NULL,
+    Mensaje NVARCHAR(1000) NULL,
+    IdNotificacion INT NULL,
+    FechaEvento DATETIME2 NULL,
+    Error NVARCHAR(1000) NULL,
+    RegistrationDate DATETIME NULL,
+    RegistrationUser NVARCHAR(150) NULL,
+    ModificationDate DATETIME NULL,
+    ModificationUser NVARCHAR(150) NULL,
+    CONSTRAINT FK_AlertasEnviadas_Licencias FOREIGN KEY (IdLicencia)
+        REFERENCES dbo.Licencias(Id) ON DELETE CASCADE
+);
+
+CREATE INDEX IX_AlertasEnviadas_IdLicencia ON dbo.AlertasEnviadas(IdLicencia);
+CREATE UNIQUE INDEX UX_AlertasEnviadas_IdLicencia_ClaveDedupe_Canal
+    ON dbo.AlertasEnviadas(IdLicencia, ClaveDedupe, Canal);
+
+CREATE TABLE dbo.SuscripcionesPush (
+    Id INT IDENTITY(1,1) PRIMARY KEY,
+    IdLicencia INT NOT NULL,
+    IdUsuario INT NOT NULL,
+    Endpoint NVARCHAR(2048) NOT NULL,
+    EndpointHash NVARCHAR(64) NOT NULL,
+    P256dh NVARCHAR(512) NOT NULL,
+    Auth NVARCHAR(256) NOT NULL,
+    UserAgent NVARCHAR(300) NULL,
+    Activa BIT NOT NULL CONSTRAINT DF_SuscripcionesPush_Activa DEFAULT 1,
+    FechaBaja DATETIME2 NULL,
+    RegistrationDate DATETIME NULL,
+    RegistrationUser NVARCHAR(150) NULL,
+    ModificationDate DATETIME NULL,
+    ModificationUser NVARCHAR(150) NULL,
+    CONSTRAINT FK_SuscripcionesPush_Licencias FOREIGN KEY (IdLicencia)
+        REFERENCES dbo.Licencias(Id) ON DELETE CASCADE
+);
+
+CREATE INDEX IX_SuscripcionesPush_IdLicencia ON dbo.SuscripcionesPush(IdLicencia);
+CREATE INDEX IX_SuscripcionesPush_IdUsuario ON dbo.SuscripcionesPush(IdUsuario);
+CREATE UNIQUE INDEX UX_SuscripcionesPush_IdLicencia_EndpointHash
+    ON dbo.SuscripcionesPush(IdLicencia, EndpointHash);
+
+CREATE TABLE dbo.OrdenesTrabajo (
+    Id INT IDENTITY(1,1) PRIMARY KEY,
+    IdLicencia INT NOT NULL,
+    IdCampania INT NOT NULL,
+    IdCampo INT NOT NULL,
+    IdLote INT NULL,
+    TipoLabor INT NOT NULL,
+    FechaPlanificada DATE NOT NULL,
+    Estado INT NOT NULL,
+    Observaciones NVARCHAR(2000) NULL,
+    IdUsuarioResponsable INT NOT NULL,
+    CondicionesTecnicas NVARCHAR(1000) NULL,
+    FechaConfirmacion DATETIME2 NULL,
+    ObservacionesConfirmacion NVARCHAR(1000) NULL,
+    IdLaborGenerada INT NULL,
+    RegistrationDate DATETIME NULL,
+    RegistrationUser NVARCHAR(150) NULL,
+    ModificationDate DATETIME NULL,
+    ModificationUser NVARCHAR(150) NULL,
+    CONSTRAINT FK_OrdenesTrabajo_Licencias FOREIGN KEY (IdLicencia)
+        REFERENCES dbo.Licencias(Id) ON DELETE CASCADE,
+    CONSTRAINT FK_OrdenesTrabajo_Campos FOREIGN KEY (IdCampo)
+        REFERENCES dbo.Campos(Id) ON DELETE NO ACTION,
+    CONSTRAINT FK_OrdenesTrabajo_Campanias FOREIGN KEY (IdCampania)
+        REFERENCES dbo.Campanias(Id) ON DELETE NO ACTION,
+    CONSTRAINT FK_OrdenesTrabajo_Lotes FOREIGN KEY (IdLote)
+        REFERENCES dbo.Lotes(Id) ON DELETE NO ACTION
+);
+
+CREATE INDEX IX_OrdenesTrabajo_IdLicencia ON dbo.OrdenesTrabajo(IdLicencia);
+CREATE INDEX IX_OrdenesTrabajo_IdLicencia_IdCampania ON dbo.OrdenesTrabajo(IdLicencia, IdCampania);
+CREATE INDEX IX_OrdenesTrabajo_IdCampania_Estado ON dbo.OrdenesTrabajo(IdCampania, Estado);
+
+CREATE TABLE dbo.OrdenesTrabajoDetalle (
+    Id INT IDENTITY(1,1) PRIMARY KEY,
+    IdLicencia INT NOT NULL,
+    IdOrdenTrabajo INT NOT NULL,
+    IdProducto INT NULL,
+    ProductoTexto NVARCHAR(200) NULL,
+    Dosis DECIMAL(18,4) NULL,
+    Unidad NVARCHAR(30) NULL,
+    IdDeposito INT NULL,
+    Observacion NVARCHAR(500) NULL,
+    RegistrationDate DATETIME NULL,
+    RegistrationUser NVARCHAR(150) NULL,
+    ModificationDate DATETIME NULL,
+    ModificationUser NVARCHAR(150) NULL,
+    CONSTRAINT FK_OrdenesTrabajoDetalle_Licencias FOREIGN KEY (IdLicencia)
+        REFERENCES dbo.Licencias(Id) ON DELETE CASCADE,
+    CONSTRAINT FK_OrdenesTrabajoDetalle_OrdenesTrabajo FOREIGN KEY (IdOrdenTrabajo)
+        REFERENCES dbo.OrdenesTrabajo(Id) ON DELETE NO ACTION
+);
+
+CREATE INDEX IX_OrdenesTrabajoDetalle_IdLicencia ON dbo.OrdenesTrabajoDetalle(IdLicencia);
+CREATE INDEX IX_OrdenesTrabajoDetalle_IdOrdenTrabajo ON dbo.OrdenesTrabajoDetalle(IdOrdenTrabajo);
+
+CREATE TABLE dbo.EnlacesOrdenTrabajo (
+    Id INT IDENTITY(1,1) PRIMARY KEY,
+    IdLicencia INT NOT NULL,
+    IdOrdenTrabajo INT NOT NULL,
+    TokenHash NVARCHAR(128) NOT NULL,
+    PermiteConfirmar BIT NOT NULL CONSTRAINT DF_EnlacesOrdenTrabajo_PermiteConfirmar DEFAULT 0,
+    FechaExpiracion DATETIME2 NOT NULL,
+    Revocado BIT NOT NULL CONSTRAINT DF_EnlacesOrdenTrabajo_Revocado DEFAULT 0,
+    UltimoAcceso DATETIME2 NULL,
+    RegistrationDate DATETIME NULL,
+    RegistrationUser NVARCHAR(150) NULL,
+    ModificationDate DATETIME NULL,
+    ModificationUser NVARCHAR(150) NULL,
+    CONSTRAINT FK_EnlacesOrdenTrabajo_Licencias FOREIGN KEY (IdLicencia)
+        REFERENCES dbo.Licencias(Id) ON DELETE CASCADE,
+    CONSTRAINT FK_EnlacesOrdenTrabajo_OrdenesTrabajo FOREIGN KEY (IdOrdenTrabajo)
+        REFERENCES dbo.OrdenesTrabajo(Id) ON DELETE NO ACTION
+);
+
+CREATE UNIQUE INDEX UX_EnlacesOrdenTrabajo_TokenHash ON dbo.EnlacesOrdenTrabajo(TokenHash);
+CREATE INDEX IX_EnlacesOrdenTrabajo_IdLicencia ON dbo.EnlacesOrdenTrabajo(IdLicencia);
+CREATE INDEX IX_EnlacesOrdenTrabajo_IdOrdenTrabajo ON dbo.EnlacesOrdenTrabajo(IdOrdenTrabajo);
+
+CREATE TABLE dbo.DocumentosExtraidos (
+    Id INT IDENTITY(1,1) PRIMARY KEY,
+    IdLicencia INT NOT NULL,
+    IdUsuario INT NOT NULL,
+    NombreArchivo NVARCHAR(300) NOT NULL,
+    TipoContenido NVARCHAR(100) NOT NULL,
+    TamanoBytes BIGINT NOT NULL,
+    TipoDocumento NVARCHAR(50) NOT NULL,
+    Estado INT NOT NULL,
+    TextoExtraido NVARCHAR(MAX) NULL,
+    BorradorJson NVARCHAR(MAX) NULL,
+    IdEntidadResultado INT NULL,
+    Error NVARCHAR(1000) NULL,
+    RegistrationDate DATETIME NULL,
+    RegistrationUser NVARCHAR(150) NULL,
+    ModificationDate DATETIME NULL,
+    ModificationUser NVARCHAR(150) NULL,
+    CONSTRAINT FK_DocumentosExtraidos_Licencias FOREIGN KEY (IdLicencia)
+        REFERENCES dbo.Licencias(Id) ON DELETE CASCADE
+);
+
+CREATE INDEX IX_DocumentosExtraidos_IdLicencia ON dbo.DocumentosExtraidos(IdLicencia);
+
+CREATE TABLE dbo.ImportacionesMapa (
+    Id INT IDENTITY(1,1) PRIMARY KEY,
+    IdLicencia INT NOT NULL,
+    IdCampania INT NOT NULL,
+    NombreArchivo NVARCHAR(300) NOT NULL,
+    Formato NVARCHAR(20) NOT NULL,
+    Estado NVARCHAR(30) NOT NULL,
+    MensajeError NVARCHAR(1000) NULL,
+    IdUsuario INT NOT NULL,
+    FilasProcesadas INT NOT NULL,
+    RegistrationDate DATETIME NULL,
+    RegistrationUser NVARCHAR(150) NULL,
+    ModificationDate DATETIME NULL,
+    ModificationUser NVARCHAR(150) NULL,
+    CONSTRAINT FK_ImportacionesMapa_Licencias FOREIGN KEY (IdLicencia)
+        REFERENCES dbo.Licencias(Id) ON DELETE CASCADE
+);
+
+CREATE INDEX IX_ImportacionesMapa_IdLicencia ON dbo.ImportacionesMapa(IdLicencia);
+CREATE INDEX IX_ImportacionesMapa_IdLicencia_IdCampania ON dbo.ImportacionesMapa(IdLicencia, IdCampania);
+
+CREATE TABLE dbo.MapasLoteResumen (
+    Id INT IDENTITY(1,1) PRIMARY KEY,
+    IdLicencia INT NOT NULL,
+    IdImportacionMapa INT NOT NULL,
+    IdLote INT NOT NULL,
+    RendimientoPorHa DECIMAL(18,4) NULL,
+    Superficie DECIMAL(18,4) NULL,
+    Cultivo NVARCHAR(100) NULL,
+    Fecha DATE NULL,
+    Observacion NVARCHAR(500) NULL,
+    RegistrationDate DATETIME NULL,
+    RegistrationUser NVARCHAR(150) NULL,
+    ModificationDate DATETIME NULL,
+    ModificationUser NVARCHAR(150) NULL,
+    CONSTRAINT FK_MapasLoteResumen_Licencias FOREIGN KEY (IdLicencia)
+        REFERENCES dbo.Licencias(Id) ON DELETE CASCADE,
+    CONSTRAINT FK_MapasLoteResumen_ImportacionesMapa FOREIGN KEY (IdImportacionMapa)
+        REFERENCES dbo.ImportacionesMapa(Id) ON DELETE NO ACTION
+);
+
+CREATE INDEX IX_MapasLoteResumen_IdLicencia ON dbo.MapasLoteResumen(IdLicencia);
+CREATE INDEX IX_MapasLoteResumen_IdImportacionMapa ON dbo.MapasLoteResumen(IdImportacionMapa);
+CREATE INDEX IX_MapasLoteResumen_IdLote ON dbo.MapasLoteResumen(IdLote);
+
+CREATE TABLE dbo.ClientesAsesor (
+    Id INT IDENTITY(1,1) PRIMARY KEY,
+    IdLicencia INT NOT NULL,
+    Nombre NVARCHAR(200) NOT NULL,
+    CUIT NVARCHAR(20) NULL,
+    Contacto NVARCHAR(200) NULL,
+    Email NVARCHAR(200) NULL,
+    Telefono NVARCHAR(50) NULL,
+    Activo BIT NOT NULL CONSTRAINT DF_ClientesAsesor_Activo DEFAULT 1,
+    Observacion NVARCHAR(1000) NULL,
+    RegistrationDate DATETIME NULL,
+    RegistrationUser NVARCHAR(150) NULL,
+    ModificationDate DATETIME NULL,
+    ModificationUser NVARCHAR(150) NULL,
+    CONSTRAINT FK_ClientesAsesor_Licencias FOREIGN KEY (IdLicencia)
+        REFERENCES dbo.Licencias(Id) ON DELETE CASCADE
+);
+
+CREATE INDEX IX_ClientesAsesor_IdLicencia ON dbo.ClientesAsesor(IdLicencia);
+
+ALTER TABLE dbo.Campos WITH CHECK ADD CONSTRAINT FK_Campos_ClientesAsesor
+    FOREIGN KEY (IdClienteAsesor) REFERENCES dbo.ClientesAsesor(Id) ON DELETE NO ACTION;
+CREATE INDEX IX_Campos_IdClienteAsesor ON dbo.Campos(IdClienteAsesor);
+
+-- ============================================
 -- Seed de planes comerciales (configurables desde SuperAdmin)
 -- ============================================
 IF NOT EXISTS (SELECT 1 FROM PlanesLicencia WHERE Codigo = N'Gratuito')
     INSERT INTO PlanesLicencia (Codigo, Nombre, Descripcion, PrecioMensual, PeriodicidadMeses, DiasPrueba,
-        MaxCampos, MaxHectareas, MaxLotes, MaxUsuarios, MaxCampanias, MaxPdfPorCampania, PermiteMarcaAsesor, PermiteSatelite, PermiteIA, Activo, Orden)
+        MaxCampos, MaxHectareas, MaxLotes, MaxUsuarios, MaxCampanias, MaxPdfPorCampania, PermiteMarcaAsesor, PermiteSatelite, PermiteIA, PermiteWhatsApp, CupoWhatsAppMes, CupoIAMes, Activo, Orden)
     VALUES (N'Gratuito', N'Gratuito', N'Plan gratuito Campo Único: 1 campo, hasta 200 ha, 10 lotes, 1 usuario y 1 campaña.',
-        0, 1, 0, 1, 200, 10, 1, 1, 1, 0, 0, 0, 1, 1);
+        0, 1, 0, 1, 200, 10, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1);
 
 IF NOT EXISTS (SELECT 1 FROM PlanesLicencia WHERE Codigo = N'Premium')
     INSERT INTO PlanesLicencia (Codigo, Nombre, Descripcion, PrecioMensual, PeriodicidadMeses, DiasPrueba,
-        MaxCampos, MaxHectareas, MaxLotes, MaxUsuarios, MaxCampanias, MaxPdfPorCampania, PermiteMarcaAsesor, PermiteSatelite, PermiteIA, Activo, Orden)
+        MaxCampos, MaxHectareas, MaxLotes, MaxUsuarios, MaxCampanias, MaxPdfPorCampania, PermiteMarcaAsesor, PermiteSatelite, PermiteIA, PermiteWhatsApp, CupoWhatsAppMes, CupoIAMes, Activo, Orden)
     VALUES (N'Premium', N'Premium', N'Plan Premium para productores: sin límites del plan gratuito y marca del asesor.',
-        29900, 1, 30, NULL, NULL, NULL, NULL, NULL, NULL, 1, 1, 1, 1, 2);
+        29900, 1, 30, NULL, NULL, NULL, NULL, NULL, NULL, 1, 1, 1, 1, 30, 30, 1, 2);
 
 IF NOT EXISTS (SELECT 1 FROM PlanesLicencia WHERE Codigo = N'AsesorEmpresa')
     INSERT INTO PlanesLicencia (Codigo, Nombre, Descripcion, PrecioMensual, PeriodicidadMeses, DiasPrueba,
-        MaxCampos, MaxHectareas, MaxLotes, MaxUsuarios, MaxCampanias, MaxPdfPorCampania, PermiteMarcaAsesor, PermiteSatelite, PermiteIA, Activo, Orden)
+        MaxCampos, MaxHectareas, MaxLotes, MaxUsuarios, MaxCampanias, MaxPdfPorCampania, PermiteMarcaAsesor, PermiteSatelite, PermiteIA, PermiteWhatsApp, CupoWhatsAppMes, CupoIAMes, Activo, Orden)
     VALUES (N'AsesorEmpresa', N'Asesor/Empresa', N'Plan Asesor/Empresa para agronomías, asesores y equipos.',
-        59900, 1, 30, NULL, NULL, NULL, NULL, NULL, NULL, 1, 1, 1, 1, 3);
+        59900, 1, 30, NULL, NULL, NULL, NULL, NULL, NULL, 1, 1, 1, 1, 100, 100, 1, 3);
 GO
 

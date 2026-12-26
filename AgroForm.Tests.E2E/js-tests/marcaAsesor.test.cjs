@@ -14,6 +14,7 @@ const RUTA_VISTA = path.join(RAIZ_WEB, 'Views', 'MarcaAsesor', 'Index.cshtml');
 const EXPORTS_ESPERADOS = [
   'EXTENSIONES_LOGO',
   'MAX_LOGO_BYTES',
+  'MAX_TEXTO_PIE',
   'MIME_GENERICO',
   'TIPOS_MIME_LOGO',
   'construirFormDataLogo',
@@ -24,6 +25,7 @@ const EXPORTS_ESPERADOS = [
   'construirSolicitudSubirLogo',
   'construirUrlLogo',
   'interpretarMarca',
+  'normalizarColorHex',
   'normalizarExtension',
   'normalizarMarca',
   'normalizarTipoMime',
@@ -56,13 +58,14 @@ describe('UMD', () => {
     for (const nombre of EXPORTS_ESPERADOS) {
       if (nombre === 'EXTENSIONES_LOGO' || nombre === 'TIPOS_MIME_LOGO') {
         assert.ok(Array.isArray(core[nombre]), `${nombre} debe ser un array`);
-      } else if (nombre === 'MAX_LOGO_BYTES' || nombre === 'MIME_GENERICO') {
+      } else if (nombre === 'MAX_LOGO_BYTES' || nombre === 'MAX_TEXTO_PIE' || nombre === 'MIME_GENERICO') {
         assert.ok(core[nombre] !== undefined, `${nombre} debe estar definido`);
       } else {
         assert.equal(typeof core[nombre], 'function', `${nombre} debe ser una función`);
       }
     }
     assert.equal(core.MAX_LOGO_BYTES, 512 * 1024);
+    assert.equal(core.MAX_TEXTO_PIE, 500);
     assert.equal(core.MIME_GENERICO, 'application/octet-stream');
     assert.deepEqual(core.EXTENSIONES_LOGO, ['.png', '.jpg', '.jpeg', '.webp']);
     assert.deepEqual(core.TIPOS_MIME_LOGO, ['image/png', 'image/jpeg', 'image/jpg', 'image/webp']);
@@ -204,6 +207,9 @@ describe('validarMarca', () => {
         nombreComercial: '',
         emailContacto: '',
         telefonoContacto: '',
+        colorPrimario: '',
+        colorSecundario: '',
+        textoPie: '',
         errores: ['Ingresá el nombre comercial de la marca.']
       });
     }
@@ -215,6 +221,9 @@ describe('validarMarca', () => {
       nombreComercial: 'Asesoría Pérez',
       emailContacto: '',
       telefonoContacto: '',
+      colorPrimario: '',
+      colorSecundario: '',
+      textoPie: '',
       errores: []
     });
 
@@ -229,6 +238,9 @@ describe('validarMarca', () => {
         nombreComercial: 'x' + 'a'.repeat(149),
         emailContacto: 'contacto@ejemplo.com',
         telefonoContacto: '+54 (11) 5555-5555',
+        colorPrimario: '',
+        colorSecundario: '',
+        textoPie: '',
         errores: []
       }
     );
@@ -289,13 +301,19 @@ describe('construirPayloadMarca y solicitud de guardado', () => {
       payload: {
         nombreComercial: 'Campo SA',
         emailContacto: 'info@campo.com',
-        telefonoContacto: '+54 11 5555-5555'
+        telefonoContacto: '+54 11 5555-5555',
+        colorPrimario: '',
+        colorSecundario: '',
+        textoPie: ''
       }
     });
     assert.deepEqual(Object.keys(resultado.payload), [
       'nombreComercial',
       'emailContacto',
-      'telefonoContacto'
+      'telefonoContacto',
+      'colorPrimario',
+      'colorSecundario',
+      'textoPie'
     ]);
   });
 
@@ -329,7 +347,10 @@ describe('construirPayloadMarca y solicitud de guardado', () => {
     assert.deepEqual(JSON.parse(resultado.solicitud.data), {
       nombreComercial: 'Campo SA',
       emailContacto: '',
-      telefonoContacto: ''
+      telefonoContacto: '',
+      colorPrimario: '',
+      colorSecundario: '',
+      textoPie: ''
     });
     assert.deepEqual(resultado.solicitud.headers, { 'X-CSRF-TOKEN': 'token-123' });
     assert.equal(resultado.solicitud.headers.RequestVerificationToken, undefined);
@@ -489,6 +510,9 @@ describe('interpretarMarca y normalizarMarca', () => {
         nombreComercial: 'Campo SA',
         emailContacto: 'info@campo.com',
         telefonoContacto: '+54 11',
+        colorPrimario: '#0D6EFD',
+        colorSecundario: '#6C757D',
+        textoPie: 'Pie',
         tieneLogo: true,
         logoVersion: 3
       }
@@ -499,6 +523,9 @@ describe('interpretarMarca y normalizarMarca', () => {
         nombreComercial: 'Campo SA',
         emailContacto: 'info@campo.com',
         telefonoContacto: '+54 11',
+        colorPrimario: '#0D6EFD',
+        colorSecundario: '#6C757D',
+        textoPie: 'Pie',
         tieneLogo: true,
         logoVersion: '3'
       }
@@ -514,6 +541,9 @@ describe('interpretarMarca y normalizarMarca', () => {
         nombreComercial: '',
         emailContacto: '',
         telefonoContacto: '',
+        colorPrimario: '',
+        colorSecundario: '',
+        textoPie: '',
         tieneLogo: false,
         logoVersion: ''
       }
@@ -525,6 +555,9 @@ describe('interpretarMarca y normalizarMarca', () => {
       nombreComercial: '',
       emailContacto: '',
       telefonoContacto: '',
+      colorPrimario: '',
+      colorSecundario: '',
+      textoPie: '',
       tieneLogo: false,
       logoVersion: ''
     };
@@ -535,6 +568,9 @@ describe('interpretarMarca y normalizarMarca', () => {
       nombreComercial: '',
       emailContacto: '',
       telefonoContacto: '',
+      colorPrimario: '',
+      colorSecundario: '',
+      textoPie: '',
       tieneLogo: false,
       logoVersion: '0'
     });
@@ -824,7 +860,10 @@ describe('marcaAsesor.js: carga, guardado y logo', () => {
     assert.deepEqual(JSON.parse(guardar.data), {
       nombreComercial: 'Nueva Marca',
       emailContacto: 'nuevo@ejemplo.com',
-      telefonoContacto: '11 4444-4444'
+      telefonoContacto: '11 4444-4444',
+      colorPrimario: '',
+      colorSecundario: '',
+      textoPie: ''
     });
     assert.deepEqual(guardar.headers, { 'X-CSRF-TOKEN': 'token-csrf' });
     assert.equal(entorno.state.cargas.length, 1);

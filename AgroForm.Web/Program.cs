@@ -7,6 +7,7 @@ using AgroForm.Model.Tenancy;
 using AgroForm.Business.Contracts;
 using AgroForm.Business.Externos.GranosAr;
 using AgroForm.Business.Externos.MercadoPago;
+using AgroForm.Business.Externos.WhatsApp;
 using AgroForm.Business.Services;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -375,9 +376,23 @@ public class Program
             MapsterConfig.Configure();
             builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
             builder.Services.AddHostedService<SuscripcionVigenciaBackgroundService>();
+            builder.Services.AddHostedService<AlertasBackgroundService>();
             builder.Services.AddScoped<IUserContext, UserContext>();
             builder.Services.AddTransient(typeof(IGenericRepository<>), typeof(GenericRepository<>));
             builder.Services.AddApplicationServices(builder.Configuration);
+
+            // Cliente HTTP de WhatsApp Business Cloud API (Fase 2; config server-side).
+            builder.Services.AddHttpClient<IWhatsAppCloudClient, WhatsAppCloudClient>();
+            builder.Services.AddScoped<IAlertaWhatsAppSender, AlertaWhatsAppSenderService>();
+
+            // Web Push: sin redirecciones automáticas para evitar bypass de validación SSRF.
+            builder.Services.AddHttpClient("WebPush", client =>
+            {
+                client.Timeout = TimeSpan.FromSeconds(15);
+            }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+            {
+                AllowAutoRedirect = false
+            });
 
             // Cliente HTTP de Mercado Pago Suscripciones (typed HttpClient; la
             // clase no termina en Service para no colisionar con la convención).

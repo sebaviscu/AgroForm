@@ -193,6 +193,10 @@ describe('Producto: lógica pura', () => {
       stockMinimo: 10.5,
       costoReferencia: 0,
       observacion: null,
+      registroSENASA: null,
+      principioActivo: null,
+      carenciaDias: null,
+      periodoReingresoHoras: null,
       activo: true
     });
     assert.equal(resultado.payload.idLicencia, undefined);
@@ -248,6 +252,8 @@ describe('CompraProducto: lógica pura', () => {
       fecha: '2026-12-22',
       proveedor: 'Agro SRL',
       numeroComprobante: 'A-001',
+      numeroRemito: null,
+      fechaRemito: null,
       observacion: null,
       idDeposito: 2,
       esDolar: true,

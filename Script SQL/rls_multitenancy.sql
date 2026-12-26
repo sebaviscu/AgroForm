@@ -193,6 +193,22 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.CompraProductoDetalle TO agroform_ap
 GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.VentasGrano TO agroform_app_role;
 GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.EnlacesPortalPublico TO agroform_app_role;
 GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.NotasLicencia TO agroform_app_role;
+-- Fase 2: captura conversacional, alertas/push, órdenes de trabajo,
+-- documentos extraídos, importación de mapas y cartera de asesores.
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.VinculosWhatsApp TO agroform_app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.CapturasEntrantes TO agroform_app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.ConsumosServicio TO agroform_app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.ReglasAlerta TO agroform_app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.PreferenciasAlertaUsuario TO agroform_app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.AlertasEnviadas TO agroform_app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.SuscripcionesPush TO agroform_app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.OrdenesTrabajo TO agroform_app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.OrdenesTrabajoDetalle TO agroform_app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.EnlacesOrdenTrabajo TO agroform_app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.DocumentosExtraidos TO agroform_app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.ImportacionesMapa TO agroform_app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.MapasLoteResumen TO agroform_app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.ClientesAsesor TO agroform_app_role;
 
 -- Catálogos/configuración de sólo lectura para la aplicación.
 GRANT SELECT ON dbo.Licencias TO agroform_app_role;
@@ -529,6 +545,22 @@ CREATE SECURITY POLICY dbo.TenantPolicy
     ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.EnlacesPortalPublico,
     ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.NotasLicencia,
     ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.AdjuntoOperacion,
+    -- Fase 2: captura conversacional, alertas/push, órdenes de trabajo,
+    -- documentos extraídos, importación de mapas y cartera de asesores.
+    ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.VinculosWhatsApp,
+    ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.CapturasEntrantes,
+    ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.ConsumosServicio,
+    ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.ReglasAlerta,
+    ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.PreferenciasAlertaUsuario,
+    ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.AlertasEnviadas,
+    ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.SuscripcionesPush,
+    ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.OrdenesTrabajo,
+    ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.OrdenesTrabajoDetalle,
+    ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.EnlacesOrdenTrabajo,
+    ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.DocumentosExtraidos,
+    ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.ImportacionesMapa,
+    ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.MapasLoteResumen,
+    ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.ClientesAsesor,
     -- Globals sensibles: Licencias se filtra por Id propio/sistema;
     -- EmailEnviado sólo es visible dentro de un scope de sistema.
     ADD FILTER PREDICATE dbo.fn_LicenciaReadPredicate(Id) ON dbo.Licencias,
@@ -672,6 +704,50 @@ CREATE SECURITY POLICY dbo.TenantPolicy
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.AdjuntoOperacion AFTER INSERT,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.AdjuntoOperacion AFTER UPDATE,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.AdjuntoOperacion BEFORE DELETE,
+    -- Fase 2: captura conversacional, alertas/push, órdenes de trabajo,
+    -- documentos extraídos, importación de mapas y cartera de asesores.
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.VinculosWhatsApp AFTER INSERT,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.VinculosWhatsApp AFTER UPDATE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.VinculosWhatsApp BEFORE DELETE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.CapturasEntrantes AFTER INSERT,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.CapturasEntrantes AFTER UPDATE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.CapturasEntrantes BEFORE DELETE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.ConsumosServicio AFTER INSERT,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.ConsumosServicio AFTER UPDATE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.ConsumosServicio BEFORE DELETE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.ReglasAlerta AFTER INSERT,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.ReglasAlerta AFTER UPDATE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.ReglasAlerta BEFORE DELETE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.PreferenciasAlertaUsuario AFTER INSERT,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.PreferenciasAlertaUsuario AFTER UPDATE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.PreferenciasAlertaUsuario BEFORE DELETE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.AlertasEnviadas AFTER INSERT,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.AlertasEnviadas AFTER UPDATE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.AlertasEnviadas BEFORE DELETE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.SuscripcionesPush AFTER INSERT,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.SuscripcionesPush AFTER UPDATE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.SuscripcionesPush BEFORE DELETE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.OrdenesTrabajo AFTER INSERT,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.OrdenesTrabajo AFTER UPDATE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.OrdenesTrabajo BEFORE DELETE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.OrdenesTrabajoDetalle AFTER INSERT,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.OrdenesTrabajoDetalle AFTER UPDATE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.OrdenesTrabajoDetalle BEFORE DELETE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.EnlacesOrdenTrabajo AFTER INSERT,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.EnlacesOrdenTrabajo AFTER UPDATE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.EnlacesOrdenTrabajo BEFORE DELETE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.DocumentosExtraidos AFTER INSERT,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.DocumentosExtraidos AFTER UPDATE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.DocumentosExtraidos BEFORE DELETE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.ImportacionesMapa AFTER INSERT,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.ImportacionesMapa AFTER UPDATE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.ImportacionesMapa BEFORE DELETE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.MapasLoteResumen AFTER INSERT,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.MapasLoteResumen AFTER UPDATE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.MapasLoteResumen BEFORE DELETE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.ClientesAsesor AFTER INSERT,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.ClientesAsesor AFTER UPDATE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.ClientesAsesor BEFORE DELETE,
     -- Escritura de Licencias y EmailEnviado: sólo scope de sistema.
     ADD BLOCK PREDICATE dbo.fn_LicenciaWritePredicate(Id) ON dbo.Licencias AFTER INSERT,
     ADD BLOCK PREDICATE dbo.fn_LicenciaWritePredicate(Id) ON dbo.Licencias AFTER UPDATE,

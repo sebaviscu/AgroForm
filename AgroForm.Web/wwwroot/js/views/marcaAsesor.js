@@ -80,10 +80,29 @@
         }
     }
 
+    function sincronizarPickerDesdeTexto(selectorTexto, selectorPicker) {
+        var color = core().normalizarColorHex($(selectorTexto).val());
+        if (color && color.length === 7) {
+            $(selectorPicker).val(color.toLowerCase());
+        }
+    }
+
+    function sincronizarTextoDesdePicker(selectorTexto, selectorPicker) {
+        var color = core().normalizarColorHex($(selectorPicker).val());
+        if (color) {
+            $(selectorTexto).val(color);
+        }
+    }
+
     function llenarFormulario(marca) {
         $('#nombreComercial').val(marca.nombreComercial || '');
         $('#emailContacto').val(marca.emailContacto || '');
         $('#telefonoContacto').val(marca.telefonoContacto || '');
+        $('#colorPrimario').val(marca.colorPrimario || '');
+        $('#colorSecundario').val(marca.colorSecundario || '');
+        $('#textoPie').val(marca.textoPie || '');
+        sincronizarPickerDesdeTexto('#colorPrimario', '#colorPrimarioPicker');
+        sincronizarPickerDesdeTexto('#colorSecundario', '#colorSecundarioPicker');
         renderizarLogo(marca);
     }
 
@@ -92,6 +111,9 @@
             nombreComercial: '',
             emailContacto: '',
             telefonoContacto: '',
+            colorPrimario: '',
+            colorSecundario: '',
+            textoPie: '',
             tieneLogo: false,
             logoVersion: ''
         };
@@ -99,6 +121,9 @@
             nombreComercial: base.nombreComercial,
             emailContacto: base.emailContacto,
             telefonoContacto: base.telefonoContacto,
+            colorPrimario: base.colorPrimario,
+            colorSecundario: base.colorSecundario,
+            textoPie: base.textoPie,
             tieneLogo: marca.tieneLogo === true,
             logoVersion: marca.logoVersion ? String(marca.logoVersion) : ''
         };
@@ -140,7 +165,10 @@
         var datos = {
             nombreComercial: $('#nombreComercial').val(),
             emailContacto: $('#emailContacto').val(),
-            telefonoContacto: $('#telefonoContacto').val()
+            telefonoContacto: $('#telefonoContacto').val(),
+            colorPrimario: $('#colorPrimario').val(),
+            colorSecundario: $('#colorSecundario').val(),
+            textoPie: $('#textoPie').val()
         };
         var armado = core().construirSolicitudGuardarMarca(datos, obtenerTokenCsrf());
         if (!armado.valido) {
@@ -300,6 +328,24 @@
         $('#btnSubirLogo').on('click', subirLogo);
         $('#btnEliminarLogo').on('click', eliminarLogo);
         $('#archivoLogo').on('change', alCambiarArchivo);
+        $('#colorPrimarioPicker').on('input', function () {
+            sincronizarTextoDesdePicker('#colorPrimario', '#colorPrimarioPicker');
+        });
+        $('#colorPrimario').on('input change', function () {
+            sincronizarPickerDesdeTexto('#colorPrimario', '#colorPrimarioPicker');
+        });
+        $('#colorSecundarioPicker').on('input', function () {
+            sincronizarTextoDesdePicker('#colorSecundario', '#colorSecundarioPicker');
+        });
+        $('#colorSecundario').on('input change', function () {
+            sincronizarPickerDesdeTexto('#colorSecundario', '#colorSecundarioPicker');
+        });
+        $('#btnLimpiarColorPrimario').on('click', function () {
+            $('#colorPrimario').val('');
+        });
+        $('#btnLimpiarColorSecundario').on('click', function () {
+            $('#colorSecundario').val('');
+        });
         cargarMarca();
     }
 

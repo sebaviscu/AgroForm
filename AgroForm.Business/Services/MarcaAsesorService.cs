@@ -19,6 +19,8 @@ namespace AgroForm.Business.Services
         public const int MaxNombreComercial = 150;
         public const int MaxEmailContacto = 256;
         public const int MaxTelefonoContacto = 50;
+        public const int MaxColorHex = 7;
+        public const int MaxTextoPie = 500;
         public const string MensajePlanGratuito = "La marca propia no está disponible en tu plan actual. Actualizá tu plan para configurarla.";
 
         private static readonly byte[] FirmaPng = { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A };
@@ -61,6 +63,7 @@ namespace AgroForm.Business.Services
             var nombre = (dto.NombreComercial ?? string.Empty).Trim();
             var email = string.IsNullOrWhiteSpace(dto.EmailContacto) ? null : dto.EmailContacto.Trim();
             var telefono = string.IsNullOrWhiteSpace(dto.TelefonoContacto) ? null : dto.TelefonoContacto.Trim();
+            var textoPie = string.IsNullOrWhiteSpace(dto.TextoPie) ? null : dto.TextoPie.Trim();
 
             if (nombre.Length == 0)
                 return OperationResult<MarcaAsesorDto>.Failure("El nombre comercial es obligatorio.", "VALIDATION_ERROR");
@@ -73,6 +76,23 @@ namespace AgroForm.Business.Services
 
             if (telefono != null && (telefono.Length > MaxTelefonoContacto || telefono.Any(char.IsControl)))
                 return OperationResult<MarcaAsesorDto>.Failure($"El teléfono de contacto no es válido (máximo {MaxTelefonoContacto} caracteres).", "VALIDATION_ERROR");
+
+            var colorPrimario = NormalizarColorHex(dto.ColorPrimario, out var colorPrimarioValido);
+            if (!colorPrimarioValido)
+                return OperationResult<MarcaAsesorDto>.Failure("El color primario debe ser un color hexadecimal válido (#RGB o #RRGGBB).", "VALIDATION_ERROR");
+
+            var colorSecundario = NormalizarColorHex(dto.ColorSecundario, out var colorSecundarioValido);
+            if (!colorSecundarioValido)
+                return OperationResult<MarcaAsesorDto>.Failure("El color secundario debe ser un color hexadecimal válido (#RGB o #RRGGBB).", "VALIDATION_ERROR");
+
+            if (textoPie != null)
+            {
+                if (textoPie.Length > MaxTextoPie)
+                    return OperationResult<MarcaAsesorDto>.Failure($"El texto del pie no puede superar los {MaxTextoPie} caracteres.", "VALIDATION_ERROR");
+
+                if (textoPie.Any(char.IsControl))
+                    return OperationResult<MarcaAsesorDto>.Failure("El texto del pie contiene caracteres inválidos.", "VALIDATION_ERROR");
+            }
 
             try
             {
@@ -90,6 +110,9 @@ namespace AgroForm.Business.Services
                 entity.NombreComercial = nombre;
                 entity.EmailContacto = email;
                 entity.TelefonoContacto = telefono;
+                entity.ColorPrimario = colorPrimario;
+                entity.ColorSecundario = colorSecundario;
+                entity.TextoPie = textoPie;
 
                 await _unitOfWork.SaveAsync();
                 return OperationResult<MarcaAsesorDto>.SuccessResult(MapearDto(entity));
@@ -234,9 +257,56 @@ namespace AgroForm.Business.Services
                 NombreComercial = entity.NombreComercial,
                 EmailContacto = entity.EmailContacto,
                 TelefonoContacto = entity.TelefonoContacto,
+                ColorPrimario = entity.ColorPrimario,
+                ColorSecundario = entity.ColorSecundario,
+                TextoPie = entity.TextoPie,
                 TieneLogo = tieneLogo,
                 LogoVersion = tieneLogo ? entity.LogoVersion : null
             };
+        }
+
+        /// <summary>
+        /// Normaliza un color hexadecimal opcional: vacío/null queda null, #RGB se
+        /// expande a #RRGGBB y se pasa a mayúsculas. Cualquier otro formato es inválido.
+        /// </summary>
+        internal static string? NormalizarColorHex(string? valor, out bool valido)
+        {
+            valido = true;
+
+            if (string.IsNullOrWhiteSpace(valor))
+                return null;
+
+            var texto = valor.Trim();
+            if (texto.Length == 4 && texto[0] == '#' && EsHex(texto.AsSpan(1)))
+            {
+                var r = texto[1];
+                var g = texto[2];
+                var b = texto[3];
+                return $"#{r}{r}{g}{g}{b}{b}".ToUpperInvariant();
+            }
+
+            if (texto.Length == 7 && texto[0] == '#' && EsHex(texto.AsSpan(1)))
+                return texto.ToUpperInvariant();
+
+            valido = false;
+            return null;
+        }
+
+        private static bool EsHex(ReadOnlySpan<char> valor)
+        {
+            if (valor.Length == 0)
+                return false;
+
+            foreach (var caracter in valor)
+            {
+                var esHex = (caracter >= '0' && caracter <= '9')
+                    || (caracter >= 'a' && caracter <= 'f')
+                    || (caracter >= 'A' && caracter <= 'F');
+                if (!esHex)
+                    return false;
+            }
+
+            return true;
         }
 
         private static bool EsEmailValido(string email)

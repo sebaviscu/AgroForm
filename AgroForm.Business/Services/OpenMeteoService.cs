@@ -92,6 +92,47 @@ namespace AgroForm.Business.Services
             }
         }
 
+        public async Task<OpenMeteoResponse?> ObtenerPronosticoAlertasAsync(
+            double? latitud,
+            double? longitud,
+            CancellationToken cancellationToken = default)
+        {
+            if (latitud == null || longitud == null)
+                return null;
+
+            try
+            {
+                var url = $"{_baseUrl}/v1/forecast" +
+                    $"?latitude={latitud.Value.ToString("0.0000", CultureInfo.InvariantCulture)}" +
+                    $"&longitude={longitud.Value.ToString("0.0000", CultureInfo.InvariantCulture)}" +
+                    $"&daily=temperature_2m_min,temperature_2m_max,precipitation_sum,precipitation_probability_max,wind_speed_10m_max" +
+                    $"&hourly=temperature_2m,relative_humidity_2m,wind_speed_10m" +
+                    $"&timezone=auto" +
+                    $"&forecast_days=3";
+
+                using var response = await GetWithRetryAsync(url, cancellationToken);
+                if (!response.IsSuccessStatusCode)
+                {
+                    _logger.LogWarning("Open-Meteo API returned {StatusCode} for lat={Lat}, lon={Lon}",
+                        response.StatusCode, latitud, longitud);
+                    return null;
+                }
+
+                var content = await response.Content.ReadAsStringAsync(cancellationToken);
+                return JsonSerializer.Deserialize<OpenMeteoResponse>(content, JsonOptions);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Error al obtener pronóstico de alertas de Open-Meteo para lat={Lat}, lon={Lon}",
+                    latitud, longitud);
+                return null;
+            }
+        }
+
         public async Task<OperationResult<List<PrecipitacionDiariaDto>>> ObtenerPrecipitacionDiariaAsync(
             double latitud,
             double longitud,

@@ -72,6 +72,13 @@ namespace AgroForm.Tests.Security
             Permitir("AgroForm.Business/Services/LluviaAutomaticaService.cs", "ProcesarRangoAsync", "job lluvia automática");
             Permitir("AgroForm.Business/Services/PrecioMercadoService.cs", "GuardarCachePizarraAsync", "caché de precios granos.ar");
 
+            // --- Fase 2: captura WhatsApp, alertas y órdenes de trabajo ---
+            Permitir("AgroForm.Business/Services/WhatsAppService.cs", "BuscarVinculosActivosPorTelefonoAsync", "búsqueda global de vínculo WhatsApp por teléfono");
+            Permitir("AgroForm.Business/Services/AlertasBackgroundService.cs", "EjecutarCicloAsync", "job de alertas: licencias activas");
+            Permitir("AgroForm.Business/Services/AlertasService.cs", "EvaluarLicenciaAsync", "evaluación de alertas por licencia");
+            Permitir("AgroForm.Business/Services/OrdenTrabajoService.cs", "ObtenerPublicoAsync", "validar enlace de orden de trabajo");
+            Permitir("AgroForm.Business/Services/OrdenTrabajoService.cs", "ConfirmarAsync", "validar enlace para confirmar orden de trabajo");
+
             // --- Licencias: consola SuperAdmin, altas/bajas/ediciones y pagos ---
             Permitir("AgroForm.Business/Services/LicenciaService.cs", "GetAllAsync", "consulta admin de licencias");
             Permitir("AgroForm.Business/Services/LicenciaService.cs", "GetByIdAsync", "consulta admin de licencia");

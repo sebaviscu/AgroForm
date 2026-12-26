@@ -1,0 +1,230 @@
+@model AgroForm.Business.Contracts.DocumentoIAIndexDto
+@{
+    ViewData["Title"] = "Lectura de documentos";
+}
+
+<div class="container-fluid" id="documentoExtraidoApp"
+     data-habilitado="@(Model.Habilitado ? "true" : "false")"
+     data-max-bytes="@Model.MaxBytes"
+     data-puede-confirmar="@(Model.PuedeConfirmar ? "true" : "false")">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+        <div>
+            <h1 class="h3 fw-bold mb-1">
+                <i class="ph ph-file-text text-primary me-2"></i>Lectura de documentos
+            </h1>
+            <p class="text-muted mb-0">
+                Subí un análisis de suelo o un remito para extraer un borrador editable. Nada se guarda hasta que confirmes.
+            </p>
+        </div>
+    </div>
+
+    @if (!Model.Habilitado)
+    {
+        <div class="alert alert-warning" role="alert">
+            <i class="ph ph-info me-1"></i>La lectura de documentos no está habilitada en este ambiente.
+        </div>
+    }
+
+    <div class="card shadow-sm mb-4">
+        <div class="card-body">
+            <form id="formDocumento" enctype="multipart/form-data"
+                  data-max-bytes="@Model.MaxBytes" novalidate>
+                @Html.AntiForgeryToken()
+                <div class="row g-3 align-items-end">
+                    <div class="col-12 col-lg-5">
+                        <label for="archivoDocumento" class="form-label">Archivo (PDF, imagen, TXT o CSV)</label>
+                        <input type="file" class="form-control" id="archivoDocumento" name="archivo"
+                               accept="@Model.AcceptArchivo" required />
+                        <div class="form-text">
+                            Tamaño máximo: @Model.TamanoMaximoTexto. Formatos: @Model.AcceptArchivo.
+                        </div>
+                    </div>
+                    <div class="col-12 col-lg-4">
+                        <label for="tipoDocumento" class="form-label">Tipo de documento</label>
+                        <select class="form-select" id="tipoDocumento" name="tipoDocumento">
+                            <option value="auto">Detectar automáticamente</option>
+                            <option value="AnalisisSuelo">Análisis de suelo</option>
+                            <option value="Remito">Remito</option>
+                        </select>
+                    </div>
+                    <div class="col-12 col-lg-3">
+                        <button type="button" class="btn btn-primary w-100" id="btnSubirDocumento">
+                            <i class="ph ph-upload-simple me-1"></i>Subir y procesar
+                        </button>
+                    </div>
+                </div>
+                <div class="alert alert-secondary small mt-3 mb-0" role="note">
+                    <i class="ph ph-info me-1"></i>
+                    Si no hay un proveedor de IA configurado, los archivos TXT/CSV se procesan localmente;
+                    PDF e imágenes requieren configuración del proveedor. El documento queda como borrador hasta que lo confirmes.
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div id="documentoAlerta" class="alert d-none" role="alert"></div>
+
+    <div class="card shadow-sm mb-4">
+        <div class="card-header bg-white">
+            <h5 class="mb-0"><i class="ph ph-list-bullets me-1"></i>Documentos subidos</h5>
+        </div>
+        <div class="card-body">
+            <div class="table-responsive">
+                <table id="tblDocumentos" class="table table-striped table-hover w-100">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Fecha</th>
+                            <th>Archivo</th>
+                            <th>Tipo</th>
+                            <th>Estado</th>
+                            <th>Detalle</th>
+                            <th class="text-center">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="card shadow-sm mb-4 d-none" id="seccionBorrador">
+        <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div>
+                <h5 class="mb-0"><i class="ph ph-note-pencil me-1"></i>Borrador editable</h5>
+                <small class="text-muted" id="borradorTitulo"></small>
+            </div>
+            <span class="badge bg-light text-dark" id="borradorConfianza"></span>
+        </div>
+        <div class="card-body">
+            <input type="hidden" id="borradorDocumentoId" />
+            <div id="borradorAdvertencias" class="alert alert-warning small d-none mb-3" role="status"></div>
+            <div class="row g-3 mb-3">
+                <div class="col-12 col-md-3">
+                    <label for="borradorFecha" class="form-label">Fecha</label>
+                    <input type="date" class="form-control" id="borradorFecha" />
+                </div>
+            </div>
+
+            <div id="camposAnalisis">
+                <h6 class="fw-semibold"><i class="ph ph-flask me-1"></i>Análisis de suelo</h6>
+                <div class="row g-3">
+                    <div class="col-12 col-md-4">
+                        <label for="borradorLoteId" class="form-label">ID de lote</label>
+                        <input type="number" class="form-control" id="borradorLoteId" min="0" step="1" />
+                    </div>
+                    <div class="col-12 col-md-4">
+                        <label for="borradorLoteNombre" class="form-label">Nombre de lote</label>
+                        <input type="text" class="form-control" id="borradorLoteNombre" maxlength="150" />
+                    </div>
+                    <div class="col-12 col-md-4">
+                        <label for="borradorLaboratorio" class="form-label">Laboratorio</label>
+                        <input type="text" class="form-control" id="borradorLaboratorio" maxlength="150" />
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label for="borradorPH" class="form-label">pH</label>
+                        <input type="text" class="form-control" id="borradorPH" />
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label for="borradorMateriaOrganica" class="form-label">Materia orgánica</label>
+                        <input type="text" class="form-control" id="borradorMateriaOrganica" />
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label for="borradorNitrogeno" class="form-label">Nitrógeno</label>
+                        <input type="text" class="form-control" id="borradorNitrogeno" />
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label for="borradorFosforo" class="form-label">Fósforo</label>
+                        <input type="text" class="form-control" id="borradorFosforo" />
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label for="borradorPotasio" class="form-label">Potasio</label>
+                        <input type="text" class="form-control" id="borradorPotasio" />
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label for="borradorConductividadElectrica" class="form-label">Conductividad eléctrica</label>
+                        <input type="text" class="form-control" id="borradorConductividadElectrica" />
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label for="borradorCIC" class="form-label">CIC</label>
+                        <input type="text" class="form-control" id="borradorCIC" />
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label for="borradorProfundidadCm" class="form-label">Profundidad (cm)</label>
+                        <input type="text" class="form-control" id="borradorProfundidadCm" />
+                    </div>
+                    <div class="col-12 col-md-6">
+                        <label for="borradorTextura" class="form-label">Textura</label>
+                        <input type="text" class="form-control" id="borradorTextura" maxlength="50" />
+                    </div>
+                </div>
+            </div>
+
+            <div id="camposRemito" class="d-none">
+                <h6 class="fw-semibold"><i class="ph ph-truck me-1"></i>Remito / compra</h6>
+                <div class="row g-3">
+                    <div class="col-12 col-md-4">
+                        <label for="borradorProveedor" class="form-label">Proveedor</label>
+                        <input type="text" class="form-control" id="borradorProveedor" maxlength="200" />
+                    </div>
+                    <div class="col-6 col-md-4">
+                        <label for="borradorNumeroRemito" class="form-label">Número de remito</label>
+                        <input type="text" class="form-control" id="borradorNumeroRemito" maxlength="100" />
+                    </div>
+                    <div class="col-6 col-md-4">
+                        <label for="borradorNumeroComprobante" class="form-label">Comprobante</label>
+                        <input type="text" class="form-control" id="borradorNumeroComprobante" maxlength="100" />
+                    </div>
+                    <div class="col-12 col-md-4">
+                        <label for="borradorProductoTexto" class="form-label">Producto (texto)</label>
+                        <input type="text" class="form-control" id="borradorProductoTexto" maxlength="200" />
+                    </div>
+                    <div class="col-6 col-md-4">
+                        <label for="borradorIdProducto" class="form-label">ID de producto</label>
+                        <input type="number" class="form-control" id="borradorIdProducto" min="0" step="1" />
+                    </div>
+                    <div class="col-6 col-md-4">
+                        <label for="borradorIdDeposito" class="form-label">ID de depósito</label>
+                        <input type="number" class="form-control" id="borradorIdDeposito" min="0" step="1" />
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label for="borradorCantidad" class="form-label">Cantidad</label>
+                        <input type="text" class="form-control" id="borradorCantidad" />
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label for="borradorPrecioUnitario" class="form-label">Precio unitario</label>
+                        <input type="text" class="form-control" id="borradorPrecioUnitario" />
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label for="borradorTotal" class="form-label">Total</label>
+                        <input type="text" class="form-control" id="borradorTotal" />
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label for="borradorMoneda" class="form-label">Moneda</label>
+                        <select class="form-select" id="borradorMoneda">
+                            <option value="ARS">ARS</option>
+                            <option value="USD">USD</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <div class="mt-3">
+                <label for="borradorObservacion" class="form-label">Observación</label>
+                <textarea class="form-control" id="borradorObservacion" rows="2" maxlength="500"></textarea>
+            </div>
+
+            <div class="d-flex flex-wrap justify-content-end gap-2 mt-3">
+                <button type="button" class="btn btn-outline-danger" id="btnCancelarDocumento">
+                    <i class="ph ph-x-circle me-1"></i>Cancelar documento
+                </button>
+                <button type="button" class="btn btn-success" id="btnConfirmarBorrador">
+                    <i class="ph ph-check-circle me-1"></i>Confirmar borrador
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/views/documentoExtraido.js" asp-append-version="true"></script>
+}

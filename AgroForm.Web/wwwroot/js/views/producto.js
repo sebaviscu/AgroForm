@@ -55,6 +55,16 @@
         return { ok: true, valor: numero };
     }
 
+    function parsearEnteroNoNegativoOpcional(valor) {
+        if (valor === null || valor === undefined) return { ok: true, valor: null };
+        var texto = String(valor).trim();
+        if (!texto) return { ok: true, valor: null };
+        if (!/^\d+$/.test(texto)) return { ok: false, valor: null };
+        var numero = parseInt(texto, 10);
+        if (!Number.isSafeInteger(numero) || numero < 0) return { ok: false, valor: null };
+        return { ok: true, valor: numero };
+    }
+
     function calcularStockPorProducto(filas) {
         var mapa = {};
         if (!Array.isArray(filas)) return mapa;
@@ -129,6 +139,18 @@
         var observacion = limpiarTexto(entrada.observacion);
         if (observacion.length > 500) errores.push('La observación no puede superar los 500 caracteres.');
 
+        var registroSENASA = limpiarTexto(entrada.registroSENASA);
+        if (registroSENASA.length > 50) errores.push('El registro SENASA no puede superar los 50 caracteres.');
+
+        var principioActivo = limpiarTexto(entrada.principioActivo);
+        if (principioActivo.length > 200) errores.push('El principio activo no puede superar los 200 caracteres.');
+
+        var carenciaDias = parsearEnteroNoNegativoOpcional(entrada.carenciaDias);
+        if (!carenciaDias.ok) errores.push('La carencia debe ser un número entero mayor o igual a cero.');
+
+        var periodoReingresoHoras = parsearEnteroNoNegativoOpcional(entrada.periodoReingresoHoras);
+        if (!periodoReingresoHoras.ok) errores.push('El período de reingreso debe ser un número entero mayor o igual a cero.');
+
         if (errores.length > 0) {
             return { valido: false, errores: errores, payload: null };
         }
@@ -145,6 +167,10 @@
                 stockMinimo: stockMinimo,
                 costoReferencia: costoReferencia,
                 observacion: observacion || null,
+                registroSENASA: registroSENASA || null,
+                principioActivo: principioActivo || null,
+                carenciaDias: carenciaDias.valor,
+                periodoReingresoHoras: periodoReingresoHoras.valor,
                 activo: entrada.activo !== false
             }
         };
@@ -256,6 +282,34 @@
                 {
                     data: 'unidadMedidaNombre',
                     render: function (data, type) { return renderTexto(data, type); }
+                },
+                {
+                    data: 'registroSENASA',
+                    render: function (data, type) { return renderTexto(data, type); }
+                },
+                {
+                    data: 'principioActivo',
+                    render: function (data, type) { return renderTexto(data, type); }
+                },
+                {
+                    data: 'carenciaDias',
+                    className: 'text-end',
+                    render: function (data, type) {
+                        if (type !== 'display') return data === null || data === undefined ? -1 : data;
+                        return data === null || data === undefined || data === ''
+                            ? '<span class="text-muted">-</span>'
+                            : escapeHtml(data);
+                    }
+                },
+                {
+                    data: 'periodoReingresoHoras',
+                    className: 'text-end',
+                    render: function (data, type) {
+                        if (type !== 'display') return data === null || data === undefined ? -1 : data;
+                        return data === null || data === undefined || data === ''
+                            ? '<span class="text-muted">-</span>'
+                            : escapeHtml(data);
+                    }
                 },
                 {
                     data: 'stockMinimo',
@@ -439,6 +493,10 @@
         $('#productoStockMinimo').val('');
         $('#productoCostoReferencia').val('');
         $('#productoObservacion').val('');
+        $('#productoRegistroSENASA').val('');
+        $('#productoPrincipioActivo').val('');
+        $('#productoCarenciaDias').val('');
+        $('#productoPeriodoReingresoHoras').val('');
         $('#productoActivo').prop('checked', true);
         poblarSelectUnidades('', '');
         poblarSelectCatalogos('', '');
@@ -461,6 +519,10 @@
         $('#productoStockMinimo').val(producto.stockMinimo === null || producto.stockMinimo === undefined ? '' : String(producto.stockMinimo));
         $('#productoCostoReferencia').val(producto.costoReferencia === null || producto.costoReferencia === undefined ? '' : String(producto.costoReferencia));
         $('#productoObservacion').val(producto.observacion || '');
+        $('#productoRegistroSENASA').val(producto.registroSENASA || '');
+        $('#productoPrincipioActivo').val(producto.principioActivo || '');
+        $('#productoCarenciaDias').val(producto.carenciaDias === null || producto.carenciaDias === undefined ? '' : String(producto.carenciaDias));
+        $('#productoPeriodoReingresoHoras').val(producto.periodoReingresoHoras === null || producto.periodoReingresoHoras === undefined ? '' : String(producto.periodoReingresoHoras));
         $('#productoActivo').prop('checked', producto.activo !== false);
         poblarSelectUnidades(producto.idUnidadMedida, producto.unidadMedidaNombre);
         poblarSelectCatalogos(producto.idCatalogo, producto.catalogoNombre);
@@ -484,6 +546,10 @@
             stockMinimo: $('#productoStockMinimo').val(),
             costoReferencia: $('#productoCostoReferencia').val(),
             observacion: $('#productoObservacion').val(),
+            registroSENASA: $('#productoRegistroSENASA').val(),
+            principioActivo: $('#productoPrincipioActivo').val(),
+            carenciaDias: $('#productoCarenciaDias').val(),
+            periodoReingresoHoras: $('#productoPeriodoReingresoHoras').val(),
             activo: $('#productoActivo').is(':checked')
         });
 
