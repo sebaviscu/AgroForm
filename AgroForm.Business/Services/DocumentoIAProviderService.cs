@@ -3,6 +3,10 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using AgroForm.Business.Contracts;
+using AgroForm.Business.Externos.IA;
+using AgroForm.Data.DBContext;
+using AgroForm.Model;
+using AgroForm.Model.Tenancy;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
@@ -16,7 +20,7 @@ namespace AgroForm.Business.Services
     /// PDF/imágenes. Nunca ejecuta instrucciones del contenido: sólo parsea
     /// campos de una whitelist.
     /// </summary>
-    public class DocumentoIAProviderService : IDocumentoIAProviderService
+    public class DocumentoIAProviderService : IDocumentoIAProviderService, IDocumentoIAProviderConUso
     {
         private const int MaxBytesPorDefecto = 5 * 1024 * 1024;
         private const int TimeoutPorDefecto = 30;
@@ -24,6 +28,11 @@ namespace AgroForm.Business.Services
 
         private readonly IHttpClientFactory _httpClientFactory;
         private readonly ILogger<DocumentoIAProviderService> _logger;
+        private readonly IConfiguration _configuration;
+        private readonly IAPreciosSettings _precios;
+        private readonly IUnitOfWork? _unitOfWork;
+        private readonly ITenantScopeAccessor? _tenantAccessor;
+        private readonly IUserContext? _userContext;
         private readonly bool _habilitado;
         private readonly int _maxBytes;
         private readonly int _timeoutSeconds;
@@ -35,10 +44,18 @@ namespace AgroForm.Business.Services
         public DocumentoIAProviderService(
             IConfiguration configuration,
             IHttpClientFactory httpClientFactory,
-            ILogger<DocumentoIAProviderService> logger)
+            ILogger<DocumentoIAProviderService> logger,
+            IUnitOfWork? unitOfWork = null,
+            ITenantScopeAccessor? tenantAccessor = null,
+            IUserContext? userContext = null)
         {
             _httpClientFactory = httpClientFactory;
             _logger = logger;
+            _configuration = configuration;
+            _precios = IAPreciosSettings.From(configuration);
+            _unitOfWork = unitOfWork;
+            _tenantAccessor = tenantAccessor;
+            _userContext = userContext;
 
             _habilitado = configuration.GetValue<bool?>("DocumentoIA:Habilitado") ?? true;
             _maxBytes = LeerEnteroPositivo(configuration["DocumentoIA:MaxBytes"], MaxBytesPorDefecto);
@@ -65,12 +82,27 @@ namespace AgroForm.Business.Services
             string? tipoDocumento,
             CancellationToken cancellationToken = default)
         {
+            var resultado = await ExtraerConUsoAsync(
+                nombreArchivo, tipoContenido, contenido, tipoDocumento, cancellationToken);
+            return resultado.Success && resultado.Data != null
+                ? OperationResult<ResultadoExtraccionDocumentoDto>.SuccessResult(resultado.Data.Resultado)
+                : OperationResult<ResultadoExtraccionDocumentoDto>.Failure(
+                    resultado.ErrorMessage, resultado.ErrorCode);
+        }
+
+        public async Task<OperationResult<ResultadoExtraccionDocumentoConUso>> ExtraerConUsoAsync(
+            string nombreArchivo,
+            string tipoContenido,
+            byte[] contenido,
+            string? tipoDocumento,
+            CancellationToken cancellationToken = default)
+        {
             if (!Habilitado)
-                return OperationResult<ResultadoExtraccionDocumentoDto>.Failure(
+                return OperationResult<ResultadoExtraccionDocumentoConUso>.Failure(
                     "La lectura de documentos está deshabilitada.", "DOCUMENTO_IA_DESHABILITADO");
 
             if (!Fase2DocumentoTipos.TryNormalizarTipoDocumento(tipoDocumento, permitirVacio: true, out var tipoSolicitado))
-                return OperationResult<ResultadoExtraccionDocumentoDto>.Failure(
+                return OperationResult<ResultadoExtraccionDocumentoConUso>.Failure(
                     "El tipo de documento debe ser AnalisisSuelo o Remito.", "VALIDATION_ERROR");
 
             contenido ??= Array.Empty<byte>();
@@ -98,11 +130,21 @@ namespace AgroForm.Business.Services
                     "productoTexto, cantidad, precioUnitario, total, moneda (ARS|USD).";
 
                 var respuestaChat = await SolicitarChatAsync(systemPrompt, payloadRemoto, cancellationToken);
-                if (!respuestaChat.Success)
-                    return OperationResult<ResultadoExtraccionDocumentoDto>.Failure(
+                if (!respuestaChat.Success || respuestaChat.Data == null)
+                    return OperationResult<ResultadoExtraccionDocumentoConUso>.Failure(
                         respuestaChat.ErrorMessage, respuestaChat.ErrorCode);
 
-                return ParsearRespuestaExtraccion(respuestaChat.Data, tipoSolicitado);
+                var parseo = ParsearRespuestaExtraccion(respuestaChat.Data.Contenido, tipoSolicitado);
+                if (!parseo.Success || parseo.Data == null)
+                    return OperationResult<ResultadoExtraccionDocumentoConUso>.Failure(
+                        parseo.ErrorMessage, parseo.ErrorCode);
+
+                return OperationResult<ResultadoExtraccionDocumentoConUso>.SuccessResult(
+                    new ResultadoExtraccionDocumentoConUso
+                    {
+                        Resultado = parseo.Data,
+                        Uso = respuestaChat.Data.Uso
+                    });
             }
 
             if (EsArchivoTexto(nombreArchivo, tipoContenido))
@@ -115,14 +157,14 @@ namespace AgroForm.Business.Services
                 }
                 catch (DecoderFallbackException)
                 {
-                    return OperationResult<ResultadoExtraccionDocumentoDto>.Failure(
+                    return OperationResult<ResultadoExtraccionDocumentoConUso>.Failure(
                         "El archivo de texto no está en UTF-8 válido.", "ARCHIVO_INVALIDO");
                 }
 
-                return ExtraerTextoLocal(texto, tipoSolicitado);
+                return EnvolverResultadoLocal(ExtraerTextoLocal(texto, tipoSolicitado));
             }
 
-            return OperationResult<ResultadoExtraccionDocumentoDto>.Failure(
+            return OperationResult<ResultadoExtraccionDocumentoConUso>.Failure(
                 "No hay un proveedor de IA configurado para procesar PDF o imágenes. Configurá IA:BaseUrl o subí un archivo TXT/CSV.",
                 "PROVEEDOR_NO_CONFIGURADO");
         }
@@ -132,29 +174,52 @@ namespace AgroForm.Business.Services
             string? tipoDocumento,
             CancellationToken cancellationToken = default)
         {
+            var resultado = await ExtraerDesdeTextoConUsoAsync(texto, tipoDocumento, cancellationToken);
+            return resultado.Success && resultado.Data != null
+                ? OperationResult<ResultadoExtraccionDocumentoDto>.SuccessResult(resultado.Data.Resultado)
+                : OperationResult<ResultadoExtraccionDocumentoDto>.Failure(
+                    resultado.ErrorMessage, resultado.ErrorCode);
+        }
+
+        public async Task<OperationResult<ResultadoExtraccionDocumentoConUso>> ExtraerDesdeTextoConUsoAsync(
+            string texto,
+            string? tipoDocumento,
+            CancellationToken cancellationToken = default)
+        {
             if (!Habilitado)
-                return OperationResult<ResultadoExtraccionDocumentoDto>.Failure(
+                return OperationResult<ResultadoExtraccionDocumentoConUso>.Failure(
                     "La lectura de documentos está deshabilitada.", "DOCUMENTO_IA_DESHABILITADO");
 
             if (!Fase2DocumentoTipos.TryNormalizarTipoDocumento(tipoDocumento, permitirVacio: true, out var tipoSolicitado))
-                return OperationResult<ResultadoExtraccionDocumentoDto>.Failure(
+                return OperationResult<ResultadoExtraccionDocumentoConUso>.Failure(
                     "El tipo de documento debe ser AnalisisSuelo o Remito.", "VALIDATION_ERROR");
 
             if (string.IsNullOrWhiteSpace(texto))
-                return OperationResult<ResultadoExtraccionDocumentoDto>.Failure(
+                return OperationResult<ResultadoExtraccionDocumentoConUso>.Failure(
                     "No hay texto guardado para reprocesar el documento; volvé a subir el archivo.",
                     "SIN_TEXTO");
 
             await Task.CompletedTask;
-            return ExtraerTextoLocal(texto, tipoSolicitado);
+            return EnvolverResultadoLocal(ExtraerTextoLocal(texto, tipoSolicitado));
         }
 
         public async Task<OperationResult<ClasificacionAsistenteDto>> ClasificarIntencionAsync(
             string pregunta,
             CancellationToken cancellationToken = default)
         {
+            var resultado = await ClasificarIntencionConUsoAsync(pregunta, cancellationToken);
+            return resultado.Success && resultado.Data != null
+                ? OperationResult<ClasificacionAsistenteDto>.SuccessResult(resultado.Data.Clasificacion)
+                : OperationResult<ClasificacionAsistenteDto>.Failure(
+                    resultado.ErrorMessage, resultado.ErrorCode);
+        }
+
+        public async Task<OperationResult<ResultadoClasificacionConUso>> ClasificarIntencionConUsoAsync(
+            string pregunta,
+            CancellationToken cancellationToken = default)
+        {
             if (!ProveedorRemotoConfigurado)
-                return OperationResult<ClasificacionAsistenteDto>.Failure(
+                return OperationResult<ResultadoClasificacionConUso>.Failure(
                     "No hay un proveedor de IA remoto configurado.", "PROVEEDOR_NO_CONFIGURADO");
 
             const string systemPrompt =
@@ -164,42 +229,76 @@ namespace AgroForm.Business.Services
                 "{\"intencion\":\"...\",\"loteReferencia\":\"...\"}.";
 
             var respuestaChat = await SolicitarChatAsync(systemPrompt, pregunta ?? string.Empty, cancellationToken);
-            if (!respuestaChat.Success)
-                return OperationResult<ClasificacionAsistenteDto>.Failure(
+            if (!respuestaChat.Success || respuestaChat.Data == null)
+                return OperationResult<ResultadoClasificacionConUso>.Failure(
                     respuestaChat.ErrorMessage, respuestaChat.ErrorCode);
 
-            var contenido = LimpiarBloqueJson(respuestaChat.Data);
+            var contenido = LimpiarBloqueJson(respuestaChat.Data.Contenido);
             try
             {
                 var deserializada = JsonSerializer.Deserialize<RespuestaClasificacionIa>(
                     contenido,
                     new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
                 if (deserializada == null || string.IsNullOrWhiteSpace(deserializada.Intencion))
-                    return OperationResult<ClasificacionAsistenteDto>.Failure(
+                    return OperationResult<ResultadoClasificacionConUso>.Failure(
                         "La respuesta del proveedor de IA es inválida.", "RESPUESTA_IA_INVALIDA");
 
-                return OperationResult<ClasificacionAsistenteDto>.SuccessResult(new ClasificacionAsistenteDto
+                return OperationResult<ResultadoClasificacionConUso>.SuccessResult(new ResultadoClasificacionConUso
                 {
-                    Intencion = deserializada.Intencion.Trim(),
-                    LoteReferencia = string.IsNullOrWhiteSpace(deserializada.LoteReferencia)
-                        ? null
-                        : deserializada.LoteReferencia.Trim()
+                    Clasificacion = new ClasificacionAsistenteDto
+                    {
+                        Intencion = deserializada.Intencion.Trim(),
+                        LoteReferencia = string.IsNullOrWhiteSpace(deserializada.LoteReferencia)
+                            ? null
+                            : deserializada.LoteReferencia.Trim()
+                    },
+                    Uso = respuestaChat.Data.Uso
                 });
             }
             catch (JsonException)
             {
-                return OperationResult<ClasificacionAsistenteDto>.Failure(
+                return OperationResult<ResultadoClasificacionConUso>.Failure(
                     "La respuesta del proveedor de IA es inválida.", "RESPUESTA_IA_INVALIDA");
             }
         }
 
-        private async Task<OperationResult<string>> SolicitarChatAsync(
+        private static OperationResult<ResultadoExtraccionDocumentoConUso> EnvolverResultadoLocal(
+            OperationResult<ResultadoExtraccionDocumentoDto> local)
+        {
+            if (!local.Success || local.Data == null)
+                return OperationResult<ResultadoExtraccionDocumentoConUso>.Failure(
+                    local.ErrorMessage, local.ErrorCode);
+
+            return OperationResult<ResultadoExtraccionDocumentoConUso>.SuccessResult(
+                new ResultadoExtraccionDocumentoConUso
+                {
+                    Resultado = local.Data,
+                    Uso = new UsoIAServicio()
+                });
+        }
+
+        private async Task<OperationResult<RespuestaChatIA>> SolicitarChatAsync(
             string systemPrompt,
             string userPrompt,
             CancellationToken cancellationToken)
         {
             try
             {
+                if (_unitOfWork != null)
+                {
+                    var periodo = ConsumoServicioService.ObtenerPeriodo(TimeHelper.GetArgentinaTime());
+                    var presupuesto = await PresupuestoIAHelper.ValidarDisponibleAsync(
+                        _unitOfWork,
+                        _configuration,
+                        _tenantAccessor,
+                        periodo,
+                        _userContext?.IdLicencia ?? _tenantAccessor?.Current?.IdLicencia,
+                        cancellationToken);
+                    if (!presupuesto.Success)
+                        return OperationResult<RespuestaChatIA>.Failure(
+                            presupuesto.ErrorMessage, presupuesto.ErrorCode);
+                }
+
                 var cliente = _httpClientFactory.CreateClient();
                 cliente.Timeout = TimeSpan.FromSeconds(TimeoutSeconds);
                 if (!string.IsNullOrWhiteSpace(_apiKey))
@@ -228,7 +327,7 @@ namespace AgroForm.Business.Services
                 using var response = await cliente.SendAsync(request, cancellationToken);
                 if (!response.IsSuccessStatusCode)
                 {
-                    return OperationResult<string>.Failure(
+                    return OperationResult<RespuestaChatIA>.Failure(
                         $"El proveedor de IA respondió con error ({(int)response.StatusCode}).",
                         "PROVEEDOR_ERROR");
                 }
@@ -241,7 +340,7 @@ namespace AgroForm.Business.Services
                         || choices.ValueKind != JsonValueKind.Array
                         || choices.GetArrayLength() == 0)
                     {
-                        return OperationResult<string>.Failure(
+                        return OperationResult<RespuestaChatIA>.Failure(
                             "La respuesta del proveedor de IA es inválida.", "RESPUESTA_IA_INVALIDA");
                     }
 
@@ -249,35 +348,55 @@ namespace AgroForm.Business.Services
                     var contenido = mensaje.GetProperty("content").GetString();
                     if (string.IsNullOrWhiteSpace(contenido))
                     {
-                        return OperationResult<string>.Failure(
+                        return OperationResult<RespuestaChatIA>.Failure(
                             "La respuesta del proveedor de IA es inválida.", "RESPUESTA_IA_INVALIDA");
                     }
 
-                    return OperationResult<string>.SuccessResult(contenido);
+                    var usoReal = IACostosHelper.ParsearUso(documento.RootElement);
+                    var uso = new UsoIAServicio
+                    {
+                        TokensEntrada = usoReal.TokensEntrada,
+                        TokensSalida = usoReal.TokensSalida,
+                        SegundosAudio = usoReal.SegundosAudio,
+                        CostoEstimadoUsd = IACostosHelper.CalcularCosto(
+                            _precios.ParaModelo(_modelo), usoReal)
+                    };
+
+                    return OperationResult<RespuestaChatIA>.SuccessResult(new RespuestaChatIA
+                    {
+                        Contenido = contenido,
+                        Uso = uso
+                    });
                 }
                 catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException)
                 {
-                    return OperationResult<string>.Failure(
+                    return OperationResult<RespuestaChatIA>.Failure(
                         "La respuesta del proveedor de IA es inválida.", "RESPUESTA_IA_INVALIDA");
                 }
             }
             catch (OperationCanceledException)
             {
-                return OperationResult<string>.Failure(
+                return OperationResult<RespuestaChatIA>.Failure(
                     "El proveedor de IA no respondió a tiempo.", "PROVEEDOR_TIMEOUT");
             }
             catch (HttpRequestException ex)
             {
                 _logger.LogWarning(ex, "Error de conexión con el proveedor de IA");
-                return OperationResult<string>.Failure(
+                return OperationResult<RespuestaChatIA>.Failure(
                     "No se pudo conectar con el proveedor de IA.", "PROVEEDOR_ERROR");
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error inesperado del proveedor de IA");
-                return OperationResult<string>.Failure(
+                return OperationResult<RespuestaChatIA>.Failure(
                     "El proveedor de IA no pudo procesar la solicitud.", "PROVEEDOR_ERROR");
             }
+        }
+
+        private sealed class RespuestaChatIA
+        {
+            public string Contenido { get; init; } = string.Empty;
+            public UsoIAServicio Uso { get; init; } = new();
         }
 
         private OperationResult<ResultadoExtraccionDocumentoDto> ParsearRespuestaExtraccion(

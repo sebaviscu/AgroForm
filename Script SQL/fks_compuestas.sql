@@ -129,6 +129,11 @@ IF OBJECT_ID(N'dbo.Campos', N'U') IS NOT NULL AND OBJECT_ID(N'dbo.ClientesAsesor
    AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_Campos_ClientesAsesor_Tenant')
     ALTER TABLE dbo.Campos WITH CHECK ADD CONSTRAINT FK_Campos_ClientesAsesor_Tenant
         FOREIGN KEY (IdClienteAsesor, IdLicencia) REFERENCES dbo.ClientesAsesor(Id, IdLicencia);
+IF OBJECT_ID(N'dbo.Usuarios', N'U') IS NOT NULL AND OBJECT_ID(N'dbo.ClientesAsesor', N'U') IS NOT NULL
+   AND COL_LENGTH('dbo.Usuarios', 'IdClienteAsesor') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_Usuarios_ClientesAsesor_Tenant')
+    ALTER TABLE dbo.Usuarios WITH CHECK ADD CONSTRAINT FK_Usuarios_ClientesAsesor_Tenant
+        FOREIGN KEY (IdClienteAsesor, IdLicencia) REFERENCES dbo.ClientesAsesor(Id, IdLicencia);
 GO
 
 PRINT 'FKs compuestas (Id, IdLicencia) aplicadas.';

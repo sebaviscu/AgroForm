@@ -212,6 +212,7 @@ public class Program
             builder.Services.AddControllersWithViews(options =>
             {
                 options.Filters.Add(new AutoValidateAntiforgeryTokenAttribute());
+                options.Filters.Add<AgroForm.Web.Filters.SoloLecturaAcotadaFilter>();
             });
             builder.Services.AddRazorPages();
             builder.Services.AddControllers().AddJsonOptions(x =>
@@ -377,6 +378,7 @@ public class Program
             builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
             builder.Services.AddHostedService<SuscripcionVigenciaBackgroundService>();
             builder.Services.AddHostedService<AlertasBackgroundService>();
+            builder.Services.AddHostedService<WhatsAppWebhookBackgroundService>();
             builder.Services.AddScoped<IUserContext, UserContext>();
             builder.Services.AddTransient(typeof(IGenericRepository<>), typeof(GenericRepository<>));
             builder.Services.AddApplicationServices(builder.Configuration);

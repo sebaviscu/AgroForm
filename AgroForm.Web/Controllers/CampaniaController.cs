@@ -1,4 +1,5 @@
 using AgroForm.Business.Contracts;
+using AgroForm.Business.Services;
 using AgroForm.Model;
 using AgroForm.Web.Models;
 using AgroForm.Web.Models.IndexVM;
@@ -49,6 +50,8 @@ namespace AgroForm.Web.Controllers
         [HttpGet]
         public override async Task<IActionResult> GetAllDataTable()
         {
+            ValidarAutorizacion(PermisosRol.Lectura);
+
             var result = await _service.GetAllWithDetailsAsync();
             if (!result.Success)
                 return BadRequest(result.ErrorMessage);

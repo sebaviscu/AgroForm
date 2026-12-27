@@ -166,6 +166,7 @@ CREATE UNIQUE INDEX UX_EventosWebhookMercadoPago_EventKey ON EventosWebhookMerca
 CREATE TABLE Usuarios (
     Id INT IDENTITY(1,1) PRIMARY KEY,
     IdLicencia INT NULL,
+    IdClienteAsesor INT NULL,
     Nombre NVARCHAR(150) NOT NULL,
     Email NVARCHAR(256) NOT NULL,
     Rol INT NOT NULL,
@@ -1854,6 +1855,58 @@ CREATE INDEX IX_ClientesAsesor_IdLicencia ON dbo.ClientesAsesor(IdLicencia);
 ALTER TABLE dbo.Campos WITH CHECK ADD CONSTRAINT FK_Campos_ClientesAsesor
     FOREIGN KEY (IdClienteAsesor) REFERENCES dbo.ClientesAsesor(Id) ON DELETE NO ACTION;
 CREATE INDEX IX_Campos_IdClienteAsesor ON dbo.Campos(IdClienteAsesor);
+
+ALTER TABLE dbo.Usuarios WITH CHECK ADD CONSTRAINT FK_Usuarios_ClientesAsesor
+    FOREIGN KEY (IdClienteAsesor) REFERENCES dbo.ClientesAsesor(Id) ON DELETE NO ACTION;
+CREATE INDEX IX_Usuarios_IdClienteAsesor ON dbo.Usuarios(IdClienteAsesor);
+
+CREATE TABLE dbo.AuditoriasExportacion (
+    Id INT IDENTITY(1,1) PRIMARY KEY,
+    IdLicencia INT NOT NULL,
+    IdCampania INT NOT NULL,
+    IdCampo INT NULL,
+    IdLote INT NULL,
+    Formato NVARCHAR(10) NOT NULL,
+    NombreArchivo NVARCHAR(300) NOT NULL,
+    FiltrosJson NVARCHAR(1000) NULL,
+    IdUsuario INT NOT NULL,
+    RegistrationDate DATETIME NULL,
+    RegistrationUser NVARCHAR(150) NULL,
+    ModificationDate DATETIME NULL,
+    ModificationUser NVARCHAR(150) NULL,
+    CONSTRAINT FK_AuditoriasExportacion_Licencias FOREIGN KEY (IdLicencia)
+        REFERENCES dbo.Licencias(Id) ON DELETE CASCADE
+);
+
+CREATE INDEX IX_AuditoriasExportacion_IdLicencia ON dbo.AuditoriasExportacion(IdLicencia);
+CREATE INDEX IX_AuditoriasExportacion_IdCampania ON dbo.AuditoriasExportacion(IdCampania);
+CREATE INDEX IX_AuditoriasExportacion_RegistrationDate ON dbo.AuditoriasExportacion(RegistrationDate);
+
+CREATE TABLE dbo.MensajesWebhookWhatsApp (
+    Id INT IDENTITY(1,1) PRIMARY KEY,
+    ProveedorMessageId NVARCHAR(200) NOT NULL,
+    Telefono NVARCHAR(50) NOT NULL,
+    TipoMensaje INT NOT NULL,
+    Texto NVARCHAR(4000) NULL,
+    MediaId NVARCHAR(300) NULL,
+    MimeType NVARCHAR(100) NULL,
+    Estado INT NOT NULL CONSTRAINT DF_MensajesWebhookWhatsApp_Estado DEFAULT 1,
+    Intentos INT NOT NULL CONSTRAINT DF_MensajesWebhookWhatsApp_Intentos DEFAULT 0,
+    ProximoIntento DATETIME2 NULL,
+    FechaInicioProcesamiento DATETIME2 NULL,
+    FechaFinProcesamiento DATETIME2 NULL,
+    Error NVARCHAR(1000) NULL,
+    IdCapturaEntrante INT NULL,
+    RegistrationDate DATETIME NULL,
+    RegistrationUser NVARCHAR(150) NULL,
+    ModificationDate DATETIME NULL,
+    ModificationUser NVARCHAR(150) NULL
+);
+
+CREATE UNIQUE INDEX UX_MensajesWebhookWhatsApp_ProveedorMessageId
+    ON dbo.MensajesWebhookWhatsApp(ProveedorMessageId);
+CREATE INDEX IX_MensajesWebhookWhatsApp_Estado_ProximoIntento
+    ON dbo.MensajesWebhookWhatsApp(Estado, ProximoIntento);
 
 -- ============================================
 -- Seed de planes comerciales (configurables desde SuperAdmin)

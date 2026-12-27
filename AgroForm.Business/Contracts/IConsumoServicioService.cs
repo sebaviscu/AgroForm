@@ -6,6 +6,10 @@ namespace AgroForm.Business.Contracts
     public interface IConsumoServicioService : IServiceBase<ConsumoServicio>
     {
         Task<OperationResult<ConsumoResumenDto>> ObtenerConsumoAsync(string servicio, DateTime? fecha = null);
+        Task<OperationResult<EstadoConsumoPresupuestoDto>> ObtenerEstadoPresupuestoAsync(
+            string servicio,
+            DateTime? fecha = null,
+            CancellationToken cancellationToken = default);
         Task<OperationResult<ConsumoServicio>> RegistrarAsync(
             string servicio,
             int cantidad,

@@ -86,6 +86,14 @@ describe('ExportContable: lógica pura', () => {
         assert.equal(core.obtenerMensajeError({ responseJSON: { Message: 'Mayus' } }), 'Mayus');
         assert.equal(core.obtenerMensajeError({ responseJSON: { message: 500 } }), '500');
     });
+
+    it('accionParaFormato mapea CSV/XLSX/PDF y cae en CSV por defecto', () => {
+        assert.equal(core.accionParaFormato('csv'), '/ExportContable/Descargar');
+        assert.equal(core.accionParaFormato(' XLSX '), '/ExportContable/DescargarXlsx');
+        assert.equal(core.accionParaFormato('pdf'), '/ExportContable/DescargarPdf');
+        assert.equal(core.accionParaFormato('otro'), '/ExportContable/Descargar');
+        assert.equal(core.accionParaFormato(null), '/ExportContable/Descargar');
+    });
 });
 
 describe('exportContable.js: vista', () => {
@@ -109,7 +117,8 @@ describe('exportContable.js: vista', () => {
             ],
             errores: [],
             infos: [],
-            formSubmitted: 0
+            formSubmitted: 0,
+            atributosForm: {}
         };
 
         function clasesDe(sel) {
@@ -180,7 +189,10 @@ describe('exportContable.js: vista', () => {
         const document = {
             getElementById(id) {
                 if (id === 'formExportContable') {
-                    return { submit() { state.formSubmitted++; } };
+                    return {
+                        submit() { state.formSubmitted++; },
+                        setAttribute(nombre, valor) { state.atributosForm[nombre] = valor; }
+                    };
                 }
                 return null;
             }
@@ -240,6 +252,33 @@ describe('exportContable.js: vista', () => {
         assert.match(entorno.state.errores[0], /campaña/i);
     });
 
+    it('al enviar con submitter XLSX/PDF cambia la acción del formulario', () => {
+        const entorno = crearEntorno();
+        entorno.ejecutarReady();
+        const handler = entorno.handler('#formExportContable', 'submit');
+
+        handler({
+            preventDefault() {},
+            submitter: { getAttribute: (nombre) => (nombre === 'data-formato' ? 'xlsx' : null) }
+        });
+        assert.equal(entorno.state.formSubmitted, 1);
+        assert.equal(entorno.state.atributosForm.action, '/ExportContable/DescargarXlsx');
+
+        handler({
+            preventDefault() {},
+            submitter: { getAttribute: (nombre) => (nombre === 'data-formato' ? 'pdf' : null) }
+        });
+        assert.equal(entorno.state.formSubmitted, 2);
+        assert.equal(entorno.state.atributosForm.action, '/ExportContable/DescargarPdf');
+
+        handler({
+            preventDefault() {},
+            submitter: { getAttribute: (nombre) => (nombre === 'data-formato' ? 'csv' : null) }
+        });
+        assert.equal(entorno.state.formSubmitted, 3);
+        assert.equal(entorno.state.atributosForm.action, '/ExportContable/Descargar');
+    });
+
     it('actualizarLotes oculta lotes de otra campaña y limpia selección inválida', () => {
         const entorno = crearEntorno();
         entorno.ejecutarReady();
@@ -267,6 +306,13 @@ describe('ExportContable: guardas estáticas', () => {
         assert.match(fuenteVista, /id="exportCampo"/);
         assert.match(fuenteVista, /id="exportLote"/);
         assert.match(fuenteVista, /id="btnExportar"/);
+        assert.match(fuenteVista, /id="btnExportarXlsx"/);
+        assert.match(fuenteVista, /id="btnExportarPdf"/);
+        assert.match(fuenteVista, /formaction="\/ExportContable\/DescargarXlsx"/);
+        assert.match(fuenteVista, /formaction="\/ExportContable\/DescargarPdf"/);
+        assert.match(fuenteVista, /data-formato="csv"/);
+        assert.match(fuenteVista, /data-formato="xlsx"/);
+        assert.match(fuenteVista, /data-formato="pdf"/);
         assert.match(
             fuenteVista,
             /<script\s+src="~\/js\/views\/exportContable\.js"\s+asp-append-version="true"><\/script>/

@@ -209,6 +209,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.DocumentosExtraidos TO agroform_app_
 GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.ImportacionesMapa TO agroform_app_role;
 GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.MapasLoteResumen TO agroform_app_role;
 GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.ClientesAsesor TO agroform_app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.AuditoriasExportacion TO agroform_app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.MensajesWebhookWhatsApp TO agroform_app_role;
 
 -- Catálogos/configuración de sólo lectura para la aplicación.
 GRANT SELECT ON dbo.Licencias TO agroform_app_role;
@@ -561,10 +563,12 @@ CREATE SECURITY POLICY dbo.TenantPolicy
     ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.ImportacionesMapa,
     ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.MapasLoteResumen,
     ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.ClientesAsesor,
+    ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.AuditoriasExportacion,
     -- Globals sensibles: Licencias se filtra por Id propio/sistema;
     -- EmailEnviado sólo es visible dentro de un scope de sistema.
     ADD FILTER PREDICATE dbo.fn_LicenciaReadPredicate(Id) ON dbo.Licencias,
     ADD FILTER PREDICATE dbo.fn_SystemOnlyPredicate(Id) ON dbo.EmailEnviado,
+    ADD FILTER PREDICATE dbo.fn_SystemOnlyPredicate(Id) ON dbo.MensajesWebhookWhatsApp,
 
     -- Escrituras: ninguna fila puede nacer, quedar asignada ni borrarse
     -- fuera de la licencia de la sesión o de un scope de sistema.
@@ -748,13 +752,19 @@ CREATE SECURITY POLICY dbo.TenantPolicy
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.ClientesAsesor AFTER INSERT,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.ClientesAsesor AFTER UPDATE,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.ClientesAsesor BEFORE DELETE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.AuditoriasExportacion AFTER INSERT,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.AuditoriasExportacion AFTER UPDATE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.AuditoriasExportacion BEFORE DELETE,
     -- Escritura de Licencias y EmailEnviado: sólo scope de sistema.
     ADD BLOCK PREDICATE dbo.fn_LicenciaWritePredicate(Id) ON dbo.Licencias AFTER INSERT,
     ADD BLOCK PREDICATE dbo.fn_LicenciaWritePredicate(Id) ON dbo.Licencias AFTER UPDATE,
     ADD BLOCK PREDICATE dbo.fn_LicenciaWritePredicate(Id) ON dbo.Licencias BEFORE DELETE,
     ADD BLOCK PREDICATE dbo.fn_SystemOnlyPredicate(Id) ON dbo.EmailEnviado AFTER INSERT,
     ADD BLOCK PREDICATE dbo.fn_SystemOnlyPredicate(Id) ON dbo.EmailEnviado AFTER UPDATE,
-    ADD BLOCK PREDICATE dbo.fn_SystemOnlyPredicate(Id) ON dbo.EmailEnviado BEFORE DELETE
+    ADD BLOCK PREDICATE dbo.fn_SystemOnlyPredicate(Id) ON dbo.EmailEnviado BEFORE DELETE,
+    ADD BLOCK PREDICATE dbo.fn_SystemOnlyPredicate(Id) ON dbo.MensajesWebhookWhatsApp AFTER INSERT,
+    ADD BLOCK PREDICATE dbo.fn_SystemOnlyPredicate(Id) ON dbo.MensajesWebhookWhatsApp AFTER UPDATE,
+    ADD BLOCK PREDICATE dbo.fn_SystemOnlyPredicate(Id) ON dbo.MensajesWebhookWhatsApp BEFORE DELETE
     WITH (STATE = ON);
 GO
 

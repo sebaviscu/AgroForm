@@ -54,6 +54,9 @@ namespace AgroForm.Business.Services
             int? diasVigencia,
             string? urlBase = null)
         {
+            if (AlcanceClienteAsesor.EsUsuarioAcotado(_userContext))
+                return AlcanceClienteAsesor.FalloEscritura<CrearEnlacePortalDto>();
+
             try
             {
                 if (idCampania <= 0 || !await _unitOfWork.Repository<Campania>().Query().AnyAsync(c => c.Id == idCampania))
@@ -134,6 +137,9 @@ namespace AgroForm.Business.Services
 
         public async Task<OperationResult<List<EnlacePortalItemDto>>> ListarAsync(int? idCampania = null)
         {
+            if (AlcanceClienteAsesor.EsUsuarioAcotado(_userContext))
+                return AlcanceClienteAsesor.FalloEscritura<List<EnlacePortalItemDto>>();
+
             try
             {
                 var ahora = TimeHelper.GetArgentinaTime();
@@ -180,6 +186,9 @@ namespace AgroForm.Business.Services
 
         public async Task<OperationResult> RevocarAsync(int id)
         {
+            if (AlcanceClienteAsesor.EsUsuarioAcotado(_userContext))
+                return AlcanceClienteAsesor.FalloEscritura();
+
             try
             {
                 var enlace = await GetQuery().FirstOrDefaultAsync(e => e.Id == id);
@@ -213,212 +222,390 @@ namespace AgroForm.Business.Services
             try
             {
                 using var _ = _tenantAccessor.BeginSystemScope("leer datos del portal público");
-                var idLicencia = enlace.IdLicencia ?? 0;
-                var idCampania = enlace.IdCampania;
-                var idCampo = enlace.IdCampo;
-
-                var campania = await _unitOfWork.Repository<Campania>().Query().AsNoTracking()
-                    .FirstOrDefaultAsync(c => c.Id == idCampania && c.IdLicencia == idLicencia);
-                if (campania == null)
-                    return OperationResult<PortalPublicoDto>.Failure(MensajeEnlaceNoDisponible, "NOT_FOUND");
-
-                var licencia = await _unitOfWork.Repository<Licencia>().Query().AsNoTracking()
-                    .FirstOrDefaultAsync(l => l.Id == idLicencia);
-                var marca = await CargarMarcaAsync(licencia);
-
-                var lotesQuery = _unitOfWork.Repository<Lote>().Query()
-                    .AsNoTracking()
-                    .Include(l => l.Campo)
-                    .Include(l => l.CicloCultivos).ThenInclude(c => c.Cultivo)
-                    .Include(l => l.Siembras).ThenInclude(s => s.Cultivo)
-                    .Where(l => l.IdLicencia == idLicencia && l.IdCampania == idCampania);
-                if (idCampo.HasValue)
-                    lotesQuery = lotesQuery.Where(l => l.IdCampo == idCampo.Value);
-                var lotes = await lotesQuery.ToListAsync();
-                var idsLotes = lotes.Select(l => l.Id).ToList();
-                var nombresLotes = lotes.ToDictionary(l => l.Id, l => l.Nombre);
-
-                var dto = new PortalPublicoDto
-                {
-                    Token = token!.Trim(),
-                    NombreCampania = campania.Nombre,
-                    NombreCampo = idCampo.HasValue ? lotes.FirstOrDefault()?.Campo!.Nombre : null,
-                    FechaInicio = campania.FechaInicio,
-                    FechaFin = campania.FechaFin,
-                    EstadoCampania = campania.EstadosCampania.GetDisplayName(),
-                    FechaExpiracion = enlace.FechaExpiracion,
-                    Marca = new MarcaAsesorPublicaDto
-                    {
-                        NombreComercial = marca?.NombreComercial,
-                        EmailContacto = marca?.EmailContacto,
-                        TelefonoContacto = marca?.TelefonoContacto,
-                        LogoDataUri = CrearLogoDataUri(marca)
-                    },
-                    SuperficieTotalHa = lotes.Sum(l => l.SuperficieHectareas ?? 0m),
-                    CantidadLotes = lotes.Count,
-                    CantidadCampos = lotes.Select(l => l.IdCampo).Distinct().Count(),
-                    GastosDisponibles = !idCampo.HasValue
-                };
-
-                dto.Lotes = lotes.Select(l => new PortalLoteDto
-                {
-                    Id = l.Id,
-                    Nombre = l.Nombre,
-                    Campo = l.Campo!.Nombre,
-                    SuperficieHa = l.SuperficieHectareas,
-                    Cultivo = l.Siembras.Select(s => s.Cultivo?.Nombre).FirstOrDefault(n => !string.IsNullOrWhiteSpace(n))
-                        ?? l.CicloCultivos.Select(c => c.Cultivo?.Nombre).FirstOrDefault(n => !string.IsNullOrWhiteSpace(n))
-                }).OrderBy(l => l.Nombre).ToList();
-
-                HashSet<(int IdLabor, int IdTipoActividad)>? paresLabores = null;
-                if (idsLotes.Count > 0)
-                {
-                    var superficiePorLote = lotes.ToDictionary(l => l.Id, l => l.SuperficieHectareas ?? 0m);
-                    var cosechas = await _unitOfWork.Repository<Cosecha>().Query().AsNoTracking()
-                        .Where(c => c.IdLicencia == idLicencia && c.IdCampania == idCampania && idsLotes.Contains(c.IdLote))
-                        .Select(c => new { c.IdLote, c.Rendimiento, c.SuperficieCosechada })
-                        .ToListAsync();
-                    var toneladas = cosechas
-                        .Where(c => c.Rendimiento.HasValue)
-                        .Sum(c => c.Rendimiento!.Value * (c.SuperficieCosechada ?? superficiePorLote.GetValueOrDefault(c.IdLote)));
-                    dto.ToneladasProducidas = Math.Round(toneladas, 2);
-                    dto.RendimientoPromedioHa = dto.SuperficieTotalHa > 0
-                        ? Math.Round(toneladas / dto.SuperficieTotalHa, 2)
-                        : 0m;
-
-                    paresLabores = idCampo.HasValue
-                        ? new HashSet<(int IdLabor, int IdTipoActividad)>()
-                        : null;
-                    await CargarLaboresAsync(dto, idLicencia, idCampania, idsLotes, nombresLotes, paresLabores);
-
-                    if (idCampo.HasValue)
-                    {
-                        // Los gastos son de campaña (no tienen campo/lote): en el portal
-                        // de un campo no se incluyen para no exponer gastos de otros campos.
-                        dto.GastosTotalesARS = 0m;
-                        dto.GastosTotalesUSD = 0m;
-                        dto.CostoTotalARS = dto.CostoLaboresARS;
-                        dto.CostoTotalUSD = dto.CostoLaboresUSD;
-                    }
-                    else
-                    {
-                        var gastos = await _unitOfWork.Repository<Gasto>().Query().AsNoTracking()
-                            .Where(g => g.IdLicencia == idLicencia && g.IdCampania == idCampania)
-                            .Select(g => new { g.CostoARS, g.CostoUSD })
-                            .ToListAsync();
-                        dto.GastosTotalesARS = gastos.Sum(g => g.CostoARS.GetValueOrDefault());
-                        dto.GastosTotalesUSD = gastos.Sum(g => g.CostoUSD.GetValueOrDefault());
-                        dto.CostoTotalARS = dto.CostoLaboresARS + dto.GastosTotalesARS;
-                        dto.CostoTotalUSD = dto.CostoLaboresUSD + dto.GastosTotalesUSD;
-                    }
-                }
-
-                var ventasQuery = _unitOfWork.Repository<VentaGrano>().Query()
-                    .AsNoTracking()
-                    .Include(v => v.Cultivo)
-                    .Include(v => v.Lote)
-                    .Where(v => v.IdLicencia == idLicencia && v.IdCampania == idCampania && !v.Anulada);
-                if (idCampo.HasValue)
-                    ventasQuery = ventasQuery.Where(v => v.IdLote.HasValue && idsLotes.Contains(v.IdLote.Value));
-                var ventas = await ventasQuery.OrderByDescending(v => v.Fecha).ThenByDescending(v => v.Id).ToListAsync();
-                dto.Ventas = new PortalVentasResumenDto
-                {
-                    Cantidad = ventas.Count,
-                    ToneladasVendidas = Math.Round(ventas.Sum(v => v.CantidadToneladas), 2),
-                    TotalARS = Math.Round(ventas.Sum(v => v.TotalARS), 2),
-                    TotalUSD = Math.Round(ventas.Sum(v => v.TotalUSD), 2),
-                    Detalle = ventas.Select(v => new PortalVentaDto
-                    {
-                        Fecha = v.Fecha,
-                        Cultivo = v.Cultivo!.Nombre,
-                        Lote = v.Lote?.Nombre,
-                        CantidadToneladas = v.CantidadToneladas,
-                        TotalARS = v.TotalARS,
-                        TotalUSD = v.TotalUSD
-                    }).ToList()
-                };
-
-                if (!idCampo.HasValue)
-                {
-                    var compras = await _unitOfWork.Repository<CompraProducto>().Query().AsNoTracking()
-                        .Where(c => c.IdLicencia == idLicencia && c.IdCampania == idCampania)
-                        .Select(c => new { c.TotalARS, c.TotalUSD })
-                        .ToListAsync();
-                    dto.Compras = new PortalComprasResumenDto
-                    {
-                        Cantidad = compras.Count,
-                        TotalARS = compras.Sum(c => c.TotalARS),
-                        TotalUSD = compras.Sum(c => c.TotalUSD)
-                    };
-                }
-
-                var movimientosConsumoQuery = _unitOfWork.Repository<MovimientoStock>().Query()
-                    .AsNoTracking()
-                    .Include(m => m.Producto).ThenInclude(p => p!.UnidadMedida)
-                    .Include(m => m.Moneda)
-                    .Where(m => m.IdLicencia == idLicencia && m.IdCampania == idCampania
-                        && m.IdCompraProducto == null
-                        && m.IdLabor != null
-                        && m.IdTipoActividad != null
-                        && (m.Tipo == TipoMovimientoStockEnum.Consumo
-                            || m.Tipo == TipoMovimientoStockEnum.Ajuste
-                            || m.Tipo == TipoMovimientoStockEnum.Devolucion));
-
-                List<MovimientoStock> movimientosConsumo;
-                if (idCampo.HasValue)
-                {
-                    var pares = paresLabores;
-                    if (pares == null || pares.Count == 0)
-                    {
-                        movimientosConsumo = new List<MovimientoStock>();
-                    }
-                    else
-                    {
-                        var candidatos = await movimientosConsumoQuery
-                            .Where(m => m.IdLabor != null && m.IdTipoActividad != null)
-                            .ToListAsync();
-                        movimientosConsumo = candidatos
-                            .Where(m => pares.Contains((m.IdLabor!.Value, m.IdTipoActividad!.Value)))
-                            .ToList();
-                    }
-                }
-                else
-                {
-                    movimientosConsumo = await movimientosConsumoQuery.ToListAsync();
-                }
-                dto.Consumos = CalcularConsumos(movimientosConsumo);
-
-                if (!idCampo.HasValue)
-                {
-                    var reporte = await _unitOfWork.Repository<ReporteCierreCampania>().Query().AsNoTracking()
-                        .FirstOrDefaultAsync(r => r.IdLicencia == idLicencia && r.IdCampania == idCampania);
-                    if (reporte != null)
-                    {
-                        dto.Cierre = new PortalCierreDto
-                        {
-                            TieneReporte = true,
-                            FechaCierre = reporte.FechaCreacion,
-                            CostoTotalARS = reporte.CostoTotalArs,
-                            CostoTotalUSD = reporte.CostoTotalUsd,
-                            IngresoRealARS = reporte.IngresoRealARS,
-                            IngresoRealUSD = reporte.IngresoRealUSD,
-                            MargenBrutoARS = reporte.MargenBrutoARS,
-                            MargenBrutoUSD = reporte.MargenBrutoUSD,
-                            MargenRealARS = reporte.MargenRealARS,
-                            MargenRealUSD = reporte.MargenRealUSD,
-                            RentabilidadReal = reporte.RentabilidadReal,
-                            PdfDisponible = true
-                        };
-                    }
-                }
-
-                return OperationResult<PortalPublicoDto>.SuccessResult(dto);
+                return await ConstruirPortalAsync(
+                    enlace.IdLicencia ?? 0,
+                    enlace.IdCampania,
+                    enlace.IdCampo,
+                    null,
+                    token!.Trim(),
+                    enlace.FechaExpiracion,
+                    esPortalAutenticado: false);
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error al cargar el portal público");
                 return OperationResult<PortalPublicoDto>.Failure(MensajeEnlaceNoDisponible, "DATABASE_ERROR");
             }
+        }
+
+        public async Task<OperationResult<List<PortalProductorCampaniaDto>>> ListarCampaniasProductorAsync()
+        {
+            try
+            {
+                if (!AlcanceClienteAsesor.EsUsuarioAcotado(_userContext) || !_userContext.IdLicencia.HasValue)
+                    return OperationResult<List<PortalProductorCampaniaDto>>.SuccessResult(new List<PortalProductorCampaniaDto>());
+
+                var idCliente = AlcanceClienteAsesor.ObtenerIdCliente(_userContext);
+                if (!idCliente.HasValue)
+                    return OperationResult<List<PortalProductorCampaniaDto>>.SuccessResult(new List<PortalProductorCampaniaDto>());
+
+                var idLicencia = _userContext.IdLicencia.Value;
+                var campanias = await _unitOfWork.Repository<Campania>().Query()
+                    .AsNoTracking()
+                    .Include(c => c.Lotes)
+                        .ThenInclude(l => l.Campo)
+                    .Where(c => c.IdLicencia == idLicencia
+                        && c.Lotes.Any(l => l.Campo.IdClienteAsesor == idCliente.Value))
+                    .OrderByDescending(c => c.FechaInicio)
+                    .ThenByDescending(c => c.Id)
+                    .ToListAsync();
+
+                var resultado = campanias.Select(c =>
+                {
+                    var lotesCliente = c.Lotes
+                        .Where(l => l.Campo != null && l.Campo.IdClienteAsesor == idCliente.Value)
+                        .ToList();
+                    return new PortalProductorCampaniaDto
+                    {
+                        Id = c.Id,
+                        Nombre = c.Nombre,
+                        Estado = c.EstadosCampania.GetDisplayName(),
+                        FechaInicio = c.FechaInicio,
+                        FechaFin = c.FechaFin,
+                        CantidadCampos = lotesCliente.Select(l => l.IdCampo).Distinct().Count(),
+                        CantidadLotes = lotesCliente.Count
+                    };
+                }).ToList();
+
+                return OperationResult<List<PortalProductorCampaniaDto>>.SuccessResult(resultado);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error al listar las campañas del portal del productor");
+                return OperationResult<List<PortalProductorCampaniaDto>>.Failure(
+                    "No se pudieron cargar las campañas.", "DATABASE_ERROR");
+            }
+        }
+
+        public async Task<OperationResult<PortalPublicoDto>> ObtenerMiPortalAsync(int idCampania, int? idCampo = null)
+        {
+            try
+            {
+                if (!AlcanceClienteAsesor.EsUsuarioAcotado(_userContext) || !_userContext.IdLicencia.HasValue)
+                    return OperationResult<PortalPublicoDto>.Failure(MensajeEnlaceNoDisponible, "NOT_FOUND");
+
+                var idCliente = AlcanceClienteAsesor.ObtenerIdCliente(_userContext);
+                if (!idCliente.HasValue)
+                    return OperationResult<PortalPublicoDto>.Failure(MensajeEnlaceNoDisponible, "NOT_FOUND");
+
+                var idLicencia = _userContext.IdLicencia.Value;
+                var campaniaPertenece = await _unitOfWork.Repository<Campania>().Query()
+                    .AnyAsync(c => c.Id == idCampania
+                        && c.IdLicencia == idLicencia
+                        && c.Lotes.Any(l => l.Campo.IdClienteAsesor == idCliente.Value));
+                if (!campaniaPertenece)
+                    return OperationResult<PortalPublicoDto>.Failure(MensajeEnlaceNoDisponible, "NOT_FOUND");
+
+                if (idCampo.HasValue)
+                {
+                    var campoPertenece = await _unitOfWork.Repository<Lote>().Query()
+                        .AnyAsync(l => l.IdCampania == idCampania
+                            && l.IdCampo == idCampo.Value
+                            && l.IdLicencia == idLicencia
+                            && l.Campo.IdClienteAsesor == idCliente.Value);
+                    if (!campoPertenece)
+                        return OperationResult<PortalPublicoDto>.Failure(MensajeEnlaceNoDisponible, "NOT_FOUND");
+                }
+
+                return await ConstruirPortalAsync(
+                    idLicencia,
+                    idCampania,
+                    idCampo,
+                    idCliente.Value,
+                    string.Empty,
+                    null,
+                    esPortalAutenticado: true);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error al cargar el portal autenticado del productor");
+                return OperationResult<PortalPublicoDto>.Failure(MensajeEnlaceNoDisponible, "DATABASE_ERROR");
+            }
+        }
+
+        public async Task<OperationResult<byte[]>> ObtenerPdfMiPortalAsync(int idCampania)
+        {
+            try
+            {
+                if (!AlcanceClienteAsesor.EsUsuarioAcotado(_userContext) || !_userContext.IdLicencia.HasValue)
+                    return OperationResult<byte[]>.Failure(MensajeEnlaceNoDisponible, "NOT_FOUND");
+
+                var idCliente = AlcanceClienteAsesor.ObtenerIdCliente(_userContext);
+                if (!idCliente.HasValue)
+                    return OperationResult<byte[]>.Failure(MensajeEnlaceNoDisponible, "NOT_FOUND");
+
+                var idLicencia = _userContext.IdLicencia.Value;
+                var campania = await _unitOfWork.Repository<Campania>().Query()
+                    .AsNoTracking()
+                    .Include(c => c.Lotes)
+                        .ThenInclude(l => l.Campo)
+                    .FirstOrDefaultAsync(c => c.Id == idCampania && c.IdLicencia == idLicencia);
+
+                if (campania == null || campania.Lotes == null || campania.Lotes.Count == 0)
+                    return OperationResult<byte[]>.Failure(MensajeEnlaceNoDisponible, "NOT_FOUND");
+
+                // El reporte de cierre es de toda la campaña: solo se expone si la
+                // campaña no tiene lotes de otros clientes.
+                var exclusivaCliente = campania.Lotes.All(
+                    l => l.Campo != null && l.Campo.IdClienteAsesor == idCliente.Value);
+                if (!exclusivaCliente)
+                    return OperationResult<byte[]>.Failure(MensajeEnlaceNoDisponible, "NOT_FOUND");
+
+                var reporte = await _unitOfWork.Repository<ReporteCierreCampania>().Query()
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(r => r.IdLicencia == idLicencia && r.IdCampania == idCampania);
+                if (reporte == null)
+                    return OperationResult<byte[]>.Failure(MensajeEnlaceNoDisponible, "NOT_FOUND");
+
+                var licencia = await _unitOfWork.Repository<Licencia>().Query()
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(l => l.Id == idLicencia);
+                var marca = await CargarMarcaAsync(licencia);
+                return await _pdfService.GenerarPdfCierreCampaniaAsync(reporte, marca);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error al generar el PDF del portal del productor");
+                return OperationResult<byte[]>.Failure(MensajeEnlaceNoDisponible, "DATABASE_ERROR");
+            }
+        }
+
+        private async Task<OperationResult<PortalPublicoDto>> ConstruirPortalAsync(
+            int idLicencia,
+            int idCampania,
+            int? idCampo,
+            int? idClienteAsesor,
+            string token,
+            DateTime? fechaExpiracion,
+            bool esPortalAutenticado)
+        {
+            var campania = await _unitOfWork.Repository<Campania>().Query().AsNoTracking()
+                .FirstOrDefaultAsync(c => c.Id == idCampania && c.IdLicencia == idLicencia);
+            if (campania == null)
+                return OperationResult<PortalPublicoDto>.Failure(MensajeEnlaceNoDisponible, "NOT_FOUND");
+
+            var licencia = await _unitOfWork.Repository<Licencia>().Query().AsNoTracking()
+                .FirstOrDefaultAsync(l => l.Id == idLicencia);
+            var marca = await CargarMarcaAsync(licencia);
+
+            var campaniaExclusivaCliente = false;
+            if (idClienteAsesor.HasValue)
+            {
+                var lotesCampania = await _unitOfWork.Repository<Lote>().Query().AsNoTracking()
+                    .Include(l => l.Campo)
+                    .Where(l => l.IdLicencia == idLicencia && l.IdCampania == idCampania)
+                    .ToListAsync();
+                campaniaExclusivaCliente = lotesCampania.Count > 0
+                    && lotesCampania.All(l => l.Campo != null && l.Campo.IdClienteAsesor == idClienteAsesor.Value);
+            }
+
+            var sinDatosDeCampaniaCompartida = idCampo.HasValue
+                || (idClienteAsesor.HasValue && !campaniaExclusivaCliente);
+
+            var lotesQuery = _unitOfWork.Repository<Lote>().Query()
+                .AsNoTracking()
+                .Include(l => l.Campo)
+                .Include(l => l.CicloCultivos).ThenInclude(c => c.Cultivo)
+                .Include(l => l.Siembras).ThenInclude(s => s.Cultivo)
+                .Where(l => l.IdLicencia == idLicencia && l.IdCampania == idCampania);
+            if (idCampo.HasValue)
+                lotesQuery = lotesQuery.Where(l => l.IdCampo == idCampo.Value);
+            if (idClienteAsesor.HasValue)
+                lotesQuery = lotesQuery.Where(l => l.Campo.IdClienteAsesor == idClienteAsesor.Value);
+            var lotes = await lotesQuery.ToListAsync();
+            var idsLotes = lotes.Select(l => l.Id).ToList();
+            var nombresLotes = lotes.ToDictionary(l => l.Id, l => l.Nombre);
+
+            var dto = new PortalPublicoDto
+            {
+                Token = token,
+                NombreCampania = campania.Nombre,
+                NombreCampo = idCampo.HasValue ? lotes.FirstOrDefault()?.Campo?.Nombre : null,
+                FechaInicio = campania.FechaInicio,
+                FechaFin = campania.FechaFin,
+                EstadoCampania = campania.EstadosCampania.GetDisplayName(),
+                FechaExpiracion = fechaExpiracion ?? DateTime.MaxValue,
+                EsPortalAutenticado = esPortalAutenticado,
+                Marca = new MarcaAsesorPublicaDto
+                {
+                    NombreComercial = marca?.NombreComercial,
+                    EmailContacto = marca?.EmailContacto,
+                    TelefonoContacto = marca?.TelefonoContacto,
+                    LogoDataUri = CrearLogoDataUri(marca),
+                    ColorPrimario = MarcaAsesorBranding.NormalizarColorHexVisual(marca?.ColorPrimario),
+                    ColorSecundario = MarcaAsesorBranding.NormalizarColorHexVisual(marca?.ColorSecundario),
+                    TextoPie = MarcaAsesorBranding.NormalizarTextoPie(marca?.TextoPie)
+                },
+                SuperficieTotalHa = lotes.Sum(l => l.SuperficieHectareas ?? 0m),
+                CantidadLotes = lotes.Count,
+                CantidadCampos = lotes.Select(l => l.IdCampo).Distinct().Count(),
+                GastosDisponibles = !sinDatosDeCampaniaCompartida
+            };
+
+            dto.Lotes = lotes.Select(l => new PortalLoteDto
+            {
+                Id = l.Id,
+                Nombre = l.Nombre,
+                Campo = l.Campo!.Nombre,
+                SuperficieHa = l.SuperficieHectareas,
+                Cultivo = l.Siembras.Select(s => s.Cultivo?.Nombre).FirstOrDefault(n => !string.IsNullOrWhiteSpace(n))
+                    ?? l.CicloCultivos.Select(c => c.Cultivo?.Nombre).FirstOrDefault(n => !string.IsNullOrWhiteSpace(n))
+            }).OrderBy(l => l.Nombre).ToList();
+
+            HashSet<(int IdLabor, int IdTipoActividad)>? paresLabores = null;
+            if (idsLotes.Count > 0)
+            {
+                var superficiePorLote = lotes.ToDictionary(l => l.Id, l => l.SuperficieHectareas ?? 0m);
+                var cosechas = await _unitOfWork.Repository<Cosecha>().Query().AsNoTracking()
+                    .Where(c => c.IdLicencia == idLicencia && c.IdCampania == idCampania && idsLotes.Contains(c.IdLote))
+                    .Select(c => new { c.IdLote, c.Rendimiento, c.SuperficieCosechada })
+                    .ToListAsync();
+                var toneladas = cosechas
+                    .Where(c => c.Rendimiento.HasValue)
+                    .Sum(c => c.Rendimiento!.Value * (c.SuperficieCosechada ?? superficiePorLote.GetValueOrDefault(c.IdLote)));
+                dto.ToneladasProducidas = Math.Round(toneladas, 2);
+                dto.RendimientoPromedioHa = dto.SuperficieTotalHa > 0
+                    ? Math.Round(toneladas / dto.SuperficieTotalHa, 2)
+                    : 0m;
+
+                paresLabores = sinDatosDeCampaniaCompartida
+                    ? new HashSet<(int IdLabor, int IdTipoActividad)>()
+                    : null;
+                await CargarLaboresAsync(dto, idLicencia, idCampania, idsLotes, nombresLotes, paresLabores);
+
+                if (sinDatosDeCampaniaCompartida)
+                {
+                    // Los gastos son de campaña (no tienen campo/lote): en el portal
+                    // de un campo o de un cliente con campaña compartida no se incluyen
+                    // para no exponer gastos de otros clientes.
+                    dto.GastosTotalesARS = 0m;
+                    dto.GastosTotalesUSD = 0m;
+                    dto.CostoTotalARS = dto.CostoLaboresARS;
+                    dto.CostoTotalUSD = dto.CostoLaboresUSD;
+                }
+                else
+                {
+                    var gastos = await _unitOfWork.Repository<Gasto>().Query().AsNoTracking()
+                        .Where(g => g.IdLicencia == idLicencia && g.IdCampania == idCampania)
+                        .Select(g => new { g.CostoARS, g.CostoUSD })
+                        .ToListAsync();
+                    dto.GastosTotalesARS = gastos.Sum(g => g.CostoARS.GetValueOrDefault());
+                    dto.GastosTotalesUSD = gastos.Sum(g => g.CostoUSD.GetValueOrDefault());
+                    dto.CostoTotalARS = dto.CostoLaboresARS + dto.GastosTotalesARS;
+                    dto.CostoTotalUSD = dto.CostoLaboresUSD + dto.GastosTotalesUSD;
+                }
+            }
+
+            var ventasQuery = _unitOfWork.Repository<VentaGrano>().Query()
+                .AsNoTracking()
+                .Include(v => v.Cultivo)
+                .Include(v => v.Lote)
+                .Where(v => v.IdLicencia == idLicencia && v.IdCampania == idCampania && !v.Anulada);
+            if (sinDatosDeCampaniaCompartida)
+                ventasQuery = ventasQuery.Where(v => v.IdLote.HasValue && idsLotes.Contains(v.IdLote.Value));
+            var ventas = await ventasQuery.OrderByDescending(v => v.Fecha).ThenByDescending(v => v.Id).ToListAsync();
+            dto.Ventas = new PortalVentasResumenDto
+            {
+                Cantidad = ventas.Count,
+                ToneladasVendidas = Math.Round(ventas.Sum(v => v.CantidadToneladas), 2),
+                TotalARS = Math.Round(ventas.Sum(v => v.TotalARS), 2),
+                TotalUSD = Math.Round(ventas.Sum(v => v.TotalUSD), 2),
+                Detalle = ventas.Select(v => new PortalVentaDto
+                {
+                    Fecha = v.Fecha,
+                    Cultivo = v.Cultivo!.Nombre,
+                    Lote = v.Lote?.Nombre,
+                    CantidadToneladas = v.CantidadToneladas,
+                    TotalARS = v.TotalARS,
+                    TotalUSD = v.TotalUSD
+                }).ToList()
+            };
+
+            if (!sinDatosDeCampaniaCompartida)
+            {
+                var compras = await _unitOfWork.Repository<CompraProducto>().Query().AsNoTracking()
+                    .Where(c => c.IdLicencia == idLicencia && c.IdCampania == idCampania)
+                    .Select(c => new { c.TotalARS, c.TotalUSD })
+                    .ToListAsync();
+                dto.Compras = new PortalComprasResumenDto
+                {
+                    Cantidad = compras.Count,
+                    TotalARS = compras.Sum(c => c.TotalARS),
+                    TotalUSD = compras.Sum(c => c.TotalUSD)
+                };
+            }
+
+            var movimientosConsumoQuery = _unitOfWork.Repository<MovimientoStock>().Query()
+                .AsNoTracking()
+                .Include(m => m.Producto).ThenInclude(p => p!.UnidadMedida)
+                .Include(m => m.Moneda)
+                .Where(m => m.IdLicencia == idLicencia && m.IdCampania == idCampania
+                    && m.IdCompraProducto == null
+                    && m.IdLabor != null
+                    && m.IdTipoActividad != null
+                    && (m.Tipo == TipoMovimientoStockEnum.Consumo
+                        || m.Tipo == TipoMovimientoStockEnum.Ajuste
+                        || m.Tipo == TipoMovimientoStockEnum.Devolucion));
+
+            List<MovimientoStock> movimientosConsumo;
+            if (sinDatosDeCampaniaCompartida)
+            {
+                var pares = paresLabores;
+                if (pares == null || pares.Count == 0)
+                {
+                    movimientosConsumo = new List<MovimientoStock>();
+                }
+                else
+                {
+                    var candidatos = await movimientosConsumoQuery
+                        .Where(m => m.IdLabor != null && m.IdTipoActividad != null)
+                        .ToListAsync();
+                    movimientosConsumo = candidatos
+                        .Where(m => pares.Contains((m.IdLabor!.Value, m.IdTipoActividad!.Value)))
+                        .ToList();
+                }
+            }
+            else
+            {
+                movimientosConsumo = await movimientosConsumoQuery.ToListAsync();
+            }
+            dto.Consumos = CalcularConsumos(movimientosConsumo);
+
+            if (!sinDatosDeCampaniaCompartida)
+            {
+                var reporte = await _unitOfWork.Repository<ReporteCierreCampania>().Query().AsNoTracking()
+                    .FirstOrDefaultAsync(r => r.IdLicencia == idLicencia && r.IdCampania == idCampania);
+                if (reporte != null)
+                {
+                    dto.Cierre = new PortalCierreDto
+                    {
+                        TieneReporte = true,
+                        FechaCierre = reporte.FechaCreacion,
+                        CostoTotalARS = reporte.CostoTotalArs,
+                        CostoTotalUSD = reporte.CostoTotalUsd,
+                        IngresoRealARS = reporte.IngresoRealARS,
+                        IngresoRealUSD = reporte.IngresoRealUSD,
+                        MargenBrutoARS = reporte.MargenBrutoARS,
+                        MargenBrutoUSD = reporte.MargenBrutoUSD,
+                        MargenRealARS = reporte.MargenRealARS,
+                        MargenRealUSD = reporte.MargenRealUSD,
+                        RentabilidadReal = reporte.RentabilidadReal,
+                        PdfDisponible = true
+                    };
+                }
+            }
+
+            return OperationResult<PortalPublicoDto>.SuccessResult(dto);
         }
 
         public async Task<OperationResult<byte[]>> ObtenerPdfAsync(string? token)

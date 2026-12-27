@@ -27,8 +27,9 @@ namespace AgroForm.Business.Services
         {
             try
             {
-                // El filtro por licencia lo aplica el query filter global de EF Core.
-                var list = await _repository.Query().AsNoTracking().ToListAsync();
+                // El filtro por licencia lo aplica el query filter global de EF Core;
+                // GetQuery() permite además aplicar alcances por servicio (p. ej. ClienteAsesor).
+                var list = await GetQuery().AsNoTracking().ToListAsync();
                 return OperationResult<List<T>>.SuccessResult(list);
             }
             catch (Exception ex)
@@ -42,7 +43,7 @@ namespace AgroForm.Business.Services
         {
             try
             {
-                IQueryable<T> query = _repository.Query().AsNoTracking();
+                IQueryable<T> query = GetQuery().AsNoTracking();
 
                 if (typeof(IEntityBaseWithCampania).IsAssignableFrom(typeof(T)))
                 {
@@ -77,8 +78,9 @@ namespace AgroForm.Business.Services
         {
             try
             {
-                // El query filter global ya restringe por licencia.
-                var entity = await _repository.Query()
+                // El query filter global ya restringe por licencia; GetQuery()
+                // agrega el alcance del servicio si corresponde.
+                var entity = await GetQuery()
                     .AsNoTracking()
                     .FirstOrDefaultAsync(e => e.Id == id);
 
@@ -319,7 +321,7 @@ namespace AgroForm.Business.Services
 
         public virtual async Task<bool> ExistsAsync(int id)
         {
-            return await _repository.Query().AnyAsync(x => x.Id == id);
+            return await GetQuery().AnyAsync(x => x.Id == id);
         }
 
         public virtual async Task<OperationResult> ValidateAsync(T entity)

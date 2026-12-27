@@ -5,7 +5,9 @@ using System.Text.Json.Serialization;
 using AgroForm.Business.Contracts;
 using AgroForm.Business.Externos.IA;
 using AgroForm.Business.Services;
+using AgroForm.Data.DBContext;
 using AgroForm.Model;
+using AgroForm.Model.Tenancy;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
@@ -43,15 +45,26 @@ namespace AgroForm.Business.Services
         private readonly IHttpClientFactory _httpClientFactory;
         private readonly IASettings _settings;
         private readonly ILogger<ExtraccionLaborIAService> _logger;
+        private readonly IConfiguration _configuration;
+        private readonly IUnitOfWork? _unitOfWork;
+        private readonly ITenantScopeAccessor? _tenantAccessor;
+        private readonly IUserContext? _userContext;
 
         public ExtraccionLaborIAService(
             IHttpClientFactory httpClientFactory,
             IConfiguration configuration,
-            ILogger<ExtraccionLaborIAService> logger)
+            ILogger<ExtraccionLaborIAService> logger,
+            IUnitOfWork? unitOfWork = null,
+            ITenantScopeAccessor? tenantAccessor = null,
+            IUserContext? userContext = null)
         {
             _httpClientFactory = httpClientFactory;
             _settings = IASettings.From(configuration);
             _logger = logger;
+            _configuration = configuration;
+            _unitOfWork = unitOfWork;
+            _tenantAccessor = tenantAccessor;
+            _userContext = userContext;
         }
 
         public async Task<OperationResult<ResultadoExtraccionIA>> ExtraerAsync(
@@ -62,6 +75,21 @@ namespace AgroForm.Business.Services
 
             if (!_settings.ExtraccionConfigurada)
                 return OperationResult<ResultadoExtraccionIA>.SuccessResult(ExtraerConReglas(request));
+
+            if (_unitOfWork != null)
+            {
+                var periodo = ConsumoServicioService.ObtenerPeriodo(TimeHelper.GetArgentinaTime());
+                var presupuesto = await PresupuestoIAHelper.ValidarDisponibleAsync(
+                    _unitOfWork,
+                    _configuration,
+                    _tenantAccessor,
+                    periodo,
+                    _userContext?.IdLicencia ?? _tenantAccessor?.Current?.IdLicencia,
+                    cancellationToken);
+                if (!presupuesto.Success)
+                    return OperationResult<ResultadoExtraccionIA>.Failure(
+                        presupuesto.ErrorMessage, presupuesto.ErrorCode);
+            }
 
             try
             {
@@ -90,23 +118,18 @@ namespace AgroForm.Business.Services
                 using var doc = JsonDocument.Parse(json);
                 var root = doc.RootElement;
 
-                long tokensEntrada = 0;
-                long tokensSalida = 0;
-                if (root.ValueKind == JsonValueKind.Object
-                    && root.TryGetProperty("usage", out var usage)
-                    && usage.ValueKind == JsonValueKind.Object)
-                {
-                    tokensEntrada = LeerLong(usage, "prompt_tokens");
-                    tokensSalida = LeerLong(usage, "completion_tokens");
-                }
+                var uso = IACostosHelper.ParsearUso(root);
+                var costoEstimado = IACostosHelper.CalcularCosto(
+                    _settings.Precios.ParaModelo(_settings.Modelo), uso);
 
                 var contenido = ExtraerContenido(root);
                 if (string.IsNullOrWhiteSpace(contenido))
                 {
                     _logger.LogWarning("Proveedor IA devolvió contenido vacío; se usa fallback por reglas.");
                     var fallback = ExtraerConReglas(request);
-                    fallback.TokensEntrada = tokensEntrada;
-                    fallback.TokensSalida = tokensSalida;
+                    fallback.TokensEntrada = uso.TokensEntrada;
+                    fallback.TokensSalida = uso.TokensSalida;
+                    fallback.CostoEstimadoUsd = costoEstimado;
                     return OperationResult<ResultadoExtraccionIA>.SuccessResult(fallback);
                 }
 
@@ -126,17 +149,18 @@ namespace AgroForm.Business.Services
                 if (borrador == null)
                 {
                     var fallback = ExtraerConReglas(request);
-                    fallback.TokensEntrada = tokensEntrada;
-                    fallback.TokensSalida = tokensSalida;
+                    fallback.TokensEntrada = uso.TokensEntrada;
+                    fallback.TokensSalida = uso.TokensSalida;
+                    fallback.CostoEstimadoUsd = costoEstimado;
                     return OperationResult<ResultadoExtraccionIA>.SuccessResult(fallback);
                 }
 
                 return OperationResult<ResultadoExtraccionIA>.SuccessResult(new ResultadoExtraccionIA
                 {
                     Borrador = borrador,
-                    TokensEntrada = tokensEntrada,
-                    TokensSalida = tokensSalida,
-                    CostoEstimadoUsd = 0m,
+                    TokensEntrada = uso.TokensEntrada,
+                    TokensSalida = uso.TokensSalida,
+                    CostoEstimadoUsd = costoEstimado,
                     Proveedor = "IA"
                 });
             }
@@ -260,15 +284,5 @@ namespace AgroForm.Business.Services
             return texto;
         }
 
-        private static long LeerLong(JsonElement element, string propiedad)
-        {
-            if (!element.TryGetProperty(propiedad, out var value))
-                return 0;
-            if (value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out var numero))
-                return numero;
-            if (value.ValueKind == JsonValueKind.String && long.TryParse(value.GetString(), out var texto))
-                return texto;
-            return 0;
-        }
     }
 }

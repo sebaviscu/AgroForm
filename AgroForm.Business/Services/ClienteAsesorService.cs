@@ -32,8 +32,14 @@ namespace AgroForm.Business.Services
         {
         }
 
+        public override IQueryable<ClienteAsesor> GetQuery()
+            => AlcanceClienteAsesor.FiltrarClientes(base.GetQuery(), _userContext);
+
         public override async Task<OperationResult<ClienteAsesor>> CreateAsync(ClienteAsesor entity)
         {
+            if (AlcanceClienteAsesor.EsUsuarioAcotado(_userContext))
+                return AlcanceClienteAsesor.FalloEscritura<ClienteAsesor>();
+
             if (entity == null)
                 return OperationResult<ClienteAsesor>.Failure("El cliente es inválido.", "VALIDATION_ERROR");
 
@@ -59,6 +65,9 @@ namespace AgroForm.Business.Services
 
         public override async Task<OperationResult<ClienteAsesor>> UpdateAsync(ClienteAsesor entity)
         {
+            if (AlcanceClienteAsesor.EsUsuarioAcotado(_userContext))
+                return AlcanceClienteAsesor.FalloEscritura<ClienteAsesor>();
+
             if (entity == null)
                 return OperationResult<ClienteAsesor>.Failure("El cliente es inválido.", "VALIDATION_ERROR");
 
@@ -87,6 +96,9 @@ namespace AgroForm.Business.Services
         /// </summary>
         public override async Task<OperationResult> DeleteAsync(int id)
         {
+            if (AlcanceClienteAsesor.EsUsuarioAcotado(_userContext))
+                return AlcanceClienteAsesor.FalloEscritura();
+
             try
             {
                 var entity = await GetQuery().FirstOrDefaultAsync(c => c.Id == id);
@@ -187,8 +199,8 @@ namespace AgroForm.Business.Services
                     query = query.Where(c => c.Activo == activo.Value);
 
                 var clientes = await query.OrderBy(c => c.Nombre).ToListAsync();
-                var campos = await _unitOfWork.Repository<Campo>().Query()
-                    .AsNoTracking()
+                var campos = await AlcanceClienteAsesor.FiltrarCampos(
+                        _unitOfWork.Repository<Campo>().Query().AsNoTracking(), _userContext)
                     .Where(c => c.IdClienteAsesor != null)
                     .ToListAsync();
 
@@ -236,8 +248,8 @@ namespace AgroForm.Business.Services
         {
             try
             {
-                var campos = await _unitOfWork.Repository<Campo>().Query()
-                    .AsNoTracking()
+                var campos = await AlcanceClienteAsesor.FiltrarCampos(
+                        _unitOfWork.Repository<Campo>().Query().AsNoTracking(), _userContext)
                     .OrderBy(c => c.Nombre)
                     .ToListAsync();
 
@@ -261,6 +273,9 @@ namespace AgroForm.Business.Services
 
         public async Task<OperationResult<ClienteAsesorDto>> AsignarCampoAsync(int idCliente, int idCampo)
         {
+            if (AlcanceClienteAsesor.EsUsuarioAcotado(_userContext))
+                return AlcanceClienteAsesor.FalloEscritura<ClienteAsesorDto>();
+
             if (idCliente <= 0 || idCampo <= 0)
                 return OperationResult<ClienteAsesorDto>.Failure("El cliente y el campo son obligatorios.", "VALIDATION_ERROR");
 
@@ -293,6 +308,9 @@ namespace AgroForm.Business.Services
 
         public async Task<OperationResult<ClienteAsesorDto>> QuitarCampoAsync(int idCliente, int idCampo)
         {
+            if (AlcanceClienteAsesor.EsUsuarioAcotado(_userContext))
+                return AlcanceClienteAsesor.FalloEscritura<ClienteAsesorDto>();
+
             if (idCliente <= 0 || idCampo <= 0)
                 return OperationResult<ClienteAsesorDto>.Failure("El cliente y el campo son obligatorios.", "VALIDATION_ERROR");
 

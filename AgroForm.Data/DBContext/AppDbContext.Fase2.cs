@@ -21,6 +21,8 @@ namespace AgroForm.Data.DBContext
         public DbSet<ImportacionMapa> ImportacionesMapa { get; set; } = null!;
         public DbSet<MapaLoteResumen> MapasLoteResumen { get; set; } = null!;
         public DbSet<ClienteAsesor> ClientesAsesor { get; set; } = null!;
+        public DbSet<AuditoriaExportacion> AuditoriasExportacion { get; set; } = null!;
+        public DbSet<MensajeWebhookWhatsApp> MensajesWebhookWhatsApp { get; set; } = null!;
 
         partial void ConfigurarFase2(ModelBuilder modelBuilder)
         {
@@ -387,6 +389,52 @@ namespace AgroForm.Data.DBContext
                     .WithMany()
                     .HasForeignKey(e => e.IdLicencia)
                     .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            // ===============================
+            // Ola 5: auditoría de exportaciones contables
+            // ===============================
+            modelBuilder.Entity<AuditoriaExportacion>(entity =>
+            {
+                entity.ToTable("AuditoriasExportacion");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Formato).IsRequired().HasMaxLength(10);
+                entity.Property(e => e.NombreArchivo).IsRequired().HasMaxLength(300);
+                entity.Property(e => e.FiltrosJson).HasMaxLength(1000);
+
+                entity.HasIndex(e => e.IdLicencia).HasDatabaseName("IX_AuditoriasExportacion_IdLicencia");
+                entity.HasIndex(e => e.IdCampania).HasDatabaseName("IX_AuditoriasExportacion_IdCampania");
+                entity.HasIndex(e => e.RegistrationDate).HasDatabaseName("IX_AuditoriasExportacion_RegistrationDate");
+
+                entity.HasOne<Licencia>()
+                    .WithMany()
+                    .HasForeignKey(e => e.IdLicencia)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            // ===============================
+            // Ola 1: cola persistente del webhook WhatsApp
+            // ===============================
+            modelBuilder.Entity<MensajeWebhookWhatsApp>(entity =>
+            {
+                entity.ToTable("MensajesWebhookWhatsApp");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.ProveedorMessageId).IsRequired().HasMaxLength(200);
+                entity.Property(e => e.Telefono).IsRequired().HasMaxLength(50);
+                entity.Property(e => e.Texto).HasMaxLength(4000);
+                entity.Property(e => e.MediaId).HasMaxLength(300);
+                entity.Property(e => e.MimeType).HasMaxLength(100);
+                entity.Property(e => e.Estado).HasConversion<int>().HasColumnType("int");
+                entity.Property(e => e.Error).HasMaxLength(1000);
+                entity.Property(e => e.ProximoIntento).HasColumnType("datetime2");
+                entity.Property(e => e.FechaInicioProcesamiento).HasColumnType("datetime2");
+                entity.Property(e => e.FechaFinProcesamiento).HasColumnType("datetime2");
+
+                entity.HasIndex(e => e.ProveedorMessageId)
+                    .IsUnique()
+                    .HasDatabaseName("UX_MensajesWebhookWhatsApp_ProveedorMessageId");
+                entity.HasIndex(e => new { e.Estado, e.ProximoIntento })
+                    .HasDatabaseName("IX_MensajesWebhookWhatsApp_Estado_ProximoIntento");
             });
         }
     }

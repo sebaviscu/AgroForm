@@ -2,6 +2,9 @@ using System.Net.Http.Headers;
 using System.Text.Json;
 using AgroForm.Business.Externos.IA;
 using AgroForm.Business.Services;
+using AgroForm.Data.DBContext;
+using AgroForm.Model;
+using AgroForm.Model.Tenancy;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
@@ -17,15 +20,26 @@ namespace AgroForm.Business.Services
         private readonly IHttpClientFactory _httpClientFactory;
         private readonly IASettings _settings;
         private readonly ILogger<TranscripcionAudioService> _logger;
+        private readonly IConfiguration _configuration;
+        private readonly IUnitOfWork? _unitOfWork;
+        private readonly ITenantScopeAccessor? _tenantAccessor;
+        private readonly IUserContext? _userContext;
 
         public TranscripcionAudioService(
             IHttpClientFactory httpClientFactory,
             IConfiguration configuration,
-            ILogger<TranscripcionAudioService> logger)
+            ILogger<TranscripcionAudioService> logger,
+            IUnitOfWork? unitOfWork = null,
+            ITenantScopeAccessor? tenantAccessor = null,
+            IUserContext? userContext = null)
         {
             _httpClientFactory = httpClientFactory;
             _settings = IASettings.From(configuration);
             _logger = logger;
+            _configuration = configuration;
+            _unitOfWork = unitOfWork;
+            _tenantAccessor = tenantAccessor;
+            _userContext = userContext;
         }
 
         public async Task<OperationResult<ResultadoTranscripcion>> TranscribirAsync(
@@ -45,6 +59,21 @@ namespace AgroForm.Business.Services
             if (!_settings.TranscripcionConfigurada)
                 return OperationResult<ResultadoTranscripcion>.Failure(
                     "El servicio de transcripción no está configurado.", "IA_NOT_CONFIGURED");
+
+            if (_unitOfWork != null)
+            {
+                var periodo = ConsumoServicioService.ObtenerPeriodo(TimeHelper.GetArgentinaTime());
+                var presupuesto = await PresupuestoIAHelper.ValidarDisponibleAsync(
+                    _unitOfWork,
+                    _configuration,
+                    _tenantAccessor,
+                    periodo,
+                    _userContext?.IdLicencia ?? _tenantAccessor?.Current?.IdLicencia,
+                    cancellationToken);
+                if (!presupuesto.Success)
+                    return OperationResult<ResultadoTranscripcion>.Failure(
+                        presupuesto.ErrorMessage, presupuesto.ErrorCode);
+            }
 
             try
             {
@@ -94,9 +123,17 @@ namespace AgroForm.Business.Services
                     return OperationResult<ResultadoTranscripcion>.Failure(
                         "El servicio de transcripción no devolvió texto.", "IA_ERROR");
 
+                var uso = IACostosHelper.ParsearUso(root);
+                var precioTranscripcion = _settings.Precios.ParaModelo(_settings.TranscripcionModelo);
+                var costoEstimado = IACostosHelper.CalcularCosto(precioTranscripcion, uso);
+
                 return OperationResult<ResultadoTranscripcion>.SuccessResult(new ResultadoTranscripcion
                 {
-                    Texto = texto.Trim()
+                    Texto = texto.Trim(),
+                    TokensEntrada = uso.TokensEntrada,
+                    TokensSalida = uso.TokensSalida,
+                    SegundosAudio = uso.SegundosAudio,
+                    CostoEstimadoUsd = costoEstimado
                 });
             }
             catch (OperationCanceledException)

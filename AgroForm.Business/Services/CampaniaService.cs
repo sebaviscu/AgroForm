@@ -26,8 +26,14 @@ namespace AgroForm.Business.Services
             _planLicenciaService = planLicenciaService;
         }
 
+        public override IQueryable<Campania> GetQuery()
+            => AlcanceClienteAsesor.FiltrarCampanias(base.GetQuery(), _userContext);
+
         public override async Task<OperationResult<Campania>> CreateAsync(Campania entity)
         {
+            if (AlcanceClienteAsesor.EsUsuarioAcotado(_userContext))
+                return AlcanceClienteAsesor.FalloEscritura<Campania>();
+
             if (entity == null)
                 return OperationResult<Campania>.Failure("La campaña es inválida.", "VALIDATION_ERROR");
 
@@ -91,6 +97,9 @@ namespace AgroForm.Business.Services
 
         public override async Task<OperationResult<List<Campania>>> CreateRangeAsync(List<Campania> entityList)
         {
+            if (AlcanceClienteAsesor.EsUsuarioAcotado(_userContext))
+                return AlcanceClienteAsesor.FalloEscritura<List<Campania>>();
+
             if (entityList == null || entityList.Any(c => c == null))
             {
                 return OperationResult<List<Campania>>.Failure(
@@ -164,6 +173,9 @@ namespace AgroForm.Business.Services
             Campania entity,
             IReadOnlyCollection<Lote>? lotes)
         {
+            if (AlcanceClienteAsesor.EsUsuarioAcotado(_userContext))
+                return AlcanceClienteAsesor.FalloEscritura<Campania>();
+
             if (entity == null)
                 return OperationResult<Campania>.Failure("La campaña es inválida.", "VALIDATION_ERROR");
 
@@ -340,6 +352,22 @@ namespace AgroForm.Business.Services
                     return OperationResult<Campania>.Failure("No se encontró la campaña", "NOT_FOUND");
                 }
 
+                if (AlcanceClienteAsesor.EsUsuarioAcotado(_userContext))
+                {
+                    var idCliente = AlcanceClienteAsesor.ObtenerIdCliente(_userContext);
+                    if (!idCliente.HasValue)
+                        return OperationResult<Campania>.Failure("No se encontró la campaña", "NOT_FOUND");
+
+                    // La campaña solo expone los lotes/campos del cliente del usuario.
+                    var lotesVisibles = campania.Lotes
+                        .Where(l => l.Campo != null && l.Campo.IdClienteAsesor == idCliente.Value)
+                        .ToList();
+                    if (lotesVisibles.Count == 0)
+                        return OperationResult<Campania>.Failure("No se encontró la campaña", "NOT_FOUND");
+
+                    campania.Lotes = lotesVisibles;
+                }
+
                 return OperationResult<Campania>.SuccessResult(campania);
             }
             catch (Exception ex)
@@ -351,6 +379,9 @@ namespace AgroForm.Business.Services
 
         public async Task<OperationResult<bool>> FinalizarCampaña(int id)
         {
+            if (AlcanceClienteAsesor.EsUsuarioAcotado(_userContext))
+                return AlcanceClienteAsesor.FalloEscritura<bool>();
+
             try
             {
                 var response = await GetByIdAsync(id);
@@ -405,6 +436,9 @@ namespace AgroForm.Business.Services
 
         public async Task<OperationResult<Campania>> IniciarCampania(int id)
         {
+            if (AlcanceClienteAsesor.EsUsuarioAcotado(_userContext))
+                return AlcanceClienteAsesor.FalloEscritura<Campania>();
+
             try
             {
                 // 1. Obtener la campaña con sus lotes
@@ -468,6 +502,38 @@ namespace AgroForm.Business.Services
                     $"Ocurrió un problema al iniciar la campaña.",
                     "DATABASE_ERROR");
             }
+        }
+
+        public override async Task<OperationResult<Campania>> UpdateAsync(Campania entity)
+        {
+            if (AlcanceClienteAsesor.EsUsuarioAcotado(_userContext))
+                return AlcanceClienteAsesor.FalloEscritura<Campania>();
+
+            return await base.UpdateAsync(entity);
+        }
+
+        public override async Task<OperationResult<List<Campania>>> UpdateRangeAsync(List<Campania> entityList)
+        {
+            if (AlcanceClienteAsesor.EsUsuarioAcotado(_userContext))
+                return AlcanceClienteAsesor.FalloEscritura<List<Campania>>();
+
+            return await base.UpdateRangeAsync(entityList);
+        }
+
+        public override async Task<OperationResult> DeleteAsync(int id)
+        {
+            if (AlcanceClienteAsesor.EsUsuarioAcotado(_userContext))
+                return AlcanceClienteAsesor.FalloEscritura();
+
+            return await base.DeleteAsync(id);
+        }
+
+        public override async Task<OperationResult> DeleteRangeAsync(List<int> ids)
+        {
+            if (AlcanceClienteAsesor.EsUsuarioAcotado(_userContext))
+                return AlcanceClienteAsesor.FalloEscritura();
+
+            return await base.DeleteRangeAsync(ids);
         }
     }
 }

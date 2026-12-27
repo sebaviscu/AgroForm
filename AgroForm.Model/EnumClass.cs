@@ -14,7 +14,13 @@ namespace AgroForm.Model
         {
             Administrador,
             Operador,
-            SuperAdmin
+            SuperAdmin,
+            [Display(Name = "Productor")]
+            Productor,
+            [Display(Name = "Lectura")]
+            Lectura,
+            [Display(Name = "Contador")]
+            Contador
         }
 
         public enum Monedas

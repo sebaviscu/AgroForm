@@ -28,6 +28,8 @@ namespace AgroForm.Web.Controllers
         {
             try
             {
+                ValidarAutorizacion(PermisosRol.Lectura);
+
                 var result = await _service.GetAllByCamapniaAsync();
                 if (!result.Success)
                 {

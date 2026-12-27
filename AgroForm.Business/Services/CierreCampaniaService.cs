@@ -40,6 +40,16 @@ namespace AgroForm.Business.Services
 
         public async Task<OperationResult<ReporteCierreCampania>> GetByIdCampania(int idCampania)
         {
+            if (AlcanceClienteAsesor.EsUsuarioAcotado(_userContext))
+            {
+                var validacionAcceso = await ValidarAccesoCampaniaClienteAsync(idCampania);
+                if (!validacionAcceso.Success)
+                {
+                    return OperationResult<ReporteCierreCampania>.Failure(
+                        validacionAcceso.ErrorMessage, validacionAcceso.ErrorCode);
+                }
+            }
+
             var query = GetQuery().AsQueryable().Where(_ => _.IdCampania == idCampania);
             var reporte = await query.FirstOrDefaultAsync();
             if (reporte == null)
@@ -51,6 +61,12 @@ namespace AgroForm.Business.Services
 
         public async Task<OperationResult<ReporteCierreCampania>> GenerarReporteCierreAsync(int idCampania)
         {
+            if (AlcanceClienteAsesor.EsUsuarioAcotado(_userContext))
+            {
+                return OperationResult<ReporteCierreCampania>.Failure(
+                    AlcanceClienteAsesor.MensajeSinPermisoEscritura, "FORBIDDEN");
+            }
+
             // Valida que la campaña pertenezca a la licencia y el límite de un
             // cierre/PDF por campaña del Plan Gratuito antes de reemplazar el existente.
             var validacionPlan = await _planLicenciaService.ValidarPdfCierreCampaniaAsync(idCampania);
@@ -591,6 +607,23 @@ namespace AgroForm.Business.Services
 
         public async Task<OperationResult<byte[]>> GenerarPdfReporteAsync(ReporteCierreCampania reporteCierreCampania)
         {
+            if (AlcanceClienteAsesor.EsUsuarioAcotado(_userContext))
+            {
+                if (reporteCierreCampania == null
+                    || reporteCierreCampania.IdLicencia != _userContext.IdLicencia)
+                {
+                    return OperationResult<byte[]>.Failure(
+                        AlcanceClienteAsesor.MensajeNoEncontrado, "NOT_FOUND");
+                }
+
+                var validacionAcceso = await ValidarAccesoCampaniaClienteAsync(reporteCierreCampania.IdCampania);
+                if (!validacionAcceso.Success)
+                {
+                    return OperationResult<byte[]>.Failure(
+                        validacionAcceso.ErrorMessage, validacionAcceso.ErrorCode);
+                }
+            }
+
             var validacionPlan = await _planLicenciaService.ValidarPdfCierreCampaniaAsync(reporteCierreCampania.IdCampania);
             if (!validacionPlan.Success)
             {
@@ -609,7 +642,29 @@ namespace AgroForm.Business.Services
 
             if (reporte == null)
             {
+                if (AlcanceClienteAsesor.EsUsuarioAcotado(_userContext))
+                {
+                    return OperationResult<byte[]>.Failure(
+                        AlcanceClienteAsesor.MensajeNoEncontrado, "NOT_FOUND");
+                }
+
                 throw new Exception("No existe reporte creado");
+            }
+
+            if (AlcanceClienteAsesor.EsUsuarioAcotado(_userContext))
+            {
+                if (reporte.IdLicencia != _userContext.IdLicencia)
+                {
+                    return OperationResult<byte[]>.Failure(
+                        AlcanceClienteAsesor.MensajeNoEncontrado, "NOT_FOUND");
+                }
+
+                var validacionAcceso = await ValidarAccesoCampaniaClienteAsync(reporte.IdCampania);
+                if (!validacionAcceso.Success)
+                {
+                    return OperationResult<byte[]>.Failure(
+                        validacionAcceso.ErrorMessage, validacionAcceso.ErrorCode);
+                }
             }
 
             var validacionPlan = await _planLicenciaService.ValidarPdfCierreCampaniaAsync(reporte.IdCampania);
@@ -621,6 +676,64 @@ namespace AgroForm.Business.Services
 
             var marca = await ObtenerMarcaAsesorAsync(reporte.IdLicencia);
             return await _pdfService.GenerarPdfCierreCampaniaAsync(reporte, marca);
+        }
+
+        private async Task<OperationResult> ValidarAccesoCampaniaClienteAsync(int idCampania)
+        {
+            var idCliente = AlcanceClienteAsesor.ObtenerIdCliente(_userContext);
+            if (!idCliente.HasValue || !_userContext.IdLicencia.HasValue)
+            {
+                return OperationResult.Failure(
+                    AlcanceClienteAsesor.MensajeNoEncontrado, "NOT_FOUND");
+            }
+
+            var campania = await _campaniaRepo.Query()
+                .AsNoTracking()
+                .Include(c => c.Lotes)
+                    .ThenInclude(l => l.Campo)
+                .FirstOrDefaultAsync(c => c.Id == idCampania && c.IdLicencia == _userContext.IdLicencia.Value);
+
+            if (campania == null || campania.Lotes == null || campania.Lotes.Count == 0)
+            {
+                return OperationResult.Failure(
+                    AlcanceClienteAsesor.MensajeNoEncontrado, "NOT_FOUND");
+            }
+
+            // El cierre es de toda la campaña: solo es visible para el cliente
+            // si todos los lotes de la campaña son suyos.
+            var exclusivaCliente = campania.Lotes.All(
+                l => l.Campo != null && l.Campo.IdClienteAsesor == idCliente.Value);
+            if (!exclusivaCliente)
+            {
+                return OperationResult.Failure(
+                    AlcanceClienteAsesor.MensajeNoEncontrado, "NOT_FOUND");
+            }
+
+            return OperationResult.SuccessResult();
+        }
+
+        public override async Task<OperationResult<ReporteCierreCampania>> CreateAsync(ReporteCierreCampania entity)
+        {
+            if (AlcanceClienteAsesor.EsUsuarioAcotado(_userContext))
+                return AlcanceClienteAsesor.FalloEscritura<ReporteCierreCampania>();
+
+            return await base.CreateAsync(entity);
+        }
+
+        public override async Task<OperationResult<ReporteCierreCampania>> UpdateAsync(ReporteCierreCampania entity)
+        {
+            if (AlcanceClienteAsesor.EsUsuarioAcotado(_userContext))
+                return AlcanceClienteAsesor.FalloEscritura<ReporteCierreCampania>();
+
+            return await base.UpdateAsync(entity);
+        }
+
+        public override async Task<OperationResult> DeleteAsync(int id)
+        {
+            if (AlcanceClienteAsesor.EsUsuarioAcotado(_userContext))
+                return AlcanceClienteAsesor.FalloEscritura();
+
+            return await base.DeleteAsync(id);
         }
 
         private async Task<MarcaAsesor?> ObtenerMarcaAsesorAsync(int? idLicencia)

@@ -1,0 +1,511 @@
+@model AgroForm.Web.Models.PortalProductorVM
+@{
+    ViewData["Title"] = "Mi portal";
+    Layout = null;
+
+    var portal = Model.Portal;
+    var marca = portal?.Marca ?? new AgroForm.Business.Contracts.MarcaAsesorPublicaDto();
+    var logoValido = !string.IsNullOrWhiteSpace(marca.LogoDataUri)
+        && marca.LogoDataUri.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase);
+    var colorPrimarioMarca = AgroForm.Business.Contracts.MarcaAsesorBranding.NormalizarColorHexVisual(marca.ColorPrimario);
+    var colorSecundarioMarca = AgroForm.Business.Contracts.MarcaAsesorBranding.NormalizarColorHexVisual(marca.ColorSecundario);
+    var textoPieMarca = AgroForm.Business.Contracts.MarcaAsesorBranding.NormalizarTextoPie(marca.TextoPie);
+    var estiloMarca = (colorPrimarioMarca != null || colorSecundarioMarca != null)
+        ? string.Join(" ",
+            (colorPrimarioMarca != null
+                ? new[]
+                {
+                    $"--rc-brand-primary: {colorPrimarioMarca};",
+                    $"--rc-brand-primary-contrast: {AgroForm.Business.Contracts.MarcaAsesorBranding.ObtenerColorTextoContraste(colorPrimarioMarca)};"
+                }
+                : Array.Empty<string>())
+            .Concat(colorSecundarioMarca != null
+                ? new[] { $"--rc-brand-secondary: {colorSecundarioMarca};" }
+                : Array.Empty<string>()))
+        : null;
+    var tieneMarca = logoValido
+        || !string.IsNullOrWhiteSpace(marca.NombreComercial)
+        || !string.IsNullOrWhiteSpace(marca.EmailContacto)
+        || !string.IsNullOrWhiteSpace(marca.TelefonoContacto);
+
+    var lotes = portal?.Lotes ?? new List<AgroForm.Business.Contracts.PortalLoteDto>();
+    var labores = portal?.Labores ?? new List<AgroForm.Business.Contracts.PortalLaborDto>();
+    var compras = portal?.Compras ?? new AgroForm.Business.Contracts.PortalComprasResumenDto();
+    var consumos = portal?.Consumos ?? new List<AgroForm.Business.Contracts.PortalConsumoDto>();
+    var ventas = portal?.Ventas ?? new AgroForm.Business.Contracts.PortalVentasResumenDto();
+    var ventaDetalle = ventas.Detalle ?? new List<AgroForm.Business.Contracts.PortalVentaDto>();
+    var cierre = portal?.Cierre ?? new AgroForm.Business.Contracts.PortalCierreDto();
+    var hayDatos = portal != null && (lotes.Count > 0 || labores.Count > 0 || consumos.Count > 0
+        || ventas.Cantidad > 0 || compras.Cantidad > 0 || cierre.TieneReporte
+        || portal.SuperficieTotalHa > 0 || portal.CantidadLotes > 0);
+    var periodoTexto = portal != null
+        ? (portal.FechaFin.HasValue
+            ? $"{portal.FechaInicio:dd/MM/yyyy} al {portal.FechaFin.Value:dd/MM/yyyy}"
+            : $"{portal.FechaInicio:dd/MM/yyyy}")
+        : string.Empty;
+    var altLogo = string.IsNullOrWhiteSpace(marca.NombreComercial)
+        ? "Logo del asesor"
+        : $"Logo {marca.NombreComercial}";
+}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="application-name" content="RindeCampo" />
+    <meta name="theme-color" content="@(colorPrimarioMarca ?? "#198754")" />
+    <title>Mi portal - RindeCampo</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/5.3.9/bootstrap.min.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/lib/phosphor-icons/2.1.2/style.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/landing.css" asp-append-version="true" />
+</head>
+<body class="bg-light rc-brand" style="@estiloMarca">
+    <div class="container py-4" style="max-width: 1100px;">
+        <header class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4 rc-brand-header">
+            <div class="d-flex align-items-center gap-3">
+                @if (logoValido)
+                {
+                    <img src="@marca.LogoDataUri" alt="@altLogo" style="max-height: 64px; max-width: 180px;" />
+                }
+                <div>
+                    @if (!string.IsNullOrWhiteSpace(marca.NombreComercial))
+                    {
+                        <div class="h4 mb-0">@marca.NombreComercial</div>
+                    }
+                    else if (!tieneMarca)
+                    {
+                        <div class="h4 mb-0 text-success">RindeCampo</div>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(marca.EmailContacto) || !string.IsNullOrWhiteSpace(marca.TelefonoContacto))
+                    {
+                        <div class="text-muted small">
+                            @if (!string.IsNullOrWhiteSpace(marca.EmailContacto))
+                            {
+                                <span>@marca.EmailContacto</span>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(marca.TelefonoContacto))
+                            {
+                                <span class="ms-2">@marca.TelefonoContacto</span>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+                <span class="badge bg-secondary">
+                    <i class="ph ph-eye me-1"></i>Solo lectura
+                </span>
+                <form method="post" action="/Access/Logout" class="m-0">
+                    @Html.AntiForgeryToken()
+                    <button type="submit" class="btn btn-sm btn-outline-secondary">
+                        <i class="ph ph-sign-out me-1"></i>Cerrar sesión
+                    </button>
+                </form>
+            </div>
+        </header>
+
+        <div class="card shadow-sm border-0 mb-4">
+            <div class="card-body p-4">
+                <p class="text-success text-uppercase small fw-bold mb-1">Mi portal</p>
+                <h1 class="h2 mb-3">Consulta de tu campaña</h1>
+                @if (Model.Campanias.Count == 0)
+                {
+                    <div class="alert alert-info mb-0" role="status">
+                        <i class="ph ph-info me-1"></i>
+                        No hay campañas disponibles para tu cuenta. Contactá a tu asesor si necesitás acceso.
+                    </div>
+                }
+                else
+                {
+                    <form method="get" action="/Portal/MiPortal" class="row g-2 align-items-end">
+                        <div class="col-md-6">
+                            <label for="miPortalCampania" class="form-label small text-muted mb-1">Campaña</label>
+                            <select id="miPortalCampania" name="idCampania" class="form-select">
+                                @foreach (var campania in Model.Campanias)
+                                {
+                                    <option value="@campania.Id" selected="@(campania.Id == Model.IdCampaniaSeleccionada)">
+                                        @campania.Nombre (@campania.Estado) - @campania.CantidadLotes lote(s)
+                                    </option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-auto">
+                            <button type="submit" class="btn btn-success">
+                                <i class="ph ph-eye me-1"></i>Ver campaña
+                            </button>
+                        </div>
+                    </form>
+                    <p class="text-muted small mb-0 mt-3">
+                        Información de solo lectura de los campos y lotes de tu cuenta.
+                    </p>
+                }
+            </div>
+        </div>
+
+        @if (portal != null)
+        {
+            <div class="card shadow-sm border-0 mb-4">
+                <div class="card-body p-4">
+                    <h2 class="h4 mb-2">@portal.NombreCampania</h2>
+                    <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+                        <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle">@portal.EstadoCampania</span>
+                        @if (!string.IsNullOrWhiteSpace(portal.NombreCampo))
+                        {
+                            <span class="badge bg-light text-dark border">
+                                <i class="ph ph-map-pin me-1"></i>Campo @portal.NombreCampo
+                            </span>
+                        }
+                        <span class="badge bg-light text-dark border">
+                            <i class="ph ph-calendar me-1"></i>@periodoTexto
+                        </span>
+                    </div>
+                </div>
+            </div>
+
+            @if (!hayDatos)
+            {
+                <div class="alert alert-info" role="status">
+                    <i class="ph ph-info me-1"></i>
+                    Todavía no hay datos disponibles para mostrar en esta campaña.
+                </div>
+            }
+
+            <div class="row g-3 mb-4">
+                <div class="col-6 col-lg-3">
+                    <div class="card h-100 border-0 shadow-sm">
+                        <div class="card-body text-center">
+                            <div class="h4 mb-1 text-success">@portal.SuperficieTotalHa.ToString("N1") ha</div>
+                            <div class="small text-muted">Superficie total</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-6 col-lg-3">
+                    <div class="card h-100 border-0 shadow-sm">
+                        <div class="card-body text-center">
+                            <div class="h4 mb-1 text-success">@portal.ToneladasProducidas.ToString("N1") Tn</div>
+                            <div class="small text-muted">Producción total</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-6 col-lg-3">
+                    <div class="card h-100 border-0 shadow-sm">
+                        <div class="card-body text-center">
+                            <div class="h4 mb-1 text-success">@portal.RendimientoPromedioHa.ToString("N1") Tn/ha</div>
+                            <div class="small text-muted">Rendimiento promedio</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-6 col-lg-3">
+                    <div class="card h-100 border-0 shadow-sm">
+                        <div class="card-body text-center">
+                            <div class="h4 mb-1 text-success">$@portal.CostoTotalARS.ToString("N0")</div>
+                            <div class="small text-muted">US$@portal.CostoTotalUSD.ToString("N2") · Costo total</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card border-0 shadow-sm mb-4">
+                <div class="card-body">
+                    <h3 class="h5 mb-3">Lotes y cultivos</h3>
+                    @if (lotes.Count == 0)
+                    {
+                        <p class="text-muted small mb-0">No hay lotes registrados para esta campaña.</p>
+                    }
+                    else
+                    {
+                        <div class="table-responsive">
+                            <table class="table table-sm align-middle mb-0">
+                                <thead>
+                                    <tr>
+                                        <th>Lote</th>
+                                        <th>Campo</th>
+                                        <th>Cultivo</th>
+                                        <th class="text-end">Superficie (ha)</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var lote in lotes)
+                                    {
+                                        <tr>
+                                            <td>@lote.Nombre</td>
+                                            <td>@(string.IsNullOrWhiteSpace(lote.Campo) ? "-" : lote.Campo)</td>
+                                            <td>@(string.IsNullOrWhiteSpace(lote.Cultivo) ? "Sin cultivo" : lote.Cultivo)</td>
+                                            <td class="text-end">@(lote.SuperficieHa.HasValue ? lote.SuperficieHa.Value.ToString("N1") : "-")</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <div class="card border-0 shadow-sm mb-4">
+                <div class="card-body">
+                    <h3 class="h5 mb-3">Labores</h3>
+                    @if (labores.Count == 0)
+                    {
+                        <p class="text-muted small mb-0">No hay labores registradas para esta campaña.</p>
+                    }
+                    else
+                    {
+                        <div class="table-responsive">
+                            <table class="table table-sm align-middle mb-0">
+                                <thead>
+                                    <tr>
+                                        <th>Fecha</th>
+                                        <th>Tipo</th>
+                                        <th>Lote</th>
+                                        <th class="text-end">Costo ARS</th>
+                                        <th class="text-end">Costo USD</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var labor in labores)
+                                    {
+                                        <tr>
+                                            <td class="text-nowrap">@labor.Fecha.ToString("dd/MM/yyyy")</td>
+                                            <td>@labor.Tipo</td>
+                                            <td>@labor.Lote</td>
+                                            <td class="text-end">@(labor.CostoARS.HasValue ? "$" + labor.CostoARS.Value.ToString("N0") : "-")</td>
+                                            <td class="text-end">@(labor.CostoUSD.HasValue ? "US$" + labor.CostoUSD.Value.ToString("N2") : "-")</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <div class="card border-0 shadow-sm mb-4">
+                <div class="card-body">
+                    <h3 class="h5 mb-3">Costos y gastos</h3>
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <div class="border rounded p-3 h-100">
+                                <div class="small text-muted text-uppercase fw-semibold mb-1">Costo de labores</div>
+                                <div class="fw-bold">$@portal.CostoLaboresARS.ToString("N0")</div>
+                                <div class="small text-muted">US$@portal.CostoLaboresUSD.ToString("N2")</div>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="border rounded p-3 h-100">
+                                <div class="small text-muted text-uppercase fw-semibold mb-1">Gastos totales</div>
+                                @if (portal.GastosDisponibles)
+                                {
+                                    <div class="fw-bold">$@portal.GastosTotalesARS.ToString("N0")</div>
+                                    <div class="small text-muted">US$@portal.GastosTotalesUSD.ToString("N2")</div>
+                                }
+                                else
+                                {
+                                    <div class="small text-muted">No incluidos en la vista por campo.</div>
+                                }
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="border rounded p-3 h-100">
+                                <div class="small text-muted text-uppercase fw-semibold mb-1">Costo total</div>
+                                <div class="fw-bold">$@portal.CostoTotalARS.ToString("N0")</div>
+                                <div class="small text-muted">US$@portal.CostoTotalUSD.ToString("N2")</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    @if (compras.Cantidad > 0)
+                    {
+                        <hr class="my-4" />
+                        <h4 class="h6 mb-2">Compras de insumos</h4>
+                        <p class="mb-1">
+                            <span class="fw-semibold">@compras.Cantidad</span> compra(s) registradas.
+                        </p>
+                        <div class="small text-muted">
+                            Total: $@compras.TotalARS.ToString("N0") · US$@compras.TotalUSD.ToString("N2")
+                        </div>
+                    }
+                </div>
+            </div>
+
+            @if (consumos.Count > 0)
+            {
+                <div class="card border-0 shadow-sm mb-4">
+                    <div class="card-body">
+                        <h3 class="h5 mb-3">Consumo de insumos</h3>
+                        <div class="table-responsive">
+                            <table class="table table-sm align-middle mb-0">
+                                <thead>
+                                    <tr>
+                                        <th>Producto</th>
+                                        <th class="text-end">Cantidad</th>
+                                        <th>Unidad</th>
+                                        <th class="text-end">Costo total</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var consumo in consumos)
+                                    {
+                                        <tr>
+                                            <td>@consumo.Producto</td>
+                                            <td class="text-end">@consumo.Cantidad.ToString("N2")</td>
+                                            <td>@(string.IsNullOrWhiteSpace(consumo.Unidad) ? "-" : consumo.Unidad)</td>
+                                            <td class="text-end">
+                                                @consumo.CostoTotal.ToString("N2")
+                                                @if (!string.IsNullOrWhiteSpace(consumo.Moneda))
+                                                {
+                                                    <span class="text-muted small">@consumo.Moneda</span>
+                                                }
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            }
+
+            @if (ventas.Cantidad > 0 || ventaDetalle.Count > 0)
+            {
+                <div class="card border-0 shadow-sm mb-4">
+                    <div class="card-body">
+                        <h3 class="h5 mb-3">Ventas de granos</h3>
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-3">
+                                <div class="border rounded p-3 h-100">
+                                    <div class="small text-muted text-uppercase fw-semibold mb-1">Ventas</div>
+                                    <div class="fw-bold">@ventas.Cantidad</div>
+                                </div>
+                            </div>
+                            <div class="col-md-3">
+                                <div class="border rounded p-3 h-100">
+                                    <div class="small text-muted text-uppercase fw-semibold mb-1">Toneladas vendidas</div>
+                                    <div class="fw-bold">@ventas.ToneladasVendidas.ToString("N1") Tn</div>
+                                </div>
+                            </div>
+                            <div class="col-md-3">
+                                <div class="border rounded p-3 h-100">
+                                    <div class="small text-muted text-uppercase fw-semibold mb-1">Total ARS</div>
+                                    <div class="fw-bold">$@ventas.TotalARS.ToString("N0")</div>
+                                </div>
+                            </div>
+                            <div class="col-md-3">
+                                <div class="border rounded p-3 h-100">
+                                    <div class="small text-muted text-uppercase fw-semibold mb-1">Total USD</div>
+                                    <div class="fw-bold">US$@ventas.TotalUSD.ToString("N2")</div>
+                                </div>
+                            </div>
+                        </div>
+                        @if (ventaDetalle.Count > 0)
+                        {
+                            <div class="table-responsive">
+                                <table class="table table-sm align-middle mb-0">
+                                    <thead>
+                                        <tr>
+                                            <th>Fecha</th>
+                                            <th>Cultivo</th>
+                                            <th>Lote</th>
+                                            <th class="text-end">Toneladas</th>
+                                            <th class="text-end">Total ARS</th>
+                                            <th class="text-end">Total USD</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var venta in ventaDetalle)
+                                        {
+                                            <tr>
+                                                <td class="text-nowrap">@venta.Fecha.ToString("dd/MM/yyyy")</td>
+                                                <td>@venta.Cultivo</td>
+                                                <td>@(string.IsNullOrWhiteSpace(venta.Lote) ? "-" : venta.Lote)</td>
+                                                <td class="text-end">@venta.CantidadToneladas.ToString("N1")</td>
+                                                <td class="text-end">$@venta.TotalARS.ToString("N0")</td>
+                                                <td class="text-end">US$@venta.TotalUSD.ToString("N2")</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
+
+            @if (cierre.TieneReporte)
+            {
+                <div class="card border-0 shadow-sm mb-4">
+                    <div class="card-body">
+                        <h3 class="h5 mb-1">Cierre de campaña</h3>
+                        @if (cierre.FechaCierre.HasValue)
+                        {
+                            <p class="small text-muted mb-3">Cerrado el @cierre.FechaCierre.Value.ToString("dd/MM/yyyy")</p>
+                        }
+                        <div class="row g-3">
+                            <div class="col-md-4">
+                                <div class="small text-muted mb-1">Costo total ARS</div>
+                                <div class="fw-bold">@(cierre.CostoTotalARS.HasValue ? "$" + cierre.CostoTotalARS.Value.ToString("N0") : "-")</div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="small text-muted mb-1">Costo total USD</div>
+                                <div class="fw-bold">@(cierre.CostoTotalUSD.HasValue ? "US$" + cierre.CostoTotalUSD.Value.ToString("N2") : "-")</div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="small text-muted mb-1">Margen bruto ARS</div>
+                                <div class="fw-bold">@(cierre.MargenBrutoARS.HasValue ? "$" + cierre.MargenBrutoARS.Value.ToString("N0") : "-")</div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="small text-muted mb-1">Margen bruto USD</div>
+                                <div class="fw-bold">@(cierre.MargenBrutoUSD.HasValue ? "US$" + cierre.MargenBrutoUSD.Value.ToString("N2") : "-")</div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="small text-muted mb-1">Ingreso real ARS</div>
+                                <div class="fw-bold">@(cierre.IngresoRealARS.HasValue ? "$" + cierre.IngresoRealARS.Value.ToString("N0") : "-")</div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="small text-muted mb-1">Ingreso real USD</div>
+                                <div class="fw-bold">@(cierre.IngresoRealUSD.HasValue ? "US$" + cierre.IngresoRealUSD.Value.ToString("N2") : "-")</div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="small text-muted mb-1">Margen real ARS</div>
+                                <div class="fw-bold">@(cierre.MargenRealARS.HasValue ? "$" + cierre.MargenRealARS.Value.ToString("N0") : "-")</div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="small text-muted mb-1">Margen real USD</div>
+                                <div class="fw-bold">@(cierre.MargenRealUSD.HasValue ? "US$" + cierre.MargenRealUSD.Value.ToString("N2") : "-")</div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="small text-muted mb-1">Rentabilidad real</div>
+                                <div class="fw-bold">@(cierre.RentabilidadReal.HasValue ? $"{cierre.RentabilidadReal.Value:N1} %" : "No calculada")</div>
+                            </div>
+                        </div>
+                        @if (cierre.PdfDisponible && Model.IdCampaniaSeleccionada.HasValue)
+                        {
+                            <div class="mt-3">
+                                <a class="btn btn-success" href="/Portal/DescargarMiPortal/@Model.IdCampaniaSeleccionada.Value">
+                                    <i class="ph ph-file-pdf me-1"></i>Descargar PDF del cierre
+                                </a>
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
+        }
+
+        <footer class="text-center text-muted small py-3 border-top rc-brand-footer">
+            @if (!string.IsNullOrWhiteSpace(textoPieMarca))
+            {
+                <div class="mb-1 rc-brand-footer-text">@textoPieMarca</div>
+            }
+            @if (tieneMarca)
+            {
+                <span>Información compartida por @(string.IsNullOrWhiteSpace(marca.NombreComercial) ? "el asesor" : marca.NombreComercial) · Generado con RindeCampo</span>
+            }
+            else
+            {
+                <span>Generado con RindeCampo</span>
+            }
+        </footer>
+    </div>
+</body>
+</html>

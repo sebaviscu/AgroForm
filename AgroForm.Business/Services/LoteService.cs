@@ -27,8 +27,14 @@ namespace AgroForm.Business.Services
             _planLicenciaService = planLicenciaService;
         }
 
+        public override IQueryable<Lote> GetQuery()
+            => AlcanceClienteAsesor.FiltrarLotes(base.GetQuery(), _userContext);
+
         public override async Task<OperationResult<Lote>> CreateAsync(Lote entity)
         {
+            if (AlcanceClienteAsesor.EsUsuarioAcotado(_userContext))
+                return AlcanceClienteAsesor.FalloEscritura<Lote>();
+
             if (entity == null)
                 return OperationResult<Lote>.Failure("El lote es inválido.", "VALIDATION_ERROR");
 
@@ -64,6 +70,9 @@ namespace AgroForm.Business.Services
 
         public override async Task<OperationResult<Lote>> UpdateAsync(Lote entity)
         {
+            if (AlcanceClienteAsesor.EsUsuarioAcotado(_userContext))
+                return AlcanceClienteAsesor.FalloEscritura<Lote>();
+
             if (entity == null)
                 return OperationResult<Lote>.Failure("El lote es inválido.", "VALIDATION_ERROR");
 
@@ -91,6 +100,9 @@ namespace AgroForm.Business.Services
 
         public override async Task<OperationResult<List<Lote>>> CreateRangeAsync(List<Lote> entityList)
         {
+            if (AlcanceClienteAsesor.EsUsuarioAcotado(_userContext))
+                return AlcanceClienteAsesor.FalloEscritura<List<Lote>>();
+
             if (entityList == null || entityList.Any(l => l == null))
             {
                 return OperationResult<List<Lote>>.Failure(
@@ -135,6 +147,9 @@ namespace AgroForm.Business.Services
 
         public async Task<OperationResult<List<Lote>>> CreateRangeForCampaniaAsync(List<Lote> entityList, int idCampania)
         {
+            if (AlcanceClienteAsesor.EsUsuarioAcotado(_userContext))
+                return AlcanceClienteAsesor.FalloEscritura<List<Lote>>();
+
             if (entityList == null || entityList.Any(l => l == null))
             {
                 return OperationResult<List<Lote>>.Failure(
@@ -204,6 +219,9 @@ namespace AgroForm.Business.Services
 
         public override async Task<OperationResult<List<Lote>>> UpdateRangeAsync(List<Lote> entityList)
         {
+            if (AlcanceClienteAsesor.EsUsuarioAcotado(_userContext))
+                return AlcanceClienteAsesor.FalloEscritura<List<Lote>>();
+
             if (entityList == null || entityList.Any(l => l == null))
             {
                 return OperationResult<List<Lote>>.Failure(
@@ -234,6 +252,22 @@ namespace AgroForm.Business.Services
 
                 return await base.UpdateRangeAsync(entityList);
             });
+        }
+
+        public override async Task<OperationResult> DeleteAsync(int id)
+        {
+            if (AlcanceClienteAsesor.EsUsuarioAcotado(_userContext))
+                return AlcanceClienteAsesor.FalloEscritura();
+
+            return await base.DeleteAsync(id);
+        }
+
+        public override async Task<OperationResult> DeleteRangeAsync(List<int> ids)
+        {
+            if (AlcanceClienteAsesor.EsUsuarioAcotado(_userContext))
+                return AlcanceClienteAsesor.FalloEscritura();
+
+            return await base.DeleteRangeAsync(ids);
         }
 
         public override Task<OperationResult> ValidateAsync(Lote entity)

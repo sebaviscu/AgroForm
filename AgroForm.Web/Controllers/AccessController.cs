@@ -82,6 +82,7 @@ namespace AgroForm.Web.Controllers
                 UserName = userName,
                 IdLicencia = UtilidadService.GetClaimValue<int?>(claimUser, "Licencia"),
                 IdCampaña = UtilidadService.GetClaimValue<int?>(claimUser, "Campania"),
+                IdClienteAsesor = UtilidadService.GetClaimValue<int?>(claimUser, "ClienteAsesor"),
                 IdUsuario = UtilidadService.GetClaimValue<int>(claimUser, ClaimTypes.NameIdentifier),
                 IdRol = rol,
                 Moneda = UtilidadService.GetClaimValue<Monedas>(claimUser, "Moneda")
@@ -257,6 +258,14 @@ namespace AgroForm.Web.Controllers
                 return View();
             }
 
+            // Un rol fuera del enum no es una sesión válida: no se emite cookie.
+            if (!PermisosRol.EsRolDefinido(user.Rol))
+            {
+                RegistrarIntentoFallido(attemptKey, lockoutKey, normalizedEmail);
+                ViewBag.Error = "Email o contraseña incorrectos.";
+                return View();
+            }
+
             // Cuenta creada por registro público sin confirmar el email: no se
             // crea cookie hasta que consuma el enlace. SuperAdmin no pasa por
             // el flujo de activación.
@@ -332,6 +341,15 @@ namespace AgroForm.Web.Controllers
                 new Claim("IdMonedaReferencia", user.IdMonedaReferencia?.ToString() ?? ""),
                 new Claim(ClaimTypes.Role, ((int)user.Rol).ToString())
             };
+
+            // El alcance por ClienteAsesor sale del servidor y solo se emite para
+            // usuarios de licencia Productor/Lectura con cliente asignado.
+            if (user.Rol != Roles.SuperAdmin
+                && PermisosRol.EsSoloLectura(user.Rol)
+                && user.IdClienteAsesor.HasValue)
+            {
+                claims.Add(new Claim("ClienteAsesor", user.IdClienteAsesor.Value.ToString()));
+            }
 
             await CreateAuthenticationCookie(claims, rememberMe);
 
@@ -461,6 +479,7 @@ namespace AgroForm.Web.Controllers
 
         [HttpPost]
         [Authorize]
+        [AgroForm.Web.Filters.PermiteLecturaAcotada]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Logout()
         {

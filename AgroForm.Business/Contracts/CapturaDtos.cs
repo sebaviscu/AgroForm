@@ -126,6 +126,8 @@ namespace AgroForm.Business.Contracts
         public int Procesados { get; set; }
         public int Duplicados { get; set; }
         public int Omitidos { get; set; }
+        public int Encolados { get; set; }
+        public int Errores { get; set; }
     }
 
     public class ConsumoResumenDto

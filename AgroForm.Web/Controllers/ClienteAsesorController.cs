@@ -1,5 +1,7 @@
 using AgroForm.Business.Contracts;
+using AgroForm.Business.Services;
 using AgroForm.Model;
+using AgroForm.Web.Filters;
 using AgroForm.Web.Utilities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -39,11 +41,12 @@ namespace AgroForm.Web.Controllers
         }
 
         [HttpGet]
+        [PermiteLecturaAcotada]
         public async Task<IActionResult> Listar(bool? activo = null)
         {
             try
             {
-                ValidarAutorizacion(new[] { Roles.Administrador, Roles.Operador });
+                ValidarAutorizacion(PermisosRol.Lectura);
 
                 var result = await _service.ListarAsync(activo);
                 if (!result.Success)
@@ -64,11 +67,12 @@ namespace AgroForm.Web.Controllers
         }
 
         [HttpGet]
+        [PermiteLecturaAcotada]
         public override async Task<IActionResult> GetAll()
         {
             try
             {
-                ValidarAutorizacion(new[] { Roles.Administrador, Roles.Operador });
+                ValidarAutorizacion(PermisosRol.Lectura);
 
                 var result = await _service.ListarAsync(null);
                 if (!result.Success)
@@ -89,11 +93,12 @@ namespace AgroForm.Web.Controllers
         }
 
         [HttpGet("{id}")]
+        [PermiteLecturaAcotada]
         public override async Task<IActionResult> GetById(int id)
         {
             try
             {
-                ValidarAutorizacion(new[] { Roles.Administrador, Roles.Operador });
+                ValidarAutorizacion(PermisosRol.Lectura);
 
                 var result = await _service.ObtenerAsync(id);
                 if (!result.Success)
@@ -117,11 +122,12 @@ namespace AgroForm.Web.Controllers
         }
 
         [HttpGet]
+        [PermiteLecturaAcotada]
         public async Task<IActionResult> ObtenerCampos()
         {
             try
             {
-                ValidarAutorizacion(new[] { Roles.Administrador, Roles.Operador });
+                ValidarAutorizacion(PermisosRol.Lectura);
 
                 var result = await _service.ObtenerCamposDisponiblesAsync();
                 if (!result.Success)

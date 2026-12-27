@@ -51,7 +51,55 @@ namespace AgroForm.Business.Externos.IA
         public string Texto { get; set; } = string.Empty;
         public long TokensEntrada { get; set; }
         public long TokensSalida { get; set; }
+        public decimal SegundosAudio { get; set; }
         public decimal CostoEstimadoUsd { get; set; }
+    }
+
+    /// <summary>
+    /// Uso real devuelto por un proveedor de IA (tokens/costo estimado/segundos
+    /// de audio) para registrar en ConsumoServicio.
+    /// </summary>
+    public sealed class UsoIAServicio
+    {
+        public long TokensEntrada { get; set; }
+        public long TokensSalida { get; set; }
+        public decimal SegundosAudio { get; set; }
+        public decimal CostoEstimadoUsd { get; set; }
+    }
+
+    public sealed class ResultadoExtraccionDocumentoConUso
+    {
+        public ResultadoExtraccionDocumentoDto Resultado { get; set; } = new();
+        public UsoIAServicio Uso { get; set; } = new();
+    }
+
+    public sealed class ResultadoClasificacionConUso
+    {
+        public ClasificacionAsistenteDto Clasificacion { get; set; } = new();
+        public UsoIAServicio Uso { get; set; } = new();
+    }
+
+    /// <summary>
+    /// Extensión opcional del proveedor de documentos para exponer el uso real
+    /// de cada llamada sin modificar el contrato DTO existente.
+    /// </summary>
+    public interface IDocumentoIAProviderConUso
+    {
+        Task<OperationResult<ResultadoExtraccionDocumentoConUso>> ExtraerConUsoAsync(
+            string nombreArchivo,
+            string tipoContenido,
+            byte[] contenido,
+            string? tipoDocumento,
+            CancellationToken cancellationToken = default);
+
+        Task<OperationResult<ResultadoExtraccionDocumentoConUso>> ExtraerDesdeTextoConUsoAsync(
+            string texto,
+            string? tipoDocumento,
+            CancellationToken cancellationToken = default);
+
+        Task<OperationResult<ResultadoClasificacionConUso>> ClasificarIntencionConUsoAsync(
+            string pregunta,
+            CancellationToken cancellationToken = default);
     }
 
     /// <summary>Abstracción de transcripción de audio (proveedor real o fake).</summary>

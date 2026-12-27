@@ -72,12 +72,26 @@
         return texto.length > 0 ? texto : porDefecto;
     }
 
+    var ACCIONES_DESCARGA = {
+        csv: '/ExportContable/Descargar',
+        xlsx: '/ExportContable/DescargarXlsx',
+        pdf: '/ExportContable/DescargarPdf'
+    };
+
+    function accionParaFormato(formato) {
+        var clave = limpiarTexto(formato).toLowerCase();
+        return Object.prototype.hasOwnProperty.call(ACCIONES_DESCARGA, clave)
+            ? ACCIONES_DESCARGA[clave]
+            : ACCIONES_DESCARGA.csv;
+    }
+
     var core = {
         limpiarTexto: limpiarTexto,
         parsearEnteroPositivo: parsearEnteroPositivo,
         validarSeleccion: validarSeleccion,
         filtrarLotes: filtrarLotes,
-        obtenerMensajeError: obtenerMensajeError
+        obtenerMensajeError: obtenerMensajeError,
+        accionParaFormato: accionParaFormato
     };
 
     if (typeof module !== 'undefined' && module.exports) {
@@ -169,6 +183,19 @@
         ocultarAlerta();
         mostrarAlerta('Generando la exportación contable...', 'info');
         var form = document.getElementById('formExportContable');
+        var submitter = evento && evento.submitter ? evento.submitter : null;
+        var formato = 'csv';
+        if (submitter && typeof submitter.getAttribute === 'function') {
+            formato = submitter.getAttribute('data-formato') || 'csv';
+        }
+        if (form && formato) {
+            var accion = accionParaFormato(formato);
+            if (typeof form.setAttribute === 'function') {
+                form.setAttribute('action', accion);
+            } else {
+                form.action = accion;
+            }
+        }
         if (form && typeof form.submit === 'function') {
             form.submit();
         }
@@ -191,7 +218,8 @@
     window.ExportContable = {
         inicializar: inicializar,
         alEnviar: alEnviar,
-        actualizarLotes: actualizarLotes
+        actualizarLotes: actualizarLotes,
+        accionParaFormato: accionParaFormato
     };
 })(typeof window !== 'undefined' ? window : this,
    typeof document !== 'undefined' ? document : null,

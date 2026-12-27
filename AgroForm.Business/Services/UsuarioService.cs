@@ -58,11 +58,24 @@ namespace AgroForm.Business.Services
                     "VALIDATION_ERROR");
             }
 
+            if (!PermisosRol.EsRolDefinido(entity.Rol))
+            {
+                return OperationResult<Usuario>.Failure(
+                    "El rol seleccionado no es válido.",
+                    "VALIDATION_ERROR");
+            }
+
             if (!_userContext.IsSuperAdmin && (entity.Rol == Roles.SuperAdmin || entity.SuperAdmin))
             {
                 return OperationResult<Usuario>.Failure(
                     "No tiene permisos para crear un SuperAdmin.",
                     "FORBIDDEN");
+            }
+
+            var validacionCliente = await ValidarYNormalizarClienteAsesorAsync(entity);
+            if (!validacionCliente.Success)
+            {
+                return OperationResult<Usuario>.Failure(validacionCliente.ErrorMessage, validacionCliente.ErrorCode);
             }
 
             entity.Email = NormalizarEmail(entity.Email);
@@ -108,11 +121,25 @@ namespace AgroForm.Business.Services
                         "VALIDATION_ERROR");
                 }
 
+                if (!PermisosRol.EsRolDefinido(entity.Rol))
+                {
+                    return OperationResult<List<Usuario>>.Failure(
+                        "El rol seleccionado no es válido.",
+                        "VALIDATION_ERROR");
+                }
+
                 if (!_userContext.IsSuperAdmin && (entity.Rol == Roles.SuperAdmin || entity.SuperAdmin))
                 {
                     return OperationResult<List<Usuario>>.Failure(
                         "No tiene permisos para crear un SuperAdmin.",
                         "FORBIDDEN");
+                }
+
+                var validacionCliente = await ValidarYNormalizarClienteAsesorAsync(entity);
+                if (!validacionCliente.Success)
+                {
+                    return OperationResult<List<Usuario>>.Failure(
+                        validacionCliente.ErrorMessage, validacionCliente.ErrorCode);
                 }
 
                 entity.Email = NormalizarEmail(entity.Email);
@@ -146,6 +173,13 @@ namespace AgroForm.Business.Services
 
         public override async Task<OperationResult<Usuario>> UpdateAsync(Usuario entity)
         {
+            if (!PermisosRol.EsRolDefinido(entity.Rol))
+            {
+                return OperationResult<Usuario>.Failure(
+                    "El rol seleccionado no es válido.",
+                    "VALIDATION_ERROR");
+            }
+
             if (!_userContext.IsSuperAdmin && entity.Rol == Roles.SuperAdmin)
             {
                 return OperationResult<Usuario>.Failure(
@@ -161,22 +195,16 @@ namespace AgroForm.Business.Services
                 return OperationResult<Usuario>.Failure("El email ingresado ya existe");
             }
 
-            // La invalidación de sesión sólo aplica a campos mutables que
-            // afectan la autorización/validez de la cookie (rol, activo, email).
-            // IdLicencia y EmailConfirmed son [NonUpdatable] y UpdateAsync no
-            // los copia; sus cambios pasan por flujos dedicados.
-            var cambiaAutorizacion = false;
+            // La invalidación de sesión sólo aplica a campos que afectan la
+            // autorización/validez de la cookie (rol, activo, email y cliente
+            // asignado). IdLicencia y EmailConfirmed son [NonUpdatable] y
+            // UpdateAsync no los copia; sus cambios pasan por flujos dedicados.
+            Usuario? existente = null;
             try
             {
-                var existente = await _repository.Query()
+                existente = await _repository.Query()
                     .AsNoTracking()
                     .FirstOrDefaultAsync(u => u.Id == entity.Id);
-                if (existente != null)
-                {
-                    cambiaAutorizacion = existente.Rol != entity.Rol
-                        || existente.Activo != entity.Activo
-                        || !string.Equals(existente.Email, entity.Email, StringComparison.OrdinalIgnoreCase);
-                }
             }
             catch (Exception ex)
             {
@@ -185,7 +213,56 @@ namespace AgroForm.Business.Services
                 _logger.LogWarning(ex, "No se pudo leer el estado previo del usuario {Id}", entity.Id);
             }
 
+            int? clienteDeseado = null;
+            if (PermisosRol.EsSoloLectura(entity.Rol))
+            {
+                if (entity.IdClienteAsesor.HasValue)
+                {
+                    var validacionCliente = await ValidarClienteAsesorActivoAsync(entity.IdClienteAsesor.Value);
+                    if (!validacionCliente.Success)
+                    {
+                        return OperationResult<Usuario>.Failure(
+                            validacionCliente.ErrorMessage, validacionCliente.ErrorCode);
+                    }
+                    clienteDeseado = entity.IdClienteAsesor.Value;
+                }
+                else
+                {
+                    // Sin cliente en el payload se conserva el existente (o null,
+                    // que opera fail-closed en el alcance). El alta/cambio se hace
+                    // con AsignarClienteAsesorAsync.
+                    clienteDeseado = existente?.IdClienteAsesor;
+                }
+            }
+            else
+            {
+                // Administrador/Operador/Contador/SuperAdmin no se acotan por cliente.
+                entity.IdClienteAsesor = null;
+                clienteDeseado = null;
+            }
+
+            var cambiaAutorizacion = existente != null
+                && (existente.Rol != entity.Rol
+                    || existente.Activo != entity.Activo
+                    || !string.Equals(existente.Email, entity.Email, StringComparison.OrdinalIgnoreCase)
+                    || existente.IdClienteAsesor != clienteDeseado);
+
             var result = await base.UpdateAsync(entity);
+            if (result.Success && result.Data != null && result.Data.IdClienteAsesor != clienteDeseado)
+            {
+                try
+                {
+                    result.Data.IdClienteAsesor = clienteDeseado;
+                    await _unitOfWork.SaveAsync();
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Error al actualizar el cliente asignado del usuario {Id}", entity.Id);
+                    return OperationResult<Usuario>.Failure(
+                        "No se pudo actualizar el usuario.", "DATABASE_ERROR");
+                }
+            }
+
             if (result.Success && cambiaAutorizacion)
                 _sesionInvalidacion?.InvalidarUsuario(entity.Id);
 
@@ -216,6 +293,13 @@ namespace AgroForm.Business.Services
             if (entityList == null)
                 return await base.UpdateRangeAsync(entityList);
 
+            if (entityList.Any(u => u != null && !PermisosRol.EsRolDefinido(u.Rol)))
+            {
+                return OperationResult<List<Usuario>>.Failure(
+                    "El rol seleccionado no es válido.",
+                    "VALIDATION_ERROR");
+            }
+
             // UpdateAsync bloquea la escalada a SuperAdmin para usuarios de
             // licencia; el rango debe aplicar la misma regla antes de copiar
             // propiedades mutables.
@@ -231,7 +315,16 @@ namespace AgroForm.Business.Services
             // de persistir, y rechazar duplicados dentro del rango o contra la base.
             var entidades = entityList.Where(u => u != null).ToList();
             foreach (var entidad in entidades)
+            {
+                var validacionCliente = await ValidarYNormalizarClienteAsesorAsync(entidad);
+                if (!validacionCliente.Success)
+                {
+                    return OperationResult<List<Usuario>>.Failure(
+                        validacionCliente.ErrorMessage, validacionCliente.ErrorCode);
+                }
+
                 entidad.Email = NormalizarEmail(entidad.Email);
+            }
 
             var emailsNoVacios = entidades
                 .Select(u => u.Email)
@@ -296,6 +389,117 @@ namespace AgroForm.Business.Services
 
         public static string NormalizarEmail(string? email)
             => (email ?? string.Empty).Trim().ToLowerInvariant();
+
+        private async Task<OperationResult> ValidarYNormalizarClienteAsesorAsync(Usuario entity)
+        {
+            if (!PermisosRol.EsSoloLectura(entity.Rol))
+            {
+                // Roles no acotados (incluido SuperAdmin): se ignora cualquier
+                // cliente que venga del payload para no quedar acotados.
+                entity.IdClienteAsesor = null;
+                return OperationResult.SuccessResult();
+            }
+
+            if (!entity.IdClienteAsesor.HasValue)
+            {
+                // Se permite null: el alcance de lectura falla cerrado y el
+                // administrador debe asignar un cliente activo desde la UI.
+                return OperationResult.SuccessResult();
+            }
+
+            return await ValidarClienteAsesorActivoAsync(entity.IdClienteAsesor.Value);
+        }
+
+        private async Task<OperationResult> ValidarClienteAsesorActivoAsync(int idClienteAsesor)
+        {
+            if (idClienteAsesor <= 0)
+            {
+                return OperationResult.Failure(
+                    "El cliente asignado no es válido.", "VALIDATION_ERROR");
+            }
+
+            var cliente = await _unitOfWork.Repository<ClienteAsesor>().Query()
+                .AsNoTracking()
+                .FirstOrDefaultAsync(c => c.Id == idClienteAsesor);
+
+            if (cliente == null)
+            {
+                return OperationResult.Failure(
+                    "El cliente asignado no existe o no pertenece a su licencia.", "NOT_FOUND");
+            }
+
+            if (!cliente.Activo)
+            {
+                return OperationResult.Failure(
+                    "El cliente asignado no está activo.", "VALIDATION_ERROR");
+            }
+
+            return OperationResult.SuccessResult();
+        }
+
+        public async Task<OperationResult<Usuario>> AsignarClienteAsesorAsync(
+            int idUsuario,
+            int? idClienteAsesor)
+        {
+            if (idUsuario <= 0)
+            {
+                return OperationResult<Usuario>.Failure(
+                    "El usuario es inválido.", "VALIDATION_ERROR");
+            }
+
+            if (!PermisosRol.PuedeAdministrar(_userContext.User?.IdRol))
+            {
+                return OperationResult<Usuario>.Failure(
+                    AlcanceClienteAsesor.MensajeSinPermisoEscritura, "FORBIDDEN");
+            }
+
+            if (!idClienteAsesor.HasValue)
+            {
+                return OperationResult<Usuario>.Failure(
+                    "Debe seleccionar un cliente activo.", "VALIDATION_ERROR");
+            }
+
+            try
+            {
+                var usuario = await _repository.Query()
+                    .FirstOrDefaultAsync(u => u.Id == idUsuario);
+                if (usuario == null)
+                {
+                    return OperationResult<Usuario>.Failure(
+                        "No se encontró el usuario.", "NOT_FOUND");
+                }
+
+                if (!PermisosRol.EsSoloLectura(usuario.Rol))
+                {
+                    return OperationResult<Usuario>.Failure(
+                        "Solo los usuarios Productor o Lectura pueden tener un cliente asignado.",
+                        "VALIDATION_ERROR");
+                }
+
+                var validacionCliente = await ValidarClienteAsesorActivoAsync(idClienteAsesor.Value);
+                if (!validacionCliente.Success)
+                {
+                    return OperationResult<Usuario>.Failure(
+                        validacionCliente.ErrorMessage, validacionCliente.ErrorCode);
+                }
+
+                if (usuario.IdClienteAsesor == idClienteAsesor.Value)
+                    return OperationResult<Usuario>.SuccessResult(usuario);
+
+                usuario.IdClienteAsesor = idClienteAsesor.Value;
+                await _unitOfWork.SaveAsync();
+                _sesionInvalidacion?.InvalidarUsuario(idUsuario);
+
+                return OperationResult<Usuario>.SuccessResult(usuario);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error al asignar el cliente {IdCliente} al usuario {IdUsuario}",
+                    idClienteAsesor, idUsuario);
+                return OperationResult<Usuario>.Failure(
+                    "No se pudo asignar el cliente al usuario.", "DATABASE_ERROR");
+            }
+        }
 
         public override async Task<OperationResult<List<Usuario>>> GetAllAsync()
         {

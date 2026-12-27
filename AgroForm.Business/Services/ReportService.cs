@@ -30,6 +30,44 @@ namespace AgroForm.Business.Services
             _sateliteService = sateliteService;
         }
 
+        private async Task<OperationResult?> ValidarAlcanceSolicitadoAsync(
+            int? idCampania,
+            int? idCampo,
+            int? idLote)
+        {
+            if (!AlcanceClienteAsesor.EsUsuarioAcotado(_userContext))
+                return null;
+
+            if (!AlcanceClienteAsesor.ObtenerIdCliente(_userContext).HasValue)
+                return AlcanceClienteAsesor.FalloNoEncontrado();
+
+            if (idCampania.HasValue
+                && !await AlcanceClienteAsesor.FiltrarCampanias(
+                        _unitOfWork.Repository<Campania>().Query(), _userContext)
+                    .AnyAsync(c => c.Id == idCampania.Value))
+            {
+                return AlcanceClienteAsesor.FalloNoEncontrado();
+            }
+
+            if (idCampo.HasValue
+                && !await AlcanceClienteAsesor.FiltrarCampos(
+                        _unitOfWork.Repository<Campo>().Query(), _userContext)
+                    .AnyAsync(c => c.Id == idCampo.Value))
+            {
+                return AlcanceClienteAsesor.FalloNoEncontrado();
+            }
+
+            if (idLote.HasValue
+                && !await AlcanceClienteAsesor.FiltrarLotes(
+                        _unitOfWork.Repository<Lote>().Query(), _userContext)
+                    .AnyAsync(l => l.Id == idLote.Value))
+            {
+                return AlcanceClienteAsesor.FalloNoEncontrado();
+            }
+
+            return null;
+        }
+
         public async Task<OperationResult<List<ReporteComparativaCampoDto>>> GetComparativaCamposAsync(
             int? idCampania = null,
             int? idCampo = null,
@@ -38,6 +76,13 @@ namespace AgroForm.Business.Services
         {
             try
             {
+                var validacionAlcance = await ValidarAlcanceSolicitadoAsync(idCampania, idCampo, idLote);
+                if (validacionAlcance != null)
+                {
+                    return OperationResult<List<ReporteComparativaCampoDto>>.Failure(
+                        validacionAlcance.ErrorMessage, validacionAlcance.ErrorCode);
+                }
+
                 var lotesQuery = _unitOfWork.Repository<Lote>().Query()
                     .Include(l => l.Campo)
                     .Include(l => l.Campania)
@@ -62,6 +107,8 @@ namespace AgroForm.Business.Services
                         .ThenInclude(c => c.Acopios)
                     .Where(l => l.IdLicencia == _userContext.IdLicencia)
                     .AsQueryable();
+
+                lotesQuery = AlcanceClienteAsesor.FiltrarLotes(lotesQuery, _userContext);
 
                 if (idCampania.HasValue)
                     lotesQuery = lotesQuery.Where(l => l.IdCampania == idCampania.Value);
@@ -283,10 +330,27 @@ namespace AgroForm.Business.Services
         {
             try
             {
+                if (AlcanceClienteAsesor.EsUsuarioAcotado(_userContext))
+                {
+                    if (!AlcanceClienteAsesor.ObtenerIdCliente(_userContext).HasValue)
+                        return OperationResult<ComparativaCamposDto>.Failure(
+                            AlcanceClienteAsesor.MensajeNoEncontrado, "NOT_FOUND");
+
+                    if (idCampania.HasValue
+                        && !await AlcanceClienteAsesor.FiltrarCampanias(
+                                _unitOfWork.Repository<Campania>().Query(), _userContext)
+                            .AnyAsync(c => c.Id == idCampania.Value))
+                    {
+                        return OperationResult<ComparativaCamposDto>.Failure(
+                            AlcanceClienteAsesor.MensajeNoEncontrado, "NOT_FOUND");
+                    }
+                }
+
                 // Load both campos with all related data
                 async Task<CampoComparativaDto?> LoadCampoComparativa(int idCampo)
                 {
-                    var campo = await _unitOfWork.Repository<Campo>().Query()
+                    var campo = await AlcanceClienteAsesor.FiltrarCampos(
+                            _unitOfWork.Repository<Campo>().Query(), _userContext)
                         .Include(c => c.Lotes)
                             .ThenInclude(l => l.CicloCultivos)
                                 .ThenInclude(cc => cc.Cultivo)
@@ -463,7 +527,14 @@ namespace AgroForm.Business.Services
 
                 CampoComparativaDto? campoSecundario = null;
                 if (idCampoSecundario.HasValue)
+                {
                     campoSecundario = await LoadCampoComparativa(idCampoSecundario.Value);
+                    if (campoSecundario == null && AlcanceClienteAsesor.EsUsuarioAcotado(_userContext))
+                    {
+                        return OperationResult<ComparativaCamposDto>.Failure(
+                            AlcanceClienteAsesor.MensajeNoEncontrado, "NOT_FOUND");
+                    }
+                }
 
                 return OperationResult<ComparativaCamposDto>.SuccessResult(new ComparativaCamposDto
                 {
@@ -489,8 +560,26 @@ namespace AgroForm.Business.Services
         {
             try
             {
+                if (AlcanceClienteAsesor.EsUsuarioAcotado(_userContext))
+                {
+                    if (!AlcanceClienteAsesor.ObtenerIdCliente(_userContext).HasValue)
+                        return OperationResult<ReporteCampoIntegralDto>.Failure(
+                            AlcanceClienteAsesor.MensajeNoEncontrado, "NOT_FOUND");
+
+                    var campaniaSolicitada = idCampania ?? _userContext.IdCampaña;
+                    if (campaniaSolicitada.HasValue
+                        && !await AlcanceClienteAsesor.FiltrarCampanias(
+                                _unitOfWork.Repository<Campania>().Query(), _userContext)
+                            .AnyAsync(c => c.Id == campaniaSolicitada.Value))
+                    {
+                        return OperationResult<ReporteCampoIntegralDto>.Failure(
+                            AlcanceClienteAsesor.MensajeNoEncontrado, "NOT_FOUND");
+                    }
+                }
+
                 // 1. Obtener el Campo con sus lotes
-                var campo = await _unitOfWork.Repository<Campo>().Query()
+                var campo = await AlcanceClienteAsesor.FiltrarCampos(
+                        _unitOfWork.Repository<Campo>().Query(), _userContext)
                     .Include(c => c.Lotes)
                         .ThenInclude(l => l.Campania)
                     .Include(c => c.Lotes)
@@ -540,8 +629,9 @@ namespace AgroForm.Business.Services
                 Campania? campaniaSeleccionada = null;
                 if (idCampaniaEfectiva.HasValue)
                 {
-                    campaniaSeleccionada = await _unitOfWork.Repository<Campania>()
-                        .GetByIdAsync(idCampaniaEfectiva.Value);
+                    campaniaSeleccionada = await AlcanceClienteAsesor.FiltrarCampanias(
+                            _unitOfWork.Repository<Campania>().Query(), _userContext)
+                        .FirstOrDefaultAsync(c => c.Id == idCampaniaEfectiva.Value);
                 }
 
                 // Obtener todos los lotes del campo
@@ -552,10 +642,14 @@ namespace AgroForm.Business.Services
                     .OrderByDescending(r => r.Fecha)
                     .ToList() ?? new List<RegistroClima>();
 
-                // Obtener gastos del campo (de todas las campañas)
-                var gastos = await _unitOfWork.Repository<Gasto>().Query()
-                    .Where(g => g.IdLicencia == _userContext.IdLicencia)
-                    .ToListAsync();
+                // Obtener gastos del campo (de todas las campañas). Son de campaña
+                // (sin campo/lote): un usuario acotado a un cliente no los recibe
+                // para no exponer gastos de otros clientes.
+                var gastos = AlcanceClienteAsesor.EsUsuarioAcotado(_userContext)
+                    ? new List<Gasto>()
+                    : await _unitOfWork.Repository<Gasto>().Query()
+                        .Where(g => g.IdLicencia == _userContext.IdLicencia)
+                        .ToListAsync();
 
                 // Construir el reporte
                 var reporte = new ReporteCampoIntegralDto();
@@ -2009,6 +2103,13 @@ namespace AgroForm.Business.Services
                 pagina = Math.Max(1, pagina);
                 tamanoPagina = Math.Clamp(tamanoPagina, 1, 200);
 
+                var validacionAlcance = await ValidarAlcanceSolicitadoAsync(idCampania, idCampo, idLote);
+                if (validacionAlcance != null)
+                {
+                    return OperationResult<RendimientoCosechaReporteDto>.Failure(
+                        validacionAlcance.ErrorMessage, validacionAlcance.ErrorCode);
+                }
+
                 // 1. Query base de Cosecha con includes
                 var query = _unitOfWork.Repository<Cosecha>().Query()
                     .Include(c => c.Lote)
@@ -2020,6 +2121,14 @@ namespace AgroForm.Business.Services
                     .Include(c => c.Moneda)
                     .Where(c => c.IdLicencia == _userContext.IdLicencia)
                     .AsQueryable();
+
+                if (AlcanceClienteAsesor.EsUsuarioAcotado(_userContext))
+                {
+                    var idCliente = AlcanceClienteAsesor.ObtenerIdCliente(_userContext);
+                    query = idCliente.HasValue
+                        ? query.Where(c => c.Lote != null && c.Lote.Campo.IdClienteAsesor == idCliente.Value)
+                        : query.Where(_ => false);
+                }
 
                 // 2. Aplicar filtros
                 if (idCampania.HasValue)
@@ -2524,6 +2633,13 @@ namespace AgroForm.Business.Services
                 pagina = Math.Max(1, pagina);
                 tamanoPagina = Math.Clamp(tamanoPagina, 1, 200);
 
+                var validacionAlcance = await ValidarAlcanceSolicitadoAsync(idCampania, idCampo, idLote);
+                if (validacionAlcance != null)
+                {
+                    return OperationResult<AplicacionReporteDto>.Failure(
+                        validacionAlcance.ErrorMessage, validacionAlcance.ErrorCode);
+                }
+
                 var idLicencia = _userContext.IdLicencia;
 
                 // ============================================================
@@ -2558,6 +2674,21 @@ namespace AgroForm.Business.Services
                     .Include(f => f.Moneda)
                     .Where(f => f.IdLicencia == idLicencia)
                     .AsQueryable();
+
+                if (AlcanceClienteAsesor.EsUsuarioAcotado(_userContext))
+                {
+                    var idCliente = AlcanceClienteAsesor.ObtenerIdCliente(_userContext);
+                    if (idCliente.HasValue)
+                    {
+                        pulvQuery = pulvQuery.Where(p => p.Lote != null && p.Lote.Campo.IdClienteAsesor == idCliente.Value);
+                        fertQuery = fertQuery.Where(f => f.Lote != null && f.Lote.Campo.IdClienteAsesor == idCliente.Value);
+                    }
+                    else
+                    {
+                        pulvQuery = pulvQuery.Where(_ => false);
+                        fertQuery = fertQuery.Where(_ => false);
+                    }
+                }
 
                 // ============================================================
                 // 3. Aplicar filtros comunes

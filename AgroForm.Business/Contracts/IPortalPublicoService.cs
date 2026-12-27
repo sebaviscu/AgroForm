@@ -21,5 +21,10 @@ namespace AgroForm.Business.Contracts
         Task<OperationResult<PortalPublicoDto>> ObtenerPublicoAsync(string? token);
 
         Task<OperationResult<byte[]>> ObtenerPdfAsync(string? token);
+
+        /// <summary>Portal autenticado de solo lectura del usuario Productor/Lectura acotado a su cliente.</summary>
+        Task<OperationResult<List<PortalProductorCampaniaDto>>> ListarCampaniasProductorAsync();
+        Task<OperationResult<PortalPublicoDto>> ObtenerMiPortalAsync(int idCampania, int? idCampo = null);
+        Task<OperationResult<byte[]>> ObtenerPdfMiPortalAsync(int idCampania);
     }
 }

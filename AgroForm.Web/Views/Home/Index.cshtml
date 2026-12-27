@@ -1,13 +1,31 @@
+@using AgroForm.Business.Services
+@using AgroForm.Model
 @using AgroForm.Web.Models.IndexVM
+@using static AgroForm.Model.EnumClass
 @model HomeIndexVM
 
 @{
     ViewData["Title"] = "Inicio";
+    var rolActual = UtilidadService.GetRol(User);
+    var esSoloLectura = PermisosRol.EsSoloLectura(rolActual);
 }
 
 <link rel="stylesheet" href="~/css/onboarding.css" asp-append-version="true" />
 
 <div class="container-fluid">
+    @if (esSoloLectura)
+    {
+        <div class="alert alert-info d-flex flex-wrap align-items-center justify-content-between gap-2" role="status">
+            <span>
+                <i class="ph ph-eye me-1"></i>
+                Tu cuenta es de solo lectura. Consultá los campos, campañas y cierres de tu cliente en tu portal.
+            </span>
+            <a href="/Portal/MiPortal" class="btn btn-success btn-sm">
+                <i class="ph ph-arrow-right me-1"></i>Ir a mi portal
+            </a>
+        </div>
+    }
+
     @await Html.PartialAsync("_AvisoSuscripcion", Model.AvisosSuscripcion)
 
     @if (Model.Onboarding != null)

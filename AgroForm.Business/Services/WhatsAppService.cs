@@ -39,6 +39,10 @@ namespace AgroForm.Business.Services
         private readonly IConsumoServicioService _consumoServicio;
         private readonly IMemoryCache? _memoryCache;
         private readonly string _publicBaseUrl;
+        private readonly int _webhookMaxIntentos;
+        private readonly int _webhookProcesandoTimeoutSegundos;
+        private readonly int _webhookBackoffSegundos;
+        private static readonly SemaphoreSlim _colaWebhookGate = new(1, 1);
 
         public WhatsAppService(
             IUnitOfWork unitOfWork,
@@ -63,7 +67,16 @@ namespace AgroForm.Business.Services
             _consumoServicio = consumoServicio;
             _memoryCache = memoryCache;
             _publicBaseUrl = configuration?["App:PublicBaseUrl"]?.Trim() ?? string.Empty;
+            _webhookMaxIntentos = LeerEnteroAcotado(configuration?["WhatsApp:WebhookMaxIntentos"], 5, 1, 20);
+            _webhookProcesandoTimeoutSegundos = LeerEnteroAcotado(
+                configuration?["WhatsApp:WebhookProcesandoTimeoutSegundos"], 120, 10, 3600);
+            _webhookBackoffSegundos = LeerEnteroAcotado(configuration?["WhatsApp:WebhookBackoffSegundos"], 30, 1, 3600);
         }
+
+        private static int LeerEnteroAcotado(string? valor, int porDefecto, int minimo, int maximo)
+            => int.TryParse(valor, out var numero)
+                ? Math.Clamp(numero, minimo, maximo)
+                : porDefecto;
 
         public static string? NormalizarTelefono(string? valor)
         {
@@ -451,6 +464,418 @@ namespace AgroForm.Business.Services
             }
 
             return OperationResult<ResultadoWebhookDto>.SuccessResult(resultado);
+        }
+
+        /// <summary>
+        /// Valida el payload y encola cada mensaje en la tabla persistente
+        /// MensajesWebhookWhatsApp para responder rápido al proveedor. La cola
+        /// es global y sólo se accede dentro de un system scope acotado.
+        /// </summary>
+        public async Task<OperationResult<ResultadoWebhookDto>> EncolarWebhookAsync(
+            string payloadJson,
+            CancellationToken cancellationToken = default)
+        {
+            if (string.IsNullOrWhiteSpace(payloadJson))
+                return OperationResult<ResultadoWebhookDto>.Failure(
+                    "El payload del webhook est\u00e1 vac\u00edo.", "INVALID_PAYLOAD");
+
+            List<MensajeEntrante> mensajes;
+            try
+            {
+                mensajes = ExtraerMensajes(payloadJson);
+            }
+            catch (JsonException)
+            {
+                return OperationResult<ResultadoWebhookDto>.Failure(
+                    "El payload del webhook no es JSON v\u00e1lido.", "INVALID_PAYLOAD");
+            }
+            catch (InvalidOperationException)
+            {
+                return OperationResult<ResultadoWebhookDto>.Failure(
+                    "El payload del webhook tiene una estructura inv\u00e1lida.", "INVALID_PAYLOAD");
+            }
+
+            var resultado = new ResultadoWebhookDto { MensajesRecibidos = mensajes.Count };
+            var ahora = TimeHelper.GetArgentinaTime();
+            var limiteStale = ahora.AddSeconds(-_webhookProcesandoTimeoutSegundos);
+
+            try
+            {
+                using var _ = _tenantAccessor.BeginSystemScope("encolar mensajes webhook WhatsApp");
+                var repo = _unitOfWork.Repository<MensajeWebhookWhatsApp>();
+
+                foreach (var mensaje in mensajes)
+                {
+                    try
+                    {
+                        var existente = await repo.Query()
+                            .FirstOrDefaultAsync(m => m.ProveedorMessageId == mensaje.Id, cancellationToken);
+
+                        if (existente == null)
+                        {
+                            await repo.AddAsync(new MensajeWebhookWhatsApp
+                            {
+                                ProveedorMessageId = mensaje.Id,
+                                Telefono = mensaje.From,
+                                TipoMensaje = mensaje.Tipo,
+                                Texto = CapturaTextoHelper.Truncar(mensaje.Texto, 4000),
+                                MediaId = mensaje.MediaId,
+                                MimeType = mensaje.MimeType,
+                                Estado = EstadoMensajeWebhookWhatsApp.Pendiente,
+                                Intentos = 0,
+                                ProximoIntento = ahora
+                            });
+                            await _unitOfWork.SaveAsync();
+                            resultado.Encolados++;
+                            continue;
+                        }
+
+                        var esReintentoValido = existente.Estado == EstadoMensajeWebhookWhatsApp.Error
+                            && existente.Intentos < _webhookMaxIntentos;
+                        var esProcesandoVencido = existente.Estado == EstadoMensajeWebhookWhatsApp.Procesando
+                            && (!existente.FechaInicioProcesamiento.HasValue
+                                || existente.FechaInicioProcesamiento.Value <= limiteStale);
+
+                        if (esReintentoValido || esProcesandoVencido)
+                        {
+                            existente.Estado = EstadoMensajeWebhookWhatsApp.Pendiente;
+                            existente.ProximoIntento = ahora;
+                            existente.FechaInicioProcesamiento = null;
+                            existente.FechaFinProcesamiento = null;
+                            existente.Error = null;
+                            await _unitOfWork.SaveAsync();
+                            resultado.Encolados++;
+                        }
+                        else
+                        {
+                            resultado.Duplicados++;
+                        }
+                    }
+                    catch (DbUpdateException ex) when (EsColisionColaWebhook(ex))
+                    {
+                        _unitOfWork.Context.ChangeTracker.Clear();
+                        resultado.Duplicados++;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "No se pudieron encolar los mensajes del webhook de WhatsApp.");
+                return OperationResult<ResultadoWebhookDto>.Failure(
+                    "No se pudieron encolar los mensajes del webhook.", "DATABASE_ERROR");
+            }
+
+            return OperationResult<ResultadoWebhookDto>.SuccessResult(resultado);
+        }
+
+        /// <summary>
+        /// Procesa la cola persistente del webhook. Toma cada fila con una
+        /// actualización condicional (UPDLOCK/ExecuteUpdate en SQL) para que dos
+        /// instancias no procesen el mismo mensaje. Los errores transitorios se
+        /// reintentan con backoff; al agotar intentos quedan en Error con mensaje.
+        /// </summary>
+        public async Task<OperationResult<ResultadoWebhookDto>> ProcesarPendientesAsync(
+            int maxMensajes = 20,
+            CancellationToken cancellationToken = default)
+        {
+            maxMensajes = Math.Clamp(maxMensajes, 1, 100);
+            var resultado = new ResultadoWebhookDto();
+
+            await _colaWebhookGate.WaitAsync(cancellationToken);
+            try
+            {
+                using var _ = _tenantAccessor.BeginSystemScope("procesar cola webhook WhatsApp");
+                var ahora = TimeHelper.GetArgentinaTime();
+                var limiteStale = ahora.AddSeconds(-_webhookProcesandoTimeoutSegundos);
+                var repo = _unitOfWork.Repository<MensajeWebhookWhatsApp>();
+
+                var vencidos = await repo.Query()
+                    .Where(m => m.Estado == EstadoMensajeWebhookWhatsApp.Procesando
+                        && (!m.FechaInicioProcesamiento.HasValue
+                            || m.FechaInicioProcesamiento.Value <= limiteStale))
+                    .ToListAsync(cancellationToken);
+                if (vencidos.Count > 0)
+                {
+                    foreach (var vencido in vencidos)
+                    {
+                        vencido.Estado = EstadoMensajeWebhookWhatsApp.Pendiente;
+                        vencido.ProximoIntento = ahora;
+                        vencido.FechaInicioProcesamiento = null;
+                        vencido.Error = "Procesamiento interrumpido; se reintenta.";
+                    }
+                    await _unitOfWork.SaveAsync();
+                    _unitOfWork.Context.ChangeTracker.Clear();
+                }
+
+                var candidatos = await repo.Query()
+                    .AsNoTracking()
+                    .Where(m => m.Estado == EstadoMensajeWebhookWhatsApp.Pendiente
+                        && (m.ProximoIntento == null || m.ProximoIntento <= ahora))
+                    .OrderBy(m => m.Id)
+                    .Take(maxMensajes)
+                    .ToListAsync(cancellationToken);
+
+                resultado.MensajesRecibidos = candidatos.Count;
+
+                foreach (var fila in candidatos)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var intentos = fila.Intentos + 1;
+
+                    if (fila.Intentos >= _webhookMaxIntentos)
+                    {
+                        await ActualizarColaAsync(
+                            fila.Id,
+                            EstadoMensajeWebhookWhatsApp.Error,
+                            fila.Intentos,
+                            ahora,
+                            null,
+                            "Se alcanz\u00f3 el m\u00e1ximo de intentos.",
+                            null,
+                            CancellationToken.None);
+                        resultado.Errores++;
+                        resultado.Omitidos++;
+                        continue;
+                    }
+
+                    if (!await TomarParaProcesarAsync(fila.Id, ahora, cancellationToken))
+                    {
+                        resultado.Duplicados++;
+                        continue;
+                    }
+
+                    var mensaje = new MensajeEntrante(
+                        fila.ProveedorMessageId,
+                        fila.Telefono,
+                        fila.TipoMensaje,
+                        fila.Texto,
+                        fila.MediaId,
+                        fila.MimeType);
+
+                    try
+                    {
+                        var procesamiento = await ProcesarMensajeAsync(mensaje, CancellationToken.None);
+                        var captura = await _unitOfWork.Repository<CapturaEntrante>().Query()
+                            .AsNoTracking()
+                            .FirstOrDefaultAsync(
+                                c => c.ProveedorMessageId == fila.ProveedorMessageId,
+                                CancellationToken.None);
+
+                        if (captura != null && captura.Estado == EstadoCaptura.Error)
+                        {
+                            var error = string.IsNullOrWhiteSpace(captura.Error)
+                                ? "No se pudo procesar el mensaje."
+                                : captura.Error;
+                            await ActualizarColaAsync(
+                                fila.Id,
+                                EstadoMensajeWebhookWhatsApp.Error,
+                                intentos,
+                                ahora,
+                                null,
+                                error,
+                                captura.Id,
+                                CancellationToken.None);
+                            resultado.Errores++;
+                            switch (procesamiento)
+                            {
+                                case ResultadoMensaje.Procesado:
+                                    resultado.Procesados++;
+                                    break;
+                                case ResultadoMensaje.Duplicado:
+                                    resultado.Duplicados++;
+                                    break;
+                                default:
+                                    resultado.Omitidos++;
+                                    break;
+                            }
+                            continue;
+                        }
+
+                        await ActualizarColaAsync(
+                            fila.Id,
+                            EstadoMensajeWebhookWhatsApp.Procesado,
+                            intentos,
+                            ahora,
+                            null,
+                            null,
+                            captura?.Id,
+                            CancellationToken.None);
+
+                        switch (procesamiento)
+                        {
+                            case ResultadoMensaje.Procesado:
+                                resultado.Procesados++;
+                                break;
+                            case ResultadoMensaje.Duplicado:
+                                resultado.Duplicados++;
+                                break;
+                            default:
+                                resultado.Omitidos++;
+                                break;
+                        }
+                    }
+                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                    {
+                        await ActualizarColaAsync(
+                            fila.Id,
+                            EstadoMensajeWebhookWhatsApp.Pendiente,
+                            intentos,
+                            null,
+                            ahora,
+                            "Procesamiento cancelado; se reintenta.",
+                            null,
+                            CancellationToken.None);
+                        throw;
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogError(ex, "Error al procesar un mensaje encolado del webhook de WhatsApp.");
+                        var error = "No se pudo procesar el mensaje.";
+                        if (intentos >= _webhookMaxIntentos)
+                        {
+                            await ActualizarColaAsync(
+                                fila.Id,
+                                EstadoMensajeWebhookWhatsApp.Error,
+                                intentos,
+                                ahora,
+                                null,
+                                error,
+                                null,
+                                CancellationToken.None);
+                            resultado.Errores++;
+                            resultado.Omitidos++;
+                        }
+                        else
+                        {
+                            var proximo = ahora.AddSeconds(CalcularBackoff(intentos));
+                            await ActualizarColaAsync(
+                                fila.Id,
+                                EstadoMensajeWebhookWhatsApp.Pendiente,
+                                intentos,
+                                null,
+                                proximo,
+                                error,
+                                null,
+                                CancellationToken.None);
+                            resultado.Errores++;
+                        }
+                    }
+                }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error al procesar la cola del webhook de WhatsApp.");
+                return OperationResult<ResultadoWebhookDto>.Failure(
+                    "No se pudo procesar la cola del webhook.", "DATABASE_ERROR");
+            }
+            finally
+            {
+                _colaWebhookGate.Release();
+            }
+
+            return OperationResult<ResultadoWebhookDto>.SuccessResult(resultado);
+        }
+
+        private async Task<bool> TomarParaProcesarAsync(int id, DateTime ahora, CancellationToken cancellationToken)
+        {
+            var ctx = _unitOfWork.Context;
+            if (ctx.Database.IsRelational())
+            {
+                var actualizadas = await ctx.Set<MensajeWebhookWhatsApp>()
+                    .Where(m => m.Id == id
+                        && m.Estado == EstadoMensajeWebhookWhatsApp.Pendiente
+                        && m.Intentos < _webhookMaxIntentos
+                        && (m.ProximoIntento == null || m.ProximoIntento <= ahora))
+                    .ExecuteUpdateAsync(setters => setters
+                        .SetProperty(m => m.Estado, EstadoMensajeWebhookWhatsApp.Procesando)
+                        .SetProperty(m => m.Intentos, m => m.Intentos + 1)
+                        .SetProperty(m => m.FechaInicioProcesamiento, ahora)
+                        .SetProperty(m => m.ProximoIntento, (DateTime?)null)
+                        .SetProperty(m => m.Error, (string?)null), cancellationToken);
+                _unitOfWork.Context.ChangeTracker.Clear();
+                return actualizadas == 1;
+            }
+
+            var entidad = await ctx.Set<MensajeWebhookWhatsApp>()
+                .FirstOrDefaultAsync(m => m.Id == id
+                    && m.Estado == EstadoMensajeWebhookWhatsApp.Pendiente
+                    && m.Intentos < _webhookMaxIntentos
+                    && (m.ProximoIntento == null || m.ProximoIntento <= ahora), cancellationToken);
+            if (entidad == null)
+                return false;
+
+            entidad.Estado = EstadoMensajeWebhookWhatsApp.Procesando;
+            entidad.Intentos += 1;
+            entidad.FechaInicioProcesamiento = ahora;
+            entidad.ProximoIntento = null;
+            entidad.Error = null;
+            await ctx.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+
+        private async Task ActualizarColaAsync(
+            int id,
+            EstadoMensajeWebhookWhatsApp estado,
+            int intentos,
+            DateTime? fechaFin,
+            DateTime? proximo,
+            string? error,
+            int? idCaptura,
+            CancellationToken cancellationToken)
+        {
+            var errorSeguro = string.IsNullOrWhiteSpace(error)
+                ? null
+                : CapturaTextoHelper.Truncar(error, 1000);
+            var ctx = _unitOfWork.Context;
+
+            if (ctx.Database.IsRelational())
+            {
+                await ctx.Set<MensajeWebhookWhatsApp>()
+                    .Where(m => m.Id == id)
+                    .ExecuteUpdateAsync(setters => setters
+                        .SetProperty(m => m.Estado, estado)
+                        .SetProperty(m => m.Intentos, intentos)
+                        .SetProperty(m => m.FechaFinProcesamiento, fechaFin)
+                        .SetProperty(m => m.ProximoIntento, proximo)
+                        .SetProperty(m => m.Error, errorSeguro)
+                        .SetProperty(m => m.IdCapturaEntrante, idCaptura)
+                        .SetProperty(m => m.FechaInicioProcesamiento, (DateTime?)null), cancellationToken);
+                return;
+            }
+
+            var entidad = await ctx.Set<MensajeWebhookWhatsApp>()
+                .FirstOrDefaultAsync(m => m.Id == id, cancellationToken);
+            if (entidad == null)
+                return;
+
+            entidad.Estado = estado;
+            entidad.Intentos = intentos;
+            entidad.FechaFinProcesamiento = fechaFin;
+            entidad.ProximoIntento = proximo;
+            entidad.Error = errorSeguro;
+            entidad.IdCapturaEntrante = idCaptura;
+            if (estado != EstadoMensajeWebhookWhatsApp.Procesando)
+                entidad.FechaInicioProcesamiento = null;
+            await ctx.SaveChangesAsync(cancellationToken);
+        }
+
+        private int CalcularBackoff(int intentos)
+        {
+            var exponente = Math.Clamp(intentos - 1, 0, 5);
+            var segundos = _webhookBackoffSegundos * Math.Pow(2, exponente);
+            return (int)Math.Min(segundos, 3600);
+        }
+
+        private static bool EsColisionColaWebhook(DbUpdateException ex)
+        {
+            var mensaje = ex.InnerException?.Message ?? ex.Message;
+            return mensaje.Contains("UX_MensajesWebhookWhatsApp", StringComparison.OrdinalIgnoreCase)
+                || mensaje.Contains("duplicate key", StringComparison.OrdinalIgnoreCase)
+                || mensaje.Contains("UNIQUE constraint", StringComparison.OrdinalIgnoreCase);
         }
 
         private enum ResultadoMensaje

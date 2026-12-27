@@ -217,6 +217,7 @@ namespace AgroForm.Web.Controllers
                 UserName = userName,
                 IdLicencia = UtilidadService.GetClaimValue<int?>(claimUser, "Licencia"),
                 IdCampaña = UtilidadService.GetClaimValue<int?>(claimUser, "Campania"),
+                IdClienteAsesor = UtilidadService.GetClaimValue<int?>(claimUser, "ClienteAsesor"),
                 IdUsuario = UtilidadService.GetClaimValue<int>(claimUser, ClaimTypes.NameIdentifier),
                 IdRol = rol,
                 Moneda = UtilidadService.GetClaimValue<Monedas>(claimUser, "Moneda")

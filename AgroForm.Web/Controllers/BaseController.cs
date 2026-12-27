@@ -78,6 +78,8 @@ namespace AgroForm.Web.Controllers
         [HttpGet]
         public virtual async Task<IActionResult> GetAllDataTable()
         {
+            ValidarAutorizacion(PermisosRol.Lectura);
+
             var result = await _service.GetAllAsync();
             if (!result.Success)
                 return BadRequest(result.ErrorMessage);
@@ -94,6 +96,8 @@ namespace AgroForm.Web.Controllers
         [HttpGet]
         public virtual async Task<IActionResult> GetAll()
         {
+            ValidarAutorizacion(PermisosRol.Lectura);
+
             var result = await _service.GetAllAsync();
             if (!result.Success)
             {
@@ -111,6 +115,8 @@ namespace AgroForm.Web.Controllers
         [HttpGet]
         public virtual async Task<IActionResult> GetAllWithDetailsAsync()
         {
+            ValidarAutorizacion(PermisosRol.Lectura);
+
             var result = await _service.GetAllWithDetailsAsync();
             if (!result.Success)
             {
@@ -129,7 +135,7 @@ namespace AgroForm.Web.Controllers
         [HttpGet("{id}")]
         public virtual async Task<IActionResult> GetById(int id)
         {
-            ValidarAutorizacion();
+            ValidarAutorizacion(PermisosRol.Lectura);
             
             var result = await _service.GetByIdAsync(id);
             if (!result.Success)
@@ -152,7 +158,7 @@ namespace AgroForm.Web.Controllers
             // Las escrituras genéricas son administrativas. Las acciones
             // específicas que necesiten otro rol deben sobrescribir y validar
             // antes de llamar a base. Así un controller nuevo falla cerrado.
-            ValidarAutorizacion(new[] { Roles.Administrador });
+            ValidarAutorizacion(PermisosRol.Administracion);
 
             var entity = MapEntradaSegura(dto, esAlta: true);
             var result = await _service.CreateAsync(entity);
@@ -174,7 +180,7 @@ namespace AgroForm.Web.Controllers
         [ValidateAntiForgeryToken]
         public virtual async Task<IActionResult> Update([FromBody] TDto dto)
         {
-            ValidarAutorizacion(new[] { Roles.Administrador });
+            ValidarAutorizacion(PermisosRol.Administracion);
 
             var entity = MapEntradaSegura(dto, esAlta: false);
             var result = await _service.UpdateAsync(entity);
@@ -196,7 +202,7 @@ namespace AgroForm.Web.Controllers
         [ValidateAntiForgeryToken]
         public virtual async Task<IActionResult> Delete(int id)
         {
-            ValidarAutorizacion(new[] { Roles.Administrador });
+            ValidarAutorizacion(PermisosRol.Administracion);
 
             var result = await _service.DeleteAsync(id);
 
@@ -240,6 +246,10 @@ namespace AgroForm.Web.Controllers
             if (!HttpContext.User.Identity.IsAuthenticated)
                 throw new UnauthorizedAccessException("El usuario no esta autenticado");
 
+            // Sin lista explícita el endpoint es de lectura: cualquier rol
+            // definido alcanza, pero un claim ausente o inválido falla cerrado.
+            rolesPermitidos ??= PermisosRol.Lectura;
+
             var claimUser = HttpContext.User;
 
             var userName = UtilidadService.GetClaimValue<string>(claimUser, ClaimTypes.Name) ?? string.Empty;
@@ -254,6 +264,7 @@ namespace AgroForm.Web.Controllers
                 UserName = userName,
                 IdLicencia = UtilidadService.GetClaimValue<int?>(claimUser, "Licencia"),
                 IdCampaña = UtilidadService.GetClaimValue<int?>(claimUser, "Campania"),
+                IdClienteAsesor = UtilidadService.GetClaimValue<int?>(claimUser, "ClienteAsesor"),
                 IdUsuario = UtilidadService.GetClaimValue<int>(claimUser, ClaimTypes.NameIdentifier),
                 IdRol = rol,
                 Moneda = UtilidadService.GetClaimValue<Monedas>(claimUser, "Moneda")

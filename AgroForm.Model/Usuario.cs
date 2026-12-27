@@ -30,5 +30,11 @@ namespace AgroForm.Model
         public byte[] PasswordSalt { get; set; } = Array.Empty<byte>();
         
         public int? IdMonedaReferencia { get; set; }
+
+        // Cliente de la cartera del asesor al que se acota un usuario
+        // Productor/Lectura. La asignación la valida UsuarioService contra la
+        // licencia activa; no debe copiarse desde un DTO genérico.
+        [NonUpdatable]
+        public int? IdClienteAsesor { get; set; }
     }
 }

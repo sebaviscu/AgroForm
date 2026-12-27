@@ -47,6 +47,7 @@ namespace AgroForm.Business.Contracts
         public DateTime? FechaFin { get; set; }
         public string EstadoCampania { get; set; } = string.Empty;
         public DateTime FechaExpiracion { get; set; }
+        public bool EsPortalAutenticado { get; set; }
         public MarcaAsesorPublicaDto Marca { get; set; } = new();
 
         public decimal SuperficieTotalHa { get; set; }
@@ -68,6 +69,17 @@ namespace AgroForm.Business.Contracts
         public PortalVentasResumenDto Ventas { get; set; } = new();
         public List<PortalConsumoDto> Consumos { get; set; } = new();
         public PortalCierreDto Cierre { get; set; } = new();
+    }
+
+    public class PortalProductorCampaniaDto
+    {
+        public int Id { get; set; }
+        public string Nombre { get; set; } = string.Empty;
+        public string Estado { get; set; } = string.Empty;
+        public DateTime FechaInicio { get; set; }
+        public DateTime? FechaFin { get; set; }
+        public int CantidadCampos { get; set; }
+        public int CantidadLotes { get; set; }
     }
 
     public class PortalLoteDto

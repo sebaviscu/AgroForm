@@ -1,7 +1,54 @@
+var clientesAsesorDisponibles = [];
+
+function esRolAcotadoCliente(rol) {
+    return rol === 3 || rol === 4; // Productor, Lectura
+}
+
+function actualizarVisibilidadClienteAsesor() {
+    var rol = parseInt($('#rolUsuario').val());
+    var mostrar = esRolAcotadoCliente(rol);
+    $('#clienteAsesorGroup').toggleClass('d-none', !mostrar);
+    $('#clienteAsesorUsuario').prop('required', mostrar);
+}
+
+function cargarClientesAsesor() {
+    if (!puedeEscribirUsuario()) {
+        return;
+    }
+    $.ajax({
+        url: '/ClienteAsesor/Listar?activo=true',
+        type: 'GET',
+        success: function (response) {
+            if (!response.success) {
+                return;
+            }
+            clientesAsesorDisponibles = response.listObject || [];
+            var select = $('#clienteAsesorUsuario');
+            var valorActual = select.val();
+            select.empty().append($('<option>', { value: '', text: 'Seleccione un cliente...' }));
+            clientesAsesorDisponibles.forEach(function (cliente) {
+                select.append($('<option>', {
+                    value: cliente.id,
+                    text: cliente.nombre
+                }));
+            });
+            if (valorActual) {
+                select.val(valorActual);
+            }
+        }
+    });
+}
+
 $(document).ready(function () {
     inicializarDataTable();
     configurarEventos();
+    cargarClientesAsesor();
+    actualizarVisibilidadClienteAsesor();
 });
+
+function puedeEscribirUsuario() {
+    return $('#usuarioApp').attr('data-puede-escribir') !== 'false';
+}
 
 function inicializarDataTable() {
     table = $('#tblUsuarios').DataTable({
@@ -55,8 +102,11 @@ function inicializarDataTable() {
                     // Convertir valor numérico del rol a texto
                     const roles = {
                         0: 'Administrador',
-                        1: 'Usuario',
-                        2: 'Invitado'
+                        1: 'Operador',
+                        2: 'SuperAdmin',
+                        3: 'Productor',
+                        4: 'Lectura',
+                        5: 'Contador'
                     };
                     return escapeHtml(roles[data] || data);
                 }
@@ -78,6 +128,9 @@ function inicializarDataTable() {
                 className: 'text-center',
                 orderable: false,
                 render: function (data, type, row) {
+                    if (!puedeEscribirUsuario()) {
+                        return '';
+                    }
                     return `
                         <div class="btn-group btn-group-sm">
                             <button type="button" class="btn btn-outline-primary btn-edit" 
@@ -132,6 +185,10 @@ function configurarEventos() {
     $('#contrasenaUsuario').on('input', function () {
         validarContrasenas();
     });
+
+    $('#rolUsuario').on('change', function () {
+        actualizarVisibilidadClienteAsesor();
+    });
 }
 
 function validarContrasenas() {
@@ -147,6 +204,9 @@ function validarContrasenas() {
 }
 
 function abrirModalUsuario(id, accion) {
+    if (!puedeEscribirUsuario()) {
+        return;
+    }
     var modal = new bootstrap.Modal($('#modalUsuario')[0]);
     var titulo = $('#modalUsuarioLabel');
     var btnGuardar = $('#formUsuario button[type="submit"]');
@@ -185,6 +245,9 @@ function cargarDatosUsuario(id) {
                 $('#telefonoUsuario').val(usuario.phoneNumber || '');
                 $('#rolUsuario').val(usuario.rol);
                 $('#estadoUsuario').val(usuario.activo.toString());
+                $('#clienteAsesorUsuario').val(usuario.idClienteAsesor || '');
+                $('#clienteAsesorOriginal').val(usuario.idClienteAsesor || '');
+                actualizarVisibilidadClienteAsesor();
 
                 // Guardar ID en campo oculto si no existe
                 if (!$('#idUsuario').length) {
@@ -217,6 +280,9 @@ function limpiarFormulario() {
 
     // Limpiar validaciones personalizadas
     $('#confirmarContrasena')[0].setCustomValidity('');
+    $('#clienteAsesorUsuario').val('');
+    $('#clienteAsesorOriginal').val('');
+    actualizarVisibilidadClienteAsesor();
 }
 
 // ========== OPERACIONES CRUD ==========
@@ -240,13 +306,25 @@ function guardarUsuario() {
         }
     }
 
+    var rolSeleccionado = parseInt($('#rolUsuario').val());
+    var acotadoCliente = esRolAcotadoCliente(rolSeleccionado);
+    var idClienteSeleccionado = $('#clienteAsesorUsuario').val();
+    if (acotadoCliente && !idClienteSeleccionado) {
+        $('#clienteAsesorGroup').addClass('was-validated');
+        $('#clienteAsesorUsuario').addClass('is-invalid');
+        form.classList.add('was-validated');
+        return;
+    }
+    $('#clienteAsesorUsuario').removeClass('is-invalid');
+
     var datos = {
         Id: $('#idUsuario').val() ? parseInt($('#idUsuario').val()) : 0,
         Nombre: $('#nombreUsuario').val().trim(),
         Email: $('#emailUsuario').val().trim(),
         PhoneNumber: $('#telefonoUsuario').val().trim() || null,
-        Rol: parseInt($('#rolUsuario').val()),
-        Activo: $('#estadoUsuario').val() === 'true'
+        Rol: rolSeleccionado,
+        Activo: $('#estadoUsuario').val() === 'true',
+        IdClienteAsesor: acotadoCliente && idClienteSeleccionado ? parseInt(idClienteSeleccionado) : null
     };
 
     // Solo incluir contraseña si es un nuevo usuario
@@ -272,6 +350,29 @@ function guardarUsuario() {
         },
         success: function (response) {
             if (response.success) {
+                if (datos.Id && acotadoCliente) {
+                    var original = $('#clienteAsesorOriginal').val();
+                    var destino = String(datos.IdClienteAsesor || '');
+                    if (original !== destino) {
+                        $.ajax({
+                            url: '/Usuario/AsignarClienteAsesor',
+                            type: 'POST',
+                            contentType: 'application/json',
+                            data: JSON.stringify({
+                                IdUsuario: datos.Id,
+                                IdClienteAsesor: datos.IdClienteAsesor
+                            }),
+                            headers: {
+                                'X-CSRF-TOKEN': $('input[name="__RequestVerificationToken"]').val()
+                            },
+                            success: function (respuestaAsignacion) {
+                                if (!respuestaAsignacion.success) {
+                                    mostrarError(respuestaAsignacion.message || 'No se pudo asignar el cliente del asesor');
+                                }
+                            }
+                        });
+                    }
+                }
                 mostrarExito(response.message || (datos.Id ? 'Usuario actualizado correctamente' : 'Usuario creado correctamente'));
                 $('#modalUsuario').modal('hide');
                 table.ajax.reload();
@@ -289,6 +390,9 @@ function guardarUsuario() {
 }
 
 function eliminarUsuario(id) {
+    if (!puedeEscribirUsuario()) {
+        return;
+    }
     mostrarConfirmacion(
         '¿Está seguro de que desea eliminar este usuario?',
         'Eliminar Usuario'

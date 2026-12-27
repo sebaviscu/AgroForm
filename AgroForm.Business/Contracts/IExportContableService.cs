@@ -13,5 +13,25 @@ namespace AgroForm.Business.Contracts
             int? idCampo = null,
             int? idLote = null,
             CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// Genera el mismo paquete contable en XLSX (hojas separadas por sección)
+        /// desde el dataset interno compartido con el CSV.
+        /// </summary>
+        Task<OperationResult<ExportContableArchivoDto>> GenerarXlsxAsync(
+            int idCampania,
+            int? idCampo = null,
+            int? idLote = null,
+            CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// Genera un resumen PDF de la exportación contable (mismos totales y
+        /// criterio de alcance que CSV/XLSX).
+        /// </summary>
+        Task<OperationResult<ExportContableArchivoDto>> GenerarPdfAsync(
+            int idCampania,
+            int? idCampo = null,
+            int? idLote = null,
+            CancellationToken cancellationToken = default);
     }
 }

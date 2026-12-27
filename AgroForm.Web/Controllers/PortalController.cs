@@ -1,7 +1,10 @@
+using System.Security.Claims;
 using AgroForm.Business.Contracts;
 using AgroForm.Business.Services;
 using AgroForm.Model;
 using AgroForm.Model.Configuracion;
+using AgroForm.Web.Filters;
+using AgroForm.Web.Models;
 using AgroForm.Web.Utilities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -185,11 +188,146 @@ namespace AgroForm.Web.Controllers
             }
         }
 
+        [HttpGet]
+        [PermiteLecturaAcotada]
+        [EnableRateLimiting(RateLimitPolicies.Portal)]
+        public async Task<IActionResult> MiPortal(int? idCampania = null, int? idCampo = null)
+        {
+            AplicarHeadersSinCache();
+            Response.Headers["X-Content-Type-Options"] = "nosniff";
+            try
+            {
+                ValidarAutorizacion(new[] { Roles.Productor, Roles.Lectura });
+
+                var campaniasResult = await _service.ListarCampaniasProductorAsync();
+                if (!campaniasResult.Success)
+                {
+                    return StatusCode(StatusCodes.Status500InternalServerError, new GenericResponse<PortalPublicoDto>
+                    {
+                        Success = false,
+                        Message = "No se pudieron cargar las campañas del portal."
+                    });
+                }
+
+                var campanias = campaniasResult.Data ?? new List<PortalProductorCampaniaDto>();
+
+                int? idSeleccionada = null;
+                if (idCampania.HasValue)
+                {
+                    if (!campanias.Any(c => c.Id == idCampania.Value))
+                        return NotFound();
+                    idSeleccionada = idCampania.Value;
+                }
+                else if (campanias.Count > 0)
+                {
+                    idSeleccionada = campanias[0].Id;
+                }
+
+                PortalPublicoDto? portal = null;
+                if (idSeleccionada.HasValue)
+                {
+                    var portalResult = await _service.ObtenerMiPortalAsync(idSeleccionada.Value, idCampo);
+                    if (!portalResult.Success)
+                    {
+                        if (portalResult.ErrorCode == "NOT_FOUND")
+                            return NotFound();
+
+                        return StatusCode(StatusCodes.Status500InternalServerError, new GenericResponse<PortalPublicoDto>
+                        {
+                            Success = false,
+                            Message = "No se pudo cargar el portal."
+                        });
+                    }
+
+                    portal = portalResult.Data;
+                }
+
+                return View(new PortalProductorVM
+                {
+                    Campanias = campanias,
+                    IdCampaniaSeleccionada = idSeleccionada,
+                    IdCampoSeleccionado = idCampo,
+                    Portal = portal
+                });
+            }
+            catch (AccessViolationException) { throw; }
+            catch (Exception ex)
+            {
+                return HandleException(ex, "No se pudo cargar el portal del productor.", nameof(MiPortal));
+            }
+        }
+
+        [HttpGet("{idCampania:int}")]
+        [PermiteLecturaAcotada]
+        [EnableRateLimiting(RateLimitPolicies.Portal)]
+        public async Task<IActionResult> DescargarMiPortal(int idCampania)
+        {
+            AplicarHeadersSinCache();
+            Response.Headers["X-Content-Type-Options"] = "nosniff";
+            try
+            {
+                ValidarAutorizacion(new[] { Roles.Productor, Roles.Lectura });
+
+                var result = await _service.ObtenerPdfMiPortalAsync(idCampania);
+                if (!result.Success)
+                {
+                    if (result.ErrorCode == "NOT_FOUND")
+                        return NotFound();
+
+                    return StatusCode(StatusCodes.Status500InternalServerError, new GenericResponse<object>
+                    {
+                        Success = false,
+                        Message = "No se pudo descargar el PDF del portal."
+                    });
+                }
+
+                return File(result.Data!, "application/pdf", $"portal-campania-{idCampania}.pdf");
+            }
+            catch (AccessViolationException) { throw; }
+            catch (Exception ex)
+            {
+                return HandleException(ex, "No se pudo descargar el PDF del portal.", nameof(DescargarMiPortal));
+            }
+        }
+
         private void ValidarAdministrador()
         {
             var rol = UtilidadService.GetRol(User);
             if (rol != Roles.Administrador && rol != Roles.SuperAdmin)
                 throw new AccessViolationException("Se requiere rol Administrador o SuperAdmin.");
+        }
+
+        private UserAuth ValidarAutorizacion(IReadOnlyCollection<Roles> rolesPermitidos)
+        {
+            if (HttpContext?.User?.Identity?.IsAuthenticated != true)
+                throw new UnauthorizedAccessException("El usuario no esta autenticado");
+
+            var claimUser = HttpContext.User;
+            var rol = UtilidadService.GetRol(claimUser);
+            if (!rol.HasValue)
+                throw new UnauthorizedAccessException("La sesión no tiene un rol válido. Vuelva a iniciar sesión.");
+
+            var userName = UtilidadService.GetClaimValue<string>(claimUser, ClaimTypes.Name) ?? string.Empty;
+            if (rol != Roles.SuperAdmin && !rolesPermitidos.Contains(rol.Value))
+            {
+                _logger.LogError(
+                    "Acceso denegado: Usuario {UserName} intento acceder a {Controller}/{Action}",
+                    userName,
+                    ControllerContext.ActionDescriptor.ControllerName,
+                    ControllerContext.ActionDescriptor.ActionName);
+                throw new AccessViolationException($" * * * * {userName} USUARIO CON PERMISOS INSUFICIENTES * * * * ");
+            }
+
+            return new UserAuth
+            {
+                UserName = userName,
+                IdLicencia = UtilidadService.GetClaimValue<int?>(claimUser, "Licencia"),
+                IdCampaña = UtilidadService.GetClaimValue<int?>(claimUser, "Campania"),
+                IdClienteAsesor = UtilidadService.GetClaimValue<int?>(claimUser, "ClienteAsesor"),
+                IdUsuario = UtilidadService.GetClaimValue<int>(claimUser, ClaimTypes.NameIdentifier),
+                IdRol = rol,
+                Moneda = UtilidadService.GetClaimValue<Monedas>(claimUser, "Moneda")
+            };
         }
 
         private void AplicarHeadersSinCache()

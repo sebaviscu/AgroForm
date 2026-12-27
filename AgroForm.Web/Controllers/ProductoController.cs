@@ -1,4 +1,5 @@
 using AgroForm.Business.Contracts;
+using AgroForm.Business.Services;
 using AgroForm.Model;
 using AgroForm.Web.Models;
 using Mapster;
@@ -68,6 +69,8 @@ namespace AgroForm.Web.Controllers
         {
             try
             {
+                ValidarAutorizacion(PermisosRol.Lectura);
+
                 var result = await _service.GetAllAsync();
                 if (!result.Success)
                 {

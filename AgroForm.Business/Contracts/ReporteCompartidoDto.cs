@@ -26,6 +26,124 @@ namespace AgroForm.Business.Contracts
         public string? EmailContacto { get; set; }
         public string? TelefonoContacto { get; set; }
         public string? LogoDataUri { get; set; }
+        public string? ColorPrimario { get; set; }
+        public string? ColorSecundario { get; set; }
+        public string? TextoPie { get; set; }
+    }
+
+    /// <summary>
+    /// Validación y normalización de la marca blanca del asesor antes de
+    /// exponerla en vistas públicas o PDF. Los colores solo se aceptan en
+    /// formato hexadecimal (#RGB o #RRGGBB) y con contraste suficiente sobre
+    /// blanco; cualquier valor inválido se descarta para usar el fallback de
+    /// RindeCampo.
+    /// </summary>
+    public static class MarcaAsesorBranding
+    {
+        public const int MaxTextoPie = 500;
+        public const string ColorPrimarioRindeCampo = "#198754";
+        public const string ColorSecundarioRindeCampo = "#20C997";
+        private const double ContrasteMinimoSobreBlanco = 2.0;
+
+        public static string? NormalizarColorHex(string? valor)
+        {
+            if (string.IsNullOrWhiteSpace(valor))
+                return null;
+
+            var texto = valor.Trim();
+            if (texto.Length == 4 && texto[0] == '#' && EsHex(texto.AsSpan(1)))
+            {
+                var r = texto[1];
+                var g = texto[2];
+                var b = texto[3];
+                return $"#{r}{r}{g}{g}{b}{b}".ToUpperInvariant();
+            }
+
+            if (texto.Length == 7 && texto[0] == '#' && EsHex(texto.AsSpan(1)))
+                return texto.ToUpperInvariant();
+
+            return null;
+        }
+
+        /// <summary>
+        /// Normaliza un color para uso visual (texto/fondo en HTML y PDF).
+        /// Descarta valores inválidos o demasiado claros para mantener legible
+        /// el contenido sobre fondo blanco.
+        /// </summary>
+        public static string? NormalizarColorHexVisual(string? valor)
+        {
+            var hex = NormalizarColorHex(valor);
+            if (hex == null)
+                return null;
+
+            return ContrasteConBlanco(hex) >= ContrasteMinimoSobreBlanco ? hex : null;
+        }
+
+        public static string? NormalizarTextoPie(string? valor)
+        {
+            if (string.IsNullOrWhiteSpace(valor))
+                return null;
+
+            var limpio = new string(valor.Select(c => char.IsControl(c) ? ' ' : c).ToArray()).Trim();
+            if (limpio.Length == 0)
+                return null;
+
+            return limpio.Length > MaxTextoPie ? limpio[..MaxTextoPie].TrimEnd() : limpio;
+        }
+
+        public static string ObtenerColorTextoContraste(string colorHex)
+        {
+            var hex = NormalizarColorHex(colorHex);
+            if (hex == null)
+                return "#FFFFFF";
+
+            return ContrasteConBlanco(hex) >= 3.5 ? "#FFFFFF" : "#1F2933";
+        }
+
+        public static double ContrasteConBlanco(string colorHex)
+        {
+            var rgb = ParsearRgb(colorHex);
+            if (rgb == null)
+                return 0;
+
+            var luminancia = 0.2126 * ALineal(rgb.Value.R / 255.0)
+                + 0.7152 * ALineal(rgb.Value.G / 255.0)
+                + 0.0722 * ALineal(rgb.Value.B / 255.0);
+            return 1.05 / (luminancia + 0.05);
+        }
+
+        private static (int R, int G, int B)? ParsearRgb(string? colorHex)
+        {
+            var hex = NormalizarColorHex(colorHex);
+            if (hex == null)
+                return null;
+
+            return (Convert.ToInt32(hex.Substring(1, 2), 16),
+                Convert.ToInt32(hex.Substring(3, 2), 16),
+                Convert.ToInt32(hex.Substring(5, 2), 16));
+        }
+
+        private static double ALineal(double componente)
+            => componente <= 0.03928
+                ? componente / 12.92
+                : Math.Pow((componente + 0.055) / 1.055, 2.4);
+
+        private static bool EsHex(ReadOnlySpan<char> valor)
+        {
+            if (valor.Length == 0)
+                return false;
+
+            foreach (var caracter in valor)
+            {
+                var esHex = (caracter >= '0' && caracter <= '9')
+                    || (caracter >= 'a' && caracter <= 'f')
+                    || (caracter >= 'A' && caracter <= 'F');
+                if (!esHex)
+                    return false;
+            }
+
+            return true;
+        }
     }
 
     public class ReporteCompartidoPublicoDto

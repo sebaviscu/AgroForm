@@ -23,8 +23,14 @@ namespace AgroForm.Business.Services
             _planLicenciaService = planLicenciaService;
         }
 
+        public override IQueryable<Campo> GetQuery()
+            => AlcanceClienteAsesor.FiltrarCampos(base.GetQuery(), _userContext);
+
         public override async Task<OperationResult<Campo>> CreateAsync(Campo entity)
         {
+            if (AlcanceClienteAsesor.EsUsuarioAcotado(_userContext))
+                return AlcanceClienteAsesor.FalloEscritura<Campo>();
+
             if (entity == null)
                 return OperationResult<Campo>.Failure("El campo es inválido.", "VALIDATION_ERROR");
 
@@ -50,6 +56,9 @@ namespace AgroForm.Business.Services
 
         public override async Task<OperationResult<List<Campo>>> CreateRangeAsync(List<Campo> entityList)
         {
+            if (AlcanceClienteAsesor.EsUsuarioAcotado(_userContext))
+                return AlcanceClienteAsesor.FalloEscritura<List<Campo>>();
+
             if (entityList == null || entityList.Any(c => c == null))
             {
                 return OperationResult<List<Campo>>.Failure(
@@ -81,6 +90,9 @@ namespace AgroForm.Business.Services
 
         public override async Task<OperationResult<Campo>> UpdateAsync(Campo entity)
         {
+            if (AlcanceClienteAsesor.EsUsuarioAcotado(_userContext))
+                return AlcanceClienteAsesor.FalloEscritura<Campo>();
+
             if (entity == null)
                 return OperationResult<Campo>.Failure("El campo es inválido.", "VALIDATION_ERROR");
 
@@ -99,6 +111,9 @@ namespace AgroForm.Business.Services
 
         public override async Task<OperationResult<List<Campo>>> UpdateRangeAsync(List<Campo> entityList)
         {
+            if (AlcanceClienteAsesor.EsUsuarioAcotado(_userContext))
+                return AlcanceClienteAsesor.FalloEscritura<List<Campo>>();
+
             if (entityList == null || entityList.Any(c => c == null))
             {
                 return OperationResult<List<Campo>>.Failure(
@@ -116,6 +131,22 @@ namespace AgroForm.Business.Services
 
                 return await base.UpdateRangeAsync(entityList);
             });
+        }
+
+        public override async Task<OperationResult> DeleteAsync(int id)
+        {
+            if (AlcanceClienteAsesor.EsUsuarioAcotado(_userContext))
+                return AlcanceClienteAsesor.FalloEscritura();
+
+            return await base.DeleteAsync(id);
+        }
+
+        public override async Task<OperationResult> DeleteRangeAsync(List<int> ids)
+        {
+            if (AlcanceClienteAsesor.EsUsuarioAcotado(_userContext))
+                return AlcanceClienteAsesor.FalloEscritura();
+
+            return await base.DeleteRangeAsync(ids);
         }
 
         public override Task<OperationResult> ValidateAsync(Campo entity)

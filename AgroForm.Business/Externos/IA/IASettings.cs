@@ -18,6 +18,10 @@ namespace AgroForm.Business.Externos.IA
         public int TimeoutSeconds { get; init; } = 30;
         public int MaxTokens { get; init; } = 500;
         public bool Habilitado { get; init; }
+        public IAPreciosSettings Precios { get; init; } = new();
+
+        public decimal PresupuestoMensualUsdGlobal => Precios.PresupuestoMensualUsdGlobal;
+        public decimal PresupuestoMensualUsdPorLicencia => Precios.PresupuestoMensualUsdPorLicencia;
 
         public bool Configurado =>
             Habilitado
@@ -42,7 +46,8 @@ namespace AgroForm.Business.Externos.IA
                 TranscripcionModelo = configuration["IA:TranscripcionModelo"]?.Trim() ?? string.Empty,
                 TimeoutSeconds = LeerEnteroPositivo(configuration["IA:TimeoutSeconds"], 30),
                 MaxTokens = LeerEnteroPositivo(configuration["IA:MaxTokens"], 500),
-                Habilitado = LeerBool(configuration["IA:Habilitado"])
+                Habilitado = LeerBool(configuration["IA:Habilitado"]),
+                Precios = IAPreciosSettings.From(configuration)
             };
         }
 

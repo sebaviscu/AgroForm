@@ -1,8 +1,12 @@
-﻿@{
+﻿@using AgroForm.Business.Services
+@using AgroForm.Model
+@{
     ViewData["Title"] = "Usuarios";
+    var rolActual = UtilidadService.GetRol(User);
+    var puedeEscribir = PermisosRol.PuedeAdministrar(rolActual);
 }
 
-<div class="container-fluid">
+<div class="container-fluid" id="usuarioApp" data-puede-escribir="@(puedeEscribir ? "true" : "false")">
     <!-- Header Section -->
     <div class="d-flex justify-content-between align-items-center mb-4">
         <div>
@@ -11,7 +15,7 @@
             </h1>
         </div>
         <div>
-            <button id="btnNuevoUsuario" class="btn btn-primary">
+            <button id="btnNuevoUsuario" class="btn btn-primary @(puedeEscribir ? "" : "d-none")">
                 <i class="ph ph-plus-circle me-1"></i> Nuevo Usuario
             </button>
         </div>
@@ -77,10 +81,10 @@
                             <div class="mb-3">
                                 <label for="rolUsuario" class="form-label">Rol *</label>
                                 <select class="form-select" id="rolUsuario" name="Rol" required>
-                                    @* <option value="" selected disabled>Seleccione un rol</option> *@
-                                    <option value="0">Administrador</option>
-                                   @*  <option value="1">Operador</option>
-                                    <option value="2">Tecnico</option> *@
+                                    @foreach (var rol in PermisosRol.AsignablesPorLicencia)
+                                    {
+                                        <option value="@((int)rol)">@rol.GetDisplayName()</option>
+                                    }
                                 </select>
                                 <div class="invalid-feedback">Por favor seleccione un rol.</div>
                             </div>
@@ -95,6 +99,17 @@
                             </div>
                         </div>
                     </div>
+
+                    <div class="mb-3 d-none" id="clienteAsesorGroup">
+                        <label for="clienteAsesorUsuario" class="form-label">Cliente del asesor (Productor/Lectura) *</label>
+                        <select class="form-select" id="clienteAsesorUsuario" name="IdClienteAsesor">
+                            <option value="">Seleccione un cliente...</option>
+                        </select>
+                        <div class="form-text">Solo los usuarios Productor o Lectura quedan acotados a un cliente activo de la licencia.</div>
+                        <div class="invalid-feedback">Seleccione un cliente activo.</div>
+                    </div>
+
+                    <input type="hidden" id="clienteAsesorOriginal" value="" />
 
                     <div class="mb-3" id="contrasenaGroup">
                         <label for="contrasenaUsuario" class="form-label">Contraseña *</label>

@@ -2,9 +2,11 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using AgroForm.Business.Contracts;
+using AgroForm.Business.Externos.IA;
 using AgroForm.Data.DBContext;
 using AgroForm.Model;
 using AgroForm.Model.Actividades;
+using AgroForm.Model.Tenancy;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -52,6 +54,8 @@ namespace AgroForm.Business.Services
         private readonly ILogger<AsistenteIAService> _logger;
         private readonly IUserContext _userContext;
         private readonly IDocumentoIAProviderService _iaProvider;
+        private readonly IConfiguration _configuration;
+        private readonly ITenantScopeAccessor? _tenantAccessor;
         private readonly bool _habilitado;
         private readonly int _timeoutSeconds;
 
@@ -60,12 +64,15 @@ namespace AgroForm.Business.Services
             ILogger<AsistenteIAService> logger,
             IUserContext userContext,
             IConfiguration configuration,
-            IDocumentoIAProviderService iaProvider)
+            IDocumentoIAProviderService iaProvider,
+            ITenantScopeAccessor? tenantAccessor = null)
         {
             _unitOfWork = unitOfWork;
             _logger = logger;
             _userContext = userContext;
             _iaProvider = iaProvider;
+            _configuration = configuration;
+            _tenantAccessor = tenantAccessor;
 
             _habilitado = configuration.GetValue<bool?>("AsistenteIA:Habilitado") ?? true;
             _timeoutSeconds = LeerEnteroPositivo(configuration["AsistenteIA:TimeoutSeconds"], TimeoutPorDefecto);
@@ -183,11 +190,13 @@ namespace AgroForm.Business.Services
 
                 var periodo = TimeHelper.GetArgentinaTime().ToString("yyyyMM", CultureInfo.InvariantCulture);
                 var cupo = await PlanCapacidades.CupoIAMesAsync(_unitOfWork, licencia);
-                var disponible = await Fase2ConsumoIA.ValidarDisponibleAsync(_unitOfWork, licencia, periodo, cancellationToken);
+                var disponible = await Fase2ConsumoIA.ValidarDisponibleAsync(
+                    _unitOfWork, licencia, periodo, cancellationToken,
+                    configuration: _configuration, tenantAccessor: _tenantAccessor);
                 if (!disponible.Success)
                     return OperationResult<RespuestaAsistenteDto>.Failure(disponible.ErrorMessage, disponible.ErrorCode);
 
-                var (intencion, loteRemoto) = await ClasificarIntencionAsync(pregunta, cancellationToken);
+                var (intencion, loteRemoto, usoRemoto) = await ClasificarIntencionAsync(pregunta, cancellationToken);
 
                 if (intencion == IntencionAsistente.Desconocida)
                 {
@@ -265,7 +274,14 @@ namespace AgroForm.Business.Services
                 };
 
                 var cantidadServicio = await Fase2ConsumoIA.RegistrarAsync(
-                    _unitOfWork, Fase2ConsumoIA.ServicioIA, periodo, cancellationToken);
+                    _unitOfWork, Fase2ConsumoIA.ServicioIA, periodo, cancellationToken,
+                    tokensEntrada: usoRemoto?.TokensEntrada ?? 0,
+                    tokensSalida: usoRemoto?.TokensSalida ?? 0,
+                    costoEstimadoUsd: usoRemoto?.CostoEstimadoUsd ?? 0m,
+                    logger: _logger,
+                    configuration: _configuration,
+                    tenantAccessor: _tenantAccessor,
+                    idLicencia: idLicencia);
                 respuesta.CupoUsado = cantidadServicio;
                 respuesta.CupoLimite = cupo;
 
@@ -284,30 +300,45 @@ namespace AgroForm.Business.Services
             }
         }
 
-        private async Task<(IntencionAsistente Intencion, string? LoteReferencia)> ClasificarIntencionAsync(
+        private async Task<(IntencionAsistente Intencion, string? LoteReferencia, UsoIAServicio? Uso)> ClasificarIntencionAsync(
             string pregunta,
             CancellationToken cancellationToken)
         {
             var local = DetectarIntencion(pregunta);
             if (!_iaProvider.ProveedorRemotoConfigurado)
-                return (local, null);
+                return (local, null, null);
 
             try
             {
                 using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 cts.CancelAfter(TimeSpan.FromSeconds(TimeoutSeconds));
-                var remota = await _iaProvider.ClasificarIntencionAsync(pregunta, cts.Token);
-                if (!remota.Success || remota.Data == null)
-                    return (local, null);
 
-                if (!TryParseIntencionWhitelist(remota.Data.Intencion, out var intencion))
-                    return (IntencionAsistente.Desconocida, null);
+                ClasificacionAsistenteDto? clasificacion;
+                UsoIAServicio? uso = null;
+                if (_iaProvider is IDocumentoIAProviderConUso conUso)
+                {
+                    var remotaConUso = await conUso.ClasificarIntencionConUsoAsync(pregunta, cts.Token);
+                    if (!remotaConUso.Success || remotaConUso.Data == null)
+                        return (local, null, null);
+                    clasificacion = remotaConUso.Data.Clasificacion;
+                    uso = remotaConUso.Data.Uso;
+                }
+                else
+                {
+                    var remota = await _iaProvider.ClasificarIntencionAsync(pregunta, cts.Token);
+                    if (!remota.Success || remota.Data == null)
+                        return (local, null, null);
+                    clasificacion = remota.Data;
+                }
 
-                return (intencion, remota.Data.LoteReferencia);
+                if (!TryParseIntencionWhitelist(clasificacion.Intencion, out var intencion))
+                    return (IntencionAsistente.Desconocida, null, null);
+
+                return (intencion, clasificacion.LoteReferencia, uso);
             }
             catch (OperationCanceledException)
             {
-                return (local, null);
+                return (local, null, null);
             }
         }
 
@@ -774,7 +805,9 @@ namespace AgroForm.Business.Services
             IUnitOfWork unitOfWork,
             Licencia? licencia,
             string periodo,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            IConfiguration? configuration = null,
+            ITenantScopeAccessor? tenantAccessor = null)
         {
             if (licencia == null || !await PlanCapacidades.PermiteIAAsync(unitOfWork, licencia))
                 return OperationResult.Failure("Tu plan actual no incluye funciones de IA.", "PLAN_LIMIT");
@@ -796,6 +829,11 @@ namespace AgroForm.Business.Services
                         "Alcanzaste el cupo mensual de IA de tu plan.", "PLAN_LIMIT");
             }
 
+            var presupuesto = await PresupuestoIAHelper.ValidarDisponibleAsync(
+                unitOfWork, configuration, tenantAccessor, periodo, licencia.Id, cancellationToken);
+            if (!presupuesto.Success)
+                return OperationResult.Failure(presupuesto.ErrorMessage, presupuesto.ErrorCode);
+
             return OperationResult.SuccessResult();
         }
 
@@ -803,9 +841,21 @@ namespace AgroForm.Business.Services
             IUnitOfWork unitOfWork,
             string servicio,
             string periodo,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            long tokensEntrada = 0,
+            long tokensSalida = 0,
+            decimal costoEstimadoUsd = 0,
+            ILogger? logger = null,
+            IConfiguration? configuration = null,
+            ITenantScopeAccessor? tenantAccessor = null,
+            int? idLicencia = null)
         {
+            var entrada = Math.Max(0, tokensEntrada);
+            var salida = Math.Max(0, tokensSalida);
+            var costo = costoEstimadoUsd > 0m ? costoEstimadoUsd : 0m;
+
             var gate = _registroLocks.GetOrAdd($"{servicio}:{periodo}", _ => new SemaphoreSlim(1, 1));
+            OperationResult<ConsumoServicio>? resultado = null;
             await gate.WaitAsync(cancellationToken);
             try
             {
@@ -813,7 +863,7 @@ namespace AgroForm.Business.Services
                 {
                     try
                     {
-                        var resultado = await EfTransactionHelper.ExecuteAsync<ConsumoServicio>(
+                        resultado = await EfTransactionHelper.ExecuteAsync<ConsumoServicio>(
                             unitOfWork.Context,
                             async () =>
                             {
@@ -838,13 +888,19 @@ namespace AgroForm.Business.Services
                                     {
                                         Servicio = servicio,
                                         Periodo = periodo,
-                                        Cantidad = 1
+                                        Cantidad = 1,
+                                        TokensEntrada = entrada,
+                                        TokensSalida = salida,
+                                        CostoEstimadoUsd = costo
                                     };
                                     await repositorio.AddAsync(registro);
                                 }
                                 else
                                 {
                                     registro.Cantidad += 1;
+                                    registro.TokensEntrada += entrada;
+                                    registro.TokensSalida += salida;
+                                    registro.CostoEstimadoUsd += costo;
                                 }
 
                                 var guardados = await unitOfWork.SaveAsync();
@@ -853,9 +909,7 @@ namespace AgroForm.Business.Services
                                     : OperationResult<ConsumoServicio>.Failure("No se pudo registrar el consumo.", "SAVE_FAILED");
                             },
                             cancellationToken);
-                        if (!resultado.Success)
-                            throw new InvalidOperationException(resultado.ErrorMessage);
-                        return resultado.Data!.Cantidad;
+                        break;
                     }
                     catch (DbUpdateException ex) when (intento == 0 && EsColisionConsumo(ex))
                     {
@@ -863,12 +917,26 @@ namespace AgroForm.Business.Services
                     }
                 }
 
-                throw new InvalidOperationException("No se pudo registrar el consumo de IA.");
+                if (resultado == null || !resultado.Success || resultado.Data == null)
+                    throw new InvalidOperationException(
+                        resultado?.ErrorMessage ?? "No se pudo registrar el consumo de IA.");
             }
             finally
             {
                 gate.Release();
             }
+
+            await AlertasConsumoIA.EvaluarAsync(
+                logger,
+                unitOfWork,
+                idLicencia,
+                servicio,
+                periodo,
+                configuration,
+                tenantAccessor,
+                cancellationToken);
+
+            return resultado.Data!.Cantidad;
         }
 
         private static bool EsColisionConsumo(DbUpdateException ex)

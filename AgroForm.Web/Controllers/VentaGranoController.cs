@@ -28,6 +28,8 @@ namespace AgroForm.Web.Controllers
         {
             try
             {
+                ValidarAutorizacion(PermisosRol.Lectura);
+
                 var result = await _service.ListarAsync();
                 if (!result.Success)
                     return BadRequest(new GenericResponse<VentaGranoVM>
@@ -54,6 +56,8 @@ namespace AgroForm.Web.Controllers
         {
             try
             {
+                ValidarAutorizacion(PermisosRol.Lectura);
+
                 var result = await _service.ListarAsync();
                 if (!result.Success)
                     return BadRequest(new GenericResponse<VentaGranoVM>
@@ -81,6 +85,8 @@ namespace AgroForm.Web.Controllers
         {
             try
             {
+                ValidarAutorizacion(PermisosRol.Lectura);
+
                 var result = await _service.ListarAsync(idCampania);
                 if (!result.Success)
                     return RespuestaError<VentaGranoVM>(result.ErrorCode, result.ErrorMessage);
@@ -104,6 +110,8 @@ namespace AgroForm.Web.Controllers
         {
             try
             {
+                ValidarAutorizacion(PermisosRol.Lectura);
+
                 var result = await _service.GetByIdAsync(id);
                 if (!result.Success)
                     return RespuestaError<VentaGranoVM>(result.ErrorCode, result.ErrorMessage);
@@ -226,6 +234,8 @@ namespace AgroForm.Web.Controllers
         {
             try
             {
+                ValidarAutorizacion(PermisosRol.Lectura);
+
                 var result = await _service.ObtenerResumenAsync(idCampania);
                 if (!result.Success)
                     return RespuestaError<VentaGranoResumenDto>(result.ErrorCode, result.ErrorMessage);

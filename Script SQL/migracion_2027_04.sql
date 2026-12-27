@@ -622,4 +622,97 @@ IF OBJECT_ID(N'dbo.Campos', N'U') IS NOT NULL
     CREATE INDEX IX_Campos_IdClienteAsesor ON dbo.Campos(IdClienteAsesor);
 GO
 
+/* 8. Usuario Productor/Lectura acotado a un ClienteAsesor y auditoría de exportaciones */
+
+IF OBJECT_ID(N'dbo.Usuarios', N'U') IS NOT NULL
+   AND COL_LENGTH('dbo.Usuarios', 'IdClienteAsesor') IS NULL
+    ALTER TABLE dbo.Usuarios ADD IdClienteAsesor INT NULL;
+GO
+
+IF OBJECT_ID(N'dbo.Usuarios', N'U') IS NOT NULL
+   AND OBJECT_ID(N'dbo.ClientesAsesor', N'U') IS NOT NULL
+   AND COL_LENGTH('dbo.Usuarios', 'IdClienteAsesor') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_Usuarios_ClientesAsesor')
+    ALTER TABLE dbo.Usuarios WITH CHECK ADD CONSTRAINT FK_Usuarios_ClientesAsesor
+        FOREIGN KEY (IdClienteAsesor) REFERENCES dbo.ClientesAsesor(Id) ON DELETE NO ACTION;
+GO
+
+IF OBJECT_ID(N'dbo.Usuarios', N'U') IS NOT NULL
+   AND COL_LENGTH('dbo.Usuarios', 'IdClienteAsesor') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Usuarios_IdClienteAsesor' AND object_id = OBJECT_ID(N'dbo.Usuarios'))
+    CREATE INDEX IX_Usuarios_IdClienteAsesor ON dbo.Usuarios(IdClienteAsesor);
+GO
+
+IF OBJECT_ID(N'dbo.AuditoriasExportacion', N'U') IS NULL
+   AND OBJECT_ID(N'dbo.Licencias', N'U') IS NOT NULL
+BEGIN
+    CREATE TABLE dbo.AuditoriasExportacion (
+        Id INT IDENTITY(1,1) PRIMARY KEY,
+        IdLicencia INT NOT NULL,
+        IdCampania INT NOT NULL,
+        IdCampo INT NULL,
+        IdLote INT NULL,
+        Formato NVARCHAR(10) NOT NULL,
+        NombreArchivo NVARCHAR(300) NOT NULL,
+        FiltrosJson NVARCHAR(1000) NULL,
+        IdUsuario INT NOT NULL,
+        RegistrationDate DATETIME NULL,
+        RegistrationUser NVARCHAR(150) NULL,
+        ModificationDate DATETIME NULL,
+        ModificationUser NVARCHAR(150) NULL,
+        CONSTRAINT FK_AuditoriasExportacion_Licencias FOREIGN KEY (IdLicencia)
+            REFERENCES dbo.Licencias(Id) ON DELETE CASCADE
+    );
+END
+GO
+
+IF OBJECT_ID(N'dbo.AuditoriasExportacion', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_AuditoriasExportacion_IdLicencia' AND object_id = OBJECT_ID(N'dbo.AuditoriasExportacion'))
+    CREATE INDEX IX_AuditoriasExportacion_IdLicencia ON dbo.AuditoriasExportacion(IdLicencia);
+GO
+IF OBJECT_ID(N'dbo.AuditoriasExportacion', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_AuditoriasExportacion_IdCampania' AND object_id = OBJECT_ID(N'dbo.AuditoriasExportacion'))
+    CREATE INDEX IX_AuditoriasExportacion_IdCampania ON dbo.AuditoriasExportacion(IdCampania);
+GO
+IF OBJECT_ID(N'dbo.AuditoriasExportacion', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_AuditoriasExportacion_RegistrationDate' AND object_id = OBJECT_ID(N'dbo.AuditoriasExportacion'))
+    CREATE INDEX IX_AuditoriasExportacion_RegistrationDate ON dbo.AuditoriasExportacion(RegistrationDate);
+GO
+
+/* 9. Cola persistente del webhook WhatsApp (global, sólo system scope) */
+
+IF OBJECT_ID(N'dbo.MensajesWebhookWhatsApp', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.MensajesWebhookWhatsApp (
+        Id INT IDENTITY(1,1) PRIMARY KEY,
+        ProveedorMessageId NVARCHAR(200) NOT NULL,
+        Telefono NVARCHAR(50) NOT NULL,
+        TipoMensaje INT NOT NULL,
+        Texto NVARCHAR(4000) NULL,
+        MediaId NVARCHAR(300) NULL,
+        MimeType NVARCHAR(100) NULL,
+        Estado INT NOT NULL CONSTRAINT DF_MensajesWebhookWhatsApp_Estado DEFAULT 1,
+        Intentos INT NOT NULL CONSTRAINT DF_MensajesWebhookWhatsApp_Intentos DEFAULT 0,
+        ProximoIntento DATETIME2 NULL,
+        FechaInicioProcesamiento DATETIME2 NULL,
+        FechaFinProcesamiento DATETIME2 NULL,
+        Error NVARCHAR(1000) NULL,
+        IdCapturaEntrante INT NULL,
+        RegistrationDate DATETIME NULL,
+        RegistrationUser NVARCHAR(150) NULL,
+        ModificationDate DATETIME NULL,
+        ModificationUser NVARCHAR(150) NULL
+    );
+END
+GO
+
+IF OBJECT_ID(N'dbo.MensajesWebhookWhatsApp', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_MensajesWebhookWhatsApp_ProveedorMessageId' AND object_id = OBJECT_ID(N'dbo.MensajesWebhookWhatsApp'))
+    CREATE UNIQUE INDEX UX_MensajesWebhookWhatsApp_ProveedorMessageId ON dbo.MensajesWebhookWhatsApp(ProveedorMessageId);
+GO
+IF OBJECT_ID(N'dbo.MensajesWebhookWhatsApp', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_MensajesWebhookWhatsApp_Estado_ProximoIntento' AND object_id = OBJECT_ID(N'dbo.MensajesWebhookWhatsApp'))
+    CREATE INDEX IX_MensajesWebhookWhatsApp_Estado_ProximoIntento ON dbo.MensajesWebhookWhatsApp(Estado, ProximoIntento);
+GO
+
 PRINT 'Migración Fase 2 aplicada. Continuar con fks_compuestas.sql, IX_indices.sql y rls_multitenancy.sql.';

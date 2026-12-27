@@ -1028,11 +1028,18 @@ namespace AgroForm.Data.DBContext
                 // solo dentro de una licencia.
                 entity.HasIndex(e => e.Email).IsUnique();
                 entity.HasIndex(e => e.IdLicencia);
+                entity.HasIndex(e => e.IdClienteAsesor).HasDatabaseName("IX_Usuarios_IdClienteAsesor");
 
                 entity.HasOne<Licencia>()
                     .WithMany()
                     .HasForeignKey(e => e.IdLicencia)
                     .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasOne<ClienteAsesor>()
+                    .WithMany()
+                    .HasForeignKey(e => e.IdClienteAsesor)
+                    .IsRequired(false)
+                    .OnDelete(DeleteBehavior.NoAction);
             });
 
             modelBuilder.Entity<TokenUsuario>(entity =>

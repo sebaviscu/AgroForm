@@ -537,6 +537,59 @@ namespace AgroForm.Tests.Services
         }
 
         [Fact]
+        public async Task ObtenerPublico_MarcaConColoresYTextoPie_MapeaNormalizadoYRespetaPlan()
+        {
+            await SembrarBaseAsync();
+            await SembrarEnlaceAsync(1, 1, "premium-brand");
+            await SembrarEnlaceAsync(2, 3, "gratis-brand");
+            await AddTestDataAsync(new MarcaAsesor
+            {
+                Id = 1, IdLicencia = 1, NombreComercial = "Premium",
+                ColorPrimario = "#0d6efd", ColorSecundario = "#369",
+                TextoPie = "  Pie de campaña del asesor  "
+            });
+            await AddTestDataAsync(new MarcaAsesor
+            {
+                Id = 2, IdLicencia = 2, NombreComercial = "Gratis",
+                ColorPrimario = "#0d6efd", ColorSecundario = "#369",
+                TextoPie = "Pie que no debe filtrarse"
+            });
+            var service = CrearServicio();
+
+            var premium = (await service.ObtenerPublicoAsync("premium-brand")).Data!;
+            Assert.Equal("#0D6EFD", premium.Marca.ColorPrimario);
+            Assert.Equal("#336699", premium.Marca.ColorSecundario);
+            Assert.Equal("Pie de campaña del asesor", premium.Marca.TextoPie);
+
+            var gratis = (await service.ObtenerPublicoAsync("gratis-brand")).Data!;
+            Assert.Null(gratis.Marca.NombreComercial);
+            Assert.Null(gratis.Marca.ColorPrimario);
+            Assert.Null(gratis.Marca.ColorSecundario);
+            Assert.Null(gratis.Marca.TextoPie);
+        }
+
+        [Fact]
+        public async Task ObtenerPublico_MarcaConColoresInvalidos_DescartaValoresSinRomper()
+        {
+            await SembrarBaseAsync();
+            await SembrarEnlaceAsync(3, 10, "legacy-invalid");
+            await AddTestDataAsync(new MarcaAsesor
+            {
+                Id = 3, IdLicencia = 3, NombreComercial = "Legacy inválida",
+                ColorPrimario = "#12345", ColorSecundario = "#FFFF00",
+                TextoPie = "  "
+            });
+            var service = CrearServicio();
+
+            var dto = (await service.ObtenerPublicoAsync("legacy-invalid")).Data!;
+
+            Assert.Equal("Legacy inválida", dto.Marca.NombreComercial);
+            Assert.Null(dto.Marca.ColorPrimario);
+            Assert.Null(dto.Marca.ColorSecundario);
+            Assert.Null(dto.Marca.TextoPie);
+        }
+
+        [Fact]
         public async Task ObtenerPublico_ErrorDeBaseDevuelveErrorControlado()
         {
             await SembrarBaseAsync();

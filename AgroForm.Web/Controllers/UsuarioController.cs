@@ -111,6 +111,48 @@ namespace AgroForm.Web.Controllers
             return await base.Delete(id);
         }
 
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> AsignarClienteAsesor([FromBody] AsignarClienteAsesorRequest request)
+        {
+            try
+            {
+                ValidarAutorizacion(new[] { Roles.Administrador });
+
+                if (request == null || request.IdUsuario <= 0)
+                {
+                    return BadRequest(new GenericResponse<UsuarioVM>
+                    {
+                        Success = false,
+                        Message = "Los datos de la asignación son inválidos."
+                    });
+                }
+
+                var result = await _service.AsignarClienteAsesorAsync(request.IdUsuario, request.IdClienteAsesor);
+                if (!result.Success)
+                {
+                    var error = new GenericResponse<UsuarioVM>
+                    {
+                        Success = false,
+                        Message = result.ErrorMessage
+                    };
+                    return result.ErrorCode == "NOT_FOUND" ? NotFound(error) : BadRequest(error);
+                }
+
+                return Ok(new GenericResponse<UsuarioVM>
+                {
+                    Success = true,
+                    Object = Map<Usuario, UsuarioVM>(result.Data),
+                    Message = "Cliente del asesor asignado correctamente."
+                });
+            }
+            catch (AccessViolationException) { throw; }
+            catch (Exception ex)
+            {
+                return HandleException(ex, "No se pudo asignar el cliente del asesor.", nameof(AsignarClienteAsesor));
+            }
+        }
+
         [HttpPut]
         public async Task<IActionResult> ActualizarMonedaReferencia([FromBody] int idMoneda)
         {

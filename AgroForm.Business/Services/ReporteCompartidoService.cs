@@ -197,7 +197,10 @@ namespace AgroForm.Business.Services
                     NombreComercial = marca?.NombreComercial,
                     EmailContacto = marca?.EmailContacto,
                     TelefonoContacto = marca?.TelefonoContacto,
-                    LogoDataUri = CrearLogoDataUri(marca)
+                    LogoDataUri = CrearLogoDataUri(marca),
+                    ColorPrimario = MarcaAsesorBranding.NormalizarColorHexVisual(marca?.ColorPrimario),
+                    ColorSecundario = MarcaAsesorBranding.NormalizarColorHexVisual(marca?.ColorSecundario),
+                    TextoPie = MarcaAsesorBranding.NormalizarTextoPie(marca?.TextoPie)
                 },
                 SuperficieTotalHa = reporte.SuperficieTotalHa,
                 ToneladasProducidas = reporte.ToneladasProducidas,

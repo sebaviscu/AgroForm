@@ -13,5 +13,6 @@ namespace AgroForm.Business.Contracts
         Task<bool> ValidateUserAsync(string email, string password);
         Task<Usuario?> GetUserByEmailAsync(string email);
         Task<OperationResult<Usuario>> UpdateUserProfileAsync(int id, string nombre, string email, string phoneNumber);
+        Task<OperationResult<Usuario>> AsignarClienteAsesorAsync(int idUsuario, int? idClienteAsesor);
     }
 }

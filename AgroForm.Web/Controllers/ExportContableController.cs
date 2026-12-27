@@ -37,7 +37,7 @@ namespace AgroForm.Web.Controllers
         [HttpGet]
         public async Task<IActionResult> Index()
         {
-            ValidarAutorizacion(new[] { Roles.Administrador });
+            ValidarAutorizacion(new[] { Roles.Administrador, Roles.Contador });
 
             try
             {
@@ -96,12 +96,52 @@ namespace AgroForm.Web.Controllers
             [FromForm] int? idCampo = null,
             [FromForm] int? idLote = null)
         {
-            ValidarAutorizacion(new[] { Roles.Administrador });
+            ValidarAutorizacion(new[] { Roles.Administrador, Roles.Contador });
 
+            return await EjecutarDescarga(
+                ct => _exportContableService.GenerarCsvAsync(idCampania, idCampo, idLote, ct),
+                "text/csv; charset=utf-8",
+                nameof(Descargar));
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> DescargarXlsx(
+            [FromForm] int idCampania,
+            [FromForm] int? idCampo = null,
+            [FromForm] int? idLote = null)
+        {
+            ValidarAutorizacion(new[] { Roles.Administrador, Roles.Contador });
+
+            return await EjecutarDescarga(
+                ct => _exportContableService.GenerarXlsxAsync(idCampania, idCampo, idLote, ct),
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                nameof(DescargarXlsx));
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> DescargarPdf(
+            [FromForm] int idCampania,
+            [FromForm] int? idCampo = null,
+            [FromForm] int? idLote = null)
+        {
+            ValidarAutorizacion(new[] { Roles.Administrador, Roles.Contador });
+
+            return await EjecutarDescarga(
+                ct => _exportContableService.GenerarPdfAsync(idCampania, idCampo, idLote, ct),
+                "application/pdf",
+                nameof(DescargarPdf));
+        }
+
+        private async Task<IActionResult> EjecutarDescarga(
+            Func<CancellationToken, Task<OperationResult<ExportContableArchivoDto>>> generar,
+            string contentTypeDefault,
+            string endpoint)
+        {
             try
             {
-                var result = await _exportContableService.GenerarCsvAsync(
-                    idCampania, idCampo, idLote, HttpContext.RequestAborted);
+                var result = await generar(HttpContext.RequestAborted);
 
                 if (!result.Success || result.Data == null)
                 {
@@ -113,13 +153,13 @@ namespace AgroForm.Web.Controllers
                 return File(
                     result.Data.Contenido,
                     string.IsNullOrWhiteSpace(result.Data.ContentType)
-                        ? "text/csv; charset=utf-8"
+                        ? contentTypeDefault
                         : result.Data.ContentType,
                     result.Data.NombreArchivo);
             }
             catch (Exception ex)
             {
-                return HandleException(ex, "No se pudo generar la exportación contable.", "Descargar");
+                return HandleException(ex, "No se pudo generar la exportación contable.", endpoint);
             }
         }
 

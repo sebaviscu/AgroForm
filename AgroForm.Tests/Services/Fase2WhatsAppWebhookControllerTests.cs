@@ -536,7 +536,7 @@ namespace AgroForm.Tests.Services
         {
             var body = "{\"entry\":[]}";
             var service = new Mock<IWhatsAppService>();
-            service.Setup(s => s.ProcesarWebhookAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            service.Setup(s => s.EncolarWebhookAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(OperationResult<ResultadoWebhookDto>.SuccessResult(new ResultadoWebhookDto()));
 
             var deshabilitado = CrearWebhook(service, habilitado: false, body: body);
@@ -555,7 +555,7 @@ namespace AgroForm.Tests.Services
             sinFirma.Request.Headers.Remove("X-Hub-Signature-256");
             Assert.Equal(403, StatusDe(await sinFirma.Recibir(CancellationToken.None)));
 
-            service.Verify(s => s.ProcesarWebhookAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+            service.Verify(s => s.EncolarWebhookAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
 
             // Rate limit por IP con el mismo cache.
             var cache = new MemoryCache(new MemoryCacheOptions());
@@ -568,7 +568,7 @@ namespace AgroForm.Tests.Services
         public async Task WebhookController_Post_PayloadGrandeYRespuestasDelServicio()
         {
             var servicio = new Mock<IWhatsAppService>();
-            servicio.Setup(s => s.ProcesarWebhookAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            servicio.Setup(s => s.EncolarWebhookAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(OperationResult<ResultadoWebhookDto>.SuccessResult(new ResultadoWebhookDto
                 {
                     MensajesRecibidos = 1,
@@ -581,19 +581,19 @@ namespace AgroForm.Tests.Services
             Assert.True(okBody.Success);
             Assert.Contains("duplicados", okBody.Message, StringComparison.OrdinalIgnoreCase);
 
-            servicio.Setup(s => s.ProcesarWebhookAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            servicio.Setup(s => s.EncolarWebhookAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(OperationResult<ResultadoWebhookDto>.Failure("payload malo", "INVALID_PAYLOAD"));
             Assert.IsType<BadRequestObjectResult>(await CrearWebhook(servicio, body: "x").Recibir(CancellationToken.None));
 
-            servicio.Setup(s => s.ProcesarWebhookAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            servicio.Setup(s => s.EncolarWebhookAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(OperationResult<ResultadoWebhookDto>.Failure("interno", "DATABASE_ERROR"));
             Assert.Equal(500, StatusDe(await CrearWebhook(servicio, body: "x").Recibir(CancellationToken.None)));
 
-            servicio.Setup(s => s.ProcesarWebhookAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            servicio.Setup(s => s.EncolarWebhookAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
                 .ThrowsAsync(new InvalidOperationException("boom"));
             Assert.Equal(500, StatusDe(await CrearWebhook(servicio, body: "x").Recibir(CancellationToken.None)));
 
-            servicio.Setup(s => s.ProcesarWebhookAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            servicio.Setup(s => s.EncolarWebhookAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
                 .ThrowsAsync(new OperationCanceledException());
             using var cts = new CancellationTokenSource();
             cts.Cancel();

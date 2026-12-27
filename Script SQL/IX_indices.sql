@@ -559,4 +559,28 @@ IF OBJECT_ID(N'dbo.Campos', N'U') IS NOT NULL AND COL_LENGTH('dbo.Campos', 'IdCl
    AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Campos_IdClienteAsesor' AND object_id = OBJECT_ID(N'dbo.Campos'))
     CREATE INDEX IX_Campos_IdClienteAsesor ON dbo.Campos(IdClienteAsesor);
 GO
+IF OBJECT_ID(N'dbo.Usuarios', N'U') IS NOT NULL AND COL_LENGTH('dbo.Usuarios', 'IdClienteAsesor') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Usuarios_IdClienteAsesor' AND object_id = OBJECT_ID(N'dbo.Usuarios'))
+    CREATE INDEX IX_Usuarios_IdClienteAsesor ON dbo.Usuarios(IdClienteAsesor);
+GO
+IF OBJECT_ID(N'dbo.AuditoriasExportacion', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_AuditoriasExportacion_IdLicencia' AND object_id = OBJECT_ID(N'dbo.AuditoriasExportacion'))
+    CREATE INDEX IX_AuditoriasExportacion_IdLicencia ON dbo.AuditoriasExportacion(IdLicencia);
+GO
+IF OBJECT_ID(N'dbo.AuditoriasExportacion', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_AuditoriasExportacion_IdCampania' AND object_id = OBJECT_ID(N'dbo.AuditoriasExportacion'))
+    CREATE INDEX IX_AuditoriasExportacion_IdCampania ON dbo.AuditoriasExportacion(IdCampania);
+GO
+IF OBJECT_ID(N'dbo.AuditoriasExportacion', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_AuditoriasExportacion_RegistrationDate' AND object_id = OBJECT_ID(N'dbo.AuditoriasExportacion'))
+    CREATE INDEX IX_AuditoriasExportacion_RegistrationDate ON dbo.AuditoriasExportacion(RegistrationDate);
+GO
+IF OBJECT_ID(N'dbo.MensajesWebhookWhatsApp', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_MensajesWebhookWhatsApp_ProveedorMessageId' AND object_id = OBJECT_ID(N'dbo.MensajesWebhookWhatsApp'))
+    CREATE UNIQUE INDEX UX_MensajesWebhookWhatsApp_ProveedorMessageId ON dbo.MensajesWebhookWhatsApp(ProveedorMessageId);
+GO
+IF OBJECT_ID(N'dbo.MensajesWebhookWhatsApp', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_MensajesWebhookWhatsApp_Estado_ProximoIntento' AND object_id = OBJECT_ID(N'dbo.MensajesWebhookWhatsApp'))
+    CREATE INDEX IX_MensajesWebhookWhatsApp_Estado_ProximoIntento ON dbo.MensajesWebhookWhatsApp(Estado, ProximoIntento);
+GO
 

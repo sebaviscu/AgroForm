@@ -127,7 +127,10 @@ namespace AgroForm.Tests.Services
             int idLicencia,
             string nombre = "Asesor Agro",
             byte[]? logo = null,
-            string? logoContentType = null)
+            string? logoContentType = null,
+            string? colorPrimario = null,
+            string? colorSecundario = null,
+            string? textoPie = null)
         {
             await AddTestDataAsync(new MarcaAsesor
             {
@@ -135,6 +138,9 @@ namespace AgroForm.Tests.Services
                 NombreComercial = nombre,
                 EmailContacto = "asesor@test.local",
                 TelefonoContacto = "+54 11 5555-1234",
+                ColorPrimario = colorPrimario,
+                ColorSecundario = colorSecundario,
+                TextoPie = textoPie,
                 LogoContenido = logo,
                 LogoContentType = logoContentType,
                 LogoVersion = logo != null ? "v1" : null
@@ -221,7 +227,8 @@ namespace AgroForm.Tests.Services
                 margenRealUSD,
                 rentabilidadReal);
             if (conMarca)
-                await SembrarMarcaAsync(idLicencia, "Asesor Agro", logo, logoContentType);
+                await SembrarMarcaAsync(idLicencia, "Asesor Agro", logo, logoContentType,
+                    colorPrimario: "#0d6efd", colorSecundario: "#369", textoPie: "Pie del asesor");
             await SembrarEnlaceAsync(1, idLicencia, idCampania, token);
         }
 
@@ -681,6 +688,9 @@ namespace AgroForm.Tests.Services
             Assert.Equal("Asesor Agro", dto.Marca.NombreComercial);
             Assert.Equal("asesor@test.local", dto.Marca.EmailContacto);
             Assert.Equal("+54 11 5555-1234", dto.Marca.TelefonoContacto);
+            Assert.Equal("#0D6EFD", dto.Marca.ColorPrimario);
+            Assert.Equal("#336699", dto.Marca.ColorSecundario);
+            Assert.Equal("Pie del asesor", dto.Marca.TextoPie);
             Assert.StartsWith("data:image/png;base64,", dto.Marca.LogoDataUri);
             Assert.Single(dto.Cultivos);
             Assert.Equal("Cultivo Soja", dto.Cultivos[0].NombreCultivo);
@@ -706,6 +716,9 @@ namespace AgroForm.Tests.Services
             Assert.Null(result.Data.Marca.EmailContacto);
             Assert.Null(result.Data.Marca.TelefonoContacto);
             Assert.Null(result.Data.Marca.LogoDataUri);
+            Assert.Null(result.Data.Marca.ColorPrimario);
+            Assert.Null(result.Data.Marca.ColorSecundario);
+            Assert.Null(result.Data.Marca.TextoPie);
             Assert.False(result.Data.PrecioConfigurado);
             Assert.False(result.Data.MargenDisponible);
             Assert.Null(result.Data.MargenBrutoARS);
@@ -730,15 +743,51 @@ namespace AgroForm.Tests.Services
             {
                 await SembrarCampaniaAsync(id, id, $"Campaña {id}");
                 await SembrarReporteAsync(id + 10, id, id, $"Campaña {id}");
-                await SembrarMarcaAsync(id, $"Marca {id}");
+                await SembrarMarcaAsync(
+                    id,
+                    $"Marca {id}",
+                    colorPrimario: "#0d6efd",
+                    colorSecundario: "#369",
+                    textoPie: $"Pie marca {id}");
                 await SembrarEnlaceAsync(id, id, id, $"token-plan-{id}");
             }
             var servicio = CrearServicio();
 
-            Assert.Equal("Marca 1", (await servicio.ObtenerParaVerAsync("token-plan-1")).Data!.Marca.NombreComercial);
-            Assert.Null((await servicio.ObtenerParaVerAsync("token-plan-2")).Data!.Marca.NombreComercial);
-            Assert.Null((await servicio.ObtenerParaVerAsync("token-plan-3")).Data!.Marca.NombreComercial);
-            Assert.Null((await servicio.ObtenerParaVerAsync("token-plan-4")).Data!.Marca.NombreComercial);
+            var permitida = (await servicio.ObtenerParaVerAsync("token-plan-1")).Data!;
+            Assert.Equal("Marca 1", permitida.Marca.NombreComercial);
+            Assert.Equal("#0D6EFD", permitida.Marca.ColorPrimario);
+            Assert.Equal("#336699", permitida.Marca.ColorSecundario);
+            Assert.Equal("Pie marca 1", permitida.Marca.TextoPie);
+
+            foreach (var token in new[] { "token-plan-2", "token-plan-3", "token-plan-4" })
+            {
+                var marca = (await servicio.ObtenerParaVerAsync(token)).Data!.Marca;
+                Assert.Null(marca.NombreComercial);
+                Assert.Null(marca.ColorPrimario);
+                Assert.Null(marca.ColorSecundario);
+                Assert.Null(marca.TextoPie);
+            }
+        }
+
+        [Fact]
+        public async Task ObtenerParaVerAsync_MarcaConColoresInvalidos_DescartaValoresSinRomper()
+        {
+            await SembrarEscenarioPublicoAsync(conMarca: false);
+            await SembrarMarcaAsync(
+                1,
+                "Asesor inválido",
+                colorPrimario: "red;position:fixed",
+                colorSecundario: "#FFFFFF",
+                textoPie: "   ");
+            var servicio = CrearServicio();
+
+            var result = await servicio.ObtenerParaVerAsync(TokenValido);
+
+            Assert.True(result.Success, result.ErrorMessage);
+            Assert.Equal("Asesor inválido", result.Data!.Marca.NombreComercial);
+            Assert.Null(result.Data.Marca.ColorPrimario);
+            Assert.Null(result.Data.Marca.ColorSecundario);
+            Assert.Null(result.Data.Marca.TextoPie);
         }
 
         [Fact]
@@ -767,6 +816,9 @@ namespace AgroForm.Tests.Services
             Assert.Null(ver.Data.Marca.EmailContacto);
             Assert.Null(ver.Data.Marca.TelefonoContacto);
             Assert.Null(ver.Data.Marca.LogoDataUri);
+            Assert.Null(ver.Data.Marca.ColorPrimario);
+            Assert.Null(ver.Data.Marca.ColorSecundario);
+            Assert.Null(ver.Data.Marca.TextoPie);
 
             var pdf = await servicio.ObtenerPdfAsync(TokenValido);
             Assert.True(pdf.Success, pdf.ErrorMessage);

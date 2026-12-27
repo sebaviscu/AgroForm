@@ -1,4 +1,7 @@
+using System.Globalization;
+using System.IO.Compression;
 using System.Text;
+using System.Xml.Linq;
 using AgroForm.Business.Contracts;
 using AgroForm.Business.Services;
 using AgroForm.Data.DBContext;
@@ -26,6 +29,33 @@ namespace AgroForm.Tests.Services
         private static string LeerCsv(ExportContableArchivoDto archivo)
         {
             return Encoding.UTF8.GetString(archivo.Contenido, 3, archivo.Contenido.Length - 3);
+        }
+
+        private static Dictionary<string, string> LeerXlsx(ExportContableArchivoDto archivo)
+        {
+            var entradas = new Dictionary<string, string>(StringComparer.Ordinal);
+            using var memoria = new MemoryStream(archivo.Contenido);
+            using var zip = new ZipArchive(memoria, ZipArchiveMode.Read);
+            foreach (var entrada in zip.Entries)
+            {
+                using var stream = entrada.Open();
+                using var reader = new StreamReader(stream, Encoding.UTF8);
+                entradas[entrada.FullName] = reader.ReadToEnd();
+            }
+            return entradas;
+        }
+
+        private static decimal LeerCeldaNumerica(string xmlHoja, string referencia)
+        {
+            XNamespace ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+            var hoja = XDocument.Parse(xmlHoja);
+            var celda = hoja.Descendants(ns + "c")
+                .FirstOrDefault(c => (string?)c.Attribute("r") == referencia);
+            Assert.NotNull(celda);
+            Assert.Null(celda!.Attribute("t"));
+            var valor = celda.Element(ns + "v");
+            Assert.NotNull(valor);
+            return decimal.Parse(valor!.Value, NumberStyles.Number, CultureInfo.InvariantCulture);
         }
 
         private async Task SembrarBaseAsync()
@@ -491,6 +521,10 @@ namespace AgroForm.Tests.Services
             Assert.Contains("Campaña;2026/27", csv);
             Assert.Contains("Campo;Todos", csv);
             Assert.Contains("Lote;Todos", csv);
+            Assert.Contains("Alcance gastos y compras;Campaña completa (no se imputan por campo/lote)", csv);
+            Assert.Contains("Alcance labores y ventas;Campaña completa", csv);
+            Assert.Contains("Nota: los gastos y compras corresponden a la campaña completa y no se imputan por campo/lote.", csv);
+            Assert.DoesNotContain("Nota: las labores y ventas listadas están filtradas", csv);
             Assert.Contains("GASTOS", csv);
             Assert.Contains("COMPRAS", csv);
             Assert.Contains("VENTAS DE GRANOS", csv);
@@ -555,6 +589,8 @@ namespace AgroForm.Tests.Services
             Assert.Contains("Campo;Campo Norte", csv);
             Assert.Contains("Lote 1", csv);
             Assert.Contains("Lote 2", csv);
+            Assert.Contains("Alcance labores y ventas;Filtrados por campo/lote seleccionado (ventas sin lote excluidas)", csv);
+            Assert.Contains("Nota: las labores y ventas listadas están filtradas por campo/lote; las ventas sin lote se excluyen.", csv);
             Assert.DoesNotContain("Lote Sur", csv);
             // La venta sin lote es de nivel campaña y no se imputa al campo.
             Assert.Contains("Comprador Soja", csv);
@@ -648,6 +684,207 @@ namespace AgroForm.Tests.Services
             var service = CrearServicio(unitOfWork: unitOfWork.Object);
 
             await Assert.ThrowsAsync<OperationCanceledException>(() => service.GenerarCsvAsync(1));
+        }
+
+        [Fact]
+        public async Task GenerarXlsxAsync_CampaniaCompleta_GeneraOoxmlConHojasYValoresNumericos()
+        {
+            await SembrarDatosCompletosAsync();
+            var service = CrearServicio();
+
+            var result = await service.GenerarXlsxAsync(1);
+
+            Assert.True(result.Success, result.ErrorMessage);
+            var archivo = result.Data!;
+            Assert.Equal("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", archivo.ContentType);
+            Assert.StartsWith("exportacion_contable_2026_27_", archivo.NombreArchivo);
+            Assert.EndsWith(".xlsx", archivo.NombreArchivo);
+
+            var entradas = LeerXlsx(archivo);
+            Assert.Contains("[Content_Types].xml", entradas.Keys);
+            Assert.Contains("_rels/.rels", entradas.Keys);
+            Assert.Contains("xl/workbook.xml", entradas.Keys);
+            Assert.Contains("xl/_rels/workbook.xml.rels", entradas.Keys);
+            Assert.Contains("xl/styles.xml", entradas.Keys);
+            Assert.Equal(8, entradas.Keys.Count(k => k.StartsWith("xl/worksheets/sheet", StringComparison.Ordinal)));
+            foreach (var xml in entradas.Values)
+            {
+                Assert.NotNull(XDocument.Parse(xml));
+            }
+
+            XNamespace ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+            var workbook = XDocument.Parse(entradas["xl/workbook.xml"]);
+            var nombres = workbook.Descendants(ns + "sheet")
+                .Select(e => (string)e.Attribute("name")!)
+                .ToList();
+            Assert.Equal(new[]
+            {
+                "Metadatos", "Gastos", "Compras", "Ventas", "Labores", "Totales", "Resultados", "TotalesPorCultivo"
+            }, nombres);
+            Assert.All(nombres, nombre =>
+            {
+                Assert.InRange(nombre.Length, 1, 31);
+                Assert.DoesNotContain(":", nombre);
+                Assert.DoesNotContain("/", nombre);
+                Assert.DoesNotContain("\\", nombre);
+                Assert.DoesNotContain("?", nombre);
+                Assert.DoesNotContain("*", nombre);
+                Assert.DoesNotContain("[", nombre);
+                Assert.DoesNotContain("]", nombre);
+            });
+
+            var metadatosXml = entradas["xl/worksheets/sheet1.xml"];
+            Assert.Contains("2026/27", metadatosXml);
+            Assert.Contains("Campaña completa (no se imputan por campo/lote)", metadatosXml);
+            Assert.Contains("Las compras se listan como detalle informativo", metadatosXml);
+
+            var gastosXml = entradas["xl/worksheets/sheet2.xml"];
+            Assert.Contains("t=\"inlineStr\"", gastosXml);
+            Assert.Contains("Obs; con &quot;comillas&quot;", gastosXml);
+            Assert.DoesNotContain("<f>", gastosXml);
+            Assert.DoesNotContain("<f ", gastosXml);
+            Assert.Equal(1500.50m, LeerCeldaNumerica(gastosXml, "F2"));
+
+            var comprasXml = entradas["xl/worksheets/sheet3.xml"];
+            Assert.Contains("REM-777", comprasXml);
+            Assert.Contains("SENASA-12345", comprasXml);
+            Assert.Contains("Sin detalle", comprasXml);
+
+            var ventasXml = entradas["xl/worksheets/sheet4.xml"];
+            Assert.Contains("Comprador Soja", ventasXml);
+            Assert.Contains("Venta campaña", ventasXml);
+            Assert.DoesNotContain("ANULADA", ventasXml);
+
+            var laboresXml = entradas["xl/worksheets/sheet5.xml"];
+            Assert.Contains("Siembra", laboresXml);
+            Assert.Contains("Acopio", laboresXml);
+            Assert.Contains("Lote Sur", laboresXml);
+
+            var totalesXml = entradas["xl/worksheets/sheet6.xml"];
+            Assert.Equal(7250m, LeerCeldaNumerica(totalesXml, "B2"));
+            Assert.Equal(1500.50m, LeerCeldaNumerica(totalesXml, "B3"));
+            Assert.Equal(1050m, LeerCeldaNumerica(totalesXml, "B4"));
+            Assert.Equal(8750.50m, LeerCeldaNumerica(totalesXml, "B5"));
+            Assert.Equal(1500m, LeerCeldaNumerica(totalesXml, "B6"));
+            Assert.Equal(-7250.50m, LeerCeldaNumerica(totalesXml, "B7"));
+            Assert.Contains("Campaña completa (no se imputa por campo/lote)", totalesXml);
+            Assert.Contains("compras no se suman dos veces", totalesXml);
+
+            var resultadosXml = entradas["xl/worksheets/sheet7.xml"];
+            Assert.Equal(2, (int)LeerCeldaNumerica(resultadosXml, "B2"));
+            Assert.Equal(15m, LeerCeldaNumerica(resultadosXml, "B3"));
+
+            var cultivoXml = entradas["xl/worksheets/sheet8.xml"];
+            Assert.Contains("Soja", cultivoXml);
+            Assert.Contains("Maíz", cultivoXml);
+            Assert.Contains("General (gastos)", cultivoXml);
+        }
+
+        [Fact]
+        public async Task GenerarXlsxAsync_TextoConFormula_QuedaComoTextoYNoComoFormula()
+        {
+            await SembrarBaseAsync();
+            await AddTestDataAsync(new Gasto
+            {
+                Id = 90,
+                TipoGasto = TipoGastoEnum.Otros,
+                Observacion = "=SUMA(A1:A2)",
+                Fecha = new DateOnly(2026, 12, 1),
+                CostoARS = 1m,
+                CostoUSD = 0.01m,
+                IdMoneda = 1,
+                IdCampania = 1,
+                IdLicencia = 1
+            });
+
+            var result = await CrearServicio().GenerarXlsxAsync(1);
+
+            Assert.True(result.Success, result.ErrorMessage);
+            var gastosXml = LeerXlsx(result.Data!)["xl/worksheets/sheet2.xml"];
+            Assert.Contains("t=\"inlineStr\"", gastosXml);
+            Assert.Contains("=SUMA(A1:A2)", gastosXml);
+            Assert.DoesNotContain("<f>", gastosXml);
+            Assert.DoesNotContain("<f ", gastosXml);
+        }
+
+        [Fact]
+        public async Task GenerarXlsxAsync_SinDatos_GeneraHojasConCeros()
+        {
+            await SembrarBaseAsync();
+            var result = await CrearServicio().GenerarXlsxAsync(3);
+
+            Assert.True(result.Success, result.ErrorMessage);
+            var entradas = LeerXlsx(result.Data!);
+            Assert.Equal(8, entradas.Keys.Count(k => k.StartsWith("xl/worksheets/sheet", StringComparison.Ordinal)));
+            var totalesXml = entradas["xl/worksheets/sheet6.xml"];
+            Assert.Equal(0m, LeerCeldaNumerica(totalesXml, "B2"));
+            Assert.Equal(0m, LeerCeldaNumerica(totalesXml, "B3"));
+            Assert.Equal(0m, LeerCeldaNumerica(totalesXml, "B6"));
+            Assert.Equal(0m, LeerCeldaNumerica(totalesXml, "B7"));
+            Assert.Contains("Otra campaña", entradas["xl/worksheets/sheet1.xml"]);
+            Assert.DoesNotContain("Soja", entradas["xl/worksheets/sheet8.xml"]);
+        }
+
+        [Fact]
+        public async Task GenerarPdfAsync_CampaniaCompleta_GeneraPdfValido()
+        {
+            await SembrarDatosCompletosAsync();
+            var result = await CrearServicio().GenerarPdfAsync(1);
+
+            Assert.True(result.Success, result.ErrorMessage);
+            var archivo = result.Data!;
+            Assert.Equal("application/pdf", archivo.ContentType);
+            Assert.StartsWith("exportacion_contable_2026_27_", archivo.NombreArchivo);
+            Assert.EndsWith(".pdf", archivo.NombreArchivo);
+            Assert.True(archivo.Contenido.Length > 1000);
+            Assert.Equal("%PDF-", Encoding.ASCII.GetString(archivo.Contenido, 0, 5));
+        }
+
+        [Fact]
+        public async Task GenerarPdfAsync_SinDatosYSanitizaTextos_GeneraPdfValido()
+        {
+            await SembrarBaseAsync();
+            await AddTestDataAsync(new Campania
+            {
+                Id = 4,
+                Nombre = "Campaña <Soja> & \"2026\" – ñ",
+                IdLicencia = 1,
+                EstadosCampania = EstadosCamapaña.EnCurso,
+                FechaInicio = TimeHelper.GetArgentinaTime().AddMonths(-2)
+            });
+
+            var result = await CrearServicio().GenerarPdfAsync(4);
+
+            Assert.True(result.Success, result.ErrorMessage);
+            var archivo = result.Data!;
+            Assert.Equal("application/pdf", archivo.ContentType);
+            Assert.EndsWith(".pdf", archivo.NombreArchivo);
+            Assert.True(archivo.Contenido.Length > 500);
+            Assert.Equal("%PDF-", Encoding.ASCII.GetString(archivo.Contenido, 0, 5));
+        }
+
+        [Fact]
+        public async Task GenerarXlsxYPdfAsync_ErrorDeBaseYCancelacion_SePropaga()
+        {
+            var unitOfWork = new Mock<IUnitOfWork>();
+            unitOfWork.Setup(u => u.Repository<Campania>())
+                .Throws(new InvalidOperationException("boom"));
+            var service = CrearServicio(unitOfWork: unitOfWork.Object);
+
+            var xlsx = await service.GenerarXlsxAsync(1);
+            Assert.False(xlsx.Success);
+            Assert.Equal("DATABASE_ERROR", xlsx.ErrorCode);
+            var pdf = await service.GenerarPdfAsync(1);
+            Assert.False(pdf.Success);
+            Assert.Equal("DATABASE_ERROR", pdf.ErrorCode);
+
+            var canceled = new Mock<IUnitOfWork>();
+            canceled.Setup(u => u.Repository<Campania>())
+                .Throws(new OperationCanceledException());
+            var serviceCancelado = CrearServicio(unitOfWork: canceled.Object);
+
+            await Assert.ThrowsAsync<OperationCanceledException>(() => serviceCancelado.GenerarXlsxAsync(1));
+            await Assert.ThrowsAsync<OperationCanceledException>(() => serviceCancelado.GenerarPdfAsync(1));
         }
     }
 }

@@ -147,10 +147,9 @@ namespace AgroForm.Web.Controllers
                 }
 
                 var json = Encoding.UTF8.GetString(cuerpo);
-                // El procesamiento no debe abortarse si Meta corta la conexión:
-                // una captura a medio procesar quedaría colgada y el reintento
-                // se descartaría como duplicado. Los proveedores tienen timeout propio.
-                var resultado = await _service.ProcesarWebhookAsync(json, CancellationToken.None);
+                // El webhook sólo valida y encola (respuesta rápida a Meta). El
+                // procesamiento y los reintentos los hace WhatsAppWebhookBackgroundService.
+                var resultado = await _service.EncolarWebhookAsync(json, CancellationToken.None);
                 if (!resultado.Success)
                 {
                     if (resultado.ErrorCode == "INVALID_PAYLOAD")
@@ -165,7 +164,7 @@ namespace AgroForm.Web.Controllers
                     return StatusCode(StatusCodes.Status500InternalServerError, new GenericResponse<object>
                     {
                         Success = false,
-                        Message = "No se pudo procesar el webhook de WhatsApp."
+                        Message = "No se pudo encolar el webhook de WhatsApp."
                     });
                 }
 
@@ -174,8 +173,8 @@ namespace AgroForm.Web.Controllers
                     Success = true,
                     Object = resultado.Data,
                     Message = resultado.Data?.Duplicados > 0
-                        ? "Webhook procesado (mensajes duplicados ignorados)."
-                        : "Webhook procesado correctamente."
+                        ? "Webhook recibido (mensajes duplicados ignorados)."
+                        : "Webhook recibido y encolado para procesamiento."
                 });
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

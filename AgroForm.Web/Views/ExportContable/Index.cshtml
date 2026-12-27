@@ -10,16 +10,16 @@
                 <i class="ph ph-file-csv text-primary me-2"></i>Exportación contable / ARCA
             </h1>
             <p class="text-muted mb-0">
-                Generá un paquete CSV para el contador por campaña, campo o lote, conciliado con el cierre de campaña.
+                Generá el paquete contable por campaña, campo o lote en CSV, XLSX o PDF resumen, conciliado con el cierre de campaña.
             </p>
         </div>
     </div>
 
     <div class="alert alert-info small" role="note">
         <i class="ph ph-info me-1"></i>
-        El archivo incluye gastos, compras con remito y datos SENASA, ventas de granos no anuladas y labores.
+        El export incluye gastos, compras con remito y datos SENASA, ventas de granos no anuladas y labores.
         Las compras ya generan un gasto de campaña, por lo que se listan como detalle informativo y no se suman dos veces en los totales.
-        Formato: CSV UTF-8 con BOM, separador punto y coma (;), coma decimal es-AR, fechas dd/MM/yyyy.
+        Formatos: CSV UTF-8 con BOM, XLSX con hojas por sección y PDF resumen con totales ARS/USD.
     </div>
 
     <div class="card shadow-sm">
@@ -48,7 +48,7 @@
                             }
                         </select>
                     </div>
-                    <div class="col-12 col-lg-3">
+                    <div class="col-12 col-lg-2">
                         <label for="exportLote" class="form-label">Lote (opcional)</label>
                         <select class="form-select" id="exportLote" name="idLote">
                             <option value="">Todos los lotes</option>
@@ -60,9 +60,17 @@
                             }
                         </select>
                     </div>
-                    <div class="col-12 col-lg-2">
-                        <button type="submit" class="btn btn-primary w-100" id="btnExportar">
+                    <div class="col-12 col-lg-3 d-grid gap-2">
+                        <button type="submit" class="btn btn-primary w-100" id="btnExportar" data-formato="csv">
                             <i class="ph ph-download-simple me-1"></i>Descargar CSV
+                        </button>
+                        <button type="submit" class="btn btn-outline-primary w-100" id="btnExportarXlsx"
+                                formaction="/ExportContable/DescargarXlsx" data-formato="xlsx">
+                            <i class="ph ph-file-xls me-1"></i>Descargar XLSX
+                        </button>
+                        <button type="submit" class="btn btn-outline-primary w-100" id="btnExportarPdf"
+                                formaction="/ExportContable/DescargarPdf" data-formato="pdf">
+                            <i class="ph ph-file-pdf me-1"></i>Descargar PDF resumen
                         </button>
                     </div>
                 </div>
@@ -73,8 +81,9 @@
     </div>
 
     <div class="small text-muted mt-3">
-        El alcance de los gastos y compras es de toda la campaña (no tienen lote). Al filtrar por campo o lote,
-        las labores y ventas se acotan al lote y las ventas sin lote no se imputan a un campo para evitar duplicados.
+        El alcance de los gastos y compras es de toda la campaña: no tienen campo/lote en el modelo y no se imputan a un lote.
+        Al filtrar por campo o lote, las labores y ventas se acotan al lote y las ventas sin lote no se imputan a un campo para evitar duplicados.
+        El export lo indica explícitamente en las secciones de metadatos y totales para que el total de gastos no se confunda con el filtro.
     </div>
 </div>
 

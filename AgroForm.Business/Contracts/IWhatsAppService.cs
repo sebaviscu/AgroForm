@@ -17,6 +17,21 @@ namespace AgroForm.Business.Contracts
             string payloadJson,
             CancellationToken cancellationToken = default);
 
+        /// <summary>
+        /// Valida y encola los mensajes del webhook en la cola persistente para
+        /// responder rápido al proveedor. El procesamiento lo hace el job.
+        /// </summary>
+        Task<OperationResult<ResultadoWebhookDto>> EncolarWebhookAsync(
+            string payloadJson,
+            CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// Procesa los mensajes pendientes/reintentables de la cola persistente.
+        /// </summary>
+        Task<OperationResult<ResultadoWebhookDto>> ProcesarPendientesAsync(
+            int maxMensajes = 20,
+            CancellationToken cancellationToken = default);
+
         Task<OperationResult<CapturaEntranteDto>> ReintentarExtraccionAsync(int idCaptura);
     }
 }

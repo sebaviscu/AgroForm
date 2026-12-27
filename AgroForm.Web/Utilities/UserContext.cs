@@ -77,6 +77,7 @@ namespace AgroForm.Web.Utilities
             }
         }
         public int IdUsuario => User.IdUsuario;
+        public int? IdClienteAsesor => User.IdClienteAsesor;
         public string UserName => User.UserName;
         public bool IsAuthenticated => _httpContextAccessor.HttpContext?.User?.Identity?.IsAuthenticated ?? false;
         public bool IsSuperAdmin => User.IdRol == Roles.SuperAdmin;
@@ -107,6 +108,7 @@ namespace AgroForm.Web.Utilities
                         // (el filtro de tenant debe quedar fail-closed).
                         IdLicencia = UtilidadService.GetClaimValue<int?>(claimUser, "Licencia"),
                         IdCampaña = UtilidadService.GetClaimValue<int?>(claimUser, "Campania"),
+                        IdClienteAsesor = UtilidadService.GetClaimValue<int?>(claimUser, "ClienteAsesor"),
                         IdUsuario = UtilidadService.GetClaimValue<int>(claimUser, ClaimTypes.NameIdentifier),
                         // Roles? para que un rol ausente/inválido no se
                         // interprete como Administrador.

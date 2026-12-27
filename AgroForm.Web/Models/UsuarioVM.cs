@@ -11,5 +11,12 @@ namespace AgroForm.Web.Models
         public bool Activo { get; set; } = true;
         public bool EmailConfirmed { get; set; } = false;
         public string? Password { get; set; }
+        public int? IdClienteAsesor { get; set; }
+    }
+
+    public class AsignarClienteAsesorRequest
+    {
+        public int IdUsuario { get; set; }
+        public int? IdClienteAsesor { get; set; }
     }
 }

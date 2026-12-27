@@ -12,6 +12,9 @@ namespace AgroForm.Model.Configuracion
         public int IdUsuario { get; set; }
         public int? IdLicencia { get; set; }
         public int? IdCampaña { get; set; }
+        // Cliente de la cartera del asesor al que se acota un usuario
+        // Productor/Lectura. Sale del claim emitido en el login, nunca del request.
+        public int? IdClienteAsesor { get; set; }
         public Monedas Moneda { get; set; }
         public int? IdMonedaReferencia { get; set; }
         // Null = rol ausente o inválido en los claims. No se debe interpretar

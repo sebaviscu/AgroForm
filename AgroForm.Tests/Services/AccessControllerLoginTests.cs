@@ -747,6 +747,84 @@ namespace AgroForm.Tests.Services
             Assert.Equal("Access", redirectResult.ControllerName);
         }
 
+        [Theory]
+        [InlineData(AgroForm.Model.EnumClass.Roles.Productor)]
+        [InlineData(AgroForm.Model.EnumClass.Roles.Lectura)]
+        [InlineData(AgroForm.Model.EnumClass.Roles.Contador)]
+        public async Task Login_RolesNuevos_EmiteClaimDeRolYRedirigeAlHome(AgroForm.Model.EnumClass.Roles rol)
+        {
+            SetupHttpContextForLogin();
+            var email = $"rol-{rol.ToString().ToLowerInvariant()}@example.com";
+            var user = new Usuario
+            {
+                Id = 3,
+                Email = email,
+                Nombre = "Rol Nuevo",
+                IdLicencia = 7,
+                Rol = rol,
+                IdClienteAsesor = rol is AgroForm.Model.EnumClass.Roles.Productor or AgroForm.Model.EnumClass.Roles.Lectura
+                    ? 42
+                    : null,
+                SuperAdmin = false,
+                Activo = true,
+                EmailConfirmed = true
+            };
+
+            _mockUserService.Setup(x => x.GetUserByEmailAsync(email)).ReturnsAsync(user);
+            _mockLicenciaService
+                .Setup(x => x.ObtenerParaLoginAsync(7))
+                .ReturnsAsync(OperationResult<Licencia>.SuccessResult(new Licencia { Id = 7, Activo = true }));
+            _mockCampaniaService
+                .Setup(x => x.GetCurrentByLicencia(7))
+                .ReturnsAsync(OperationResult<Campania>.Failure("Sin campaña"));
+
+            var result = await _controller.Login(email, "password123", false);
+
+            var redirect = Assert.IsType<RedirectToActionResult>(result);
+            Assert.Equal("Home", redirect.ControllerName);
+            Assert.NotNull(_ultimoPrincipal);
+            Assert.Equal(((int)rol).ToString(), _ultimoPrincipal!.FindFirst(ClaimTypes.Role)?.Value);
+            Assert.Equal(rol, AgroForm.Business.Services.UtilidadService.GetRol(_ultimoPrincipal));
+            Assert.Equal(
+                rol,
+                AgroForm.Business.Services.UtilidadService.GetClaimValue<AgroForm.Model.EnumClass.Roles?>(
+                    _ultimoPrincipal,
+                    ClaimTypes.Role));
+            var clienteClaim = _ultimoPrincipal!.FindFirst("ClienteAsesor")?.Value;
+            if (rol is AgroForm.Model.EnumClass.Roles.Productor or AgroForm.Model.EnumClass.Roles.Lectura)
+                Assert.Equal("42", clienteClaim);
+            else
+                Assert.Null(clienteClaim);
+        }
+
+        [Fact]
+        public async Task Login_RolIndefinidoEnBase_NoEmiteCookie()
+        {
+            SetupHttpContextForLogin();
+            var email = "rolraro@example.com";
+            var user = new Usuario
+            {
+                Id = 4,
+                Email = email,
+                Nombre = "Rol Raro",
+                IdLicencia = 7,
+                Rol = (AgroForm.Model.EnumClass.Roles)99,
+                SuperAdmin = false,
+                Activo = true,
+                EmailConfirmed = true
+            };
+
+            _mockUserService.Setup(x => x.GetUserByEmailAsync(email)).ReturnsAsync(user);
+
+            var result = await _controller.Login(email, "password123", false);
+
+            var viewResult = Assert.IsType<ViewResult>(result);
+            Assert.Equal("Email o contraseña incorrectos.", viewResult.ViewData["Error"]);
+            Assert.Null(_ultimoPrincipal);
+            _mockLicenciaService.Verify(s => s.ObtenerParaLoginAsync(It.IsAny<int>()), Times.Never);
+            _mockCampaniaService.Verify(s => s.GetCurrentByLicencia(It.IsAny<int?>()), Times.Never);
+        }
+
         [Fact]
         public async Task Logout_LimpiaSesionYAgregaClearSiteData()
         {

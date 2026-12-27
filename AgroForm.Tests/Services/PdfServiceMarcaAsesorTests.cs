@@ -171,6 +171,77 @@ namespace AgroForm.Tests.Services
         }
 
         [Fact]
+        public async Task GenerarPdfCierreCampaniaAsync_ConColoresYTextoPie_AplicaMarcaEnPdf()
+        {
+            var marca = new MarcaAsesor
+            {
+                NombreComercial = "Asesor Con Marca",
+                ColorPrimario = "#0d6efd",
+                ColorSecundario = "#369",
+                TextoPie = "  Cierre confidencial de Asesor Con Marca  "
+            };
+
+            var result = await _pdfService.GenerarPdfCierreCampaniaAsync(CrearReporte(), marca);
+
+            Assert.True(result.Success, result.ErrorMessage);
+            var texto = ExtraerTextoCompleto(result.Data!);
+            Assert.Contains("Cierre confidencial de Asesor Con Marca", texto);
+            Assert.Contains("Generado por el Sistema de Gestión RindeCampo", texto);
+
+            var (primario, secundario) = PdfService.ResolverColoresHexMarca(marca);
+            Assert.Equal("#0D6EFD", primario);
+            Assert.Equal("#336699", secundario);
+
+            var colorPrimario = PdfService.ParsearColorHex("#0D6EFD");
+            Assert.NotNull(colorPrimario);
+            var canales = colorPrimario!.GetColorValue();
+            Assert.Equal(13f / 255f, canales[0], 3);
+            Assert.Equal(110f / 255f, canales[1], 3);
+            Assert.Equal(253f / 255f, canales[2], 3);
+        }
+
+        [Fact]
+        public async Task GenerarPdfCierreCampaniaAsync_ConColoresInvalidosYLogoInvalido_UsaFallbackYGeneraPdf()
+        {
+            var marca = new MarcaAsesor
+            {
+                NombreComercial = "Asesor Fallback",
+                ColorPrimario = "rojo; background:url(x)",
+                ColorSecundario = "#FFFF00",
+                TextoPie = "Pie de respaldo",
+                LogoContenido = new byte[] { 1, 2, 3, 4 },
+                LogoContentType = "image/png"
+            };
+
+            var (primario, secundario) = PdfService.ResolverColoresHexMarca(marca);
+            Assert.Equal("#2C3E50", primario);
+            Assert.Equal("#34495E", secundario);
+            Assert.Null(PdfService.ParsearColorHex("no-es-color"));
+            Assert.Null(PdfService.ParsearColorHex("javascript:alert(1)"));
+            Assert.Null(PdfService.ParsearColorHex("#FFFF00"));
+
+            var result = await _pdfService.GenerarPdfCierreCampaniaAsync(CrearReporte(), marca);
+
+            Assert.True(result.Success, result.ErrorMessage);
+            var texto = ExtraerTextoCompleto(result.Data!);
+            Assert.Contains("Asesor Fallback", texto);
+            Assert.Contains("Pie de respaldo", texto);
+        }
+
+        [Fact]
+        public async Task GenerarPdfCierreCampaniaAsync_SinMarcaMantieneColoresPorDefecto()
+        {
+            var (primario, secundario) = PdfService.ResolverColoresHexMarca(null);
+            Assert.Equal("#2C3E50", primario);
+            Assert.Equal("#34495E", secundario);
+
+            var result = await _pdfService.GenerarPdfCierreCampaniaAsync(CrearReporte());
+
+            Assert.True(result.Success, result.ErrorMessage);
+            Assert.DoesNotContain("Cierre confidencial", ExtraerTextoCompleto(result.Data!));
+        }
+
+        [Fact]
         public async Task GenerarPdfCierreCampaniaAsync_ConMargenDisponible_MuestraMargenYRentabilidad()
         {
             var reporte = CrearReporte();

@@ -3,6 +3,22 @@
     ViewData["Title"] = "Cierre de campaña";
     Layout = null;
     var marca = Model.Marca ?? new AgroForm.Web.Models.ReporteCompartidoMarcaVM();
+    var colorPrimarioMarca = AgroForm.Business.Contracts.MarcaAsesorBranding.NormalizarColorHexVisual(marca.ColorPrimario);
+    var colorSecundarioMarca = AgroForm.Business.Contracts.MarcaAsesorBranding.NormalizarColorHexVisual(marca.ColorSecundario);
+    var textoPieMarca = AgroForm.Business.Contracts.MarcaAsesorBranding.NormalizarTextoPie(marca.TextoPie);
+    var estiloMarca = (colorPrimarioMarca != null || colorSecundarioMarca != null)
+        ? string.Join(" ",
+            (colorPrimarioMarca != null
+                ? new[]
+                {
+                    $"--rc-brand-primary: {colorPrimarioMarca};",
+                    $"--rc-brand-primary-contrast: {AgroForm.Business.Contracts.MarcaAsesorBranding.ObtenerColorTextoContraste(colorPrimarioMarca)};"
+                }
+                : Array.Empty<string>())
+            .Concat(colorSecundarioMarca != null
+                ? new[] { $"--rc-brand-secondary: {colorSecundarioMarca};" }
+                : Array.Empty<string>()))
+        : null;
     var tieneMarca = !string.IsNullOrWhiteSpace(marca.NombreComercial)
         || !string.IsNullOrWhiteSpace(marca.EmailContacto)
         || !string.IsNullOrWhiteSpace(marca.TelefonoContacto)
@@ -15,14 +31,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex, nofollow" />
     <meta name="application-name" content="RindeCampo">
-    <meta name="theme-color" content="#198754">
+    <meta name="theme-color" content="@(colorPrimarioMarca ?? "#198754")">
     <title>Cierre de campaña @Model.NombreCampania - RindeCampo</title>
     <link rel="stylesheet" href="~/lib/bootstrap/5.3.9/bootstrap.min.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/landing.css" asp-append-version="true" />
 </head>
-<body class="bg-light">
+<body class="bg-light rc-brand" style="@estiloMarca">
     <div class="container py-4" style="max-width: 1100px;">
-        <header class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+        <header class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4 rc-brand-header">
             <div class="d-flex align-items-center gap-3">
                 @if (!string.IsNullOrWhiteSpace(marca.LogoDataUri))
                 {
@@ -316,7 +332,11 @@
             </div>
         }
 
-        <footer class="text-center text-muted small py-3 border-top">
+        <footer class="text-center text-muted small py-3 border-top rc-brand-footer">
+            @if (!string.IsNullOrWhiteSpace(textoPieMarca))
+            {
+                <div class="mb-1 rc-brand-footer-text">@textoPieMarca</div>
+            }
             @if (tieneMarca)
             {
                 <span>Informe compartido por @(string.IsNullOrWhiteSpace(marca.NombreComercial) ? "el asesor" : marca.NombreComercial) · Generado con RindeCampo</span>

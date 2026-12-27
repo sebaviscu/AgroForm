@@ -1,10 +1,14 @@
 using AgroForm.Business.Contracts;
+using AgroForm.Business.Services;
+using AgroForm.Web.Filters;
 using AgroForm.Web.Models;
 using AgroForm.Web.Models.IndexVM;
+using AgroForm.Web.Utilities;
 using Mapster;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Diagnostics;
+using static AgroForm.Model.EnumClass;
 
 namespace AgroForm.Web.Controllers;
 
@@ -34,8 +38,14 @@ public class HomeController : Controller
         _notificacionService = notificacionService;
     }
 
+    [PermiteLecturaAcotada]
     public async Task<IActionResult> Index()
     {
+        // Productor/Lectura solo acceden a su portal acotado; el dashboard
+        // general agrega gastos/labores de toda la licencia y no debe exponerse.
+        if (PermisosRol.EsSoloLectura(UtilidadService.GetRol(User)))
+            return RedirectToAction("MiPortal", "Portal");
+
         var vm = new HomeIndexVM();
 
         var dolar = await _monedaService.ObtenerTipoCambioActualAsync();

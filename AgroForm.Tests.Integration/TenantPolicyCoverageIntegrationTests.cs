@@ -35,7 +35,7 @@ public sealed class TenantPolicyCoverageIntegrationTests
     // Globales sensibles que este plan protege con RLS (además de las
     // entidades de tenancy estrictas/opcionales/de visibilidad).
     private static readonly HashSet<string> GlobalesSensiblesConRls =
-        new(StringComparer.OrdinalIgnoreCase) { "Licencias", "EmailEnviado" };
+        new(StringComparer.OrdinalIgnoreCase) { "Licencias", "EmailEnviado", "MensajesWebhookWhatsApp" };
 
     // Allowlist explícita de entidades IGlobalEntity que legítimamente NO
     // tienen RLS. Cualquier tabla global nueva (o un cambio de categoría)
@@ -191,12 +191,13 @@ WHERE name = N'TenantPolicy' AND is_enabled = 1;
                 if (blocks.Any(b => !b.Definicion.Contains("fn_LicenciaWritePredicate", StringComparison.OrdinalIgnoreCase)))
                     faltantes.Add("Licencias: BLOCK no usa fn_LicenciaWritePredicate");
             }
-            else if (tabla.Equals("EmailEnviado", StringComparison.OrdinalIgnoreCase))
+            else if (tabla.Equals("EmailEnviado", StringComparison.OrdinalIgnoreCase)
+                || tabla.Equals("MensajesWebhookWhatsApp", StringComparison.OrdinalIgnoreCase))
             {
                 if (filtros.Any(f => !f.Definicion.Contains("fn_SystemOnlyPredicate", StringComparison.OrdinalIgnoreCase)))
-                    faltantes.Add("EmailEnviado: FILTER no usa fn_SystemOnlyPredicate");
+                    faltantes.Add($"{tabla}: FILTER no usa fn_SystemOnlyPredicate");
                 if (blocks.Any(b => !b.Definicion.Contains("fn_SystemOnlyPredicate", StringComparison.OrdinalIgnoreCase)))
-                    faltantes.Add("EmailEnviado: BLOCK no usa fn_SystemOnlyPredicate");
+                    faltantes.Add($"{tabla}: BLOCK no usa fn_SystemOnlyPredicate");
             }
         }
 

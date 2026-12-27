@@ -37,6 +37,9 @@ namespace AgroForm.Web.Models
         public string? EmailContacto { get; set; }
         public string? TelefonoContacto { get; set; }
         public string? LogoDataUri { get; set; }
+        public string? ColorPrimario { get; set; }
+        public string? ColorSecundario { get; set; }
+        public string? TextoPie { get; set; }
     }
 
     public class ReporteCompartidoVerVM

@@ -1,4 +1,5 @@
 using AgroForm.Business.Contracts;
+using AgroForm.Business.Externos.IA;
 using AgroForm.Business.Services;
 using AgroForm.Data.DBContext;
 using AgroForm.Model;
@@ -18,12 +19,13 @@ namespace AgroForm.Tests.Services
 {
     public class Fase2DocumentoExtraidoTests : ServiceTestBase
     {
-        private sealed class FakeIAProvider : IDocumentoIAProviderService
+        private sealed class FakeIAProvider : IDocumentoIAProviderService, IDocumentoIAProviderConUso
         {
             public bool Habilitado { get; set; } = true;
             public bool ProveedorRemotoConfigurado { get; set; }
             public int MaxBytes { get; set; } = 5 * 1024 * 1024;
             public int TimeoutSeconds { get; set; } = 30;
+            public UsoIAServicio UsoExtraccion { get; set; } = new();
 
             public Func<string, string, byte[], string?, CancellationToken, Task<OperationResult<ResultadoExtraccionDocumentoDto>>>? Extraer { get; set; }
             public Func<string, string?, CancellationToken, Task<OperationResult<ResultadoExtraccionDocumentoDto>>>? ExtraerTexto { get; set; }
@@ -46,6 +48,31 @@ namespace AgroForm.Tests.Services
                 if (ExtraerTexto != null) return ExtraerTexto(texto, tipoDocumento, cancellationToken);
                 return Task.FromResult(OperationResult<ResultadoExtraccionDocumentoDto>.Failure("sin proveedor", "PROVEEDOR_ERROR"));
             }
+
+            public async Task<OperationResult<ResultadoExtraccionDocumentoConUso>> ExtraerConUsoAsync(
+                string nombreArchivo, string tipoContenido, byte[] contenido, string? tipoDocumento,
+                CancellationToken cancellationToken = default)
+            {
+                var resultado = await ExtraerAsync(nombreArchivo, tipoContenido, contenido, tipoDocumento, cancellationToken);
+                return resultado.Success && resultado.Data != null
+                    ? OperationResult<ResultadoExtraccionDocumentoConUso>.SuccessResult(
+                        new ResultadoExtraccionDocumentoConUso { Resultado = resultado.Data, Uso = UsoExtraccion })
+                    : OperationResult<ResultadoExtraccionDocumentoConUso>.Failure(resultado.ErrorMessage, resultado.ErrorCode);
+            }
+
+            public async Task<OperationResult<ResultadoExtraccionDocumentoConUso>> ExtraerDesdeTextoConUsoAsync(
+                string texto, string? tipoDocumento, CancellationToken cancellationToken = default)
+            {
+                var resultado = await ExtraerDesdeTextoAsync(texto, tipoDocumento, cancellationToken);
+                return resultado.Success && resultado.Data != null
+                    ? OperationResult<ResultadoExtraccionDocumentoConUso>.SuccessResult(
+                        new ResultadoExtraccionDocumentoConUso { Resultado = resultado.Data, Uso = UsoExtraccion })
+                    : OperationResult<ResultadoExtraccionDocumentoConUso>.Failure(resultado.ErrorMessage, resultado.ErrorCode);
+            }
+
+            public Task<OperationResult<ResultadoClasificacionConUso>> ClasificarIntencionConUsoAsync(
+                string pregunta, CancellationToken cancellationToken = default)
+                => Task.FromResult(OperationResult<ResultadoClasificacionConUso>.Failure("no", "PROVEEDOR_ERROR"));
 
             public Task<OperationResult<ClasificacionAsistenteDto>> ClasificarIntencionAsync(
                 string pregunta, CancellationToken cancellationToken = default)
@@ -85,7 +112,8 @@ namespace AgroForm.Tests.Services
         private DocumentoExtraidoService CrearServicio(
             IConfiguration? configuration = null,
             FakeIAProvider? provider = null,
-            IUserContext? userContext = null)
+            IUserContext? userContext = null,
+            ITenantScopeAccessor? tenantAccessor = null)
         {
             return new DocumentoExtraidoService(
                 GetService<IUnitOfWork>(),
@@ -95,7 +123,8 @@ namespace AgroForm.Tests.Services
                 provider ?? new FakeIAProvider(),
                 GetService<IActividadService>(),
                 GetService<ICicloCultivoService>(),
-                GetService<ICompraProductoService>());
+                GetService<ICompraProductoService>(),
+                tenantAccessor);
         }
 
         private async Task SembrarPlanYLicenciaAsync(
@@ -399,6 +428,81 @@ namespace AgroForm.Tests.Services
 
         private static string PeriodoActual()
             => TimeHelper.GetArgentinaTime().ToString("yyyyMM", CultureInfo.InvariantCulture);
+
+        [Fact]
+        public async Task Subir_ProveedorConUso_RegistraTokensYCostoEnConsumo()
+        {
+            await SembrarBaseAsync();
+            var provider = new FakeIAProvider
+            {
+                Extraer = (_, _, _, _, _) => Task.FromResult(
+                    OperationResult<ResultadoExtraccionDocumentoDto>.SuccessResult(ExtraccionAnalisis())),
+                UsoExtraccion = new UsoIAServicio
+                {
+                    TokensEntrada = 200,
+                    TokensSalida = 100,
+                    CostoEstimadoUsd = 0.075m
+                }
+            };
+            var servicio = CrearServicio(provider: provider);
+
+            var result = await servicio.SubirYProcesarAsync(
+                "analisis.txt", "text/plain", TextoBytes("pH: 6,5"), null);
+
+            Assert.True(result.Success, result.ErrorMessage);
+            DbContext.ChangeTracker.Clear();
+            var consumo = await DbContext.ConsumosServicio.AsNoTracking().SingleAsync();
+            Assert.Equal("DocumentoIA", consumo.Servicio);
+            Assert.Equal(1, consumo.Cantidad);
+            Assert.Equal(200, consumo.TokensEntrada);
+            Assert.Equal(100, consumo.TokensSalida);
+            Assert.Equal(0.075m, consumo.CostoEstimadoUsd);
+            Assert.Equal(1, consumo.IdLicencia);
+        }
+
+        [Fact]
+        public async Task SubirYProcesar_PresupuestoGlobalAgotado_CortaSinLlamarProveedor()
+        {
+            await SembrarBaseAsync();
+            await SembrarPlanYLicenciaAsync(2, 2, permiteIA: true, cupoIAMes: null);
+            await AddTestDataAsync(new ConsumoServicio
+            {
+                IdLicencia = 2,
+                Servicio = "IA",
+                Periodo = PeriodoActual(),
+                Cantidad = 1,
+                CostoEstimadoUsd = 1.0m
+            });
+
+            var provider = new FakeIAProvider
+            {
+                Extraer = (_, _, _, _, _) => Task.FromResult(
+                    OperationResult<ResultadoExtraccionDocumentoDto>.SuccessResult(ExtraccionAnalisis()))
+            };
+            var config = Config(("IA:PresupuestoMensualUsdGlobal", "1.0"));
+            var servicio = CrearServicio(config, provider, tenantAccessor: TenantAccessor);
+
+            var subida = await servicio.SubirYProcesarAsync(
+                "analisis.txt", "text/plain", TextoBytes("pH: 6,5"), null);
+            Assert.False(subida.Success);
+            Assert.Equal("PRESUPUESTO_AGOTADO", subida.ErrorCode);
+            Assert.Equal(0, provider.LlamadasExtraer);
+            Assert.Empty(await DbContext.DocumentosExtraidos.AsNoTracking().ToListAsync());
+
+            var documento = await CrearDocumentoAsync(EstadoDocumentoExtraido.Pendiente, textoExtraido: "pH: 6,5");
+            var procesar = await servicio.ProcesarAsync(documento.Id);
+            Assert.False(procesar.Success);
+            Assert.Equal("PRESUPUESTO_AGOTADO", procesar.ErrorCode);
+            Assert.Equal(0, provider.LlamadasExtraer);
+            Assert.Equal(0, provider.LlamadasExtraerTexto);
+
+            var documentoError = await CrearDocumentoAsync(
+                EstadoDocumentoExtraido.Error, textoExtraido: "pH: 6,5", error: "falló");
+            var reintento = await servicio.ReintentarAsync(documentoError.Id);
+            Assert.False(reintento.Success);
+            Assert.Equal("PRESUPUESTO_AGOTADO", reintento.ErrorCode);
+            Assert.Equal(0, provider.LlamadasExtraerTexto);
+        }
 
         [Fact]
         public async Task Subir_ProveedorFallaOExcepcion_GuardaErrorConTextoParaReintento()

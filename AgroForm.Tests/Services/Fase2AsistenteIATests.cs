@@ -1,4 +1,5 @@
 using AgroForm.Business.Contracts;
+using AgroForm.Business.Externos.IA;
 using AgroForm.Business.Services;
 using AgroForm.Data.DBContext;
 using AgroForm.Model;
@@ -16,21 +17,37 @@ namespace AgroForm.Tests.Services
 {
     public class Fase2AsistenteIATests : ServiceTestBase
     {
-        private sealed class FakeIAProvider : IDocumentoIAProviderService
+        private sealed class FakeIAProvider : IDocumentoIAProviderService, IDocumentoIAProviderConUso
         {
             public bool Habilitado { get; set; } = true;
             public bool ProveedorRemotoConfigurado { get; set; }
             public int MaxBytes { get; set; } = 5 * 1024 * 1024;
             public int TimeoutSeconds { get; set; } = 30;
+            public int LlamadasClasificar { get; private set; }
+            public UsoIAServicio? UsoClasificacion { get; set; }
 
             public Func<string, CancellationToken, Task<OperationResult<ClasificacionAsistenteDto>>>? Clasificar { get; set; }
 
             public Task<OperationResult<ClasificacionAsistenteDto>> ClasificarIntencionAsync(
                 string pregunta, CancellationToken cancellationToken = default)
             {
+                LlamadasClasificar++;
                 if (Clasificar != null)
                     return Clasificar(pregunta, cancellationToken);
                 return Task.FromResult(OperationResult<ClasificacionAsistenteDto>.Failure("no", "PROVEEDOR_ERROR"));
+            }
+
+            public async Task<OperationResult<ResultadoClasificacionConUso>> ClasificarIntencionConUsoAsync(
+                string pregunta, CancellationToken cancellationToken = default)
+            {
+                var resultado = await ClasificarIntencionAsync(pregunta, cancellationToken);
+                return resultado.Success && resultado.Data != null
+                    ? OperationResult<ResultadoClasificacionConUso>.SuccessResult(new ResultadoClasificacionConUso
+                    {
+                        Clasificacion = resultado.Data,
+                        Uso = UsoClasificacion ?? new UsoIAServicio()
+                    })
+                    : OperationResult<ResultadoClasificacionConUso>.Failure(resultado.ErrorMessage, resultado.ErrorCode);
             }
 
             public Task<OperationResult<ResultadoExtraccionDocumentoDto>> ExtraerAsync(
@@ -41,6 +58,15 @@ namespace AgroForm.Tests.Services
             public Task<OperationResult<ResultadoExtraccionDocumentoDto>> ExtraerDesdeTextoAsync(
                 string texto, string? tipoDocumento, CancellationToken cancellationToken = default)
                 => Task.FromResult(OperationResult<ResultadoExtraccionDocumentoDto>.Failure("no", "PROVEEDOR_ERROR"));
+
+            public Task<OperationResult<ResultadoExtraccionDocumentoConUso>> ExtraerConUsoAsync(
+                string nombreArchivo, string tipoContenido, byte[] contenido, string? tipoDocumento,
+                CancellationToken cancellationToken = default)
+                => Task.FromResult(OperationResult<ResultadoExtraccionDocumentoConUso>.Failure("no", "PROVEEDOR_ERROR"));
+
+            public Task<OperationResult<ResultadoExtraccionDocumentoConUso>> ExtraerDesdeTextoConUsoAsync(
+                string texto, string? tipoDocumento, CancellationToken cancellationToken = default)
+                => Task.FromResult(OperationResult<ResultadoExtraccionDocumentoConUso>.Failure("no", "PROVEEDOR_ERROR"));
         }
 
         private static IConfiguration Config(params (string Clave, string? Valor)[] valores)
@@ -76,14 +102,16 @@ namespace AgroForm.Tests.Services
             IConfiguration? configuration = null,
             IDocumentoIAProviderService? provider = null,
             IUserContext? userContext = null,
-            IUnitOfWork? unitOfWork = null)
+            IUnitOfWork? unitOfWork = null,
+            ITenantScopeAccessor? tenantAccessor = null)
         {
             return new AsistenteIAService(
                 unitOfWork ?? GetService<IUnitOfWork>(),
                 NullLogger<AsistenteIAService>.Instance,
                 userContext ?? GetService<IUserContext>(),
                 configuration ?? Config(("AsistenteIA:Habilitado", "true")),
-                provider ?? new FakeIAProvider());
+                provider ?? new FakeIAProvider(),
+                tenantAccessor);
         }
 
         private async Task SembrarPlanYLicenciaAsync(
@@ -754,6 +782,86 @@ namespace AgroForm.Tests.Services
             var loteNumericoRemoto = await servicio.ConsultarAsync(new ConsultaAsistenteRequest { Pregunta = "cuanto gaste" });
             Assert.True(loteNumericoRemoto.Success);
             Assert.Contains("No encontré", loteNumericoRemoto.Data!.Respuesta);
+        }
+
+        [Fact]
+        public async Task Consultar_ClasificacionRemota_RegistraTokensYCostoEnConsumo()
+        {
+            await SembrarDatosCompletosAsync();
+            var provider = new FakeIAProvider { ProveedorRemotoConfigurado = true };
+            provider.Clasificar = (_, _) => Task.FromResult(
+                OperationResult<ClasificacionAsistenteDto>.SuccessResult(new ClasificacionAsistenteDto
+                {
+                    Intencion = "StockBajo"
+                }));
+            provider.UsoClasificacion = new UsoIAServicio
+            {
+                TokensEntrada = 120,
+                TokensSalida = 30,
+                CostoEstimadoUsd = 0.045m
+            };
+
+            var servicio = CrearServicio(provider: provider);
+            var result = await servicio.ConsultarAsync(new ConsultaAsistenteRequest { Pregunta = "hola" });
+
+            Assert.True(result.Success, result.ErrorMessage);
+            Assert.Equal("StockBajo", result.Data!.Intencion);
+            Assert.Equal(1, provider.LlamadasClasificar);
+
+            DbContext.ChangeTracker.Clear();
+            var consumo = await DbContext.ConsumosServicio.AsNoTracking().SingleAsync(c => c.Servicio == "IA");
+            Assert.Equal(1, consumo.Cantidad);
+            Assert.Equal(120, consumo.TokensEntrada);
+            Assert.Equal(30, consumo.TokensSalida);
+            Assert.Equal(0.045m, consumo.CostoEstimadoUsd);
+        }
+
+        [Fact]
+        public async Task Consultar_PresupuestoGlobalAgotado_CortaSinLlamarProveedorNiConsumir()
+        {
+            await SembrarCampaniaYDatosAsync(1, 1);
+            await AddTestDataAsync(new Licencia
+            {
+                Id = 2,
+                RazonSocial = "Licencia 2",
+                Activo = true,
+                EsPlanGratuito = false,
+                IdPlan = 1
+            });
+            await AddTestDataAsync(new ConsumoServicio
+            {
+                IdLicencia = 2,
+                Servicio = "IA",
+                Periodo = PeriodoActual(),
+                Cantidad = 1,
+                CostoEstimadoUsd = 1.0m
+            });
+
+            var provider = new FakeIAProvider { ProveedorRemotoConfigurado = true };
+            provider.Clasificar = (_, _) => Task.FromResult(
+                OperationResult<ClasificacionAsistenteDto>.SuccessResult(new ClasificacionAsistenteDto
+                {
+                    Intencion = "StockBajo"
+                }));
+            var servicio = CrearServicio(
+                configuration: Config(
+                    ("AsistenteIA:Habilitado", "true"),
+                    ("IA:PresupuestoMensualUsdGlobal", "1.0")),
+                provider: provider,
+                tenantAccessor: TenantAccessor);
+
+            var result = await servicio.ConsultarAsync(new ConsultaAsistenteRequest { Pregunta = "stock bajo" });
+
+            Assert.False(result.Success);
+            Assert.Equal("PRESUPUESTO_AGOTADO", result.ErrorCode);
+            Assert.Equal(0, provider.LlamadasClasificar);
+            DbContext.ChangeTracker.Clear();
+            using (TenantAccessor.BeginSystemScope("assert consumo por licencia"))
+            {
+                var consumos = await DbContext.ConsumosServicio.AsNoTracking().ToListAsync();
+                Assert.Single(consumos);
+                Assert.Equal(2, consumos[0].IdLicencia);
+            }
         }
 
         [Fact]

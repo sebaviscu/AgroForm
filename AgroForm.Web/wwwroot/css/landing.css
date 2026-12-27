@@ -379,3 +379,57 @@ footer a:hover {
         padding: 2.5rem 0 2rem;
     }
 }
+
+/* ============================================================
+   Branding público (Portal y Reporte compartido)
+   Los colores de marca llegan validados desde el servidor como
+   variables CSS; sin marca se mantiene el verde de RindeCampo.
+   ============================================================ */
+
+.rc-brand {
+    --rc-brand-primary: var(--rc-primary);
+    --rc-brand-secondary: var(--rc-primary);
+    --rc-brand-primary-contrast: #ffffff;
+}
+
+.rc-brand .rc-brand-header {
+    padding-bottom: 0.75rem;
+    border-bottom: 3px solid var(--rc-brand-secondary);
+}
+
+.rc-brand .text-success,
+.rc-brand .text-success-emphasis,
+.rc-brand .brand-accent {
+    color: var(--rc-brand-primary) !important;
+}
+
+.rc-brand .border-success-subtle {
+    border-color: var(--rc-brand-secondary) !important;
+}
+
+.rc-brand .btn-success {
+    background-color: var(--rc-brand-primary);
+    border-color: var(--rc-brand-primary);
+    color: var(--rc-brand-primary-contrast);
+}
+
+.rc-brand .btn-success:hover,
+.rc-brand .btn-success:focus {
+    background-color: var(--rc-brand-primary);
+    border-color: var(--rc-brand-primary);
+    color: var(--rc-brand-primary-contrast);
+    filter: brightness(0.92);
+}
+
+.rc-brand .table thead th {
+    border-bottom-color: var(--rc-brand-secondary);
+}
+
+.rc-brand .rc-brand-footer {
+    border-top-color: var(--rc-brand-secondary) !important;
+}
+
+.rc-brand .rc-brand-footer-text {
+    color: var(--rc-brand-primary);
+    font-weight: 600;
+}

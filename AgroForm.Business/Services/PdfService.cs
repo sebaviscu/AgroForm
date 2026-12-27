@@ -18,9 +18,16 @@ namespace AgroForm.Business.Services
 {
     public class PdfService : IPdfService
     {
-        private readonly Color _colorPrimario = new DeviceRgb(44, 62, 80);    // Gris oscuro 
-        private readonly Color _colorSecundario = new DeviceRgb(52, 73, 94);  // Gris medio
-        private readonly Color _colorAcento = new DeviceRgb(26, 82, 118);     // Azul oscuro
+        private static readonly Color ColorPrimarioDefecto = new DeviceRgb(44, 62, 80);    // Gris oscuro
+        private static readonly Color ColorSecundarioDefecto = new DeviceRgb(52, 73, 94);  // Gris medio
+        private static readonly Color ColorAcentoDefecto = new DeviceRgb(26, 82, 118);     // Azul oscuro
+        private static readonly Color ColorTextoContrasteOscuro = new DeviceRgb(31, 41, 51);
+
+        private Color _colorPrimario = ColorPrimarioDefecto;
+        private Color _colorSecundario = ColorSecundarioDefecto;
+        private Color _colorAcento = ColorAcentoDefecto;
+        private Color _colorTextoContrastePrimario = ColorConstants.WHITE;
+        private Color _colorTextoContrasteSecundario = ColorConstants.WHITE;
         private readonly Color _colorTexto = new DeviceRgb(44, 62, 80);       // Texto oscuro
         private readonly Color _colorFondo = new DeviceRgb(248, 249, 250);    // Gris claro
         private readonly Color _colorBorde = new DeviceRgb(189, 195, 199);    // Gris borde
@@ -34,6 +41,8 @@ namespace AgroForm.Business.Services
         {
             try
             {
+                AplicarColoresMarca(marca);
+
                 using var memoryStream = new MemoryStream();
                 var writer = new PdfWriter(memoryStream);
                 var pdf = new PdfDocument(writer);
@@ -56,7 +65,7 @@ namespace AgroForm.Business.Services
                 AgregarDatosPorCampoYLotes(document, reporte);
                 AgregarSeccionAcopio(document, reporte);
 
-                AgregarFooter(document);
+                AgregarFooter(document, marca);
 
                 document.Close();
 
@@ -66,6 +75,70 @@ namespace AgroForm.Business.Services
             {
                 return OperationResult<byte[]>.Failure("No se pudo generar el PDF.", "PDF_ERROR");
             }
+            finally
+            {
+                RestablecerColoresPorDefecto();
+            }
+        }
+
+        private void AplicarColoresMarca(MarcaAsesor? marca)
+        {
+            var primarioHex = MarcaAsesorBranding.NormalizarColorHexVisual(marca?.ColorPrimario);
+            var secundarioHex = MarcaAsesorBranding.NormalizarColorHexVisual(marca?.ColorSecundario);
+
+            _colorPrimario = ParsearColorHex(primarioHex) ?? ColorPrimarioDefecto;
+            _colorSecundario = ParsearColorHex(secundarioHex) ?? ColorSecundarioDefecto;
+            _colorAcento = ParsearColorHex(primarioHex) ?? ColorAcentoDefecto;
+
+            _colorTextoContrastePrimario = primarioHex != null
+                && !string.Equals(MarcaAsesorBranding.ObtenerColorTextoContraste(primarioHex), "#FFFFFF", StringComparison.Ordinal)
+                    ? ColorTextoContrasteOscuro
+                    : ColorConstants.WHITE;
+            _colorTextoContrasteSecundario = secundarioHex != null
+                && !string.Equals(MarcaAsesorBranding.ObtenerColorTextoContraste(secundarioHex), "#FFFFFF", StringComparison.Ordinal)
+                    ? ColorTextoContrasteOscuro
+                    : ColorConstants.WHITE;
+        }
+
+        private void RestablecerColoresPorDefecto()
+        {
+            _colorPrimario = ColorPrimarioDefecto;
+            _colorSecundario = ColorSecundarioDefecto;
+            _colorAcento = ColorAcentoDefecto;
+            _colorTextoContrastePrimario = ColorConstants.WHITE;
+            _colorTextoContrasteSecundario = ColorConstants.WHITE;
+        }
+
+        /// <summary>
+        /// Parsea un color hexadecimal de marca (#RRGGBB ya normalizado) a un
+        /// DeviceRgb de iText. Ante cualquier valor inválido devuelve null para
+        /// que el llamador use el color por defecto de RindeCampo.
+        /// </summary>
+        internal static DeviceRgb? ParsearColorHex(string? valor)
+        {
+            try
+            {
+                var hex = MarcaAsesorBranding.NormalizarColorHexVisual(valor);
+                if (hex == null)
+                    return null;
+
+                var r = Convert.ToInt32(hex.Substring(1, 2), 16);
+                var g = Convert.ToInt32(hex.Substring(3, 2), 16);
+                var b = Convert.ToInt32(hex.Substring(5, 2), 16);
+                return new DeviceRgb(r, g, b);
+            }
+            catch (Exception)
+            {
+                // Un color inválido nunca debe impedir generar el PDF.
+                return null;
+            }
+        }
+
+        internal static (string Primario, string Secundario) ResolverColoresHexMarca(MarcaAsesor? marca)
+        {
+            var primario = MarcaAsesorBranding.NormalizarColorHexVisual(marca?.ColorPrimario) ?? "#2C3E50";
+            var secundario = MarcaAsesorBranding.NormalizarColorHexVisual(marca?.ColorSecundario) ?? "#34495E";
+            return (primario, secundario);
         }
 
         private void AgregarHeader(Document document, ReporteCierreCampania reporte, MarcaAsesor? marca)
@@ -370,7 +443,7 @@ namespace AgroForm.Business.Services
                 .Add(new Paragraph("COSTO")
                     .SetFont(PdfFontFactory.CreateFont(StandardFonts.HELVETICA_BOLD))
                     .SetFontSize(9)
-                    .SetFontColor(ColorConstants.WHITE))
+                    .SetFontColor(_colorTextoContrastePrimario))
                 .SetBackgroundColor(_colorPrimario)
                 .SetPadding(8)
                 .SetTextAlignment(TextAlignment.CENTER));
@@ -697,7 +770,7 @@ namespace AgroForm.Business.Services
                             .Add(new Paragraph("COSTO")
                                 .SetFont(PdfFontFactory.CreateFont(StandardFonts.HELVETICA_BOLD))
                                 .SetFontSize(8)
-                                .SetFontColor(ColorConstants.WHITE))
+                                .SetFontColor(_colorTextoContrastePrimario))
                             .SetBackgroundColor(_colorPrimario)
                             .SetTextAlignment(TextAlignment.CENTER)
                             .SetPadding(5)
@@ -820,7 +893,7 @@ namespace AgroForm.Business.Services
         {
             return new Cell()
                 .SetBackgroundColor(_colorPrimario)
-                .SetFontColor(ColorConstants.WHITE)
+                .SetFontColor(_colorTextoContrastePrimario)
                 .SetTextAlignment(TextAlignment.CENTER)
                 .SetPadding(5)
                 .SetFontSize(7)
@@ -879,7 +952,7 @@ namespace AgroForm.Business.Services
         {
             return new Cell()
                 .SetBackgroundColor(_colorSecundario)
-                .SetFontColor(ColorConstants.WHITE)
+                .SetFontColor(_colorTextoContrasteSecundario)
                 .SetTextAlignment(TextAlignment.CENTER)
                 .SetPadding(5)
                 .SetFontSize(8)
@@ -950,7 +1023,7 @@ namespace AgroForm.Business.Services
                     .Add(new Paragraph("GASTO")
                         .SetFont(PdfFontFactory.CreateFont(StandardFonts.HELVETICA_BOLD))
                         .SetFontSize(9)
-                        .SetFontColor(ColorConstants.WHITE))
+                        .SetFontColor(_colorTextoContrastePrimario))
                     .SetBackgroundColor(_colorPrimario)
                     .SetPadding(8)
                     .SetTextAlignment(TextAlignment.CENTER));
@@ -1029,7 +1102,7 @@ namespace AgroForm.Business.Services
         {
             return new Cell()
                 .SetBackgroundColor(_colorPrimario)
-                .SetFontColor(ColorConstants.WHITE)
+                .SetFontColor(_colorTextoContrastePrimario)
                 .SetTextAlignment(TextAlignment.CENTER)
                 .SetPadding(6)
                 .SetFontSize(8)
@@ -1297,7 +1370,7 @@ namespace AgroForm.Business.Services
                 .Add(new Paragraph(texto)
                     .SetFont(PdfFontFactory.CreateFont(StandardFonts.HELVETICA_BOLD))
                     .SetFontSize(7)
-                    .SetFontColor(ColorConstants.WHITE))
+                    .SetFontColor(_colorTextoContrastePrimario))
                 .SetBackgroundColor(_colorPrimario)
                 .SetPadding(4)
                 .SetTextAlignment(TextAlignment.CENTER);
@@ -1324,10 +1397,13 @@ namespace AgroForm.Business.Services
             return valor.HasValue ? valor.Value.ToString(formato) : "-";
         }
 
-        private void AgregarFooter(Document document)
+        private void AgregarFooter(Document document, MarcaAsesor? marca = null)
         {
             var ahora = TimeHelper.GetArgentinaTime();
-            var footer = new Paragraph($"Generado por el Sistema de Gestión RindeCampo el {ahora:dd/MM/yyyy} a las {ahora:HH:mm}")
+            var textoGenerado = $"Generado por el Sistema de Gestión RindeCampo el {ahora:dd/MM/yyyy} a las {ahora:HH:mm}";
+            var textoPie = MarcaAsesorBranding.NormalizarTextoPie(marca?.TextoPie);
+            var contenidoFooter = textoPie != null ? $"{textoPie}\n{textoGenerado}" : textoGenerado;
+            var footer = new Paragraph(contenidoFooter)
                 .SetFont(PdfFontFactory.CreateFont(StandardFonts.HELVETICA_OBLIQUE))
                 .SetFontSize(8)
                 .SetFontColor(_colorSecundario)
@@ -1393,7 +1469,7 @@ namespace AgroForm.Business.Services
                 .Add(new Paragraph(texto)
                     .SetFont(PdfFontFactory.CreateFont(StandardFonts.HELVETICA_BOLD))
                     .SetFontSize(9)
-                    .SetFontColor(ColorConstants.WHITE))
+                    .SetFontColor(_colorTextoContrastePrimario))
                 .SetBackgroundColor(_colorPrimario)
                 .SetPadding(8)
                 .SetTextAlignment(TextAlignment.CENTER);

@@ -164,16 +164,16 @@ namespace AgroForm.Business.Services
                     }
 
                     if (!usuario.Activo)
-                        return new DatosSesionUsuario(false, usuario.Rol, false, usuario.IdLicencia, false, false, null);
+                        return new DatosSesionUsuario(false, usuario.Rol, false, usuario.IdLicencia, false, false, null, null);
 
                     // El SuperAdmin puede operar sin licencia propia (simula una).
                     // La única fuente de verdad del rol privilegiado es Roles.SuperAdmin;
                     // el flag booleano histórico no debe saltar la validación de licencia.
                     if (usuario.Rol == Roles.SuperAdmin)
-                        return new DatosSesionUsuario(true, usuario.Rol, true, usuario.IdLicencia, true, false, null);
+                        return new DatosSesionUsuario(true, usuario.Rol, true, usuario.IdLicencia, true, false, null, null);
 
                     if (!usuario.IdLicencia.HasValue)
-                        return new DatosSesionUsuario(true, usuario.Rol, false, null, false, false, null);
+                        return new DatosSesionUsuario(true, usuario.Rol, false, null, false, false, null, null);
 
                     if (suscripcionVigenciaService != null)
                         await suscripcionVigenciaService.EvaluarLicenciaAsync(usuario.IdLicencia.Value);
@@ -194,6 +194,10 @@ namespace AgroForm.Business.Services
                     }
                     var licencia = licenciaResult.Success ? licenciaResult.Data : null;
 
+                    var idClienteAsesor = PermisosRol.EsSoloLectura(usuario.Rol)
+                        ? usuario.IdClienteAsesor
+                        : null;
+
                     return new DatosSesionUsuario(
                         true,
                         usuario.Rol,
@@ -201,7 +205,8 @@ namespace AgroForm.Business.Services
                         usuario.IdLicencia,
                         licencia?.Activo == true,
                         licencia?.EsPrueba == true,
-                        licencia?.FechaFinPrueba);
+                        licencia?.FechaFinPrueba,
+                        idClienteAsesor);
                 });
 
                 if (datos is null)
@@ -228,6 +233,15 @@ namespace AgroForm.Business.Services
                 if (licenciaClaim != datos.IdLicencia)
                 {
                     logger.LogWarning("Sesión rechazada: la licencia del usuario {IdUsuario} cambió", idUsuario);
+                    return false;
+                }
+
+                // El alcance por cliente también debe coincidir con la base:
+                // si el administrador reasignó el cliente, la cookie vieja se rechaza.
+                var clienteClaim = GetClaimValue<int?>(principal, "ClienteAsesor");
+                if (clienteClaim != datos.IdClienteAsesor)
+                {
+                    logger.LogWarning("Sesión rechazada: el cliente asignado del usuario {IdUsuario} cambió", idUsuario);
                     return false;
                 }
 
@@ -280,6 +294,7 @@ namespace AgroForm.Business.Services
             int? IdLicencia,
             bool LicenciaActiva,
             bool LicenciaEsPrueba,
-            DateTime? LicenciaFechaFinPrueba);
+            DateTime? LicenciaFechaFinPrueba,
+            int? IdClienteAsesor);
     }
 }

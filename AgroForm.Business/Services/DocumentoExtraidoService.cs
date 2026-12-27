@@ -3,9 +3,11 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using AgroForm.Business.Contracts;
+using AgroForm.Business.Externos.IA;
 using AgroForm.Data.DBContext;
 using AgroForm.Model;
 using AgroForm.Model.Actividades;
+using AgroForm.Model.Tenancy;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -53,6 +55,8 @@ namespace AgroForm.Business.Services
         private readonly IActividadService _actividadService;
         private readonly ICicloCultivoService _cicloCultivoService;
         private readonly ICompraProductoService _compraProductoService;
+        private readonly IConfiguration _configuration;
+        private readonly ITenantScopeAccessor? _tenantAccessor;
         private readonly int _expiracionHoras;
 
         public DocumentoExtraidoService(
@@ -63,13 +67,16 @@ namespace AgroForm.Business.Services
             IDocumentoIAProviderService iaProvider,
             IActividadService actividadService,
             ICicloCultivoService cicloCultivoService,
-            ICompraProductoService compraProductoService)
+            ICompraProductoService compraProductoService,
+            ITenantScopeAccessor? tenantAccessor = null)
             : base(unitOfWork, logger, userContext)
         {
             _iaProvider = iaProvider;
             _actividadService = actividadService;
             _cicloCultivoService = cicloCultivoService;
             _compraProductoService = compraProductoService;
+            _configuration = configuration;
+            _tenantAccessor = tenantAccessor;
             _expiracionHoras = LeerEnteroPositivo(configuration["DocumentoIA:ExpiracionHoras"], ExpiracionHorasPorDefecto);
         }
 
@@ -543,7 +550,9 @@ namespace AgroForm.Business.Services
             var licencia = await _unitOfWork.Repository<Licencia>().Query()
                 .AsNoTracking()
                 .FirstOrDefaultAsync(l => l.Id == idLicencia.Value, cancellationToken);
-            return await Fase2ConsumoIA.ValidarDisponibleAsync(_unitOfWork, licencia, periodo, cancellationToken);
+            return await Fase2ConsumoIA.ValidarDisponibleAsync(
+                _unitOfWork, licencia, periodo, cancellationToken,
+                configuration: _configuration, tenantAccessor: _tenantAccessor);
         }
 
         private async Task<OperationResult<DocumentoExtraidoDto>> ProcesarConProveedorAsync(
@@ -554,10 +563,24 @@ namespace AgroForm.Business.Services
             CancellationToken cancellationToken)
         {
             OperationResult<ResultadoExtraccionDocumentoDto> extraccion;
+            UsoIAServicio? uso = null;
             try
             {
-                extraccion = await _iaProvider.ExtraerAsync(
-                    documento.NombreArchivo, mime, contenido, tipoSolicitado, cancellationToken);
+                if (_iaProvider is IDocumentoIAProviderConUso conUso)
+                {
+                    var resultado = await conUso.ExtraerConUsoAsync(
+                        documento.NombreArchivo, mime, contenido, tipoSolicitado, cancellationToken);
+                    uso = resultado.Data?.Uso;
+                    extraccion = resultado.Success && resultado.Data != null
+                        ? OperationResult<ResultadoExtraccionDocumentoDto>.SuccessResult(resultado.Data.Resultado)
+                        : OperationResult<ResultadoExtraccionDocumentoDto>.Failure(
+                            resultado.ErrorMessage, resultado.ErrorCode);
+                }
+                else
+                {
+                    extraccion = await _iaProvider.ExtraerAsync(
+                        documento.NombreArchivo, mime, contenido, tipoSolicitado, cancellationToken);
+                }
             }
             catch (Exception ex)
             {
@@ -566,7 +589,7 @@ namespace AgroForm.Business.Services
                     "El proveedor de IA falló al procesar el documento.", "PROVEEDOR_ERROR");
             }
 
-            return await AplicarExtraccionAsync(documento, extraccion, cancellationToken);
+            return await AplicarExtraccionAsync(documento, extraccion, uso, cancellationToken);
         }
 
         private async Task<OperationResult<DocumentoExtraidoDto>> ReprocesarDesdeTextoAsync(
@@ -574,11 +597,25 @@ namespace AgroForm.Business.Services
             CancellationToken cancellationToken)
         {
             OperationResult<ResultadoExtraccionDocumentoDto> extraccion;
+            UsoIAServicio? uso = null;
             try
             {
                 var tipo = string.IsNullOrWhiteSpace(documento.TipoDocumento) ? null : documento.TipoDocumento;
-                extraccion = await _iaProvider.ExtraerDesdeTextoAsync(
-                    documento.TextoExtraido ?? string.Empty, tipo, cancellationToken);
+                if (_iaProvider is IDocumentoIAProviderConUso conUso)
+                {
+                    var resultado = await conUso.ExtraerDesdeTextoConUsoAsync(
+                        documento.TextoExtraido ?? string.Empty, tipo, cancellationToken);
+                    uso = resultado.Data?.Uso;
+                    extraccion = resultado.Success && resultado.Data != null
+                        ? OperationResult<ResultadoExtraccionDocumentoDto>.SuccessResult(resultado.Data.Resultado)
+                        : OperationResult<ResultadoExtraccionDocumentoDto>.Failure(
+                            resultado.ErrorMessage, resultado.ErrorCode);
+                }
+                else
+                {
+                    extraccion = await _iaProvider.ExtraerDesdeTextoAsync(
+                        documento.TextoExtraido ?? string.Empty, tipo, cancellationToken);
+                }
             }
             catch (Exception ex)
             {
@@ -587,12 +624,13 @@ namespace AgroForm.Business.Services
                     "El proveedor de IA falló al procesar el documento.", "PROVEEDOR_ERROR");
             }
 
-            return await AplicarExtraccionAsync(documento, extraccion, cancellationToken);
+            return await AplicarExtraccionAsync(documento, extraccion, uso, cancellationToken);
         }
 
         private async Task<OperationResult<DocumentoExtraidoDto>> AplicarExtraccionAsync(
             DocumentoExtraido documento,
             OperationResult<ResultadoExtraccionDocumentoDto> extraccion,
+            UsoIAServicio? uso,
             CancellationToken cancellationToken)
         {
             if (!extraccion.Success || extraccion.Data == null)
@@ -640,7 +678,17 @@ namespace AgroForm.Business.Services
             await _unitOfWork.SaveAsync();
 
             await Fase2ConsumoIA.RegistrarAsync(
-                _unitOfWork, Fase2ConsumoIA.ServicioDocumentoIA, PeriodoActual(), cancellationToken);
+                _unitOfWork,
+                Fase2ConsumoIA.ServicioDocumentoIA,
+                PeriodoActual(),
+                cancellationToken,
+                tokensEntrada: uso?.TokensEntrada ?? 0,
+                tokensSalida: uso?.TokensSalida ?? 0,
+                costoEstimadoUsd: uso?.CostoEstimadoUsd ?? 0m,
+                logger: _logger,
+                configuration: _configuration,
+                tenantAccessor: _tenantAccessor,
+                idLicencia: _userContext.IdLicencia);
 
             return OperationResult<DocumentoExtraidoDto>.SuccessResult(MapearDto(documento));
         }
