@@ -571,10 +571,19 @@ namespace AgroForm.Business.Services
                     var resultado = await conUso.ExtraerConUsoAsync(
                         documento.NombreArchivo, mime, contenido, tipoSolicitado, cancellationToken);
                     uso = resultado.Data?.Uso;
-                    extraccion = resultado.Success && resultado.Data != null
-                        ? OperationResult<ResultadoExtraccionDocumentoDto>.SuccessResult(resultado.Data.Resultado)
-                        : OperationResult<ResultadoExtraccionDocumentoDto>.Failure(
+                    if (resultado.Success && resultado.Data != null)
+                    {
+                        extraccion = resultado.Data.Exito
+                            ? OperationResult<ResultadoExtraccionDocumentoDto>.SuccessResult(resultado.Data.Resultado)
+                            : OperationResult<ResultadoExtraccionDocumentoDto>.Failure(
+                                resultado.Data.ErrorMessage ?? "La respuesta del proveedor de IA es inválida.",
+                                resultado.Data.ErrorCode ?? "RESPUESTA_IA_INVALIDA");
+                    }
+                    else
+                    {
+                        extraccion = OperationResult<ResultadoExtraccionDocumentoDto>.Failure(
                             resultado.ErrorMessage, resultado.ErrorCode);
+                    }
                 }
                 else
                 {
@@ -606,10 +615,19 @@ namespace AgroForm.Business.Services
                     var resultado = await conUso.ExtraerDesdeTextoConUsoAsync(
                         documento.TextoExtraido ?? string.Empty, tipo, cancellationToken);
                     uso = resultado.Data?.Uso;
-                    extraccion = resultado.Success && resultado.Data != null
-                        ? OperationResult<ResultadoExtraccionDocumentoDto>.SuccessResult(resultado.Data.Resultado)
-                        : OperationResult<ResultadoExtraccionDocumentoDto>.Failure(
+                    if (resultado.Success && resultado.Data != null)
+                    {
+                        extraccion = resultado.Data.Exito
+                            ? OperationResult<ResultadoExtraccionDocumentoDto>.SuccessResult(resultado.Data.Resultado)
+                            : OperationResult<ResultadoExtraccionDocumentoDto>.Failure(
+                                resultado.Data.ErrorMessage ?? "La respuesta del proveedor de IA es inválida.",
+                                resultado.Data.ErrorCode ?? "RESPUESTA_IA_INVALIDA");
+                    }
+                    else
+                    {
+                        extraccion = OperationResult<ResultadoExtraccionDocumentoDto>.Failure(
                             resultado.ErrorMessage, resultado.ErrorCode);
+                    }
                 }
                 else
                 {
@@ -633,6 +651,36 @@ namespace AgroForm.Business.Services
             UsoIAServicio? uso,
             CancellationToken cancellationToken)
         {
+            // El consumo se registra siempre que hubo una llamada al proveedor
+            // (éxito o fallo posterior de parseo/validación), antes de cualquier
+            // retorno temprano, para que no se pueda evadir cupo/presupuesto.
+            if (uso != null || extraccion.Success)
+            {
+                await Fase2ConsumoIA.RegistrarAsync(
+                    _unitOfWork,
+                    Fase2ConsumoIA.ServicioDocumentoIA,
+                    PeriodoActual(),
+                    cancellationToken,
+                    tokensEntrada: uso?.TokensEntrada ?? 0,
+                    tokensSalida: uso?.TokensSalida ?? 0,
+                    costoEstimadoUsd: uso?.CostoEstimadoUsd ?? 0m,
+                    logger: _logger,
+                    configuration: _configuration,
+                    tenantAccessor: _tenantAccessor,
+                    idLicencia: _userContext.IdLicencia);
+
+                // En SQL Server el registro del consumo abre una transacción y
+                // limpia el change tracker (EfTransactionHelper); se vuelve a
+                // adjuntar el documento para persistir el resultado en la misma
+                // instancia que el llamador mapea al finalizar.
+                if (_unitOfWork.Context.Database.IsRelational())
+                {
+                    var entry = _unitOfWork.Context.Entry(documento);
+                    if (entry.State == EntityState.Detached)
+                        entry.State = EntityState.Modified;
+                }
+            }
+
             if (!extraccion.Success || extraccion.Data == null)
             {
                 var mensaje = string.IsNullOrWhiteSpace(extraccion.ErrorMessage)
@@ -676,19 +724,6 @@ namespace AgroForm.Business.Services
             documento.Error = null;
             documento.IdEntidadResultado = null;
             await _unitOfWork.SaveAsync();
-
-            await Fase2ConsumoIA.RegistrarAsync(
-                _unitOfWork,
-                Fase2ConsumoIA.ServicioDocumentoIA,
-                PeriodoActual(),
-                cancellationToken,
-                tokensEntrada: uso?.TokensEntrada ?? 0,
-                tokensSalida: uso?.TokensSalida ?? 0,
-                costoEstimadoUsd: uso?.CostoEstimadoUsd ?? 0m,
-                logger: _logger,
-                configuration: _configuration,
-                tenantAccessor: _tenantAccessor,
-                idLicencia: _userContext.IdLicencia);
 
             return OperationResult<DocumentoExtraidoDto>.SuccessResult(MapearDto(documento));
         }

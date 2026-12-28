@@ -196,14 +196,43 @@ namespace AgroForm.Business.Services
                 if (!disponible.Success)
                     return OperationResult<RespuestaAsistenteDto>.Failure(disponible.ErrorMessage, disponible.ErrorCode);
 
-                var (intencion, loteRemoto, usoRemoto) = await ClasificarIntencionAsync(pregunta, cancellationToken);
+                var (intencion, loteRemoto, usoRemoto, llamadaRemota) = await ClasificarIntencionAsync(pregunta, cancellationToken);
+
+                // Si hubo una llamada paga al proveedor remoto, se registra el
+                // consumo INMEDIATAMENTE, antes de cualquier retorno temprano
+                // (intención desconocida/ambigua, sin campaña o campaña inválida).
+                var cantidadServicio = 0;
+                var consumoRegistrado = false;
+                if (llamadaRemota)
+                {
+                    cantidadServicio = await Fase2ConsumoIA.RegistrarAsync(
+                        _unitOfWork, Fase2ConsumoIA.ServicioIA, periodo, cancellationToken,
+                        tokensEntrada: usoRemoto?.TokensEntrada ?? 0,
+                        tokensSalida: usoRemoto?.TokensSalida ?? 0,
+                        costoEstimadoUsd: usoRemoto?.CostoEstimadoUsd ?? 0m,
+                        logger: _logger,
+                        configuration: _configuration,
+                        tenantAccessor: _tenantAccessor,
+                        idLicencia: idLicencia);
+                    consumoRegistrado = true;
+                }
+
+                RespuestaAsistenteDto CompletarCupo(RespuestaAsistenteDto respuestaParcial)
+                {
+                    if (consumoRegistrado)
+                    {
+                        respuestaParcial.CupoUsado = cantidadServicio;
+                        respuestaParcial.CupoLimite = cupo;
+                    }
+                    return respuestaParcial;
+                }
 
                 if (intencion == IntencionAsistente.Desconocida)
                 {
                     var mensaje = EsIntentoInyeccion(pregunta)
                         ? "Solo puedo responder consultas de lectura sobre tus datos (gastos, campaña, stock, ventas y lotes). No ejecuto acciones ni modifico información."
                         : "No pude interpretar la consulta. Probá con alguna de las sugerencias o abrí la pantalla correspondiente.";
-                    return OperationResult<RespuestaAsistenteDto>.SuccessResult(new RespuestaAsistenteDto
+                    return OperationResult<RespuestaAsistenteDto>.SuccessResult(CompletarCupo(new RespuestaAsistenteDto
                     {
                         Intencion = IntencionAsistente.Desconocida.ToString(),
                         Respuesta = mensaje,
@@ -213,12 +242,12 @@ namespace AgroForm.Business.Services
                             new() { Titulo = "Reportes", Url = "/Reporte/ComparativaCampos" }
                         },
                         Sugerencias = SugerenciasBase.ToList()
-                    });
+                    }));
                 }
 
                 if (intencion == IntencionAsistente.Ambigua)
                 {
-                    return OperationResult<RespuestaAsistenteDto>.SuccessResult(new RespuestaAsistenteDto
+                    return OperationResult<RespuestaAsistenteDto>.SuccessResult(CompletarCupo(new RespuestaAsistenteDto
                     {
                         Intencion = IntencionAsistente.Ambigua.ToString(),
                         Respuesta = "La consulta puede referirse a más de un tema. Precisala con una sola pregunta (gasto por lote, resumen de campaña, qué falta cargar, stock bajo o ventas y margen).",
@@ -228,12 +257,12 @@ namespace AgroForm.Business.Services
                             new() { Titulo = "Reportes", Url = "/Reporte/ComparativaCampos" }
                         },
                         Sugerencias = SugerenciasBase.ToList()
-                    });
+                    }));
                 }
 
                 if (!_userContext.IdCampaña.HasValue)
                 {
-                    return OperationResult<RespuestaAsistenteDto>.SuccessResult(new RespuestaAsistenteDto
+                    return OperationResult<RespuestaAsistenteDto>.SuccessResult(CompletarCupo(new RespuestaAsistenteDto
                     {
                         Intencion = intencion.ToString(),
                         Respuesta = "No hay una campaña activa seleccionada. Elegí una campaña para consultar sus datos.",
@@ -242,7 +271,7 @@ namespace AgroForm.Business.Services
                             new() { Titulo = "Campañas", Url = "/Campania/Index" }
                         },
                         Sugerencias = SugerenciasBase.ToList()
-                    });
+                    }));
                 }
 
                 var idCampania = _userContext.IdCampaña.Value;
@@ -251,7 +280,7 @@ namespace AgroForm.Business.Services
                     .FirstOrDefaultAsync(c => c.Id == idCampania, cancellationToken);
                 if (campania == null)
                 {
-                    return OperationResult<RespuestaAsistenteDto>.SuccessResult(new RespuestaAsistenteDto
+                    return OperationResult<RespuestaAsistenteDto>.SuccessResult(CompletarCupo(new RespuestaAsistenteDto
                     {
                         Intencion = intencion.ToString(),
                         Respuesta = "No se encontró la campaña activa en tu licencia. Seleccioná una campaña válida.",
@@ -260,7 +289,7 @@ namespace AgroForm.Business.Services
                             new() { Titulo = "Campañas", Url = "/Campania/Index" }
                         },
                         Sugerencias = SugerenciasBase.ToList()
-                    });
+                    }));
                 }
 
                 RespuestaAsistenteDto respuesta = intencion switch
@@ -273,15 +302,18 @@ namespace AgroForm.Business.Services
                     _ => await ResponderVentasMargenAsync(idCampania, campania, cancellationToken)
                 };
 
-                var cantidadServicio = await Fase2ConsumoIA.RegistrarAsync(
-                    _unitOfWork, Fase2ConsumoIA.ServicioIA, periodo, cancellationToken,
-                    tokensEntrada: usoRemoto?.TokensEntrada ?? 0,
-                    tokensSalida: usoRemoto?.TokensSalida ?? 0,
-                    costoEstimadoUsd: usoRemoto?.CostoEstimadoUsd ?? 0m,
-                    logger: _logger,
-                    configuration: _configuration,
-                    tenantAccessor: _tenantAccessor,
-                    idLicencia: idLicencia);
+                if (!consumoRegistrado)
+                {
+                    cantidadServicio = await Fase2ConsumoIA.RegistrarAsync(
+                        _unitOfWork, Fase2ConsumoIA.ServicioIA, periodo, cancellationToken,
+                        tokensEntrada: usoRemoto?.TokensEntrada ?? 0,
+                        tokensSalida: usoRemoto?.TokensSalida ?? 0,
+                        costoEstimadoUsd: usoRemoto?.CostoEstimadoUsd ?? 0m,
+                        logger: _logger,
+                        configuration: _configuration,
+                        tenantAccessor: _tenantAccessor,
+                        idLicencia: idLicencia);
+                }
                 respuesta.CupoUsado = cantidadServicio;
                 respuesta.CupoLimite = cupo;
 
@@ -300,13 +332,13 @@ namespace AgroForm.Business.Services
             }
         }
 
-        private async Task<(IntencionAsistente Intencion, string? LoteReferencia, UsoIAServicio? Uso)> ClasificarIntencionAsync(
+        private async Task<(IntencionAsistente Intencion, string? LoteReferencia, UsoIAServicio? Uso, bool LlamadaRemota)> ClasificarIntencionAsync(
             string pregunta,
             CancellationToken cancellationToken)
         {
             var local = DetectarIntencion(pregunta);
             if (!_iaProvider.ProveedorRemotoConfigurado)
-                return (local, null, null);
+                return (local, null, null, false);
 
             try
             {
@@ -319,26 +351,28 @@ namespace AgroForm.Business.Services
                 {
                     var remotaConUso = await conUso.ClasificarIntencionConUsoAsync(pregunta, cts.Token);
                     if (!remotaConUso.Success || remotaConUso.Data == null)
-                        return (local, null, null);
-                    clasificacion = remotaConUso.Data.Clasificacion;
+                        return (local, null, null, false);
                     uso = remotaConUso.Data.Uso;
+                    if (!remotaConUso.Data.Exito)
+                        return (local, null, uso, true);
+                    clasificacion = remotaConUso.Data.Clasificacion;
                 }
                 else
                 {
                     var remota = await _iaProvider.ClasificarIntencionAsync(pregunta, cts.Token);
                     if (!remota.Success || remota.Data == null)
-                        return (local, null, null);
+                        return (local, null, null, false);
                     clasificacion = remota.Data;
                 }
 
                 if (!TryParseIntencionWhitelist(clasificacion.Intencion, out var intencion))
-                    return (IntencionAsistente.Desconocida, null, null);
+                    return (IntencionAsistente.Desconocida, null, uso, true);
 
-                return (intencion, clasificacion.LoteReferencia, uso);
+                return (intencion, clasificacion.LoteReferencia, uso, true);
             }
             catch (OperationCanceledException)
             {
-                return (local, null, null);
+                return (local, null, null, false);
             }
         }
 

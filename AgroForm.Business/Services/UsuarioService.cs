@@ -345,6 +345,7 @@ namespace AgroForm.Business.Services
             }
 
             var cambianAutorizacion = new HashSet<int>();
+            var clientesDeseados = new Dictionary<int, int?>();
             try
             {
                 var ids = entityList.Where(u => u != null).Select(u => u.Id).Distinct().ToList();
@@ -353,19 +354,29 @@ namespace AgroForm.Business.Services
                     var existentes = await _repository.Query()
                         .AsNoTracking()
                         .Where(u => ids.Contains(u.Id))
-                        .Select(u => new { u.Id, u.Rol, u.Activo, u.Email })
+                        .Select(u => new { u.Id, u.Rol, u.Activo, u.Email, u.IdClienteAsesor })
                         .ToListAsync();
 
                     foreach (var entidad in entityList.Where(u => u != null))
                     {
                         var existente = existentes.FirstOrDefault(e => e.Id == entidad.Id);
+                        int? clienteDeseado = null;
+                        if (PermisosRol.EsSoloLectura(entidad.Rol))
+                        {
+                            // Sin cliente en el payload se conserva el existente;
+                            // el cambio explícito se valida en ValidarYNormalizar.
+                            clienteDeseado = entidad.IdClienteAsesor ?? existente?.IdClienteAsesor;
+                        }
+                        clientesDeseados[entidad.Id] = clienteDeseado;
+
                         if (existente != null
                             && (existente.Rol != entidad.Rol
                                 || existente.Activo != entidad.Activo
                                 || !string.Equals(
                                     existente.Email,
                                     NormalizarEmail(entidad.Email),
-                                    StringComparison.OrdinalIgnoreCase)))
+                                    StringComparison.OrdinalIgnoreCase)
+                                || existente.IdClienteAsesor != clienteDeseado))
                         {
                             cambianAutorizacion.Add(entidad.Id);
                         }
@@ -378,6 +389,40 @@ namespace AgroForm.Business.Services
             }
 
             var result = await base.UpdateRangeAsync(entityList);
+            if (result.Success && result.Data != null && clientesDeseados.Count > 0)
+            {
+                var cambioCliente = false;
+                foreach (var original in result.Data)
+                {
+                    if (clientesDeseados.TryGetValue(original.Id, out var deseado)
+                        && original.IdClienteAsesor != deseado)
+                    {
+                        original.IdClienteAsesor = deseado;
+                        cambioCliente = true;
+                    }
+                }
+
+                if (cambioCliente)
+                {
+                    try
+                    {
+                        var guardados = await _unitOfWork.SaveAsync();
+                        if (guardados <= 0)
+                        {
+                            return OperationResult<List<Usuario>>.Failure(
+                                "No se pudo actualizar el cliente asignado de los usuarios.",
+                                "SAVE_FAILED");
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogError(ex, "Error al actualizar el cliente asignado en lote de usuarios");
+                        return OperationResult<List<Usuario>>.Failure(
+                            "No se pudo actualizar el usuario.", "DATABASE_ERROR");
+                    }
+                }
+            }
+
             if (result.Success)
             {
                 foreach (var id in cambianAutorizacion)

@@ -1,16 +1,16 @@
 @model AgroForm.Business.Contracts.ImportacionMapaIndexDto
 @{
-    ViewData["Title"] = "Importar mapas (CSV)";
+    ViewData["Title"] = "Importar mapas (CSV, ISOXML o Shapefile)";
 }
 
 <div class="container-fluid">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
         <div>
             <h1 class="h3 fw-bold mb-1">
-                <i class="ph ph-map-trifold text-primary me-2"></i>Importar mapas de rinde (CSV)
+                <i class="ph ph-map-trifold text-primary me-2"></i>Importar mapas de rinde (CSV, ISOXML o Shapefile)
             </h1>
             <p class="text-muted mb-0">
-                Fallback de importación de mapas: cargá un CSV o pegá el contenido con rindes por lote de la campaña activa.
+                Fallback de importación de mapas: cargá un CSV, un XML/ISOXML o un ZIP con Shapefile, o pegá el contenido CSV con rindes por lote de la campaña activa.
             </p>
         </div>
         <a href="/ImportacionMapa/DescargarPlantilla" class="btn btn-outline-secondary" id="btnDescargarPlantillaMapa">
@@ -20,10 +20,31 @@
 
     <div class="alert alert-info small" role="note">
         <i class="ph ph-info me-1"></i>
-        La importación se guarda en la <strong>campaña activa</strong> seleccionada en la barra superior.
-        Columnas reconocidas: <strong>lote</strong> (nombre o id), <strong>rendimiento</strong> o <strong>rinde</strong>,
-        <strong>superficie</strong>, <strong>cultivo</strong>, <strong>fecha</strong> (dd/MM/yyyy o yyyy-MM-dd) y
-        <strong>observacion</strong>. Se acepta separador punto y coma (;) o coma (,) y números con coma o punto decimal.
+        La importación se guarda en la <strong>campaña activa</strong> seleccionada en la barra superior y los lotes se
+        resuelven por nombre dentro de esa campaña (nunca se confía en IDs externos).
+        <ul class="mb-1 mt-2">
+            <li>
+                <strong>CSV</strong>: columnas <strong>lote</strong> (nombre o id), <strong>rendimiento</strong> o <strong>rinde</strong>,
+                <strong>superficie</strong>, <strong>cultivo</strong>, <strong>fecha</strong> (dd/MM/yyyy o yyyy-MM-dd) y
+                <strong>observacion</strong>; separador punto y coma (;) o coma (,); números con coma o punto decimal.
+            </li>
+            <li>
+                <strong>XML / ISOXML</strong>: documentos <code>ISO11783_TaskData</code>/<code>TaskData</code> o XML de mapas con
+                registros <code>Lote</code>/<code>Registro</code>/<code>Fila</code>/<code>TSK</code> que tengan los atributos o
+                elementos <code>Lote</code> (o <code>Nombre</code>/<code>Partfield</code>) y opcionalmente
+                <code>Rendimiento</code>/<code>Rinde</code>, <code>Superficie</code>, <code>Cultivo</code>, <code>Fecha</code> y
+                <code>Observacion</code>. Ejemplo: <code>&lt;TSK Lote="Lote 1" Rendimiento="8,5" Cultivo="Soja" Fecha="2026-12-20"/&gt;</code>.
+                Los <code>TSK</code> que referencian el lote solo por <code>PFD</code> (sin nombre directo) no se resuelven en esta
+                importación; la sincronización ISOXML completa por API de maquinaria queda para una próxima fase.
+            </li>
+            <li>
+                <strong>Shapefile</strong>: archivo ZIP con un único <code>.shp</code> y su <code>.dbf</code> del mismo nombre
+                (opcional <code>.prj</code> y <code>.shx</code>). Se leen los atributos del DBF (<code>LOTE</code>,
+                <code>RENDIMIENTO</code>/<code>RINDE</code>, <code>SUPERFICIE</code>, <code>CULTIVO</code>, <code>FECHA</code>,
+                <code>OBSERVACION</code>) y se valida la geometría básica del <code>.shp</code>. También se acepta un ZIP con
+                <code>TASKDATA.XML</code> (ISOXML).
+            </li>
+        </ul>
     </div>
 
     <div class="card shadow-sm mb-4">
@@ -34,9 +55,9 @@
 
                 <div class="row g-3">
                     <div class="col-12 col-lg-6">
-                        <label for="archivoMapa" class="form-label">Archivo CSV</label>
+                        <label for="archivoMapa" class="form-label">Archivo CSV, XML (ISOXML) o ZIP (Shapefile)</label>
                         <input type="file" class="form-control" id="archivoMapa" name="archivo"
-                               accept=".csv,text/csv" />
+                               accept=".csv,.xml,.zip,.shp,text/csv,text/xml,application/xml,application/zip,application/x-zip-compressed" />
                         <div class="form-text">
                             Tamaño máximo: @Model.TamanoMaximoTexto. Máximo @Model.MaxFilas filas por archivo.
                         </div>
@@ -57,7 +78,7 @@
 
                 <div class="d-flex justify-content-end mt-3">
                     <button type="submit" class="btn btn-primary" id="btnProcesarMapa">
-                        <i class="ph ph-upload-simple me-1"></i>Procesar CSV
+                        <i class="ph ph-upload-simple me-1"></i>Procesar mapa
                     </button>
                 </div>
             </form>
@@ -132,8 +153,8 @@
     </div>
 
     <div class="small text-muted mt-3">
-        Pendiente de Fase 2: importación de Shapefile/ISOXML y sincronización directa con APIs de maquinaria.
-        Este CSV es el fallback operativo obligatorio.
+        La importación de mapas admite CSV, ISOXML/XML y Shapefile (ZIP con .shp + .dbf) como fallback operativo.
+        La sincronización directa con APIs de maquinaria (John Deere/FieldView) queda para una próxima fase.
     </div>
 </div>
 

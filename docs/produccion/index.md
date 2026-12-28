@@ -22,12 +22,16 @@
 | 5 | [UAT y go-live](uat-go-live.md) | Aceptación funcional, seguridad y decisión go/no-go | Matriz de escenarios, criterios de aceptación, checklist y firmas |
 | 6 | [Integración satelital con Copernicus](copernicus-integracion.md) | Entender cómo funciona, configurarla, usarla y ver brechas conocidas | Arquitectura, credenciales, endpoints, tablas, operación y faltantes |
 | 7 | [Automatización satelital con Activepieces](activepieces-copernicus.md) | Configurar o probar la actualización programada de índices satelitales | Contrato HTTP, flujo recomendado, API key, timezone y manejo de errores |
+| 8 | [Runbook de onboarding de asesor y portal del productor](runbook-onboarding-asesor-y-portal-productor.md) | Alta de clientes de cartera, usuarios Productor/Lectura, portal `/Portal/MiPortal`, PDF y enlaces públicos | Cartera, marca visual por licencia, roles, portal autenticado, revocación/expiración de enlaces y troubleshooting |
+| 9 | [Checklist Ola 0 y pruebas reales (D3)](checklist-ola-0-y-pruebas-reales.md) | Preparación de staging/producción, rotación de secretos, SQL incremental, MP sandbox, WhatsApp/IA/Web Push/Resend y UAT | Acciones owner/operación con evidencia, pruebas reales D3 y criterios de salida (sin secretos) |
 
 ### Lectura según el escenario
 
 - **Ambiente nuevo:** 1 → 2 → 3 → 4 → 5 → 6 → 7.
 - **Release normal:** 5 (regresión UAT) → 1 (despliegue) → 4 (monitoreo).
 - **Automatización satelital (Copernicus + Activepieces):** 6 → 7 → 1 (despliegue/configuración) → 4 (monitoreo).
+- **Onboarding de asesor/cartera y portal del productor:** 8 → 5 (UAT) → 4 (monitoreo).
+- **Preparación de lanzamiento / Ola 0 y pruebas reales:** 9 → 3 (rotación) → 1 (despliegue) → 2 (backup/restore) → 5 (UAT/go-live).
 - **Incidente de disponibilidad:** 4 (diagnóstico) → 1 (rollback) → 2 (restore si hay datos comprometidos).
 - **Incidente de seguridad:** 3 (rotación inmediata) → 4 (evidencia y alertas) → 5 (revalidación).
 - **Pérdida de datos:** 2 (restore) → 1 (verificación de aplicación) → 5 (aceptación del restore).
@@ -130,6 +134,7 @@ Completar antes del go-live. No inventar nombres ni teléfonos.
 |---|---|---|---|
 | 2026-12-09 | Creación inicial de los seis documentos operativos | `[completar]` | Pendiente de revisión por DBA, Seguridad y Product Owner |
 | 2026-12-21 | Se agrega la guía de automatización satelital con Activepieces y la integración Copernicus | `[completar]` | Pendiente de validación en staging |
+| 2026-12-27 | Se agregan el runbook de onboarding de asesor/portal del productor y el checklist de Ola 0 y pruebas reales D3 | `[completar]` | Pendiente de ejecución/validación en staging y revisión del owner |
 
 ---
 
@@ -137,6 +142,7 @@ Completar antes del go-live. No inventar nombres ni teléfonos.
 
 - `AGENTS.md` — reglas operativas y de arquitectura.
 - `docs/adr/0001-multitenancy-por-licencia.md` — decisión de aislamiento multi-licencia.
+- `docs/adr/0002-cartera-asesor-y-white-label-fase-2.md`, `docs/adr/0003-arca-facturacion-electronica.md`, `docs/adr/0004-branding-por-cliente-y-emails.md` — decisiones de cartera/white label, ARCA y branding por cliente/emails.
 - `plans/plan-cierre-produccion-2026-12.md` — alcance y criterios de cierre.
 - `plans/plan-multitenancy-2026-12.md` — diseño y estado de multi-tenancy.
 - `version.md` — ficha de la versión candidata.

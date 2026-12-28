@@ -71,12 +71,18 @@ namespace AgroForm.Business.Externos.IA
     {
         public ResultadoExtraccionDocumentoDto Resultado { get; set; } = new();
         public UsoIAServicio Uso { get; set; } = new();
+        public bool Exito { get; set; } = true;
+        public string? ErrorMessage { get; set; }
+        public string? ErrorCode { get; set; }
     }
 
     public sealed class ResultadoClasificacionConUso
     {
         public ClasificacionAsistenteDto Clasificacion { get; set; } = new();
         public UsoIAServicio Uso { get; set; } = new();
+        public bool Exito { get; set; } = true;
+        public string? ErrorMessage { get; set; }
+        public string? ErrorCode { get; set; }
     }
 
     /// <summary>

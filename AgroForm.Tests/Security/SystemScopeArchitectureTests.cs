@@ -76,7 +76,10 @@ namespace AgroForm.Tests.Security
             Permitir("AgroForm.Business/Services/CostosIAHelper.cs", "ObtenerCostoGlobalAsync", "presupuesto global IA (agregado de consumo)");
             Permitir("AgroForm.Business/Services/WhatsAppService.cs", "BuscarVinculosActivosPorTelefonoAsync", "búsqueda global de vínculo WhatsApp por teléfono");
             Permitir("AgroForm.Business/Services/WhatsAppService.cs", "EncolarWebhookAsync", "encolar mensajes webhook WhatsApp");
-            Permitir("AgroForm.Business/Services/WhatsAppService.cs", "ProcesarPendientesAsync", "procesar cola webhook WhatsApp");
+            Permitir("AgroForm.Business/Services/WhatsAppService.cs", "LeerCandidatosColaAsync", "leer cola webhook WhatsApp");
+            Permitir("AgroForm.Business/Services/WhatsAppService.cs", "TomarMensajeColaAsync", "tomar mensaje cola webhook WhatsApp");
+            Permitir("AgroForm.Business/Services/WhatsAppService.cs", "LeerCapturaColaAsync", "leer captura cola webhook WhatsApp");
+            Permitir("AgroForm.Business/Services/WhatsAppService.cs", "ActualizarColaConScopeAsync", "actualizar cola webhook WhatsApp");
             Permitir("AgroForm.Business/Services/AlertasBackgroundService.cs", "EjecutarCicloAsync", "job de alertas: licencias activas");
             Permitir("AgroForm.Business/Services/AlertasService.cs", "EvaluarLicenciaAsync", "evaluación de alertas por licencia");
             Permitir("AgroForm.Business/Services/OrdenTrabajoService.cs", "ObtenerPublicoAsync", "validar enlace de orden de trabajo");

@@ -10,17 +10,23 @@ using Microsoft.Extensions.Logging;
 namespace AgroForm.Business.Services
 {
     /// <summary>
-    /// Fallback de importación de mapas de rinde en CSV (separador ';' o ',').
-    /// Acepta encabezado tolerante o filas posicionales, resuelve el lote por
-    /// id o nombre dentro de la campaña activa y persiste la importación y el
-    /// resumen por lote en una única transacción.
+    /// Fallback de importación de mapas de rinde en CSV (separador ';' o ','),
+    /// ISOXML/XML y Shapefile (ZIP con .shp + .dbf). Acepta encabezado
+    /// tolerante o filas posicionales, resuelve el lote por id o nombre dentro
+    /// de la campaña activa (nunca por IDs externos) y persiste la importación
+    /// y el resumen por lote en una única transacción.
     /// </summary>
-    public class ImportacionMapaService : IImportacionMapaService
+    public partial class ImportacionMapaService : IImportacionMapaService
     {
         public const int MaxBytesPorDefecto = 2 * 1024 * 1024;
         public const int MaxBytesAbsoluto = 10 * 1024 * 1024;
         public const int MaxFilasPorDefecto = 5000;
         public const int MaxFilasAbsoluto = 50000;
+
+        private const string FormatoCsv = "CSV";
+        private const string FormatoIsoXml = "ISOXML";
+        private const string FormatoShapefile = "Shapefile";
+        private const string FormatoDesconocido = "DESCONOCIDO";
 
         private const string EstadoListo = "Listo";
         private const string EstadoError = "Error";
@@ -65,7 +71,19 @@ namespace AgroForm.Business.Services
             ["observaciones"] = "observacion",
             ["obs"] = "observacion",
             ["nota"] = "observacion",
-            ["detalle"] = "observacion"
+            ["detalle"] = "observacion",
+            // Alias habituales en XML/ISOXML y atributos DBF de Shapefile
+            ["nombre"] = "lote",
+            ["name"] = "lote",
+            ["partfield"] = "lote",
+            ["partfieldname"] = "lote",
+            ["yield"] = "rendimiento",
+            ["yieldperha"] = "rendimiento",
+            ["yieldvalue"] = "rendimiento",
+            ["area"] = "superficie",
+            ["crop"] = "cultivo",
+            ["date"] = "fecha",
+            ["note"] = "observacion"
         };
 
         private readonly IUnitOfWork _unitOfWork;
@@ -122,7 +140,16 @@ namespace AgroForm.Business.Services
 
         private sealed class ResultadoParseoMapa
         {
-            public List<FilaMapa> Filas { get; } = new();
+            public string Formato { get; init; } = FormatoCsv;
+            public List<FilaMapa> Filas { get; init; } = new();
+        }
+
+        private enum TipoArchivoMapa
+        {
+            Csv,
+            IsoXml,
+            Zip,
+            Invalido
         }
 
         private sealed class LoteRef
@@ -131,9 +158,22 @@ namespace AgroForm.Business.Services
             public string Nombre { get; init; } = string.Empty;
         }
 
-        public async Task<OperationResult<ImportacionMapaResumenDto>> ProcesarCsvAsync(
+        public Task<OperationResult<ImportacionMapaResumenDto>> ProcesarCsvAsync(
             string nombreArchivo,
             byte[] contenido,
+            CancellationToken cancellationToken = default)
+            => ProcesarInternoAsync(nombreArchivo, contenido, soloCsv: true, cancellationToken);
+
+        public Task<OperationResult<ImportacionMapaResumenDto>> ProcesarAsync(
+            string nombreArchivo,
+            byte[] contenido,
+            CancellationToken cancellationToken = default)
+            => ProcesarInternoAsync(nombreArchivo, contenido, soloCsv: false, cancellationToken);
+
+        private async Task<OperationResult<ImportacionMapaResumenDto>> ProcesarInternoAsync(
+            string nombreArchivo,
+            byte[] contenido,
+            bool soloCsv,
             CancellationToken cancellationToken = default)
         {
             try
@@ -162,35 +202,75 @@ namespace AgroForm.Business.Services
 
                 var nombre = NormalizarNombreArchivo(nombreArchivo);
                 var extension = Path.GetExtension((nombreArchivo ?? string.Empty).Trim()).ToLowerInvariant();
-                if (extension.Length > 0 && extension != ".csv")
+
+                var deteccion = ValidarFormatoSolicitado(extension, soloCsv);
+                if (deteccion.Error != null)
                 {
-                    const string mensajeFormato = "Formato no soportado. Usá un archivo CSV.";
-                    await RegistrarErrorAsync(campania.Id, nombre, mensajeFormato, 0, cancellationToken);
-                    return OperationResult<ImportacionMapaResumenDto>.Failure(mensajeFormato, "FORMATO_NO_SOPORTADO");
+                    await RegistrarErrorAsync(
+                        campania.Id, deteccion.Formato, nombre, deteccion.Error, 0, cancellationToken);
+                    return OperationResult<ImportacionMapaResumenDto>.Failure(
+                        deteccion.Error, deteccion.Codigo ?? "FORMATO_NO_SOPORTADO");
                 }
+
+                var tipo = deteccion.Tipo;
+                var formatoInicial = deteccion.Formato;
 
                 if (contenido == null || contenido.Length == 0)
                 {
                     const string mensajeVacio = "El archivo está vacío.";
-                    await RegistrarErrorAsync(campania.Id, nombre, mensajeVacio, 0, cancellationToken);
+                    await RegistrarErrorAsync(campania.Id, formatoInicial, nombre, mensajeVacio, 0, cancellationToken);
                     return OperationResult<ImportacionMapaResumenDto>.Failure(mensajeVacio, "ARCHIVO_VACIO");
                 }
 
                 if (contenido.Length > MaxBytes)
                 {
                     var mensajeLimite = $"El archivo supera el tamaño máximo permitido ({MaxBytes} bytes).";
-                    await RegistrarErrorAsync(campania.Id, nombre, mensajeLimite, 0, cancellationToken);
+                    await RegistrarErrorAsync(campania.Id, formatoInicial, nombre, mensajeLimite, 0, cancellationToken);
                     return OperationResult<ImportacionMapaResumenDto>.Failure(mensajeLimite, "LIMITE_EXCEDIDO");
                 }
 
-                var parseo = Parsear(contenido);
+                // Detección por magic bytes: extensión y contenido deben coincidir.
+                if (!soloCsv && extension.Length == 0)
+                {
+                    if (EsZip(contenido))
+                    {
+                        tipo = TipoArchivoMapa.Zip;
+                        formatoInicial = FormatoShapefile;
+                    }
+                    else if (PareceXml(contenido))
+                    {
+                        tipo = TipoArchivoMapa.IsoXml;
+                        formatoInicial = FormatoIsoXml;
+                    }
+                }
+
+                var errorMagic = ValidarMagicBytes(tipo, contenido);
+                if (errorMagic != null)
+                {
+                    await RegistrarErrorAsync(
+                        campania.Id, formatoInicial, nombre, errorMagic.Value.Mensaje, 0, cancellationToken);
+                    return OperationResult<ImportacionMapaResumenDto>.Failure(
+                        errorMagic.Value.Mensaje, errorMagic.Value.Codigo);
+                }
+
+                OperationResult<ResultadoParseoMapa> parseo = tipo switch
+                {
+                    TipoArchivoMapa.IsoXml => ParsearXmlMapa(contenido),
+                    TipoArchivoMapa.Zip => ParsearZipMapa(contenido),
+                    _ => Parsear(contenido)
+                };
+
                 if (!parseo.Success)
                 {
                     await RegistrarErrorAsync(
-                        campania.Id, nombre, parseo.ErrorMessage, 0, cancellationToken);
+                        campania.Id, formatoInicial, nombre, parseo.ErrorMessage, 0, cancellationToken);
                     return OperationResult<ImportacionMapaResumenDto>.Failure(
                         parseo.ErrorMessage, parseo.ErrorCode);
                 }
+
+                var formato = string.IsNullOrWhiteSpace(parseo.Data!.Formato)
+                    ? formatoInicial
+                    : parseo.Data.Formato;
 
                 var lotes = await _unitOfWork.Repository<Lote>().Query()
                     .AsNoTracking()
@@ -209,11 +289,11 @@ namespace AgroForm.Business.Services
                         lotesPorNombre.TryAdd(nombreLote, referencia);
                 }
 
-                var filas = parseo.Data!.Filas;
+                var filas = parseo.Data.Filas;
                 var resumen = new ImportacionMapaResumenDto
                 {
                     NombreArchivo = nombre,
-                    Formato = "CSV",
+                    Formato = formato,
                     FilasProcesadas = filas.Count
                 };
 
@@ -246,7 +326,8 @@ namespace AgroForm.Business.Services
                         mensaje += $" Omitidas: {resumen.Omitidas}, con error: {resumen.Errores}.";
 
                     var guardadoError = await GuardarImportacionAsync(
-                        campania.Id, nombre, EstadoError, mensaje, filas.Count, new List<MapaLoteResumen>(), cancellationToken);
+                        campania.Id, formato, nombre, EstadoError, mensaje, filas.Count,
+                        new List<MapaLoteResumen>(), cancellationToken);
                     if (!guardadoError.Success)
                     {
                         return OperationResult<ImportacionMapaResumenDto>.Failure(
@@ -260,7 +341,7 @@ namespace AgroForm.Business.Services
                 }
 
                 var guardado = await GuardarImportacionAsync(
-                    campania.Id, nombre, EstadoListo, null, filas.Count, resumenesEntidad, cancellationToken);
+                    campania.Id, formato, nombre, EstadoListo, null, filas.Count, resumenesEntidad, cancellationToken);
                 if (!guardado.Success)
                 {
                     return OperationResult<ImportacionMapaResumenDto>.Failure(
@@ -276,8 +357,8 @@ namespace AgroForm.Business.Services
                     .ToList();
 
                 _logger.LogInformation(
-                    "Importación de mapa {IdImportacion} lista: licencia={IdLicencia}, campaña={IdCampania}, filas={Filas}, importadas={Importadas}, omitidas={Omitidas}, errores={Errores}",
-                    importacion.Id, _userContext.IdLicencia, campania.Id, filas.Count,
+                    "Importación de mapa {IdImportacion} lista: licencia={IdLicencia}, campaña={IdCampania}, formato={Formato}, filas={Filas}, importadas={Importadas}, omitidas={Omitidas}, errores={Errores}",
+                    importacion.Id, _userContext.IdLicencia, campania.Id, formato, filas.Count,
                     resumen.Importadas, resumen.Omitidas, resumen.Errores);
 
                 return OperationResult<ImportacionMapaResumenDto>.SuccessResult(resumen);
@@ -288,10 +369,53 @@ namespace AgroForm.Business.Services
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error al procesar la importación de mapa CSV");
+                _logger.LogError(ex, "Error al procesar la importación de mapa");
                 return OperationResult<ImportacionMapaResumenDto>.Failure(
                     "No se pudo procesar la importación de mapas.", "DATABASE_ERROR");
             }
+        }
+
+        private (TipoArchivoMapa Tipo, string Formato, string? Error, string? Codigo) ValidarFormatoSolicitado(
+            string extension,
+            bool soloCsv)
+        {
+            if (soloCsv)
+            {
+                if (extension.Length > 0 && extension != ".csv")
+                {
+                    return (TipoArchivoMapa.Invalido, FormatoCsv,
+                        "Formato no soportado. Usá un archivo CSV.", "FORMATO_NO_SOPORTADO");
+                }
+
+                return (TipoArchivoMapa.Csv, FormatoCsv, null, null);
+            }
+
+            return extension switch
+            {
+                ".csv" => (TipoArchivoMapa.Csv, FormatoCsv, null, null),
+                ".xml" => (TipoArchivoMapa.IsoXml, FormatoIsoXml, null, null),
+                ".zip" => (TipoArchivoMapa.Zip, FormatoShapefile, null, null),
+                ".shp" => (TipoArchivoMapa.Invalido, FormatoShapefile,
+                    "Para importar un Shapefile subí un archivo ZIP con el .shp y el .dbf.", "FORMATO_NO_SOPORTADO"),
+                "" => (TipoArchivoMapa.Csv, FormatoCsv, null, null),
+                _ => (TipoArchivoMapa.Invalido, FormatoDesconocido,
+                    "Formato no soportado. Usá un archivo CSV, XML (ISOXML) o ZIP (Shapefile).",
+                    "FORMATO_NO_SOPORTADO")
+            };
+        }
+
+        private static (string Mensaje, string Codigo)? ValidarMagicBytes(TipoArchivoMapa tipo, byte[] contenido)
+        {
+            return tipo switch
+            {
+                TipoArchivoMapa.Csv when EsZip(contenido) || PareceXml(contenido)
+                    => ("El contenido del archivo no coincide con un CSV.", "FORMATO_INVALIDO"),
+                TipoArchivoMapa.IsoXml when !PareceXml(contenido)
+                    => ("El contenido del archivo no es un XML válido.", "FORMATO_INVALIDO"),
+                TipoArchivoMapa.Zip when !EsZip(contenido)
+                    => ("El contenido del archivo no es un ZIP válido.", "FORMATO_INVALIDO"),
+                _ => null
+            };
         }
 
         public async Task<OperationResult<List<ImportacionMapaDto>>> ListarAsync(
@@ -391,6 +515,7 @@ namespace AgroForm.Business.Services
 
         private async Task<OperationResult<ImportacionMapa>> GuardarImportacionAsync(
             int idCampania,
+            string formato,
             string nombreArchivo,
             string estado,
             string? mensajeError,
@@ -401,7 +526,7 @@ namespace AgroForm.Business.Services
             return await EfTransactionHelper.ExecuteAsync(_unitOfWork.Context, async () =>
             {
                 var importacion = ConstruirImportacion(
-                    idCampania, nombreArchivo, estado, mensajeError, filasProcesadas);
+                    idCampania, formato, nombreArchivo, estado, mensajeError, filasProcesadas);
 
                 foreach (var resumen in resumenes)
                 {
@@ -430,6 +555,7 @@ namespace AgroForm.Business.Services
 
         private async Task RegistrarErrorAsync(
             int idCampania,
+            string formato,
             string nombreArchivo,
             string mensaje,
             int filasProcesadas,
@@ -438,7 +564,7 @@ namespace AgroForm.Business.Services
             try
             {
                 var importacion = ConstruirImportacion(
-                    idCampania, nombreArchivo, EstadoError, mensaje, filasProcesadas);
+                    idCampania, formato, nombreArchivo, EstadoError, mensaje, filasProcesadas);
                 await _unitOfWork.Repository<ImportacionMapa>().AddAsync(importacion);
                 await _unitOfWork.SaveAsync();
             }
@@ -450,6 +576,7 @@ namespace AgroForm.Business.Services
 
         private ImportacionMapa ConstruirImportacion(
             int idCampania,
+            string formato,
             string nombreArchivo,
             string estado,
             string? mensajeError,
@@ -459,7 +586,7 @@ namespace AgroForm.Business.Services
             {
                 IdCampania = idCampania,
                 NombreArchivo = Truncar(nombreArchivo, MaxNombreArchivo) ?? string.Empty,
-                Formato = "CSV",
+                Formato = Truncar(string.IsNullOrWhiteSpace(formato) ? FormatoCsv : formato, 20) ?? FormatoCsv,
                 Estado = estado,
                 MensajeError = Truncar(mensajeError, MaxMensajeError),
                 IdUsuario = _userContext.IdUsuario,
@@ -693,7 +820,7 @@ namespace AgroForm.Business.Services
                 inicio = 0;
             }
 
-            var resultado = new ResultadoParseoMapa();
+            var resultado = new ResultadoParseoMapa { Formato = FormatoCsv };
             for (var i = inicio; i < registros.Count; i++)
                 resultado.Filas.Add(CrearFilaMapa(registros[i], indices, i + 1));
 

@@ -1,19 +1,19 @@
 # Plan de cierre de pendientes — Fase 2 (RindeCampo)
 
 - **Fecha:** 26 de diciembre de 2026
-- **Base:** commit `c462509` (implementación incremental Olas 1–6 + correcciones de revisión) y `docs/producto/implementacion-fase-2-2026-12-26.md`.
+- **Base:** commits `c462509` y `c034d92` (cierre B1–B4, C1–C3, D1–D2 sobre la implementación incremental) más los cambios de revisión/F1/docs/tests en el árbol de trabajo; ver `docs/producto/implementacion-fase-2-2026-12-26.md` y `version.md`.
 - **Objetivo:** cerrar lo pendiente de Fase 2 hasta un release candidato validado (APTO), sin ampliar alcance fuera del plan `plans/plan-fase-2-2026-12-25.md`.
-- **Estado actual:** Olas 1–5 y 6 tienen MVP implementado (unitarios 3930/3930, integración 205/205, JS 819/819, typecheck/landing/security-static OK); la revisión `agroform-reviewer` dio NO APTO inicial y se corrigieron los altos/medios/bajos principales; **falta re-revisión, P0 de Ola 6, Ola 0 owner, export XLSX/PDF, integraciones y validación externa**.
+- **Estado actual (27/12/2026):** A–D implementados y revisados; revisión independiente de `c034d92` sin críticos ni fugas entre licencias (1 alto, 3 medios y 2 bajos corregidos en el árbol de trabajo); F1 (Shapefile/ISOXML) implementado; B6/C4 documentados (ADR 0002/0003/0004, runbook y checklist); Ola E en cierre. **Faltan** re-revisión independiente final sobre los cambios nuevos, validación externa APTO, Ola 0 owner, D3/F2/F3/F5/F6 y UAT.
 - **Regla:** cada ítem se considera cerrado sólo con build + tests unitarios/integración/JS + cobertura focalizada + revisión; actualizar `version.md` al cerrar cada tarea.
 
 ## Estado de avance al 27/12/2026
 
-- **A:** sesión de control lanzada (`ses_d483e4cebffed7Zs7LYuGGsdH9`) y revisión inicial solicitada; **falta informe final/re-revisión** y validación externa APTO.
-- **B:** B1 (branding visual PDF/portal/reporte), B2 (roles `Productor`/`Lectura`/`Contador` + `PermisosRol`), B3 (claim/filtro por `ClienteAsesor` + `SoloLecturaAcotadaFilter` fail-closed) y B4 (portal autenticado `/Portal/MiPortal`) implementados con tests. **Pendiente:** B5 (branding por cliente, opcional) y B6 (branding de emails/runbook final).
-- **C:** C1 (XLSX/PDF desde dataset único), C2 (tabla/entidad `AuditoriasExportacion` con RLS + persistencia y bloqueo si falla auditoría) y C3 (conciliación con cierre y alcance explícito de gastos/compras) implementados con tests. **Pendiente:** C4 (documento de decisión ARCA/facturación).
-- **D:** D1 (cola persistente `MensajesWebhookWhatsApp` + `WhatsAppWebhookBackgroundService` + webhook rápido) y D2 (precios/costos tokens + presupuesto global/por licencia + alertas 80/100 + corte) implementados con tests. **Pendiente:** D3 (prueba real sandbox/dispositivo con credenciales owner).
-- **E:** cobertura 100% focalizada de código nuevo/modificado **pendiente** (medir y cerrar ramas defensivas).
-- **F/G/H:** pendientes (integraciones P1, Ola 0 owner, UAT/validación externa/release). SQL/RLS actualizado a **63 FILTER / 189 BLOCK**; sin DDL sobre bases existentes y sin commit.
+- **A:** revisión independiente de `c034d92` (0 críticos, 1 alto, 3 medios, 2 bajos); los 6 hallazgos se corrigieron en el árbol de trabajo (registro de consumo/costo IA en retornos tempranos y fallos de parseo; system scope acotado en la cola WhatsApp; FKs de `AuditoriasExportacion`; `UpdateRangeAsync` con `IdClienteAsesor` e invalidación; revocación DML app en `MensajesWebhookWhatsApp`; tests de huecos). **Pendiente:** re-revisión independiente final y validación externa APTO.
+- **B:** B1 (branding visual PDF/portal/reporte), B2 (roles `Productor`/`Lectura`/`Contador` + `PermisosRol`), B3 (claim/filtro por `ClienteAsesor` + `SoloLecturaAcotadaFilter` fail-closed), B4 (portal autenticado `/Portal/MiPortal`) y B6 (ADR 0002/0004 + runbook de onboarding) cerrados con tests/documentación. **Pendiente:** B5 y branding de emails (diferidos por decisión en ADR 0004, no bloqueantes).
+- **C:** C1 (XLSX/PDF desde dataset único), C2 (tabla/entidad `AuditoriasExportacion` con RLS + persistencia y bloqueo si falla auditoría), C3 (conciliación con cierre y alcance explícito de gastos/compras) y C4 (ADR 0003 ARCA/facturación) cerrados.
+- **D:** D1 (cola persistente `MensajesWebhookWhatsApp` + `WhatsAppWebhookBackgroundService` + webhook rápido) y D2 (precios/costos tokens + presupuesto global/por licencia + alertas 80/100 + corte) implementados con tests y correcciones de revisión. **Pendiente:** D3 (prueba real sandbox/dispositivo con credenciales owner).
+- **E:** 11 archivos/95 casos `Fase2Cobertura*` + `Fase2RevisorFixesTests` agregados; cobertura focalizada medida en `TestResults/coverage-ola-e-*` (alza en WhatsApp, cola/background, costos IA, alcance, portal/cierre, export writers, usuarios y reportes acotados). Exclusiones justificadas: vistas Razor generadas/`Program.cs`/wiring, ramas relacionales cubiertas por integración, ramas defensivas inalcanzables y lógica legacy de `ReportService`/`PdfService`/`WhatsAppService`.
+- **F:** F1 (importación Shapefile/ISOXML/XML con límites, ZIP seguro, transacción y UI/JS) implementado con tests; F2/F3/F6 requieren credenciales/partner/fuentes licenciadas y F5 queda como prioridad producto. **G/H:** pendientes owner/UAT/validación externa/release. SQL/RLS actualizado a **63 FILTER / 189 BLOCK**; sin DDL sobre bases existentes y sin commit nuevo.
 
 ---
 

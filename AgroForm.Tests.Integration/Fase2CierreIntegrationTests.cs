@@ -109,6 +109,16 @@ JOIN sys.tables t ON t.object_id = sp.target_object_id
 JOIN sys.security_policies pol ON pol.object_id = sp.object_id
 WHERE pol.name = N'TenantPolicy' AND t.name = N'MensajesWebhookWhatsApp' AND sp.predicate_type = 0;
 """));
+
+        // La auditoría es denormalizada: no debe tener FKs NO ACTION que bloqueen
+        // bajas de campaña/campo/lote.
+        Assert.Equal(0, await ScalarLongAsync(admin, """
+SELECT COUNT(*) FROM sys.foreign_keys
+WHERE parent_object_id = OBJECT_ID(N'dbo.AuditoriasExportacion')
+  AND name IN (N'FK_AuditoriasExportacion_Campanias_Tenant',
+               N'FK_AuditoriasExportacion_Campos_Tenant',
+               N'FK_AuditoriasExportacion_Lotes_Tenant');
+"""));
     }
 
     [Fact]
@@ -159,7 +169,8 @@ VALUES
         var marca = Marca();
         try
         {
-            // Un contexto de licencia no ve ni puede escribir la cola global.
+            // Un contexto de licencia no ve ni puede escribir la cola global:
+            // sin DML para el rol de app y con RLS system-only.
             await using (var tenant = await OpenAppAsync(1))
             {
                 await Assert.ThrowsAsync<SqlException>(() => ExecuteAsync(tenant, """
@@ -168,7 +179,7 @@ INSERT INTO dbo.MensajesWebhookWhatsApp
 VALUES
     (@Id, N'5491155550000', 1, N'hola', 1, 0, GETDATE(), N'test-integracion');
 """, ("@Id", marca)));
-                Assert.Equal(0, await ScalarLongAsync(tenant,
+                await Assert.ThrowsAsync<SqlException>(() => ScalarLongAsync(tenant,
                     "SELECT COUNT(*) FROM dbo.MensajesWebhookWhatsApp WHERE ProveedorMessageId = @Id;",
                     ("@Id", marca)));
             }

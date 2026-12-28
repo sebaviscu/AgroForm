@@ -327,7 +327,7 @@ namespace AgroForm.Tests.Services
                 Importadas = 1,
                 FilasProcesadas = 1
             };
-            _service.Setup(s => s.ProcesarCsvAsync("mapa.csv", It.IsAny<byte[]>(), It.IsAny<CancellationToken>()))
+            _service.Setup(s => s.ProcesarAsync("mapa.csv", It.IsAny<byte[]>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(OperationResult<ImportacionMapaResumenDto>.SuccessResult(resumen));
             var controller = Crear(_service);
 
@@ -338,7 +338,7 @@ namespace AgroForm.Tests.Services
             Assert.True(body.Success);
             Assert.Same(resumen, body.Object);
             Assert.Equal("Importación de mapa finalizada correctamente.", body.Message);
-            _service.Verify(s => s.ProcesarCsvAsync(
+            _service.Verify(s => s.ProcesarAsync(
                 "mapa.csv",
                 It.Is<byte[]>(b => b.Length > 0),
                 It.IsAny<CancellationToken>()), Times.Once);
@@ -349,7 +349,7 @@ namespace AgroForm.Tests.Services
         {
             _service.SetupGet(s => s.MaxBytes).Returns(2048);
             _service.SetupGet(s => s.MaxFilas).Returns(10);
-            _service.Setup(s => s.ProcesarCsvAsync(It.IsAny<string>(), It.IsAny<byte[]>(), It.IsAny<CancellationToken>()))
+            _service.Setup(s => s.ProcesarAsync(It.IsAny<string>(), It.IsAny<byte[]>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(OperationResult<ImportacionMapaResumenDto>.SuccessResult(new ImportacionMapaResumenDto
                 {
                     Estado = "Error",
@@ -362,7 +362,7 @@ namespace AgroForm.Tests.Services
             var body = Assert.IsType<GenericResponse<ImportacionMapaResumenDto>>(
                 Assert.IsType<OkObjectResult>(result).Value);
             Assert.Equal("Importación procesada con observaciones.", body.Message);
-            _service.Verify(s => s.ProcesarCsvAsync(
+            _service.Verify(s => s.ProcesarAsync(
                 "mapa_pegado.csv",
                 It.IsAny<byte[]>(),
                 It.IsAny<CancellationToken>()), Times.Once);
@@ -454,7 +454,7 @@ namespace AgroForm.Tests.Services
         {
             _service.SetupGet(s => s.MaxBytes).Returns(2048);
             _service.SetupGet(s => s.MaxFilas).Returns(10);
-            _service.Setup(s => s.ProcesarCsvAsync(It.IsAny<string>(), It.IsAny<byte[]>(), It.IsAny<CancellationToken>()))
+            _service.Setup(s => s.ProcesarAsync(It.IsAny<string>(), It.IsAny<byte[]>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(OperationResult<ImportacionMapaResumenDto>.SuccessResult(
                     new ImportacionMapaResumenDto { Estado = "Listo" }));
             var controller = Crear(_service);
@@ -469,7 +469,7 @@ namespace AgroForm.Tests.Services
             var textoConNombre = await controller.Procesar(
                 null, "lote;rendimiento\nLote 1;8", "  mi_mapa.csv  ");
             Assert.IsType<OkObjectResult>(textoConNombre);
-            _service.Verify(s => s.ProcesarCsvAsync(
+            _service.Verify(s => s.ProcesarAsync(
                 "mi_mapa.csv", It.IsAny<byte[]>(), It.IsAny<CancellationToken>()), Times.Once);
         }
 
@@ -481,23 +481,23 @@ namespace AgroForm.Tests.Services
             var controller = Crear(_service);
             var archivo = () => CrearArchivo();
 
-            _service.Setup(s => s.ProcesarCsvAsync(It.IsAny<string>(), It.IsAny<byte[]>(), It.IsAny<CancellationToken>()))
+            _service.Setup(s => s.ProcesarAsync(It.IsAny<string>(), It.IsAny<byte[]>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(OperationResult<ImportacionMapaResumenDto>.Failure("No existe", "NOT_FOUND"));
             LeerRespuesta<object>(
                 await controller.Procesar(archivo(), null, null), StatusCodes.Status404NotFound);
 
-            _service.Setup(s => s.ProcesarCsvAsync(It.IsAny<string>(), It.IsAny<byte[]>(), It.IsAny<CancellationToken>()))
+            _service.Setup(s => s.ProcesarAsync(It.IsAny<string>(), It.IsAny<byte[]>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(OperationResult<ImportacionMapaResumenDto>.Failure("Error base", "DATABASE_ERROR"));
             LeerRespuesta<object>(
                 await controller.Procesar(archivo(), null, null), StatusCodes.Status500InternalServerError);
 
-            _service.Setup(s => s.ProcesarCsvAsync(It.IsAny<string>(), It.IsAny<byte[]>(), It.IsAny<CancellationToken>()))
+            _service.Setup(s => s.ProcesarAsync(It.IsAny<string>(), It.IsAny<byte[]>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(OperationResult<ImportacionMapaResumenDto>.Failure("", "VALIDATION_ERROR"));
             var body = LeerRespuesta<object>(
                 await controller.Procesar(archivo(), null, null), StatusCodes.Status400BadRequest);
             Assert.Contains("No se pudo procesar", body.Message);
 
-            _service.Setup(s => s.ProcesarCsvAsync(It.IsAny<string>(), It.IsAny<byte[]>(), It.IsAny<CancellationToken>()))
+            _service.Setup(s => s.ProcesarAsync(It.IsAny<string>(), It.IsAny<byte[]>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(OperationResult<ImportacionMapaResumenDto>.SuccessResult(null!));
             LeerRespuesta<object>(
                 await controller.Procesar(archivo(), null, null), StatusCodes.Status400BadRequest);
@@ -510,18 +510,18 @@ namespace AgroForm.Tests.Services
             _service.SetupGet(s => s.MaxFilas).Returns(10);
             var controller = Crear(_service);
 
-            _service.Setup(s => s.ProcesarCsvAsync(It.IsAny<string>(), It.IsAny<byte[]>(), It.IsAny<CancellationToken>()))
+            _service.Setup(s => s.ProcesarAsync(It.IsAny<string>(), It.IsAny<byte[]>(), It.IsAny<CancellationToken>()))
                 .ThrowsAsync(new InvalidOperationException("detalle interno"));
             var r500 = await controller.Procesar(CrearArchivo(), null, null);
             var body = LeerRespuesta<object>(r500, StatusCodes.Status500InternalServerError);
             Assert.DoesNotContain("detalle interno", body.Message);
 
-            _service.Setup(s => s.ProcesarCsvAsync(It.IsAny<string>(), It.IsAny<byte[]>(), It.IsAny<CancellationToken>()))
+            _service.Setup(s => s.ProcesarAsync(It.IsAny<string>(), It.IsAny<byte[]>(), It.IsAny<CancellationToken>()))
                 .ThrowsAsync(new AccessViolationException("denegado"));
             LeerRespuesta<object>(
                 await controller.Procesar(CrearArchivo(), null, null), StatusCodes.Status403Forbidden);
 
-            _service.Setup(s => s.ProcesarCsvAsync(It.IsAny<string>(), It.IsAny<byte[]>(), It.IsAny<CancellationToken>()))
+            _service.Setup(s => s.ProcesarAsync(It.IsAny<string>(), It.IsAny<byte[]>(), It.IsAny<CancellationToken>()))
                 .ThrowsAsync(new UnauthorizedAccessException("no auth"));
             Assert.IsType<RedirectToActionResult>(await controller.Procesar(CrearArchivo(), null, null));
 

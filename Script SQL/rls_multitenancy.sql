@@ -210,7 +210,9 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.ImportacionesMapa TO agroform_app_ro
 GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.MapasLoteResumen TO agroform_app_role;
 GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.ClientesAsesor TO agroform_app_role;
 GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.AuditoriasExportacion TO agroform_app_role;
-GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.MensajesWebhookWhatsApp TO agroform_app_role;
+-- Cola global system-only: el rol de app no tiene DML (se usa vía SQLSystem);
+-- se revoca explícitamente para bases donde una versión previa lo hubiera otorgado.
+REVOKE SELECT, INSERT, UPDATE, DELETE ON dbo.MensajesWebhookWhatsApp TO agroform_app_role;
 
 -- Catálogos/configuración de sólo lectura para la aplicación.
 GRANT SELECT ON dbo.Licencias TO agroform_app_role;

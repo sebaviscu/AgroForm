@@ -1,5 +1,5 @@
 /*
- * Vista "Importar mapas de rinde (CSV)".
+ * Vista "Importar mapas de rinde (CSV, ISOXML o Shapefile)".
  * Usa jQuery ($.ajax), Bootstrap 5 y los helpers de site.js. La lógica pura
  * vive en este archivo y se exporta en Node para los tests; el DOM se construye
  * siempre con .text() para evitar XSS.
@@ -9,7 +9,27 @@
 
     var MAX_BYTES_POR_DEFECTO = 2 * 1024 * 1024;
     var MAX_FILAS_POR_DEFECTO = 5000;
-    var MIME_PERMITIDOS = ['text/csv', 'text/plain', 'application/csv', 'application/vnd.ms-excel', 'application/octet-stream'];
+    var MIME_PERMITIDOS = {
+        '.csv': ['text/csv', 'text/plain', 'application/csv', 'application/vnd.ms-excel', 'application/octet-stream'],
+        '.xml': ['text/xml', 'application/xml', 'text/plain', 'application/octet-stream'],
+        '.zip': ['application/zip', 'application/x-zip-compressed', 'application/x-zip', 'multipart/x-zip', 'application/octet-stream'],
+        '.shp': ['application/octet-stream', 'application/x-esri-shape', 'application/shp']
+    };
+
+    function mimesPermitidosPara(extension) {
+        if (extension && MIME_PERMITIDOS[extension]) return MIME_PERMITIDOS[extension];
+        var todos = [];
+        Object.keys(MIME_PERMITIDOS).forEach(function (clave) {
+            MIME_PERMITIDOS[clave].forEach(function (mime) {
+                if (todos.indexOf(mime) === -1) todos.push(mime);
+            });
+        });
+        return todos;
+    }
+
+    function extensionPermitida(extension) {
+        return Object.prototype.hasOwnProperty.call(MIME_PERMITIDOS, extension);
+    }
 
     function limpiarTexto(valor) {
         if (valor === null || valor === undefined) return '';
@@ -35,17 +55,21 @@
         if (!Number.isFinite(maxBytes) || maxBytes <= 0) maxBytes = MAX_BYTES_POR_DEFECTO;
 
         if (!archivo || typeof archivo !== 'object') {
-            return { valido: false, errores: ['Seleccioná un archivo CSV o pegá el contenido.'] };
+            return { valido: false, errores: ['Seleccioná un archivo CSV, XML o ZIP o pegá el contenido CSV.'] };
         }
 
         var nombre = archivo.name !== undefined ? archivo.name : archivo.nombre;
         var tamano = archivo.size !== undefined ? archivo.size : archivo.tamano;
         var tipo = archivo.type !== undefined ? archivo.type : archivo.tipo;
         nombre = limpiarTexto(nombre);
+        var extension = '';
         if (!nombre) {
             errores.push('El archivo debe tener un nombre.');
-        } else if (normalizarExtension(nombre) !== '.csv') {
-            errores.push('Formato no soportado. Usá un archivo CSV.');
+        } else {
+            extension = normalizarExtension(nombre);
+            if (!extensionPermitida(extension)) {
+                errores.push('Formato no soportado. Usá un archivo CSV, XML (ISOXML) o ZIP (Shapefile).');
+            }
         }
 
         var bytes = Number(tamano);
@@ -56,8 +80,8 @@
         }
 
         var mime = normalizarTipoMime(tipo);
-        if (mime && MIME_PERMITIDOS.indexOf(mime) === -1) {
-            errores.push('El tipo de archivo no es válido para CSV.');
+        if (mime && mimesPermitidosPara(extension).indexOf(mime) === -1) {
+            errores.push('El tipo de archivo no es válido para la extensión.');
         }
 
         return { valido: errores.length === 0, errores: errores };
@@ -70,7 +94,7 @@
         if (!Number.isFinite(maxBytes) || maxBytes <= 0) maxBytes = MAX_BYTES_POR_DEFECTO;
         var contenido = texto === null || texto === undefined ? '' : String(texto);
         if (!contenido.trim()) {
-            errores.push('Seleccioná un archivo CSV o pegá el contenido.');
+            errores.push('Seleccioná un archivo CSV, XML o ZIP o pegá el contenido CSV.');
         } else if (contenido.length > maxBytes) {
             errores.push('El contenido supera el tamaño máximo permitido.');
         }
@@ -83,7 +107,7 @@
         var hayArchivo = !!archivo;
         var hayTexto = limpiarTexto(texto).length > 0;
 
-        if (!hayArchivo && !hayTexto) errores.push('Seleccioná un archivo CSV o pegá el contenido.');
+        if (!hayArchivo && !hayTexto) errores.push('Seleccioná un archivo CSV, XML o ZIP o pegá el contenido CSV.');
         if (nombre.length > 300) errores.push('El nombre del mapa no puede superar los 300 caracteres.');
         if (typeof FormDataImpl !== 'function') errores.push('No se pudo preparar la importación.');
 
@@ -437,7 +461,7 @@
 
         ocultarAlerta();
         bloquearControles(true);
-        mostrarCarga('Procesando mapa CSV...');
+        mostrarCarga('Procesando mapa...');
 
         $.ajax({
             url: '/ImportacionMapa/Procesar',

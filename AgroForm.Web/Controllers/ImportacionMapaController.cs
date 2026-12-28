@@ -32,6 +32,27 @@ namespace AgroForm.Web.Controllers
                 "application/csv",
                 "application/vnd.ms-excel",
                 "application/octet-stream"
+            },
+            [".xml"] = new[]
+            {
+                "text/xml",
+                "application/xml",
+                "text/plain",
+                "application/octet-stream"
+            },
+            [".zip"] = new[]
+            {
+                "application/zip",
+                "application/x-zip-compressed",
+                "application/x-zip",
+                "multipart/x-zip",
+                "application/octet-stream"
+            },
+            [".shp"] = new[]
+            {
+                "application/octet-stream",
+                "application/x-esri-shape",
+                "application/shp"
             }
         };
 
@@ -185,7 +206,7 @@ namespace AgroForm.Web.Controllers
                     });
                 }
 
-                var result = await _importacionMapaService.ProcesarCsvAsync(
+                var result = await _importacionMapaService.ProcesarAsync(
                     entrada.Data!.NombreArchivo,
                     entrada.Data.Contenido,
                     HttpContext.RequestAborted);
@@ -293,7 +314,8 @@ namespace AgroForm.Web.Controllers
                 if (!MimesPermitidos.ContainsKey(extension))
                 {
                     return OperationResult<EntradaMapa>.Failure(
-                        "Formato no soportado. Usá un archivo CSV.", "FORMATO_NO_SOPORTADO");
+                        "Formato no soportado. Usá un archivo CSV, XML (ISOXML) o ZIP (Shapefile).",
+                        "FORMATO_NO_SOPORTADO");
                 }
 
                 var tipo = (archivo.ContentType ?? string.Empty).Split(';')[0].Trim().ToLowerInvariant();
@@ -356,7 +378,7 @@ namespace AgroForm.Web.Controllers
             }
 
             return OperationResult<EntradaMapa>.Failure(
-                "Seleccioná un archivo CSV o pegá el contenido.", "ARCHIVO_VACIO");
+                "Seleccioná un archivo CSV, XML o ZIP o pegá el contenido CSV.", "ARCHIVO_VACIO");
         }
 
         private IActionResult RespuestaError(string? errorCode, string? message)

@@ -584,37 +584,8 @@ namespace AgroForm.Business.Services
             await _colaWebhookGate.WaitAsync(cancellationToken);
             try
             {
-                using var _ = _tenantAccessor.BeginSystemScope("procesar cola webhook WhatsApp");
                 var ahora = TimeHelper.GetArgentinaTime();
-                var limiteStale = ahora.AddSeconds(-_webhookProcesandoTimeoutSegundos);
-                var repo = _unitOfWork.Repository<MensajeWebhookWhatsApp>();
-
-                var vencidos = await repo.Query()
-                    .Where(m => m.Estado == EstadoMensajeWebhookWhatsApp.Procesando
-                        && (!m.FechaInicioProcesamiento.HasValue
-                            || m.FechaInicioProcesamiento.Value <= limiteStale))
-                    .ToListAsync(cancellationToken);
-                if (vencidos.Count > 0)
-                {
-                    foreach (var vencido in vencidos)
-                    {
-                        vencido.Estado = EstadoMensajeWebhookWhatsApp.Pendiente;
-                        vencido.ProximoIntento = ahora;
-                        vencido.FechaInicioProcesamiento = null;
-                        vencido.Error = "Procesamiento interrumpido; se reintenta.";
-                    }
-                    await _unitOfWork.SaveAsync();
-                    _unitOfWork.Context.ChangeTracker.Clear();
-                }
-
-                var candidatos = await repo.Query()
-                    .AsNoTracking()
-                    .Where(m => m.Estado == EstadoMensajeWebhookWhatsApp.Pendiente
-                        && (m.ProximoIntento == null || m.ProximoIntento <= ahora))
-                    .OrderBy(m => m.Id)
-                    .Take(maxMensajes)
-                    .ToListAsync(cancellationToken);
-
+                var candidatos = await LeerCandidatosColaAsync(ahora, maxMensajes, cancellationToken);
                 resultado.MensajesRecibidos = candidatos.Count;
 
                 foreach (var fila in candidatos)
@@ -624,7 +595,7 @@ namespace AgroForm.Business.Services
 
                     if (fila.Intentos >= _webhookMaxIntentos)
                     {
-                        await ActualizarColaAsync(
+                        await ActualizarColaConScopeAsync(
                             fila.Id,
                             EstadoMensajeWebhookWhatsApp.Error,
                             fila.Intentos,
@@ -638,7 +609,7 @@ namespace AgroForm.Business.Services
                         continue;
                     }
 
-                    if (!await TomarParaProcesarAsync(fila.Id, ahora, cancellationToken))
+                    if (!await TomarMensajeColaAsync(fila.Id, ahora, cancellationToken))
                     {
                         resultado.Duplicados++;
                         continue;
@@ -654,19 +625,17 @@ namespace AgroForm.Business.Services
 
                     try
                     {
+                        // El procesamiento tenant-scoped debe correr FUERA del
+                        // system scope de la cola para usar la conexión de app.
                         var procesamiento = await ProcesarMensajeAsync(mensaje, CancellationToken.None);
-                        var captura = await _unitOfWork.Repository<CapturaEntrante>().Query()
-                            .AsNoTracking()
-                            .FirstOrDefaultAsync(
-                                c => c.ProveedorMessageId == fila.ProveedorMessageId,
-                                CancellationToken.None);
+                        var captura = await LeerCapturaColaAsync(fila.ProveedorMessageId, CancellationToken.None);
 
                         if (captura != null && captura.Estado == EstadoCaptura.Error)
                         {
                             var error = string.IsNullOrWhiteSpace(captura.Error)
                                 ? "No se pudo procesar el mensaje."
                                 : captura.Error;
-                            await ActualizarColaAsync(
+                            await ActualizarColaConScopeAsync(
                                 fila.Id,
                                 EstadoMensajeWebhookWhatsApp.Error,
                                 intentos,
@@ -691,7 +660,7 @@ namespace AgroForm.Business.Services
                             continue;
                         }
 
-                        await ActualizarColaAsync(
+                        await ActualizarColaConScopeAsync(
                             fila.Id,
                             EstadoMensajeWebhookWhatsApp.Procesado,
                             intentos,
@@ -716,7 +685,7 @@ namespace AgroForm.Business.Services
                     }
                     catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                     {
-                        await ActualizarColaAsync(
+                        await ActualizarColaConScopeAsync(
                             fila.Id,
                             EstadoMensajeWebhookWhatsApp.Pendiente,
                             intentos,
@@ -733,7 +702,7 @@ namespace AgroForm.Business.Services
                         var error = "No se pudo procesar el mensaje.";
                         if (intentos >= _webhookMaxIntentos)
                         {
-                            await ActualizarColaAsync(
+                            await ActualizarColaConScopeAsync(
                                 fila.Id,
                                 EstadoMensajeWebhookWhatsApp.Error,
                                 intentos,
@@ -748,7 +717,7 @@ namespace AgroForm.Business.Services
                         else
                         {
                             var proximo = ahora.AddSeconds(CalcularBackoff(intentos));
-                            await ActualizarColaAsync(
+                            await ActualizarColaConScopeAsync(
                                 fila.Id,
                                 EstadoMensajeWebhookWhatsApp.Pendiente,
                                 intentos,
@@ -778,6 +747,85 @@ namespace AgroForm.Business.Services
             }
 
             return OperationResult<ResultadoWebhookDto>.SuccessResult(resultado);
+        }
+
+        private async Task<List<MensajeWebhookWhatsApp>> LeerCandidatosColaAsync(
+            DateTime ahora,
+            int maxMensajes,
+            CancellationToken cancellationToken)
+        {
+            using var _ = _tenantAccessor.BeginSystemScope("leer cola webhook WhatsApp");
+            var limiteStale = ahora.AddSeconds(-_webhookProcesandoTimeoutSegundos);
+            var repo = _unitOfWork.Repository<MensajeWebhookWhatsApp>();
+
+            var vencidos = await repo.Query()
+                .Where(m => m.Estado == EstadoMensajeWebhookWhatsApp.Procesando
+                    && (!m.FechaInicioProcesamiento.HasValue
+                        || m.FechaInicioProcesamiento.Value <= limiteStale))
+                .ToListAsync(cancellationToken);
+            if (vencidos.Count > 0)
+            {
+                foreach (var vencido in vencidos)
+                {
+                    vencido.Estado = EstadoMensajeWebhookWhatsApp.Pendiente;
+                    vencido.ProximoIntento = ahora;
+                    vencido.FechaInicioProcesamiento = null;
+                    vencido.Error = "Procesamiento interrumpido; se reintenta.";
+                }
+                await _unitOfWork.SaveAsync();
+                _unitOfWork.Context.ChangeTracker.Clear();
+            }
+
+            var candidatos = await repo.Query()
+                .AsNoTracking()
+                .Where(m => m.Estado == EstadoMensajeWebhookWhatsApp.Pendiente
+                    && (m.ProximoIntento == null || m.ProximoIntento <= ahora))
+                .OrderBy(m => m.Id)
+                .Take(maxMensajes)
+                .ToListAsync(cancellationToken);
+            _unitOfWork.Context.ChangeTracker.Clear();
+            return candidatos;
+        }
+
+        private async Task<bool> TomarMensajeColaAsync(
+            int id,
+            DateTime ahora,
+            CancellationToken cancellationToken)
+        {
+            using var _ = _tenantAccessor.BeginSystemScope("tomar mensaje cola webhook WhatsApp");
+            var tomado = await TomarParaProcesarAsync(id, ahora, cancellationToken);
+            _unitOfWork.Context.ChangeTracker.Clear();
+            return tomado;
+        }
+
+        private async Task<CapturaEntrante?> LeerCapturaColaAsync(
+            string proveedorMessageId,
+            CancellationToken cancellationToken)
+        {
+            using var _ = _tenantAccessor.BeginSystemScope("leer captura cola webhook WhatsApp");
+            var captura = await _unitOfWork.Repository<CapturaEntrante>().Query()
+                .AsNoTracking()
+                .FirstOrDefaultAsync(
+                    c => c.ProveedorMessageId == proveedorMessageId,
+                    cancellationToken);
+            _unitOfWork.Context.ChangeTracker.Clear();
+            return captura;
+        }
+
+        private async Task ActualizarColaConScopeAsync(
+            int id,
+            EstadoMensajeWebhookWhatsApp estado,
+            int intentos,
+            DateTime? fechaFin,
+            DateTime? proximo,
+            string? error,
+            int? idCaptura,
+            CancellationToken cancellationToken)
+        {
+            using var _ = _tenantAccessor.BeginSystemScope("actualizar cola webhook WhatsApp");
+            await ActualizarColaAsync(
+                id, estado, intentos, fechaFin, proximo, error, idCaptura, cancellationToken);
+            _unitOfWork.Context.ChangeTracker.Clear();
         }
 
         private async Task<bool> TomarParaProcesarAsync(int id, DateTime ahora, CancellationToken cancellationToken)
@@ -1109,6 +1157,44 @@ namespace AgroForm.Business.Services
             long tokensEntrada = 0;
             long tokensSalida = 0;
             decimal costoEstimado = 0m;
+            var consumoIARegistrado = false;
+            var iaLlamada = false;
+            long tokensEntradaRegistrados = 0;
+            long tokensSalidaRegistrados = 0;
+            decimal costoRegistrado = 0m;
+
+            async Task<OperationResult> RegistrarConsumoIAAsync()
+            {
+                if (!iaLlamada
+                    && tokensEntrada == 0
+                    && tokensSalida == 0
+                    && costoEstimado == 0m)
+                {
+                    return OperationResult.SuccessResult();
+                }
+
+                var deltaEntrada = tokensEntrada - tokensEntradaRegistrados;
+                var deltaSalida = tokensSalida - tokensSalidaRegistrados;
+                var deltaCosto = costoEstimado - costoRegistrado;
+                var cantidad = consumoIARegistrado ? 0 : 1;
+                if (consumoIARegistrado
+                    && deltaEntrada == 0
+                    && deltaSalida == 0
+                    && deltaCosto == 0m)
+                {
+                    return OperationResult.SuccessResult();
+                }
+
+                var registro = await _consumoServicio.RegistrarAsync(
+                    "IA", cantidad, deltaEntrada, deltaSalida, deltaCosto, ahora);
+                if (!registro.Success)
+                    return OperationResult.Failure(registro.ErrorMessage, registro.ErrorCode);
+                consumoIARegistrado = true;
+                tokensEntradaRegistrados += deltaEntrada;
+                tokensSalidaRegistrados += deltaSalida;
+                costoRegistrado += deltaCosto;
+                return OperationResult.SuccessResult();
+            }
 
             if (mensaje.Tipo == TipoMensajeCaptura.Audio)
             {
@@ -1137,6 +1223,22 @@ namespace AgroForm.Business.Services
                     cancellationToken);
                 if (!transcripcionResultado.Success)
                 {
+                    if (transcripcionResultado.Data != null)
+                    {
+                        tokensEntrada += transcripcionResultado.Data.TokensEntrada;
+                        tokensSalida += transcripcionResultado.Data.TokensSalida;
+                        costoEstimado += transcripcionResultado.Data.CostoEstimadoUsd;
+                        iaLlamada = true;
+                        var registroFalloTranscripcion = await RegistrarConsumoIAAsync();
+                        if (!registroFalloTranscripcion.Success)
+                        {
+                            await MarcarErrorAsync(captura, null, telefono,
+                                "No se pudo registrar el consumo de IA.",
+                                $"No se pudo procesar el mensaje. Cargalo desde la web: {UrlCapturaWeb()}",
+                                cancellationToken);
+                            return ResultadoMensaje.Omitido;
+                        }
+                    }
                     await MarcarErrorAsync(captura, null, telefono,
                         "No se pudo transcribir el audio.",
                         $"No se pudo transcribir el audio. Escribí el mensaje o cargalo desde la web: {UrlCapturaWeb()}",
@@ -1149,7 +1251,21 @@ namespace AgroForm.Business.Services
                 tokensEntrada += transcripcionResultado.Data.TokensEntrada;
                 tokensSalida += transcripcionResultado.Data.TokensSalida;
                 costoEstimado += transcripcionResultado.Data.CostoEstimadoUsd;
+                iaLlamada = true;
                 captura.Transcripcion = transcripcion;
+
+                // El consumo de la transcripción se persiste de inmediato para
+                // que una falla posterior (catálogos, extracción, excepción) no
+                // pierda el uso ya facturado por el proveedor.
+                var registroTranscripcion = await RegistrarConsumoIAAsync();
+                if (!registroTranscripcion.Success)
+                {
+                    await MarcarErrorAsync(captura, null, telefono,
+                        "No se pudo registrar el consumo de IA.",
+                        $"No se pudo procesar el mensaje. Cargalo desde la web: {UrlCapturaWeb()}",
+                        cancellationToken);
+                    return ResultadoMensaje.Omitido;
+                }
             }
             else if (mensaje.Tipo == TipoMensajeCaptura.Imagen)
             {
@@ -1179,6 +1295,7 @@ namespace AgroForm.Business.Services
 
             if (string.IsNullOrWhiteSpace(texto) && imagen == null)
             {
+                await RegistrarConsumoIAAsync();
                 await MarcarErrorAsync(captura, null, telefono,
                     "El mensaje está vacío.",
                     $"No recibimos contenido para interpretar. Escribí la labor o cargala desde la web: {UrlCapturaWeb()}",
@@ -1230,6 +1347,7 @@ namespace AgroForm.Business.Services
             var snapshotResultado = await CapturaCatalogoHelper.CargarAsync(_unitOfWork, null, cancellationToken);
             if (!snapshotResultado.Success || snapshotResultado.Data.Campania == null)
             {
+                await RegistrarConsumoIAAsync();
                 await MarcarErrorAsync(captura, anterior, telefono,
                     "No hay una campaña activa para cargar la operación.",
                     $"No hay una campaña activa. Cargá la operación desde la web: {UrlCapturaWeb()}",
@@ -1248,8 +1366,18 @@ namespace AgroForm.Business.Services
             };
 
             var extraccion = await _extractorLabor.ExtraerAsync(request, cancellationToken);
+            if (extraccion.Success || extraccion.Data != null)
+                iaLlamada = true;
+            if (extraccion.Data != null)
+            {
+                tokensEntrada += extraccion.Data.TokensEntrada;
+                tokensSalida += extraccion.Data.TokensSalida;
+                costoEstimado += extraccion.Data.CostoEstimadoUsd;
+            }
+
             if (!extraccion.Success || extraccion.Data == null)
             {
+                await RegistrarConsumoIAAsync();
                 await MarcarErrorAsync(captura, anterior, telefono,
                     "No se pudo interpretar el mensaje.",
                     $"No se pudo interpretar el mensaje. Cargalo desde la web: {UrlCapturaWeb()}",
@@ -1257,13 +1385,8 @@ namespace AgroForm.Business.Services
                 return ResultadoMensaje.Omitido;
             }
 
-            tokensEntrada += extraccion.Data.TokensEntrada;
-            tokensSalida += extraccion.Data.TokensSalida;
-            costoEstimado += extraccion.Data.CostoEstimadoUsd;
-
-            var consumoIARegistrado = await _consumoServicio.RegistrarAsync(
-                "IA", 1, tokensEntrada, tokensSalida, costoEstimado, ahora);
-            if (!consumoIARegistrado.Success)
+            var consumoIARegistradoResult = await RegistrarConsumoIAAsync();
+            if (!consumoIARegistradoResult.Success)
             {
                 await MarcarErrorAsync(captura, anterior, telefono,
                     "No se pudo registrar el consumo de IA.",

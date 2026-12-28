@@ -111,6 +111,10 @@ namespace AgroForm.Business.Services
                 var json = await response.Content.ReadAsStringAsync(cts.Token);
                 using var doc = JsonDocument.Parse(json);
                 var root = doc.RootElement;
+                var uso = IACostosHelper.ParsearUso(root);
+                var precioTranscripcion = _settings.Precios.ParaModelo(_settings.TranscripcionModelo);
+                var costoEstimado = IACostosHelper.CalcularCosto(precioTranscripcion, uso);
+
                 string? texto = null;
                 if (root.ValueKind == JsonValueKind.Object
                     && root.TryGetProperty("text", out var textProp)
@@ -120,12 +124,23 @@ namespace AgroForm.Business.Services
                 }
 
                 if (string.IsNullOrWhiteSpace(texto))
-                    return OperationResult<ResultadoTranscripcion>.Failure(
-                        "El servicio de transcripción no devolvió texto.", "IA_ERROR");
-
-                var uso = IACostosHelper.ParsearUso(root);
-                var precioTranscripcion = _settings.Precios.ParaModelo(_settings.TranscripcionModelo);
-                var costoEstimado = IACostosHelper.CalcularCosto(precioTranscripcion, uso);
+                {
+                    // El proveedor pudo facturar aunque no devolviera texto:
+                    // exponer el uso en Data para que el llamador lo registre.
+                    return new OperationResult<ResultadoTranscripcion>
+                    {
+                        Success = false,
+                        ErrorMessage = "El servicio de transcripción no devolvió texto.",
+                        ErrorCode = "IA_ERROR",
+                        Data = new ResultadoTranscripcion
+                        {
+                            TokensEntrada = uso.TokensEntrada,
+                            TokensSalida = uso.TokensSalida,
+                            SegundosAudio = uso.SegundosAudio,
+                            CostoEstimadoUsd = costoEstimado
+                        }
+                    };
+                }
 
                 return OperationResult<ResultadoTranscripcion>.SuccessResult(new ResultadoTranscripcion
                 {

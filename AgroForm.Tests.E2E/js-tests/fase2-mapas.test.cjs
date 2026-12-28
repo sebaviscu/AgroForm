@@ -37,7 +37,7 @@ describe('ImportacionMapa: lógica pura', () => {
     it('validarArchivo cubre archivo válido, inválido, tamaño y MIME', () => {
         assert.deepEqual(core.validarArchivo(null), {
             valido: false,
-            errores: ['Seleccioná un archivo CSV o pegá el contenido.']
+            errores: ['Seleccioná un archivo CSV, XML o ZIP o pegá el contenido CSV.']
         });
 
         assert.deepEqual(core.validarArchivo({ name: 'mapa.csv', size: 100, type: 'text/csv' }), {
@@ -58,12 +58,12 @@ describe('ImportacionMapa: lógica pura', () => {
             errores: [
                 'El archivo debe tener un nombre.',
                 'El archivo está vacío.',
-                'El tipo de archivo no es válido para CSV.'
+                'El tipo de archivo no es válido para la extensión.'
             ]
         });
         assert.deepEqual(core.validarArchivo({ name: 'mapa.xlsx', size: 10, type: 'text/csv' }), {
             valido: false,
-            errores: ['Formato no soportado. Usá un archivo CSV.']
+            errores: ['Formato no soportado. Usá un archivo CSV, XML (ISOXML) o ZIP (Shapefile).']
         });
         assert.deepEqual(core.validarArchivo({ name: 'mapa.csv', size: 101 }, { maxBytes: 100 }), {
             valido: false,
@@ -79,6 +79,7 @@ describe('ImportacionMapa: lógica pura', () => {
     it('validarTexto exige contenido y respeta límite', () => {
         assert.equal(core.validarTexto('', {}).valido, false);
         assert.equal(core.validarTexto('   ', {}).valido, false);
+        assert.deepEqual(core.validarTexto('', {}).errores, ['Seleccioná un archivo CSV, XML o ZIP o pegá el contenido CSV.']);
         assert.deepEqual(core.validarTexto('lote;rendimiento\nLote 1;8', { maxBytes: 100 }), {
             valido: true,
             errores: []
@@ -116,7 +117,7 @@ describe('ImportacionMapa: lógica pura', () => {
         assert.deepEqual(sinDatos, {
             valido: false,
             formData: null,
-            errores: ['Seleccioná un archivo CSV o pegá el contenido.']
+            errores: ['Seleccioná un archivo CSV, XML o ZIP o pegá el contenido CSV.']
         });
 
         const largo = core.construirFormData(archivo, '', 'x'.repeat(301), FakeFormData);
@@ -455,7 +456,7 @@ describe('importacionMapa.js: DOM y AJAX', () => {
 describe('ImportacionMapa: guardas estáticas', () => {
     test('la vista usa layout, antiforgery, multipart y script versionado', () => {
         assert.match(fuenteVista, /@model\s+AgroForm\.Business\.Contracts\.ImportacionMapaIndexDto/);
-        assert.match(fuenteVista, /ViewData\["Title"\]\s*=\s*"Importar mapas \(CSV\)"/);
+        assert.match(fuenteVista, /ViewData\["Title"\]\s*=\s*"Importar mapas \(CSV, ISOXML o Shapefile\)"/);
         assert.doesNotMatch(fuenteVista, /\bLayout\s*=/);
         assert.match(fuenteVista, /@section\s+Scripts/);
         assert.match(fuenteVista, /@Html\.AntiForgeryToken\(\)/);

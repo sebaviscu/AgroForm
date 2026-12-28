@@ -58,6 +58,9 @@ DECLARE cursorFk CURSOR LOCAL FAST_FORWARD FOR
         ON c.object_id = t.object_id
     WHERE SCHEMA_NAME(t.schema_id) = N'dbo'
       AND c.name IN (N'IdCampo', N'IdCampania', N'IdLote', N'IdProducto', N'IdDeposito', N'IdProductoStock', N'IdDepositoStock')
+      -- La auditoría de exportaciones es denormalizada: conserva los IDs
+      -- históricos aunque se borre la campaña/campo/lote; sólo FK a Licencias.
+      AND t.name <> N'AuditoriasExportacion'
       AND EXISTS (
           SELECT 1 FROM sys.columns lic
           WHERE lic.object_id = t.object_id AND lic.name = N'IdLicencia');
@@ -85,6 +88,19 @@ END
 
 CLOSE cursorFk;
 DEALLOCATE cursorFk;
+GO
+
+/* Limpieza idempotente: versiones previas del cursor crearon FKs NO ACTION
+   desde AuditoriasExportacion a Campanias/Campos/Lotes, que bloqueaban bajas. */
+IF OBJECT_ID(N'dbo.AuditoriasExportacion', N'U') IS NOT NULL
+BEGIN
+    IF EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_AuditoriasExportacion_Campanias_Tenant')
+        ALTER TABLE dbo.AuditoriasExportacion DROP CONSTRAINT FK_AuditoriasExportacion_Campanias_Tenant;
+    IF EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_AuditoriasExportacion_Campos_Tenant')
+        ALTER TABLE dbo.AuditoriasExportacion DROP CONSTRAINT FK_AuditoriasExportacion_Campos_Tenant;
+    IF EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_AuditoriasExportacion_Lotes_Tenant')
+        ALTER TABLE dbo.AuditoriasExportacion DROP CONSTRAINT FK_AuditoriasExportacion_Lotes_Tenant;
+END
 GO
 
 /* FKs de compras/movimientos de stock (simples para bases previas y compuestas por licencia) */
