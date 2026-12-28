@@ -32,6 +32,14 @@ describe('Órdenes de trabajo: contrato Razor, CSP y seguridad de scripts', () =
     assert.match(vistaIndex, /btnCopiarLinkOrden/);
     assert.match(vistaIndex, /btnCompartirWhatsAppOrden/);
     assert.match(vistaIndex, /btnCompartirEmailOrden/);
+    assert.match(vistaIndex, /id="modalAdjuntosOrden"/);
+    assert.match(vistaIndex, /id="formAdjuntoOrden"/);
+    assert.match(vistaIndex, /id="adjuntoTipo"/);
+    assert.match(vistaIndex, /id="adjuntoArchivo"/);
+    assert.match(vistaIndex, /id="btnSubirAdjuntoOrden"/);
+    assert.match(vistaIndex, /id="adjuntosOrdenBody"/);
+    assert.match(vistaIndex, /type="file"/);
+    assert.doesNotMatch(vistaIndex, /\son[a-z]+\s*=/i);
   });
 
   it('Ver es pública, noindex/no-store, antiforgery y script local versionado', () => {
@@ -61,6 +69,14 @@ describe('Órdenes de trabajo: contrato Razor, CSP y seguridad de scripts', () =
     assert.match(jsIndex, /mostrarExito\(/);
     assert.match(jsIndex, /mostrarError\(/);
     assert.match(jsIndex, /mostrarConfirmacion\(/);
+    assert.match(jsIndex, /\/OrdenTrabajo\/Pdf\//);
+    assert.match(jsIndex, /\/OrdenTrabajo\/ListarAdjuntos\//);
+    assert.match(jsIndex, /\/OrdenTrabajo\/DescargarAdjunto\//);
+    assert.match(jsIndex, /\/OrdenTrabajo\/SubirAdjunto/);
+    assert.match(jsIndex, /\/OrdenTrabajo\/EliminarAdjunto\//);
+    assert.match(jsIndex, /new FormData\(\)/);
+    assert.match(jsIndex, /processData:\s*false/);
+    assert.match(jsIndex, /contentType:\s*false/);
     assert.match(jsPublico, /\$\.ajax\s*\(/);
     assert.match(jsPublico, /X-CSRF-TOKEN/);
     for (const js of [jsIndex, jsPublico]) {
@@ -207,6 +223,53 @@ describe('ordenTrabajo.js: lógica pura', () => {
     assert.equal(core.obtenerMensajeError({ responseJSON: { Message: 'Mayúscula' } }, 'x'), 'Mayúscula');
     assert.equal(core.obtenerMensajeError({}, 'por defecto'), 'por defecto');
     assert.equal(core.obtenerMensajeError(null, 'por defecto'), 'por defecto');
+  });
+
+  it('formatea tamaños, tipos de adjunto y valida el payload de adjunto', () => {
+    assert.equal(core.formatearBytes(0), '0 B');
+    assert.equal(core.formatearBytes(1024), '1,0 KB');
+    assert.equal(core.formatearBytes(2097152), '2,00 MB');
+    assert.equal(core.formatearBytes(null), '-');
+    assert.equal(core.nombreTipoAdjunto('croquis'), 'Croquis');
+    assert.equal(core.nombreTipoAdjunto('desconocido'), 'desconocido');
+    assert.equal(core.nombreTipoAdjunto(''), 'Otro');
+
+    const valido = core.validarAdjunto({
+      idOrdenTrabajo: '5',
+      tipo: ' Croquis ',
+      nombreArchivo: '  croquis.png  ',
+      tamanoBytes: '2048',
+      maxBytes: 2097152
+    });
+    assert.equal(valido.valido, true);
+    assert.deepEqual(valido.payload, {
+      idOrdenTrabajo: 5,
+      tipo: 'croquis',
+      nombreArchivo: 'croquis.png',
+      tamanoBytes: 2048
+    });
+
+    const invalido = core.validarAdjunto({
+      idOrdenTrabajo: '0',
+      tipo: 'exe',
+      nombreArchivo: '',
+      tamanoBytes: 0,
+      maxBytes: 100
+    });
+    assert.equal(invalido.valido, false);
+    assert.ok(invalido.errores.some((e) => e.includes('orden')));
+    assert.ok(invalido.errores.some((e) => e.includes('tipo de adjunto')));
+    assert.ok(invalido.errores.some((e) => e.includes('archivo')));
+
+    const grande = core.validarAdjunto({
+      idOrdenTrabajo: 5,
+      tipo: 'foto',
+      nombreArchivo: 'foto.jpg',
+      tamanoBytes: 200,
+      maxBytes: 100
+    });
+    assert.equal(grande.valido, false);
+    assert.ok(grande.errores.some((e) => e.includes('tamaño máximo')));
   });
 });
 

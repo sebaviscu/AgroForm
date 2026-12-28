@@ -583,4 +583,20 @@ IF OBJECT_ID(N'dbo.MensajesWebhookWhatsApp', N'U') IS NOT NULL
    AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_MensajesWebhookWhatsApp_Estado_ProximoIntento' AND object_id = OBJECT_ID(N'dbo.MensajesWebhookWhatsApp'))
     CREATE INDEX IX_MensajesWebhookWhatsApp_Estado_ProximoIntento ON dbo.MensajesWebhookWhatsApp(Estado, ProximoIntento);
 GO
+IF OBJECT_ID(N'dbo.AdjuntosOrdenTrabajo', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_AdjuntosOrdenTrabajo_IdLicencia' AND object_id = OBJECT_ID(N'dbo.AdjuntosOrdenTrabajo'))
+    CREATE INDEX IX_AdjuntosOrdenTrabajo_IdLicencia ON dbo.AdjuntosOrdenTrabajo(IdLicencia);
+GO
+IF OBJECT_ID(N'dbo.AdjuntosOrdenTrabajo', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_AdjuntosOrdenTrabajo_IdOrdenTrabajo' AND object_id = OBJECT_ID(N'dbo.AdjuntosOrdenTrabajo'))
+    CREATE INDEX IX_AdjuntosOrdenTrabajo_IdOrdenTrabajo ON dbo.AdjuntosOrdenTrabajo(IdOrdenTrabajo);
+GO
+IF OBJECT_ID(N'dbo.MarcasClienteAsesor', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_MarcasClienteAsesor_IdLicencia_IdClienteAsesor' AND object_id = OBJECT_ID(N'dbo.MarcasClienteAsesor'))
+    CREATE UNIQUE INDEX UX_MarcasClienteAsesor_IdLicencia_IdClienteAsesor ON dbo.MarcasClienteAsesor(IdLicencia, IdClienteAsesor);
+GO
+IF OBJECT_ID(N'dbo.MarcasClienteAsesor', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_MarcasClienteAsesor_IdClienteAsesor' AND object_id = OBJECT_ID(N'dbo.MarcasClienteAsesor'))
+    CREATE INDEX IX_MarcasClienteAsesor_IdClienteAsesor ON dbo.MarcasClienteAsesor(IdClienteAsesor);
+GO
 

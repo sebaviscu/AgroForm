@@ -34,15 +34,18 @@ namespace AgroForm.Web.Controllers
         }
 
         [HttpGet]
-        public async Task<IActionResult> Get()
+        public async Task<IActionResult> Get([FromQuery] int? idClienteAsesor = null)
         {
             try
             {
                 ValidarAutorizacion(new[] { Roles.Administrador });
+                var idInvalido = ValidarIdClienteAsesor(idClienteAsesor);
+                if (idInvalido != null)
+                    return idInvalido;
 
-                var result = await _service.ObtenerMarcaAsync();
+                var result = await _service.ObtenerMarcaAsync(idClienteAsesor);
                 if (!result.Success)
-                    return BadRequest(new GenericResponse<MarcaAsesorVM> { Success = false, Message = result.ErrorMessage });
+                    return ErrorMarca(result);
 
                 return Ok(new GenericResponse<MarcaAsesorVM>
                 {
@@ -60,11 +63,14 @@ namespace AgroForm.Web.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Guardar([FromBody] MarcaAsesorVM? dto)
+        public async Task<IActionResult> Guardar([FromBody] MarcaAsesorVM? dto, [FromQuery] int? idClienteAsesor = null)
         {
             try
             {
                 ValidarAutorizacion(new[] { Roles.Administrador });
+                var idInvalido = ValidarIdClienteAsesor(idClienteAsesor);
+                if (idInvalido != null)
+                    return idInvalido;
 
                 if (dto == null)
                     return BadRequest(new GenericResponse<MarcaAsesorVM>
@@ -81,10 +87,10 @@ namespace AgroForm.Web.Controllers
                     ColorPrimario = dto.ColorPrimario,
                     ColorSecundario = dto.ColorSecundario,
                     TextoPie = dto.TextoPie
-                });
+                }, idClienteAsesor);
 
                 if (!result.Success)
-                    return BadRequest(new GenericResponse<MarcaAsesorVM> { Success = false, Message = result.ErrorMessage });
+                    return ErrorMarca(result);
 
                 return Ok(new GenericResponse<MarcaAsesorVM>
                 {
@@ -103,11 +109,14 @@ namespace AgroForm.Web.Controllers
         [HttpPost]
         [ValidateAntiForgeryToken]
         [RequestSizeLimit(TamanoMaximoSolicitudLogo)]
-        public async Task<IActionResult> SubirLogo([FromForm] IFormFile? logo)
+        public async Task<IActionResult> SubirLogo([FromForm] IFormFile? logo, [FromQuery] int? idClienteAsesor = null)
         {
             try
             {
                 ValidarAutorizacion(new[] { Roles.Administrador });
+                var idInvalido = ValidarIdClienteAsesor(idClienteAsesor);
+                if (idInvalido != null)
+                    return idInvalido;
 
                 if (logo == null || logo.Length <= 0)
                     return BadRequest(new GenericResponse<MarcaAsesorVM>
@@ -125,10 +134,11 @@ namespace AgroForm.Web.Controllers
 
                 using var memoria = new MemoryStream();
                 await logo.CopyToAsync(memoria);
-                var result = await _service.GuardarLogoAsync(memoria.ToArray(), logo.ContentType, logo.FileName);
+                var result = await _service.GuardarLogoAsync(
+                    memoria.ToArray(), logo.ContentType, logo.FileName, idClienteAsesor);
 
                 if (!result.Success)
-                    return BadRequest(new GenericResponse<MarcaAsesorVM> { Success = false, Message = result.ErrorMessage });
+                    return ErrorMarca(result);
 
                 return Ok(new GenericResponse<MarcaAsesorVM>
                 {
@@ -146,15 +156,18 @@ namespace AgroForm.Web.Controllers
 
         [HttpDelete]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> EliminarLogo()
+        public async Task<IActionResult> EliminarLogo([FromQuery] int? idClienteAsesor = null)
         {
             try
             {
                 ValidarAutorizacion(new[] { Roles.Administrador });
+                var idInvalido = ValidarIdClienteAsesor(idClienteAsesor);
+                if (idInvalido != null)
+                    return idInvalido;
 
-                var result = await _service.EliminarLogoAsync();
+                var result = await _service.EliminarLogoAsync(idClienteAsesor);
                 if (!result.Success)
-                    return BadRequest(new GenericResponse<MarcaAsesorVM> { Success = false, Message = result.ErrorMessage });
+                    return ErrorMarca(result);
 
                 return Ok(new GenericResponse<MarcaAsesorVM>
                 {
@@ -171,14 +184,20 @@ namespace AgroForm.Web.Controllers
         }
 
         [HttpGet]
-        public async Task<IActionResult> Logo()
+        public async Task<IActionResult> Logo([FromQuery] int? idClienteAsesor = null)
         {
             try
             {
                 ValidarAutorizacion(new[] { Roles.Administrador });
+                var idInvalido = ValidarIdClienteAsesor(idClienteAsesor);
+                if (idInvalido != null)
+                    return idInvalido;
 
-                var result = await _service.ObtenerLogoAsync();
-                if (!result.Success || result.Data == null)
+                var result = await _service.ObtenerLogoAsync(idClienteAsesor);
+                if (!result.Success)
+                    return result.ErrorCode == "NOT_FOUND" ? NotFound() : ErrorMarca(result);
+
+                if (result.Data == null)
                     return NotFound();
 
                 Response.Headers["Cache-Control"] = "no-store";
@@ -192,6 +211,34 @@ namespace AgroForm.Web.Controllers
             {
                 return HandleException(ex, "No se pudo obtener el logo del asesor.", "Logo");
             }
+        }
+
+        private IActionResult? ValidarIdClienteAsesor(int? idClienteAsesor)
+        {
+            if (idClienteAsesor.HasValue && idClienteAsesor.Value <= 0)
+                return BadRequest(new GenericResponse<MarcaAsesorVM>
+                {
+                    Success = false,
+                    Message = "El cliente seleccionado no es válido."
+                });
+
+            return null;
+        }
+
+        private IActionResult ErrorMarca<T>(OperationResult<T> result)
+        {
+            var response = new GenericResponse<MarcaAsesorVM>
+            {
+                Success = false,
+                Message = result.ErrorMessage
+            };
+
+            return result.ErrorCode switch
+            {
+                "NOT_FOUND" => NotFound(response),
+                PlanLicenciaService.CodigoLimitePlan or "FORBIDDEN" => StatusCode(StatusCodes.Status403Forbidden, response),
+                _ => BadRequest(response)
+            };
         }
 
         private UserAuth ValidarAutorizacion(Roles[] rolesPermitidos)

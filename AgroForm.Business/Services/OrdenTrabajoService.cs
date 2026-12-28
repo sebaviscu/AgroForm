@@ -26,6 +26,7 @@ namespace AgroForm.Business.Services
         public const int DiasVigenciaPorDefecto = 15;
         public const int DiasVigenciaMinimo = 1;
         public const int DiasVigenciaMaximo = 365;
+        public const int MaxDetallesPorOrden = 50;
 
         private const int TokenBytes = 32;
         private const int MaxObservaciones = 2000;
@@ -530,7 +531,13 @@ namespace AgroForm.Business.Services
                             MensajeEnlaceNoDisponible, "NOT_FOUND");
 
                     var productos = await CargarProductosDetallesAsync(new[] { orden });
-                    var marca = await CargarMarcaPublicaAsync(idLicencia);
+                    var licencia = await _unitOfWork.Repository<Licencia>().Query().AsNoTracking()
+                        .FirstOrDefaultAsync(l => l.Id == idLicencia);
+                    var idClienteExclusivo = await MarcaAsesorResolucion.ObtenerIdClienteExclusivoCampaniaAsync(
+                        _unitOfWork, idLicencia, orden.IdCampania, orden.IdCampo);
+                    var marcaEfectiva = await MarcaAsesorResolucion.ResolverMarcaEfectivaAsync(
+                        _unitOfWork, licencia, idClienteExclusivo);
+                    var marca = MarcaAsesorResolucion.MapearMarcaPublica(marcaEfectiva);
                     return OperationResult<OrdenTrabajoPublicoDto>.SuccessResult(
                         MapearPublicoDto(orden, enlace, tokenNormalizado, marca, ahora, productos));
                 }
@@ -723,99 +730,100 @@ namespace AgroForm.Business.Services
                                 "El lote no tiene un ciclo de cultivo en la campaña para registrar la labor.",
                                 "VALIDATION_ERROR");
 
-                        var detallesStock = orden.Detalles
-                            .Where(d => d.IdProducto.HasValue && d.Dosis.HasValue && d.Dosis.Value > 0m)
-                            .OrderBy(d => d.Id)
-                            .ToList();
-                        if (detallesStock.Count > 1)
-                            return OperationResult<ConfirmarOrdenTrabajoDto>.Failure(
-                                "La orden de trabajo admite un solo producto consumible por labor.",
-                                "VALIDATION_ERROR");
-                        var detalleStock = detallesStock.FirstOrDefault();
+                        var productosDetalles = await CargarProductosDetallesAsync(new[] { orden });
+                        var consumeStock = EsTipoLaborConConsumoStock(orden.TipoLabor);
 
-                        Producto? productoStock = null;
-                        int? idDepositoStock = null;
-                        decimal? cantidadStock = null;
-                        int? idUnidadDosis = null;
-
-                        if (detalleStock != null)
+                        List<OrdenTrabajoDetalle> detallesStock;
+                        List<OrdenTrabajoDetalle> detallesLibres;
+                        if (consumeStock)
                         {
-                            productoStock = await _unitOfWork.Repository<Producto>().Query()
-                                .FirstOrDefaultAsync(p => p.Id == detalleStock.IdProducto!.Value);
-                            if (productoStock == null)
+                            detallesStock = orden.Detalles
+                                .Where(d => d != null && d.IdProducto.HasValue && d.Dosis.HasValue && d.Dosis.Value > 0m)
+                                .OrderBy(d => d.Id)
+                                .ToList();
+                            detallesLibres = orden.Detalles
+                                .Where(d => d != null && !(d.IdProducto.HasValue && d.Dosis.HasValue && d.Dosis.Value > 0m))
+                                .OrderBy(d => d.Id)
+                                .ToList();
+                        }
+                        else
+                        {
+                            // Cosecha, Riego, Monitoreo, Análisis, Otras y Acopio no
+                            // consumen stock: todos los detalles son informativos y
+                            // se genera una única labor con ellos en la observación.
+                            detallesStock = new List<OrdenTrabajoDetalle>();
+                            detallesLibres = orden.Detalles
+                                .Where(d => d != null)
+                                .OrderBy(d => d.Id)
+                                .ToList();
+                        }
+
+                        var labores = new List<ILabor>();
+
+                        if (detallesStock.Count == 0)
+                        {
+                            var construccion = await ConstruirLaborAsync(
+                                orden,
+                                ciclo,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                fechaReal,
+                                observaciones,
+                                ahora,
+                                detallesLibres,
+                                productosDetalles);
+                            if (!construccion.Success)
                                 return OperationResult<ConfirmarOrdenTrabajoDto>.Failure(
-                                    "El producto de la orden no existe o no pertenece a su licencia.",
-                                    "VALIDATION_ERROR");
+                                    construccion.ErrorMessage, construccion.ErrorCode);
 
-                            if (detalleStock.IdDeposito.HasValue)
+                            labores.Add(construccion.Data!);
+                        }
+                        else
+                        {
+                            foreach (var detalleStock in detallesStock)
                             {
-                                var deposito = await _unitOfWork.Repository<Deposito>().Query()
-                                    .FirstOrDefaultAsync(d => d.Id == detalleStock.IdDeposito.Value);
-                                if (deposito == null)
-                                    return OperationResult<ConfirmarOrdenTrabajoDto>.Failure(
-                                        "El depósito de la orden no existe o no pertenece a su licencia.",
-                                        "VALIDATION_ERROR");
-                                idDepositoStock = deposito.Id;
-                            }
-                            else
-                            {
-                                var deposito = await _unitOfWork.Repository<Deposito>().Query()
-                                    .Where(d => d.Activo)
-                                    .OrderByDescending(d => d.EsPredeterminado)
-                                    .ThenBy(d => d.Id)
-                                    .FirstOrDefaultAsync();
-                                if (deposito == null)
-                                    return OperationResult<ConfirmarOrdenTrabajoDto>.Failure(
-                                        "No hay un depósito disponible para descontar el stock del producto.",
-                                        "VALIDATION_ERROR");
-                                idDepositoStock = deposito.Id;
-                            }
-
-                            cantidadStock = detalleStock.Dosis;
-
-                            if (!string.IsNullOrWhiteSpace(detalleStock.Unidad))
-                            {
-                                var unidadBuscada = detalleStock.Unidad.Trim();
-                                var unidad = await _unitOfWork.Repository<UnidadMedida>().Query()
-                                    .AsNoTracking()
-                                    .Where(u => u.Activo && (u.Nombre == unidadBuscada || u.Sigla == unidadBuscada))
-                                    .OrderBy(u => u.Id)
-                                    .FirstOrDefaultAsync();
-                                idUnidadDosis = unidad?.Id;
-
-                                // Dosis por hectárea (l/ha, kg/ha, etc.): el consumo total
-                                // se calcula sobre la superficie del lote.
-                                var esPorArea = unidad != null
-                                    && ((unidad.Sigla ?? string.Empty).Contains("/ha", StringComparison.OrdinalIgnoreCase)
-                                        || (unidad.Nombre ?? string.Empty).Contains("hect", StringComparison.OrdinalIgnoreCase));
-                                if (esPorArea)
+                                Producto? productoStock = null;
+                                if (detalleStock.IdProducto.HasValue)
                                 {
-                                    if (!lote.SuperficieHectareas.HasValue || lote.SuperficieHectareas.Value <= 0)
-                                        return OperationResult<ConfirmarOrdenTrabajoDto>.Failure(
-                                            "El lote no tiene superficie cargada para calcular el consumo por hectárea.",
-                                            "VALIDATION_ERROR");
-                                    cantidadStock = detalleStock.Dosis.Value * lote.SuperficieHectareas.Value;
+                                    productosDetalles.TryGetValue(detalleStock.IdProducto.Value, out productoStock);
                                 }
+
+                                if (productoStock == null)
+                                    return OperationResult<ConfirmarOrdenTrabajoDto>.Failure(
+                                        "El producto de la orden no existe o no pertenece a su licencia.",
+                                        "VALIDATION_ERROR");
+
+                                var resolucionStock = await ResolverDetalleStockAsync(detalleStock, lote);
+                                if (!resolucionStock.Success)
+                                    return OperationResult<ConfirmarOrdenTrabajoDto>.Failure(
+                                        resolucionStock.ErrorMessage, resolucionStock.ErrorCode);
+
+                                var stock = resolucionStock.Data!;
+                                var construccion = await ConstruirLaborAsync(
+                                    orden,
+                                    ciclo,
+                                    detalleStock,
+                                    productoStock,
+                                    stock.IdDeposito,
+                                    stock.Cantidad,
+                                    stock.IdUnidadDosis,
+                                    fechaReal,
+                                    observaciones,
+                                    ahora,
+                                    detallesLibres,
+                                    productosDetalles);
+                                if (!construccion.Success)
+                                    return OperationResult<ConfirmarOrdenTrabajoDto>.Failure(
+                                        construccion.ErrorMessage, construccion.ErrorCode);
+
+                                labores.Add(construccion.Data!);
                             }
                         }
 
-                        var construccion = await ConstruirLaborAsync(
-                            orden,
-                            ciclo,
-                            detalleStock,
-                            productoStock,
-                            idDepositoStock,
-                            cantidadStock,
-                            idUnidadDosis,
-                            fechaReal,
-                            observaciones,
-                            ahora);
-                        if (!construccion.Success)
-                            return OperationResult<ConfirmarOrdenTrabajoDto>.Failure(
-                                construccion.ErrorMessage, construccion.ErrorCode);
-
-                        var labor = construccion.Data!;
-                        var guardadoLabor = await _actividadService.SaveActividadAsync(new List<ILabor> { labor });
+                        var guardadoLabor = await _actividadService.SaveActividadAsync(labores);
                         if (!guardadoLabor.Success)
                         {
                             return OperationResult<ConfirmarOrdenTrabajoDto>.Failure(
@@ -827,14 +835,15 @@ namespace AgroForm.Business.Services
                                     : guardadoLabor.ErrorCode);
                         }
 
-                        if (labor.Id <= 0)
+                        var primeraLabor = labores[0];
+                        if (primeraLabor.Id <= 0)
                             return OperationResult<ConfirmarOrdenTrabajoDto>.Failure(
                                 "No se pudo obtener el identificador de la labor generada.", "SAVE_FAILED");
 
                         orden.Estado = EstadoOrdenTrabajo.Confirmada;
                         orden.FechaConfirmacion = ahora;
                         orden.ObservacionesConfirmacion = observaciones;
-                        orden.IdLaborGenerada = labor.Id;
+                        orden.IdLaborGenerada = primeraLabor.Id;
                         var guardadoOrden = await _unitOfWork.SaveAsync();
                         if (guardadoOrden <= 0)
                             return OperationResult<ConfirmarOrdenTrabajoDto>.Failure(
@@ -864,6 +873,131 @@ namespace AgroForm.Business.Services
             finally
             {
                 semaforo.Release();
+            }
+        }
+
+        public async Task<OperationResult<byte[]>> GenerarPdfAsync(int id)
+        {
+            try
+            {
+                if (id <= 0)
+                    return OperationResult<byte[]>.Failure(
+                        "No se encontró la orden de trabajo.", "NOT_FOUND");
+
+                var orden = await CargarOrdenCompletaAsync(id, asNoTracking: true);
+                if (orden == null)
+                    return OperationResult<byte[]>.Failure(
+                        "No se encontró la orden de trabajo.", "NOT_FOUND");
+
+                var productos = await CargarProductosDetallesAsync(new[] { orden });
+
+                var idsDepositos = orden.Detalles
+                    .Where(d => d.IdDeposito.HasValue)
+                    .Select(d => d.IdDeposito!.Value)
+                    .Distinct()
+                    .ToList();
+                var nombresDepositos = idsDepositos.Count == 0
+                    ? new Dictionary<int, string>()
+                    : await _unitOfWork.Repository<Deposito>().Query()
+                        .AsNoTracking()
+                        .Where(d => idsDepositos.Contains(d.Id))
+                        .ToDictionaryAsync(d => d.Id, d => d.Nombre);
+
+                var adjuntos = await _unitOfWork.Repository<AdjuntoOrdenTrabajo>().Query()
+                    .AsNoTracking()
+                    .Where(a => a.IdOrdenTrabajo == orden.Id)
+                    .OrderBy(a => a.Id)
+                    .Select(a => new OrdenTrabajoPdfAdjunto
+                    {
+                        Id = a.Id,
+                        Tipo = a.Tipo,
+                        NombreArchivo = a.NombreArchivo,
+                        TamanoBytes = a.TamanoBytes
+                    })
+                    .ToListAsync();
+
+                var croquis = await _unitOfWork.Repository<AdjuntoOrdenTrabajo>().Query()
+                    .AsNoTracking()
+                    .Where(a => a.IdOrdenTrabajo == orden.Id
+                        && a.Tipo == TiposAdjuntoOrdenTrabajo.Croquis
+                        && (a.ContentType == "image/png" || a.ContentType == "image/jpeg"))
+                    .OrderBy(a => a.Id)
+                    .Select(a => new { a.Contenido, a.ContentType })
+                    .FirstOrDefaultAsync();
+
+                var idLicencia = orden.IdLicencia ?? _userContext.IdLicencia;
+                Licencia? licencia = null;
+                if (idLicencia.HasValue)
+                {
+                    licencia = await _unitOfWork.Repository<Licencia>().Query()
+                        .AsNoTracking()
+                        .FirstOrDefaultAsync(l => l.Id == idLicencia.Value);
+                }
+
+                var idClienteExclusivo = idLicencia.HasValue
+                    ? await MarcaAsesorResolucion.ObtenerIdClienteExclusivoCampaniaAsync(
+                        _unitOfWork, idLicencia.Value, orden.IdCampania, orden.IdCampo)
+                    : null;
+                var marca = await MarcaAsesorResolucion.ResolverMarcaEfectivaAsync(
+                    _unitOfWork, licencia, idClienteExclusivo);
+
+                var data = new OrdenTrabajoPdfData
+                {
+                    Id = orden.Id,
+                    EstadoNombre = orden.Estado.ToString(),
+                    CampaniaNombre = orden.Campania?.Nombre ?? string.Empty,
+                    CampoNombre = orden.Campo?.Nombre ?? string.Empty,
+                    LoteNombre = orden.Lote?.Nombre,
+                    TipoLaborNombre = orden.TipoLabor.GetDisplayName(),
+                    FechaPlanificada = orden.FechaPlanificada,
+                    CondicionesTecnicas = orden.CondicionesTecnicas,
+                    Observaciones = orden.Observaciones,
+                    FechaConfirmacion = orden.FechaConfirmacion,
+                    ObservacionesConfirmacion = orden.ObservacionesConfirmacion,
+                    IdLaborGenerada = orden.IdLaborGenerada,
+                    CoordenadasPoligono = orden.Campo?.CoordenadasPoligono,
+                    Latitud = orden.Campo?.Latitud,
+                    Longitud = orden.Campo?.Longitud,
+                    CroquisContenido = croquis?.Contenido,
+                    CroquisContentType = croquis?.ContentType,
+                    Adjuntos = adjuntos,
+                    Detalles = orden.Detalles
+                        .OrderBy(d => d.Id)
+                        .Select(d =>
+                        {
+                            Producto? producto = null;
+                            if (d.IdProducto.HasValue)
+                                productos.TryGetValue(d.IdProducto.Value, out producto);
+
+                            string? depositoNombre = null;
+                            if (d.IdDeposito.HasValue)
+                                nombresDepositos.TryGetValue(d.IdDeposito.Value, out depositoNombre);
+
+                            return new OrdenTrabajoPdfDetalle
+                            {
+                                Producto = producto?.Nombre ?? d.ProductoTexto,
+                                RegistroSENASA = producto?.RegistroSENASA,
+                                PrincipioActivo = producto?.PrincipioActivo,
+                                CarenciaDias = producto?.CarenciaDias,
+                                PeriodoReingresoHoras = producto?.PeriodoReingresoHoras,
+                                Dosis = d.Dosis,
+                                Unidad = d.Unidad,
+                                Deposito = depositoNombre
+                                    ?? (d.IdDeposito.HasValue ? $"Depósito #{d.IdDeposito.Value}" : null),
+                                Observacion = d.Observacion
+                            };
+                        })
+                        .ToList()
+                };
+
+                var bytes = OrdenTrabajoPdfWriter.Generar(data, marca);
+                return OperationResult<byte[]>.SuccessResult(bytes);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error al generar el PDF de la orden de trabajo {Id}", id);
+                return OperationResult<byte[]>.Failure(
+                    "No se pudo generar el PDF de la orden de trabajo.", "PDF_ERROR");
             }
         }
 
@@ -992,6 +1126,14 @@ namespace AgroForm.Business.Services
             }
 
             var detalles = dto.Detalles ?? new List<OrdenTrabajoDetalleDto>();
+            var cantidadDetalles = detalles.Count(d => d != null);
+            if (cantidadDetalles > MaxDetallesPorOrden)
+            {
+                return OperationResult.Failure(
+                    $"La orden de trabajo no puede tener más de {MaxDetallesPorOrden} detalles.",
+                    "VALIDATION_ERROR");
+            }
+
             foreach (var detalle in detalles)
             {
                 if (detalle == null)
@@ -1057,9 +1199,12 @@ namespace AgroForm.Business.Services
             int? idUnidadDosis,
             DateOnly fechaReal,
             string? observacionesConfirmacion,
-            DateTime ahora)
+            DateTime ahora,
+            IReadOnlyList<OrdenTrabajoDetalle>? detallesLibres = null,
+            IReadOnlyDictionary<int, Producto>? productos = null)
         {
-            var observacion = ConstruirObservacionLabor(orden, detalleStock, productoStock, observacionesConfirmacion);
+            var observacion = ConstruirObservacionLabor(
+                orden, detalleStock, productoStock, observacionesConfirmacion, detallesLibres, productos);
             var idUsuario = orden.IdUsuarioResponsable > 0 ? orden.IdUsuarioResponsable : (int?)null;
             var fecha = fechaReal.ToDateTime(TimeOnly.MinValue);
             var condiciones = Truncar(orden.CondicionesTecnicas, 200);
@@ -1190,7 +1335,9 @@ namespace AgroForm.Business.Services
             OrdenTrabajo orden,
             OrdenTrabajoDetalle? detalleStock,
             Producto? productoStock,
-            string? observacionesConfirmacion)
+            string? observacionesConfirmacion,
+            IReadOnlyList<OrdenTrabajoDetalle>? detallesLibres = null,
+            IReadOnlyDictionary<int, Producto>? productos = null)
         {
             var partes = new List<string>();
             if (!string.IsNullOrWhiteSpace(orden.Observaciones))
@@ -1205,6 +1352,24 @@ namespace AgroForm.Business.Services
                     partes.Add(dosis != null ? $"Producto: {nombre} - Dosis: {dosis}{unidad}" : $"Producto: {nombre}");
                 }
             }
+            if (detallesLibres != null && detallesLibres.Count > 0)
+            {
+                foreach (var libre in detallesLibres)
+                {
+                    if (libre == null)
+                        continue;
+
+                    var nombre = ResolverNombreDetalle(libre, productos);
+                    if (string.IsNullOrWhiteSpace(nombre))
+                        continue;
+
+                    var dosis = libre.Dosis?.ToString(CultureInfo.InvariantCulture);
+                    var unidad = string.IsNullOrWhiteSpace(libre.Unidad) ? string.Empty : $" {libre.Unidad.Trim()}";
+                    partes.Add(dosis != null ? $"Producto: {nombre} - Dosis: {dosis}{unidad}" : $"Producto: {nombre}");
+                }
+                if (detalleStock == null)
+                    partes.Add($"Orden de trabajo #{orden.Id}");
+            }
             if (!string.IsNullOrWhiteSpace(observacionesConfirmacion))
                 partes.Add(observacionesConfirmacion.Trim());
 
@@ -1214,25 +1379,102 @@ namespace AgroForm.Business.Services
             return texto;
         }
 
-        private async Task<MarcaAsesorPublicaDto> CargarMarcaPublicaAsync(int idLicencia)
+        private static bool EsTipoLaborConConsumoStock(TipoActividadEnum tipoLabor)
+            => tipoLabor is TipoActividadEnum.Pulverizacion
+                or TipoActividadEnum.Fertilizado
+                or TipoActividadEnum.Siembra;
+
+        private static string? ResolverNombreDetalle(
+            OrdenTrabajoDetalle detalle,
+            IReadOnlyDictionary<int, Producto>? productos)
         {
-            var licencia = await _unitOfWork.Repository<Licencia>().Query().AsNoTracking()
-                .FirstOrDefaultAsync(l => l.Id == idLicencia);
-            if (licencia == null || !await PlanCapacidades.PermiteMarcaAsesorAsync(_unitOfWork, licencia))
-                return new MarcaAsesorPublicaDto();
-
-            var marca = await _unitOfWork.Repository<MarcaAsesor>().Query().AsNoTracking()
-                .FirstOrDefaultAsync(m => m.IdLicencia == idLicencia);
-            if (marca == null)
-                return new MarcaAsesorPublicaDto();
-
-            return new MarcaAsesorPublicaDto
+            if (detalle.IdProducto.HasValue
+                && productos != null
+                && productos.TryGetValue(detalle.IdProducto.Value, out var producto)
+                && !string.IsNullOrWhiteSpace(producto.Nombre))
             {
-                NombreComercial = marca.NombreComercial,
-                EmailContacto = marca.EmailContacto,
-                TelefonoContacto = marca.TelefonoContacto,
-                LogoDataUri = CrearLogoDataUri(marca)
-            };
+                return producto.Nombre.Trim();
+            }
+
+            if (!string.IsNullOrWhiteSpace(detalle.ProductoTexto))
+                return detalle.ProductoTexto.Trim();
+
+            if (detalle.IdProducto.HasValue)
+                return $"Producto #{detalle.IdProducto.Value}";
+
+            return null;
+        }
+
+        private async Task<OperationResult<DetalleStockResuelto>> ResolverDetalleStockAsync(
+            OrdenTrabajoDetalle detalleStock,
+            Lote lote)
+        {
+            int idDepositoStock;
+            if (detalleStock.IdDeposito.HasValue)
+            {
+                var deposito = await _unitOfWork.Repository<Deposito>().Query()
+                    .FirstOrDefaultAsync(d => d.Id == detalleStock.IdDeposito.Value);
+                if (deposito == null)
+                    return OperationResult<DetalleStockResuelto>.Failure(
+                        "El depósito de la orden no existe o no pertenece a su licencia.",
+                        "VALIDATION_ERROR");
+                idDepositoStock = deposito.Id;
+            }
+            else
+            {
+                var deposito = await _unitOfWork.Repository<Deposito>().Query()
+                    .Where(d => d.Activo)
+                    .OrderByDescending(d => d.EsPredeterminado)
+                    .ThenBy(d => d.Id)
+                    .FirstOrDefaultAsync();
+                if (deposito == null)
+                    return OperationResult<DetalleStockResuelto>.Failure(
+                        "No hay un depósito disponible para descontar el stock del producto.",
+                        "VALIDATION_ERROR");
+                idDepositoStock = deposito.Id;
+            }
+
+            var cantidadStock = detalleStock.Dosis!.Value;
+            int? idUnidadDosis = null;
+
+            if (!string.IsNullOrWhiteSpace(detalleStock.Unidad))
+            {
+                var unidadBuscada = detalleStock.Unidad.Trim();
+                var unidad = await _unitOfWork.Repository<UnidadMedida>().Query()
+                    .AsNoTracking()
+                    .Where(u => u.Activo && (u.Nombre == unidadBuscada || u.Sigla == unidadBuscada))
+                    .OrderBy(u => u.Id)
+                    .FirstOrDefaultAsync();
+                idUnidadDosis = unidad?.Id;
+
+                // Dosis por hectárea (l/ha, kg/ha, etc.): el consumo total
+                // se calcula sobre la superficie del lote.
+                var esPorArea = unidad != null
+                    && ((unidad.Sigla ?? string.Empty).Contains("/ha", StringComparison.OrdinalIgnoreCase)
+                        || (unidad.Nombre ?? string.Empty).Contains("hect", StringComparison.OrdinalIgnoreCase));
+                if (esPorArea)
+                {
+                    if (!lote.SuperficieHectareas.HasValue || lote.SuperficieHectareas.Value <= 0)
+                        return OperationResult<DetalleStockResuelto>.Failure(
+                            "El lote no tiene superficie cargada para calcular el consumo por hectárea.",
+                            "VALIDATION_ERROR");
+                    cantidadStock = detalleStock.Dosis.Value * lote.SuperficieHectareas.Value;
+                }
+            }
+
+            return OperationResult<DetalleStockResuelto>.SuccessResult(new DetalleStockResuelto
+            {
+                IdDeposito = idDepositoStock,
+                Cantidad = cantidadStock,
+                IdUnidadDosis = idUnidadDosis
+            });
+        }
+
+        private sealed class DetalleStockResuelto
+        {
+            public int IdDeposito { get; init; }
+            public decimal Cantidad { get; init; }
+            public int? IdUnidadDosis { get; init; }
         }
 
         private static OrdenTrabajoDto MapearDto(OrdenTrabajo orden)
@@ -1401,17 +1643,6 @@ namespace AgroForm.Business.Services
             if (enlace.FechaExpiracion <= ahora)
                 return EstadoEnlaceExpirado;
             return EstadoEnlaceActivo;
-        }
-
-        private static string? CrearLogoDataUri(MarcaAsesor? marca)
-        {
-            if (marca?.LogoContenido is not { Length: > 0 } contenido)
-                return null;
-
-            if (!MarcaAsesorService.TryDetectarFormatoImagen(contenido, out var contentType, out _))
-                return null;
-
-            return $"data:{contentType};base64,{Convert.ToBase64String(contenido)}";
         }
 
         private static string GenerarToken()

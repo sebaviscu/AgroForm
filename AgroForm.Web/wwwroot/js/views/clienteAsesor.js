@@ -11,6 +11,12 @@
     var clientesActuales = [];
     var camposDisponibles = [];
     var clienteCamposActual = null;
+    var clienteMarcaActual = null;
+    var marcaClienteActual = null;
+    var marcaClienteSecuencia = 0;
+    var guardandoMarcaCliente = false;
+    var subiendoLogoMarcaCliente = false;
+    var eliminandoLogoMarcaCliente = false;
 
     var MAX_NOMBRE = 200;
     var MAX_CUIT = 20;
@@ -298,6 +304,211 @@
         return construirSolicitudAsignacion('/ClienteAsesor/QuitarCampo', idCliente, idCampo, tokenCsrf);
     }
 
+    // ============================================================
+    // Marca por cliente (reutiliza la validación pura de marcaAsesor-core.js)
+    // ============================================================
+
+    function coreMarca() {
+        return (typeof window !== 'undefined' && window.MarcaAsesorCore) ? window.MarcaAsesorCore : null;
+    }
+
+    function validarMarcaCliente(datos) {
+        var core = coreMarca();
+        if (!core || typeof core.validarMarca !== 'function') {
+            return {
+                valido: false,
+                nombreComercial: '',
+                emailContacto: '',
+                telefonoContacto: '',
+                colorPrimario: '',
+                colorSecundario: '',
+                textoPie: '',
+                errores: ['No se pudo cargar la validación de la marca.']
+            };
+        }
+        return core.validarMarca(datos);
+    }
+
+    function construirPayloadMarcaCliente(datos) {
+        var core = coreMarca();
+        if (!core || typeof core.construirPayloadMarca !== 'function') {
+            return { valido: false, payload: null, errores: ['No se pudo cargar la validación de la marca.'] };
+        }
+        return core.construirPayloadMarca(datos);
+    }
+
+    function normalizarColorHexMarcaCliente(valor) {
+        var core = coreMarca();
+        if (core && typeof core.normalizarColorHex === 'function') {
+            return core.normalizarColorHex(valor);
+        }
+        return '';
+    }
+
+    function urlMarcaCliente(recurso, idClienteAsesor) {
+        var id = normalizarId(idClienteAsesor, false);
+        if (id === null) {
+            return null;
+        }
+        return '/MarcaAsesor/' + recurso + '?idClienteAsesor=' + encodeURIComponent(String(id));
+    }
+
+    function construirUrlMarcaCliente(idClienteAsesor) {
+        return urlMarcaCliente('Get', idClienteAsesor);
+    }
+
+    function construirUrlLogoMarcaCliente(idClienteAsesor, tieneLogo, logoVersion) {
+        if (tieneLogo !== true) {
+            return '';
+        }
+        var url = urlMarcaCliente('Logo', idClienteAsesor);
+        if (!url) {
+            return '';
+        }
+        var version = textoPlano(logoVersion).trim();
+        if (version) {
+            url += '&v=' + encodeURIComponent(version);
+        }
+        return url;
+    }
+
+    function construirSolicitudObtenerMarcaCliente(idClienteAsesor) {
+        var url = construirUrlMarcaCliente(idClienteAsesor);
+        if (!url) {
+            return {
+                valido: false,
+                solicitud: null,
+                errores: ['El identificador del cliente es inválido.']
+            };
+        }
+        return {
+            valido: true,
+            errores: [],
+            solicitud: {
+                url: url,
+                type: 'GET',
+                dataType: 'json'
+            }
+        };
+    }
+
+    function construirSolicitudGuardarMarcaCliente(idClienteAsesor, datos, tokenCsrf) {
+        var url = urlMarcaCliente('Guardar', idClienteAsesor);
+        if (!url) {
+            return {
+                valido: false,
+                solicitud: null,
+                errores: ['El identificador del cliente es inválido.']
+            };
+        }
+        var armado = construirPayloadMarcaCliente(datos);
+        if (!armado.valido) {
+            return { valido: false, solicitud: null, errores: armado.errores };
+        }
+        return {
+            valido: true,
+            errores: [],
+            solicitud: {
+                url: url,
+                type: 'POST',
+                contentType: 'application/json',
+                dataType: 'json',
+                data: JSON.stringify(armado.payload),
+                headers: construirHeaders(tokenCsrf)
+            }
+        };
+    }
+
+    function construirSolicitudSubirLogoMarcaCliente(idClienteAsesor, archivo, tokenCsrf, FormDataImpl) {
+        var url = urlMarcaCliente('SubirLogo', idClienteAsesor);
+        if (!url) {
+            return {
+                valido: false,
+                solicitud: null,
+                errores: ['El identificador del cliente es inválido.']
+            };
+        }
+        var core = coreMarca();
+        if (!core || typeof core.construirSolicitudSubirLogo !== 'function') {
+            return {
+                valido: false,
+                solicitud: null,
+                errores: ['No se pudo cargar la validación del logo.']
+            };
+        }
+        var armado = core.construirSolicitudSubirLogo(archivo, tokenCsrf, FormDataImpl);
+        if (!armado.valido) {
+            return { valido: false, solicitud: null, errores: armado.errores };
+        }
+        return {
+            valido: true,
+            errores: [],
+            solicitud: {
+                url: url,
+                type: armado.solicitud.type,
+                data: armado.solicitud.data,
+                processData: armado.solicitud.processData,
+                contentType: armado.solicitud.contentType,
+                dataType: armado.solicitud.dataType,
+                headers: armado.solicitud.headers
+            }
+        };
+    }
+
+    function construirSolicitudEliminarLogoMarcaCliente(idClienteAsesor, tokenCsrf) {
+        var url = urlMarcaCliente('EliminarLogo', idClienteAsesor);
+        if (!url) {
+            return {
+                valido: false,
+                solicitud: null,
+                errores: ['El identificador del cliente es inválido.']
+            };
+        }
+        return {
+            valido: true,
+            errores: [],
+            solicitud: {
+                url: url,
+                type: 'DELETE',
+                dataType: 'json',
+                headers: construirHeaders(tokenCsrf)
+            }
+        };
+    }
+
+    function normalizarMarcaCliente(obj) {
+        var datos = obj && typeof obj === 'object' && !Array.isArray(obj) ? obj : {};
+        var idCliente = normalizarId(datos.idClienteAsesor, false);
+        return {
+            nombreComercial: textoPlano(datos.nombreComercial),
+            emailContacto: textoPlano(datos.emailContacto),
+            telefonoContacto: textoPlano(datos.telefonoContacto),
+            colorPrimario: textoPlano(datos.colorPrimario),
+            colorSecundario: textoPlano(datos.colorSecundario),
+            textoPie: textoPlano(datos.textoPie),
+            tieneLogo: datos.tieneLogo === true,
+            logoVersion: textoPlano(datos.logoVersion),
+            idClienteAsesor: idCliente === null ? 0 : idCliente
+        };
+    }
+
+    function interpretarMarcaCliente(respuesta) {
+        if (!respuesta || typeof respuesta !== 'object' || respuesta.success !== true) {
+            var mensajeError = respuesta && typeof respuesta === 'object' && respuesta.message
+                ? String(respuesta.message)
+                : 'No se pudo procesar la marca del cliente.';
+            return { ok: false, mensaje: mensajeError, marca: null };
+        }
+        var obj = respuesta.object && typeof respuesta.object === 'object' && !Array.isArray(respuesta.object)
+            ? respuesta.object
+            : null;
+        return {
+            ok: true,
+            mensaje: respuesta.message ? String(respuesta.message) : '',
+            marca: obj ? normalizarMarcaCliente(obj) : null
+        };
+    }
+
     function normalizarCampo(obj) {
         var datos = obj && typeof obj === 'object' && !Array.isArray(obj) ? obj : {};
         var id = normalizarId(datos.id, false);
@@ -502,6 +713,7 @@
                     acciones = '<div class="btn-group btn-group-sm">'
                         + '<button type="button" class="btn btn-outline-primary btn-editar-cliente" title="Editar cliente" data-id="' + escapeHtml(cliente.id) + '"><i class="ph ph-pencil"></i></button>'
                         + '<button type="button" class="btn btn-outline-success btn-campos-cliente" title="Campos del cliente" data-id="' + escapeHtml(cliente.id) + '"><i class="ph ph-map-trifold"></i></button>'
+                        + '<button type="button" class="btn btn-outline-info btn-marca-cliente" title="Marca del cliente" data-id="' + escapeHtml(cliente.id) + '" data-nombre="' + escapeHtml(cliente.nombre) + '"><i class="ph ph-palette"></i></button>'
                         + '<button type="button" class="btn btn-outline-danger btn-eliminar-cliente" title="Dar de baja" data-id="' + escapeHtml(cliente.id) + '"><i class="ph ph-trash"></i></button>'
                         + '</div>';
                 }
@@ -896,6 +1108,416 @@
         });
     }
 
+    // ============================================================
+    // Marca por cliente (modal)
+    // ============================================================
+
+    function mostrarAlertaMarcaCliente(mensaje, tipo) {
+        $('#marcaClienteAlerta')
+            .removeClass('d-none alert-success alert-danger alert-warning alert-info alert-secondary')
+            .addClass('alert-' + tipo)
+            .text(mensaje);
+    }
+
+    function ocultarAlertaMarcaCliente() {
+        $('#marcaClienteAlerta')
+            .addClass('d-none')
+            .removeClass('alert-success alert-danger alert-warning alert-info alert-secondary')
+            .text('');
+    }
+
+    function notificarErrorMarcaCliente(mensaje) {
+        var texto = mensaje || 'No se pudo procesar la marca del cliente.';
+        mostrarAlertaMarcaCliente(texto, 'danger');
+        if (typeof window.mostrarError === 'function') {
+            window.mostrarError(texto);
+        }
+    }
+
+    function notificarExitoMarcaCliente(mensaje) {
+        mostrarAlertaMarcaCliente(mensaje, 'success');
+        if (typeof window.mostrarExito === 'function') {
+            window.mostrarExito(mensaje);
+        }
+    }
+
+    function limpiarFormularioMarcaCliente() {
+        var form = document.getElementById('formMarcaCliente');
+        if (form && typeof form.reset === 'function') {
+            form.reset();
+        }
+        $('#formMarcaCliente').removeClass('was-validated');
+        $('#idClienteMarca').val('');
+        $('#nombreClienteMarca').text('');
+        $('#nombreComercialCliente').val('');
+        $('#emailContactoCliente').val('');
+        $('#telefonoContactoCliente').val('');
+        $('#colorPrimarioCliente').val('');
+        $('#colorSecundarioCliente').val('');
+        $('#textoPieCliente').val('');
+        $('#archivoLogoCliente').val('');
+        $('#nombreArchivoLogoCliente').text('');
+        $('#marcaClienteLogoPreview').removeAttr('src').addClass('d-none');
+        $('#marcaClienteLogoVacio').removeClass('d-none');
+        $('#btnEliminarLogoCliente').addClass('d-none');
+        ocultarAlertaMarcaCliente();
+    }
+
+    function limpiarEstadoMarcaCliente() {
+        marcaClienteSecuencia += 1;
+        clienteMarcaActual = null;
+        marcaClienteActual = null;
+        guardandoMarcaCliente = false;
+        subiendoLogoMarcaCliente = false;
+        eliminandoLogoMarcaCliente = false;
+        limpiarFormularioMarcaCliente();
+        ocultarCarga();
+    }
+
+    function obtenerArchivoLogoCliente() {
+        var input = document.getElementById('archivoLogoCliente');
+        if (!input || !input.files || input.files.length === 0) {
+            return null;
+        }
+        return input.files[0];
+    }
+
+    function renderizarLogoMarcaCliente(marca) {
+        var idBruto = marca && marca.idClienteAsesor ? marca.idClienteAsesor : $('#idClienteMarca').val();
+        var url = construirUrlLogoMarcaCliente(idBruto, marca && marca.tieneLogo, marca && marca.logoVersion);
+        if (url) {
+            $('#marcaClienteLogoPreview').attr('src', url).removeClass('d-none');
+            $('#marcaClienteLogoVacio').addClass('d-none');
+            $('#btnEliminarLogoCliente').removeClass('d-none');
+        } else {
+            $('#marcaClienteLogoPreview').removeAttr('src').addClass('d-none');
+            $('#marcaClienteLogoVacio').removeClass('d-none');
+            $('#btnEliminarLogoCliente').addClass('d-none');
+        }
+    }
+
+    function sincronizarPickerMarcaDesdeTexto(selectorTexto, selectorPicker) {
+        var color = normalizarColorHexMarcaCliente($(selectorTexto).val());
+        if (color && color.length === 7) {
+            $(selectorPicker).val(color.toLowerCase());
+        }
+    }
+
+    function sincronizarTextoMarcaDesdePicker(selectorTexto, selectorPicker) {
+        var color = normalizarColorHexMarcaCliente($(selectorPicker).val());
+        if (color) {
+            $(selectorTexto).val(color);
+        }
+    }
+
+    function llenarFormularioMarcaCliente(marca) {
+        var datos = marca || normalizarMarcaCliente({});
+        $('#nombreComercialCliente').val(datos.nombreComercial || '');
+        $('#emailContactoCliente').val(datos.emailContacto || '');
+        $('#telefonoContactoCliente').val(datos.telefonoContacto || '');
+        $('#colorPrimarioCliente').val(datos.colorPrimario || '');
+        $('#colorSecundarioCliente').val(datos.colorSecundario || '');
+        $('#textoPieCliente').val(datos.textoPie || '');
+        sincronizarPickerMarcaDesdeTexto('#colorPrimarioCliente', '#colorPrimarioClientePicker');
+        sincronizarPickerMarcaDesdeTexto('#colorSecundarioCliente', '#colorSecundarioClientePicker');
+        renderizarLogoMarcaCliente(datos);
+    }
+
+    function completarMarcaCliente(marca, idCliente) {
+        var base = normalizarMarcaCliente(marca);
+        if ((!base.idClienteAsesor || base.idClienteAsesor <= 0) && idCliente !== null && idCliente !== undefined && idCliente > 0) {
+            base.idClienteAsesor = idCliente;
+        }
+        return base;
+    }
+
+    function aplicarMarcaCliente(marca) {
+        var idActual = normalizarId($('#idClienteMarca').val(), false);
+        var normalizada = completarMarcaCliente(marca, idActual);
+        marcaClienteActual = normalizada;
+        llenarFormularioMarcaCliente(normalizada);
+    }
+
+    function actualizarLogoMarcaCliente(marca) {
+        var idActual = normalizarId($('#idClienteMarca').val(), false);
+        var base = marcaClienteActual || completarMarcaCliente({}, idActual);
+        var actualizado = {
+            nombreComercial: base.nombreComercial,
+            emailContacto: base.emailContacto,
+            telefonoContacto: base.telefonoContacto,
+            colorPrimario: base.colorPrimario,
+            colorSecundario: base.colorSecundario,
+            textoPie: base.textoPie,
+            tieneLogo: marca && marca.tieneLogo === true,
+            logoVersion: marca && marca.logoVersion !== null && marca.logoVersion !== undefined ? textoPlano(marca.logoVersion) : '',
+            idClienteAsesor: (base.idClienteAsesor && base.idClienteAsesor > 0) ? base.idClienteAsesor : (idActual === null ? 0 : idActual)
+        };
+        marcaClienteActual = actualizado;
+        renderizarLogoMarcaCliente(actualizado);
+    }
+
+    function cargarMarcaCliente(idCliente) {
+        var armado = construirSolicitudObtenerMarcaCliente(idCliente);
+        if (!armado.valido) {
+            notificarErrorMarcaCliente(armado.errores.join(' '));
+            return;
+        }
+        var secuencia = marcaClienteSecuencia;
+        mostrarCarga('Cargando marca del cliente...');
+        $.ajax({
+            url: armado.solicitud.url,
+            type: armado.solicitud.type,
+            dataType: armado.solicitud.dataType,
+            success: function (response) {
+                if (secuencia !== marcaClienteSecuencia) {
+                    return;
+                }
+                ocultarCarga();
+                var resultado = interpretarMarcaCliente(response);
+                if (!resultado.ok) {
+                    notificarErrorMarcaCliente(resultado.mensaje);
+                    return;
+                }
+                var idActual = normalizarId(idCliente, false);
+                aplicarMarcaCliente(resultado.marca || completarMarcaCliente({}, idActual));
+            },
+            error: function (xhr) {
+                if (secuencia !== marcaClienteSecuencia) {
+                    return;
+                }
+                ocultarCarga();
+                notificarErrorMarcaCliente(obtenerMensajeError(xhr, 'No se pudo cargar la marca del cliente.'));
+            }
+        });
+    }
+
+    function abrirMarca(id) {
+        if (!esAdmin()) {
+            return;
+        }
+        var idCliente = normalizarId(id, false);
+        if (idCliente === null) {
+            notificarError('El identificador del cliente es inválido.');
+            return;
+        }
+        var cliente = buscarCliente(idCliente);
+        if (!cliente) {
+            notificarError('No se encontró el cliente seleccionado.');
+            return;
+        }
+        marcaClienteSecuencia += 1;
+        clienteMarcaActual = cliente;
+        marcaClienteActual = null;
+        guardandoMarcaCliente = false;
+        subiendoLogoMarcaCliente = false;
+        eliminandoLogoMarcaCliente = false;
+        limpiarFormularioMarcaCliente();
+        $('#idClienteMarca').val(String(cliente.id));
+        $('#nombreClienteMarca').text(cliente.nombre);
+        abrirModal('modalMarcaCliente');
+        cargarMarcaCliente(cliente.id);
+    }
+
+    function guardarMarcaCliente() {
+        if (!esAdmin()) {
+            return;
+        }
+        if (guardandoMarcaCliente) {
+            return;
+        }
+        var form = document.getElementById('formMarcaCliente');
+        if (form && typeof form.checkValidity === 'function' && !form.checkValidity()) {
+            if (form.classList && typeof form.classList.add === 'function') {
+                form.classList.add('was-validated');
+            }
+            return;
+        }
+        var datos = {
+            nombreComercial: $('#nombreComercialCliente').val(),
+            emailContacto: $('#emailContactoCliente').val(),
+            telefonoContacto: $('#telefonoContactoCliente').val(),
+            colorPrimario: $('#colorPrimarioCliente').val(),
+            colorSecundario: $('#colorSecundarioCliente').val(),
+            textoPie: $('#textoPieCliente').val()
+        };
+        var armado = construirSolicitudGuardarMarcaCliente($('#idClienteMarca').val(), datos, obtenerTokenCsrf());
+        if (!armado.valido) {
+            notificarErrorMarcaCliente(armado.errores.join(' '));
+            return;
+        }
+        guardandoMarcaCliente = true;
+        var secuencia = marcaClienteSecuencia;
+        ocultarAlertaMarcaCliente();
+        mostrarCarga('Guardando marca del cliente...');
+        $.ajax({
+            url: armado.solicitud.url,
+            type: armado.solicitud.type,
+            contentType: armado.solicitud.contentType,
+            dataType: armado.solicitud.dataType,
+            data: armado.solicitud.data,
+            headers: armado.solicitud.headers,
+            success: function (response) {
+                if (secuencia !== marcaClienteSecuencia) {
+                    return;
+                }
+                ocultarCarga();
+                guardandoMarcaCliente = false;
+                var resultado = interpretarMarcaCliente(response);
+                if (!resultado.ok) {
+                    notificarErrorMarcaCliente(resultado.mensaje);
+                    return;
+                }
+                if (resultado.marca) {
+                    aplicarMarcaCliente(resultado.marca);
+                }
+                notificarExitoMarcaCliente(resultado.mensaje || 'Marca del cliente guardada correctamente.');
+            },
+            error: function (xhr) {
+                if (secuencia !== marcaClienteSecuencia) {
+                    return;
+                }
+                ocultarCarga();
+                guardandoMarcaCliente = false;
+                notificarErrorMarcaCliente(obtenerMensajeError(xhr, 'No se pudo guardar la marca del cliente.'));
+            }
+        });
+    }
+
+    function alCambiarArchivoLogoCliente() {
+        var archivo = obtenerArchivoLogoCliente();
+        if (!archivo) {
+            $('#nombreArchivoLogoCliente').text('');
+            return;
+        }
+        var nombre = textoPlano(archivo.name !== undefined ? archivo.name : archivo.nombre).trim();
+        $('#nombreArchivoLogoCliente').text(nombre);
+        var core = coreMarca();
+        var validacion = core && typeof core.validarLogo === 'function' ? core.validarLogo(archivo) : null;
+        if (validacion && !validacion.valido) {
+            mostrarAlertaMarcaCliente(validacion.errores[0], 'warning');
+        } else {
+            ocultarAlertaMarcaCliente();
+        }
+    }
+
+    function subirLogoCliente() {
+        if (!esAdmin()) {
+            return;
+        }
+        if (subiendoLogoMarcaCliente) {
+            return;
+        }
+        var archivo = obtenerArchivoLogoCliente();
+        var armado = construirSolicitudSubirLogoMarcaCliente($('#idClienteMarca').val(), archivo, obtenerTokenCsrf(), window.FormData);
+        if (!armado.valido) {
+            notificarErrorMarcaCliente(armado.errores[0] || armado.errores.join(' '));
+            return;
+        }
+        subiendoLogoMarcaCliente = true;
+        var secuencia = marcaClienteSecuencia;
+        ocultarAlertaMarcaCliente();
+        mostrarCarga('Subiendo logo del cliente...');
+        $.ajax({
+            url: armado.solicitud.url,
+            type: armado.solicitud.type,
+            data: armado.solicitud.data,
+            processData: armado.solicitud.processData,
+            contentType: armado.solicitud.contentType,
+            dataType: armado.solicitud.dataType,
+            headers: armado.solicitud.headers,
+            success: function (response) {
+                if (secuencia !== marcaClienteSecuencia) {
+                    return;
+                }
+                ocultarCarga();
+                subiendoLogoMarcaCliente = false;
+                var resultado = interpretarMarcaCliente(response);
+                if (!resultado.ok) {
+                    notificarErrorMarcaCliente(resultado.mensaje);
+                    return;
+                }
+                $('#archivoLogoCliente').val('');
+                $('#nombreArchivoLogoCliente').text('');
+                if (resultado.marca) {
+                    actualizarLogoMarcaCliente(resultado.marca);
+                }
+                notificarExitoMarcaCliente(resultado.mensaje || 'Logo del cliente actualizado correctamente.');
+            },
+            error: function (xhr) {
+                if (secuencia !== marcaClienteSecuencia) {
+                    return;
+                }
+                ocultarCarga();
+                subiendoLogoMarcaCliente = false;
+                notificarErrorMarcaCliente(obtenerMensajeError(xhr, 'No se pudo subir el logo del cliente.'));
+            }
+        });
+    }
+
+    function quitarLogoCliente() {
+        if (!esAdmin()) {
+            return;
+        }
+        if (eliminandoLogoMarcaCliente) {
+            return;
+        }
+        if (!marcaClienteActual || !marcaClienteActual.tieneLogo) {
+            return;
+        }
+        eliminandoLogoMarcaCliente = true;
+        var confirmacion = typeof window.mostrarConfirmacion === 'function'
+            ? window.mostrarConfirmacion('¿Quitar el logo de la marca del cliente?', 'Quitar logo')
+            : Promise.resolve({ isConfirmed: false });
+
+        confirmacion.then(function (resultado) {
+            if (!resultado || !resultado.isConfirmed) {
+                eliminandoLogoMarcaCliente = false;
+                return;
+            }
+            var armado = construirSolicitudEliminarLogoMarcaCliente($('#idClienteMarca').val(), obtenerTokenCsrf());
+            if (!armado.valido) {
+                eliminandoLogoMarcaCliente = false;
+                notificarErrorMarcaCliente(armado.errores.join(' '));
+                return;
+            }
+            var secuencia = marcaClienteSecuencia;
+            ocultarAlertaMarcaCliente();
+            mostrarCarga('Quitando logo del cliente...');
+            $.ajax({
+                url: armado.solicitud.url,
+                type: armado.solicitud.type,
+                dataType: armado.solicitud.dataType,
+                headers: armado.solicitud.headers,
+                success: function (response) {
+                    if (secuencia !== marcaClienteSecuencia) {
+                        return;
+                    }
+                    ocultarCarga();
+                    eliminandoLogoMarcaCliente = false;
+                    var interpretado = interpretarMarcaCliente(response);
+                    if (!interpretado.ok) {
+                        notificarErrorMarcaCliente(interpretado.mensaje);
+                        return;
+                    }
+                    if (interpretado.marca) {
+                        actualizarLogoMarcaCliente(interpretado.marca);
+                    } else {
+                        actualizarLogoMarcaCliente({ tieneLogo: false, logoVersion: '' });
+                    }
+                    notificarExitoMarcaCliente(interpretado.mensaje || 'Logo del cliente quitado correctamente.');
+                },
+                error: function (xhr) {
+                    if (secuencia !== marcaClienteSecuencia) {
+                        return;
+                    }
+                    ocultarCarga();
+                    eliminandoLogoMarcaCliente = false;
+                    notificarErrorMarcaCliente(obtenerMensajeError(xhr, 'No se pudo quitar el logo del cliente.'));
+                }
+            });
+        });
+    }
+
     function inicializar() {
         if (inicializado) {
             return;
@@ -921,9 +1543,41 @@
         $('#tblClientesAsesorBody').on('click', '.btn-eliminar-cliente', function () {
             eliminarCliente($(this).attr('data-id'));
         });
+        $('#tblClientesAsesorBody').on('click', '.btn-marca-cliente', function () {
+            abrirMarca($(this).attr('data-id'));
+        });
         $('#btnAsignarCampo').on('click', asignarCampo);
         $('#listaCamposAsignados').on('click', '.btn-quitar-campo', function () {
             quitarCampo($(this).attr('data-campo-id'));
+        });
+
+        $('#formMarcaCliente').on('submit', function (evento) {
+            evento.preventDefault();
+            guardarMarcaCliente();
+        });
+        $('#btnSubirLogoCliente').on('click', subirLogoCliente);
+        $('#btnEliminarLogoCliente').on('click', quitarLogoCliente);
+        $('#archivoLogoCliente').on('change', alCambiarArchivoLogoCliente);
+        $('#colorPrimarioClientePicker').on('input', function () {
+            sincronizarTextoMarcaDesdePicker('#colorPrimarioCliente', '#colorPrimarioClientePicker');
+        });
+        $('#colorPrimarioCliente').on('input change', function () {
+            sincronizarPickerMarcaDesdeTexto('#colorPrimarioCliente', '#colorPrimarioClientePicker');
+        });
+        $('#colorSecundarioClientePicker').on('input', function () {
+            sincronizarTextoMarcaDesdePicker('#colorSecundarioCliente', '#colorSecundarioClientePicker');
+        });
+        $('#colorSecundarioCliente').on('input change', function () {
+            sincronizarPickerMarcaDesdeTexto('#colorSecundarioCliente', '#colorSecundarioClientePicker');
+        });
+        $('#btnLimpiarColorPrimarioCliente').on('click', function () {
+            $('#colorPrimarioCliente').val('');
+        });
+        $('#btnLimpiarColorSecundarioCliente').on('click', function () {
+            $('#colorSecundarioCliente').val('');
+        });
+        $('#modalMarcaCliente').on('hidden.bs.modal', function () {
+            limpiarEstadoMarcaCliente();
         });
 
         cargarClientes();
@@ -944,6 +1598,12 @@
         asignarCampo: asignarCampo,
         quitarCampo: quitarCampo,
         cargarCamposDisponibles: cargarCamposDisponibles,
+        abrirMarca: abrirMarca,
+        cargarMarcaCliente: cargarMarcaCliente,
+        guardarMarcaCliente: guardarMarcaCliente,
+        subirLogoCliente: subirLogoCliente,
+        quitarLogoCliente: quitarLogoCliente,
+        limpiarEstadoMarcaCliente: limpiarEstadoMarcaCliente,
         validarCliente: validarCliente,
         construirPayloadCliente: construirPayloadCliente,
         construirHeaders: construirHeaders,
@@ -953,6 +1613,17 @@
         construirSolicitudEliminar: construirSolicitudEliminar,
         construirSolicitudAsignarCampo: construirSolicitudAsignarCampo,
         construirSolicitudQuitarCampo: construirSolicitudQuitarCampo,
+        validarMarcaCliente: validarMarcaCliente,
+        construirPayloadMarcaCliente: construirPayloadMarcaCliente,
+        normalizarColorHexMarcaCliente: normalizarColorHexMarcaCliente,
+        construirUrlMarcaCliente: construirUrlMarcaCliente,
+        construirUrlLogoMarcaCliente: construirUrlLogoMarcaCliente,
+        construirSolicitudObtenerMarcaCliente: construirSolicitudObtenerMarcaCliente,
+        construirSolicitudGuardarMarcaCliente: construirSolicitudGuardarMarcaCliente,
+        construirSolicitudSubirLogoMarcaCliente: construirSolicitudSubirLogoMarcaCliente,
+        construirSolicitudEliminarLogoMarcaCliente: construirSolicitudEliminarLogoMarcaCliente,
+        normalizarMarcaCliente: normalizarMarcaCliente,
+        interpretarMarcaCliente: interpretarMarcaCliente,
         normalizarId: normalizarId,
         normalizarCampo: normalizarCampo,
         normalizarCliente: normalizarCliente,

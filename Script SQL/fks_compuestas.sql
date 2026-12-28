@@ -150,6 +150,14 @@ IF OBJECT_ID(N'dbo.Usuarios', N'U') IS NOT NULL AND OBJECT_ID(N'dbo.ClientesAses
    AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_Usuarios_ClientesAsesor_Tenant')
     ALTER TABLE dbo.Usuarios WITH CHECK ADD CONSTRAINT FK_Usuarios_ClientesAsesor_Tenant
         FOREIGN KEY (IdClienteAsesor, IdLicencia) REFERENCES dbo.ClientesAsesor(Id, IdLicencia);
+IF OBJECT_ID(N'dbo.AdjuntosOrdenTrabajo', N'U') IS NOT NULL AND OBJECT_ID(N'dbo.OrdenesTrabajo', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_AdjuntosOrdenTrabajo_OrdenesTrabajo_Tenant')
+    ALTER TABLE dbo.AdjuntosOrdenTrabajo WITH CHECK ADD CONSTRAINT FK_AdjuntosOrdenTrabajo_OrdenesTrabajo_Tenant
+        FOREIGN KEY (IdOrdenTrabajo, IdLicencia) REFERENCES dbo.OrdenesTrabajo(Id, IdLicencia);
+IF OBJECT_ID(N'dbo.MarcasClienteAsesor', N'U') IS NOT NULL AND OBJECT_ID(N'dbo.ClientesAsesor', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_MarcasClienteAsesor_ClientesAsesor_Tenant')
+    ALTER TABLE dbo.MarcasClienteAsesor WITH CHECK ADD CONSTRAINT FK_MarcasClienteAsesor_ClientesAsesor_Tenant
+        FOREIGN KEY (IdClienteAsesor, IdLicencia) REFERENCES dbo.ClientesAsesor(Id, IdLicencia);
 GO
 
 PRINT 'FKs compuestas (Id, IdLicencia) aplicadas.';

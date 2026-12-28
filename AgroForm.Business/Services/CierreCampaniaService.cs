@@ -631,7 +631,9 @@ namespace AgroForm.Business.Services
                     validacionPlan.ErrorMessage, validacionPlan.ErrorCode);
             }
 
-            var marca = await ObtenerMarcaAsesorAsync(reporteCierreCampania.IdLicencia);
+            var marca = await ObtenerMarcaAsesorAsync(
+                reporteCierreCampania.IdLicencia,
+                reporteCierreCampania.IdCampania);
             return await _pdfService.GenerarPdfCierreCampaniaAsync(reporteCierreCampania, marca);
         }
 
@@ -674,7 +676,7 @@ namespace AgroForm.Business.Services
                     validacionPlan.ErrorMessage, validacionPlan.ErrorCode);
             }
 
-            var marca = await ObtenerMarcaAsesorAsync(reporte.IdLicencia);
+            var marca = await ObtenerMarcaAsesorAsync(reporte.IdLicencia, reporte.IdCampania);
             return await _pdfService.GenerarPdfCierreCampaniaAsync(reporte, marca);
         }
 
@@ -736,7 +738,7 @@ namespace AgroForm.Business.Services
             return await base.DeleteAsync(id);
         }
 
-        private async Task<MarcaAsesor?> ObtenerMarcaAsesorAsync(int? idLicencia)
+        private async Task<MarcaAsesor?> ObtenerMarcaAsesorAsync(int? idLicencia, int? idCampania = null)
         {
             var licenciaId = idLicencia ?? _userContext.IdLicencia;
             if (!licenciaId.HasValue)
@@ -748,13 +750,22 @@ namespace AgroForm.Business.Services
 
             // La marca propia solo se aplica si el plan de la licencia la
             // habilita (catálogo + fallback legacy). Licencia inexistente falla cerrado.
-            if (licencia == null || !await PlanCapacidades.PermiteMarcaAsesorAsync(_unitOfWork, licencia))
+            if (licencia == null)
                 return null;
 
-            return await _unitOfWork.Repository<MarcaAsesor>()
-                .Query()
-                .AsNoTracking()
-                .FirstOrDefaultAsync(m => m.IdLicencia == licenciaId.Value);
+            // La resolución de marca por cliente se hace solo desde el alcance
+            // validado de la campaña del reporte (campaña exclusiva de un único
+            // cliente). Si es compartida o no hay datos, aplica la marca de la
+            // licencia. No se acepta IdClienteAsesor desde el request.
+            int? idClienteExclusivo = null;
+            if (idCampania.HasValue && idCampania.Value > 0)
+            {
+                idClienteExclusivo = await MarcaAsesorResolucion.ObtenerIdClienteExclusivoCampaniaAsync(
+                    _unitOfWork, licenciaId.Value, idCampania.Value);
+            }
+
+            return await MarcaAsesorResolucion.ResolverMarcaEfectivaAsync(
+                _unitOfWork, licencia, idClienteExclusivo);
         }
 
     }

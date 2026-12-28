@@ -21,6 +21,8 @@ namespace AgroForm.Data.DBContext
         public DbSet<ImportacionMapa> ImportacionesMapa { get; set; } = null!;
         public DbSet<MapaLoteResumen> MapasLoteResumen { get; set; } = null!;
         public DbSet<ClienteAsesor> ClientesAsesor { get; set; } = null!;
+        public DbSet<MarcaClienteAsesor> MarcasClienteAsesor { get; set; } = null!;
+        public DbSet<AdjuntoOrdenTrabajo> AdjuntosOrdenTrabajo { get; set; } = null!;
         public DbSet<AuditoriaExportacion> AuditoriasExportacion { get; set; } = null!;
         public DbSet<MensajeWebhookWhatsApp> MensajesWebhookWhatsApp { get; set; } = null!;
 
@@ -301,6 +303,29 @@ namespace AgroForm.Data.DBContext
                     .OnDelete(DeleteBehavior.Restrict);
             });
 
+            modelBuilder.Entity<AdjuntoOrdenTrabajo>(entity =>
+            {
+                entity.ToTable("AdjuntosOrdenTrabajo");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Tipo).IsRequired().HasMaxLength(20);
+                entity.Property(e => e.NombreArchivo).IsRequired().HasMaxLength(255);
+                entity.Property(e => e.ContentType).IsRequired().HasMaxLength(100);
+                entity.Property(e => e.Contenido).HasColumnType("varbinary(max)");
+
+                entity.HasIndex(e => e.IdLicencia).HasDatabaseName("IX_AdjuntosOrdenTrabajo_IdLicencia");
+                entity.HasIndex(e => e.IdOrdenTrabajo).HasDatabaseName("IX_AdjuntosOrdenTrabajo_IdOrdenTrabajo");
+
+                entity.HasOne<Licencia>()
+                    .WithMany()
+                    .HasForeignKey(e => e.IdLicencia)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasOne(e => e.OrdenTrabajo)
+                    .WithMany()
+                    .HasForeignKey(e => e.IdOrdenTrabajo)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
             // ===============================
             // Ola 2: documentos extraídos
             // ===============================
@@ -389,6 +414,37 @@ namespace AgroForm.Data.DBContext
                     .WithMany()
                     .HasForeignKey(e => e.IdLicencia)
                     .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<MarcaClienteAsesor>(entity =>
+            {
+                entity.ToTable("MarcasClienteAsesor");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.NombreComercial).IsRequired().HasMaxLength(150);
+                entity.Property(e => e.EmailContacto).HasMaxLength(256);
+                entity.Property(e => e.TelefonoContacto).HasMaxLength(50);
+                entity.Property(e => e.ColorPrimario).HasMaxLength(7);
+                entity.Property(e => e.ColorSecundario).HasMaxLength(7);
+                entity.Property(e => e.TextoPie).HasMaxLength(500);
+                entity.Property(e => e.LogoContentType).HasMaxLength(50);
+                entity.Property(e => e.LogoVersion).HasMaxLength(64);
+                entity.Property(e => e.LogoContenido).HasColumnType("varbinary(max)");
+
+                entity.HasIndex(e => new { e.IdLicencia, e.IdClienteAsesor })
+                    .IsUnique()
+                    .HasDatabaseName("UX_MarcasClienteAsesor_IdLicencia_IdClienteAsesor");
+                entity.HasIndex(e => e.IdClienteAsesor)
+                    .HasDatabaseName("IX_MarcasClienteAsesor_IdClienteAsesor");
+
+                entity.HasOne<Licencia>()
+                    .WithMany()
+                    .HasForeignKey(e => e.IdLicencia)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasOne(e => e.ClienteAsesor)
+                    .WithMany()
+                    .HasForeignKey(e => e.IdClienteAsesor)
+                    .OnDelete(DeleteBehavior.Restrict);
             });
 
             // ===============================

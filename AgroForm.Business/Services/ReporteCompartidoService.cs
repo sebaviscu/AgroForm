@@ -192,16 +192,7 @@ namespace AgroForm.Business.Services
                 FechaInicio = reporte.FechaInicio,
                 FechaFin = reporte.FechaFin,
                 FechaExpiracion = enlace.FechaExpiracion,
-                Marca = new MarcaAsesorPublicaDto
-                {
-                    NombreComercial = marca?.NombreComercial,
-                    EmailContacto = marca?.EmailContacto,
-                    TelefonoContacto = marca?.TelefonoContacto,
-                    LogoDataUri = CrearLogoDataUri(marca),
-                    ColorPrimario = MarcaAsesorBranding.NormalizarColorHexVisual(marca?.ColorPrimario),
-                    ColorSecundario = MarcaAsesorBranding.NormalizarColorHexVisual(marca?.ColorSecundario),
-                    TextoPie = MarcaAsesorBranding.NormalizarTextoPie(marca?.TextoPie)
-                },
+                Marca = MarcaAsesorResolucion.MapearMarcaPublica(marca),
                 SuperficieTotalHa = reporte.SuperficieTotalHa,
                 ToneladasProducidas = reporte.ToneladasProducidas,
                 RendimientoPromedioHa = reporte.RendimientoPromedioHa,
@@ -281,8 +272,14 @@ namespace AgroForm.Business.Services
 
                     var licencia = await _unitOfWork.Repository<Licencia>().Query().AsNoTracking()
                         .FirstOrDefaultAsync(l => l.Id == idLicencia);
-                    var marcaEncontrada = await _unitOfWork.Repository<MarcaAsesor>().Query().AsNoTracking()
-                        .FirstOrDefaultAsync(m => m.IdLicencia == idLicencia);
+
+                    // El reporte compartido es de toda la campaña: la marca de
+                    // cliente solo aplica si todos los lotes son del mismo
+                    // cliente; si es compartida se usa la marca de la licencia.
+                    var idClienteExclusivo = await MarcaAsesorResolucion.ObtenerIdClienteExclusivoCampaniaAsync(
+                        _unitOfWork, idLicencia ?? 0, idCampania);
+                    var marcaEncontrada = await MarcaAsesorResolucion.ResolverMarcaEfectivaAsync(
+                        _unitOfWork, licencia, idClienteExclusivo);
 
                     // La marca del asesor solo se aplica si el plan de la
                     // licencia la habilita. Licencias legacy sin plan usan
@@ -334,17 +331,6 @@ namespace AgroForm.Business.Services
             if (enlace.FechaExpiracion <= ahora)
                 return EstadoExpirado;
             return EstadoActivo;
-        }
-
-        private static string? CrearLogoDataUri(MarcaAsesor? marca)
-        {
-            if (marca?.LogoContenido is not { Length: > 0 } contenido)
-                return null;
-
-            if (!MarcaAsesorService.TryDetectarFormatoImagen(contenido, out var contentType, out _))
-                return null;
-
-            return $"data:{contentType};base64,{Convert.ToBase64String(contenido)}";
         }
 
         private static List<T> DeserializarLista<T>(string? json) where T : class

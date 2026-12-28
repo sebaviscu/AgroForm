@@ -2,6 +2,7 @@ namespace AgroForm.Business.Contracts
 {
     public class MarcaAsesorDto
     {
+        public int? IdClienteAsesor { get; set; }
         public string NombreComercial { get; set; } = string.Empty;
         public string? EmailContacto { get; set; }
         public string? TelefonoContacto { get; set; }

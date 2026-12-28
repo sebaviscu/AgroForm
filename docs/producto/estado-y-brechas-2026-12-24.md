@@ -5,6 +5,7 @@
 - **Propósito:** dejar una foto completa y consultable del avance real (Fase 0 y Fase 1), la posición frente a la competencia y lo que falta priorizado, para revisar en el futuro sin depender del historial de conversación.
 - **Fuentes:** `docs/producto/hoja-de-ruta.md`, `docs/producto/analisis-competitivo-y-estrategia.md` (relevamiento de competidores del 21/12/2026), `docs/producto/implementacion-fase-0-2026-12-22.md`, `docs/producto/implementacion-fase-1-2026-12-23.md`, `plans/plan-fase-0-2026-12.md`, `plans/plan-fase-1-2026-12-23.md`, `version.md`.
 - **Nota sobre competidores:** precios, funcionalidades y sitios cambian rápido. Los datos de terceros son del relevamiento del 21/12/2026; verificar la fuente original antes de una decisión comercial. "No declarado" no implica que no exista en un plan superior.
+- **Actualización 28/12/2026:** el estado de Fase 2 y el cierre de desarrollo están en `docs/producto/implementacion-fase-2-2026-12-26.md` y `version.md` (B5 marca por cliente, B6 branding de emails y F5 órdenes de trabajo completas cerrados; SQL/RLS en 65 FILTER / 195 BLOCK). Este archivo conserva la foto de brechas al 24/12/2026; los pendientes vigentes son externos/owner (Ola 0, D3, F2/F3/F4/F6, UAT y validación externa APTO).
 
 ---
 

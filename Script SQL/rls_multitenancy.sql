@@ -209,6 +209,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.DocumentosExtraidos TO agroform_app_
 GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.ImportacionesMapa TO agroform_app_role;
 GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.MapasLoteResumen TO agroform_app_role;
 GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.ClientesAsesor TO agroform_app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.MarcasClienteAsesor TO agroform_app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.AdjuntosOrdenTrabajo TO agroform_app_role;
 GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.AuditoriasExportacion TO agroform_app_role;
 -- Cola global system-only: el rol de app no tiene DML (se usa vía SQLSystem);
 -- se revoca explícitamente para bases donde una versión previa lo hubiera otorgado.
@@ -565,6 +567,8 @@ CREATE SECURITY POLICY dbo.TenantPolicy
     ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.ImportacionesMapa,
     ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.MapasLoteResumen,
     ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.ClientesAsesor,
+    ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.MarcasClienteAsesor,
+    ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.AdjuntosOrdenTrabajo,
     ADD FILTER PREDICATE dbo.fn_TenantStrictPredicate(IdLicencia) ON dbo.AuditoriasExportacion,
     -- Globals sensibles: Licencias se filtra por Id propio/sistema;
     -- EmailEnviado sólo es visible dentro de un scope de sistema.
@@ -742,6 +746,9 @@ CREATE SECURITY POLICY dbo.TenantPolicy
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.EnlacesOrdenTrabajo AFTER INSERT,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.EnlacesOrdenTrabajo AFTER UPDATE,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.EnlacesOrdenTrabajo BEFORE DELETE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.AdjuntosOrdenTrabajo AFTER INSERT,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.AdjuntosOrdenTrabajo AFTER UPDATE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.AdjuntosOrdenTrabajo BEFORE DELETE,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.DocumentosExtraidos AFTER INSERT,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.DocumentosExtraidos AFTER UPDATE,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.DocumentosExtraidos BEFORE DELETE,
@@ -754,6 +761,9 @@ CREATE SECURITY POLICY dbo.TenantPolicy
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.ClientesAsesor AFTER INSERT,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.ClientesAsesor AFTER UPDATE,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.ClientesAsesor BEFORE DELETE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.MarcasClienteAsesor AFTER INSERT,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.MarcasClienteAsesor AFTER UPDATE,
+    ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.MarcasClienteAsesor BEFORE DELETE,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.AuditoriasExportacion AFTER INSERT,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.AuditoriasExportacion AFTER UPDATE,
     ADD BLOCK PREDICATE dbo.fn_TenantWritePredicate(IdLicencia) ON dbo.AuditoriasExportacion BEFORE DELETE,

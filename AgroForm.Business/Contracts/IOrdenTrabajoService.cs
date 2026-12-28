@@ -25,5 +25,6 @@ namespace AgroForm.Business.Contracts
             string? token,
             ConfirmarOrdenTrabajoRequest? request);
         Task<OperationResult<string>> ExportarTrazabilidadCsvAsync();
+        Task<OperationResult<byte[]>> GenerarPdfAsync(int id);
     }
 }

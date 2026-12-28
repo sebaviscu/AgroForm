@@ -370,7 +370,10 @@ namespace AgroForm.Business.Services
                 var licencia = await _unitOfWork.Repository<Licencia>().Query()
                     .AsNoTracking()
                     .FirstOrDefaultAsync(l => l.Id == idLicencia);
-                var marca = await CargarMarcaAsync(licencia);
+                // La campaña ya se validó como exclusiva del cliente: aplica
+                // precedencia marca de cliente → marca de licencia.
+                var marca = await MarcaAsesorResolucion.ResolverMarcaEfectivaAsync(
+                    _unitOfWork, licencia, idCliente.Value);
                 return await _pdfService.GenerarPdfCierreCampaniaAsync(reporte, marca);
             }
             catch (Exception ex)
@@ -396,9 +399,9 @@ namespace AgroForm.Business.Services
 
             var licencia = await _unitOfWork.Repository<Licencia>().Query().AsNoTracking()
                 .FirstOrDefaultAsync(l => l.Id == idLicencia);
-            var marca = await CargarMarcaAsync(licencia);
 
             var campaniaExclusivaCliente = false;
+            int? idClienteMarca = null;
             if (idClienteAsesor.HasValue)
             {
                 var lotesCampania = await _unitOfWork.Repository<Lote>().Query().AsNoTracking()
@@ -407,7 +410,23 @@ namespace AgroForm.Business.Services
                     .ToListAsync();
                 campaniaExclusivaCliente = lotesCampania.Count > 0
                     && lotesCampania.All(l => l.Campo != null && l.Campo.IdClienteAsesor == idClienteAsesor.Value);
+
+                // En el portal autenticado la marca de cliente solo aplica si la
+                // campaña es exclusiva del cliente del claim; si es compartida se
+                // usa la marca de la licencia.
+                if (campaniaExclusivaCliente)
+                    idClienteMarca = idClienteAsesor.Value;
             }
+            else if (!esPortalAutenticado)
+            {
+                // Enlace público: solo se infiere cliente desde el alcance del
+                // enlace (campaña o campo exclusivo), nunca desde query string.
+                idClienteMarca = await MarcaAsesorResolucion.ObtenerIdClienteExclusivoCampaniaAsync(
+                    _unitOfWork, idLicencia, idCampania, idCampo);
+            }
+
+            var marca = await MarcaAsesorResolucion.ResolverMarcaEfectivaAsync(
+                _unitOfWork, licencia, idClienteMarca);
 
             var sinDatosDeCampaniaCompartida = idCampo.HasValue
                 || (idClienteAsesor.HasValue && !campaniaExclusivaCliente);
@@ -436,16 +455,7 @@ namespace AgroForm.Business.Services
                 EstadoCampania = campania.EstadosCampania.GetDisplayName(),
                 FechaExpiracion = fechaExpiracion ?? DateTime.MaxValue,
                 EsPortalAutenticado = esPortalAutenticado,
-                Marca = new MarcaAsesorPublicaDto
-                {
-                    NombreComercial = marca?.NombreComercial,
-                    EmailContacto = marca?.EmailContacto,
-                    TelefonoContacto = marca?.TelefonoContacto,
-                    LogoDataUri = CrearLogoDataUri(marca),
-                    ColorPrimario = MarcaAsesorBranding.NormalizarColorHexVisual(marca?.ColorPrimario),
-                    ColorSecundario = MarcaAsesorBranding.NormalizarColorHexVisual(marca?.ColorSecundario),
-                    TextoPie = MarcaAsesorBranding.NormalizarTextoPie(marca?.TextoPie)
-                },
+                Marca = MarcaAsesorResolucion.MapearMarcaPublica(marca),
                 SuperficieTotalHa = lotes.Sum(l => l.SuperficieHectareas ?? 0m),
                 CantidadLotes = lotes.Count,
                 CantidadCampos = lotes.Select(l => l.IdCampo).Distinct().Count(),
@@ -629,7 +639,10 @@ namespace AgroForm.Business.Services
 
                 var licencia = await _unitOfWork.Repository<Licencia>().Query().AsNoTracking()
                     .FirstOrDefaultAsync(l => l.Id == idLicencia);
-                var marca = await CargarMarcaAsync(licencia);
+                var idClienteExclusivo = await MarcaAsesorResolucion.ObtenerIdClienteExclusivoCampaniaAsync(
+                    _unitOfWork, idLicencia, enlace.IdCampania);
+                var marca = await MarcaAsesorResolucion.ResolverMarcaEfectivaAsync(
+                    _unitOfWork, licencia, idClienteExclusivo);
                 return await _pdfService.GenerarPdfCierreCampaniaAsync(reporte, marca);
             }
             catch (Exception ex)
@@ -767,15 +780,6 @@ namespace AgroForm.Business.Services
             }
         }
 
-        private async Task<MarcaAsesor?> CargarMarcaAsync(Licencia? licencia)
-        {
-            if (licencia == null || !await PlanCapacidades.PermiteMarcaAsesorAsync(_unitOfWork, licencia))
-                return null;
-
-            return await _unitOfWork.Repository<MarcaAsesor>().Query().AsNoTracking()
-                .FirstOrDefaultAsync(m => m.IdLicencia == licencia.Id);
-        }
-
         private int ObtenerDiasVigenciaConfigurados()
         {
             var configurado = _configuration["PortalPublico:ExpiracionDias"];
@@ -810,17 +814,6 @@ namespace AgroForm.Business.Services
             if (enlace.FechaExpiracion <= ahora)
                 return EstadoExpirado;
             return EstadoActivo;
-        }
-
-        private static string? CrearLogoDataUri(MarcaAsesor? marca)
-        {
-            if (marca?.LogoContenido is not { Length: > 0 } contenido)
-                return null;
-
-            if (!MarcaAsesorService.TryDetectarFormatoImagen(contenido, out var contentType, out _))
-                return null;
-
-            return $"data:{contentType};base64,{Convert.ToBase64String(contenido)}";
         }
 
         private static string GenerarToken()

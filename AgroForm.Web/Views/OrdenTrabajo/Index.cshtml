@@ -38,7 +38,7 @@
                             <th>Campo / Lote</th>
                             <th>Estado</th>
                             <th>Confirmación</th>
-                            <th class="text-center" style="width: 240px;">Acciones</th>
+                            <th class="text-center" style="width: 280px;">Acciones</th>
                         </tr>
                     </thead>
                     <tbody></tbody>
@@ -201,6 +201,62 @@
                             </tr>
                         </thead>
                         <tbody id="enlacesOrdenBody"></tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="modalAdjuntosOrden" tabindex="-1" aria-labelledby="modalAdjuntosOrdenLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header modal-header-app">
+                <h5 class="modal-title" id="modalAdjuntosOrdenLabel">Adjuntos de la orden</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="adjuntosIdOrden" value="" />
+                <div id="adjuntosOrdenAlerta" class="alert d-none" role="alert"></div>
+                <form id="formAdjuntoOrden" novalidate>
+                    @Html.AntiForgeryToken()
+                    <div class="row g-3 align-items-end mb-3">
+                        <div class="col-md-4">
+                            <label for="adjuntoTipo" class="form-label">Tipo</label>
+                            <select class="form-select" id="adjuntoTipo">
+                                <option value="croquis">Croquis</option>
+                                <option value="remito">Remito</option>
+                                <option value="foto">Foto</option>
+                                <option value="otro">Otro</option>
+                            </select>
+                        </div>
+                        <div class="col-md-5">
+                            <label for="adjuntoArchivo" class="form-label">Archivo</label>
+                            <input type="file" class="form-control" id="adjuntoArchivo"
+                                   accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf" />
+                            <div class="form-text">JPEG, PNG, WebP o PDF (máximo 2 MB).</div>
+                        </div>
+                        <div class="col-md-3">
+                            <button type="submit" class="btn btn-primary w-100" id="btnSubirAdjuntoOrden">
+                                <i class="ph ph-upload-simple me-1"></i>Subir
+                            </button>
+                        </div>
+                    </div>
+                </form>
+                <div class="table-responsive">
+                    <table class="table table-sm table-striped align-middle mb-0" id="tblAdjuntosOrden">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Nombre</th>
+                                <th>Tipo</th>
+                                <th class="text-end">Tamaño</th>
+                                <th class="text-end">Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody id="adjuntosOrdenBody"></tbody>
                     </table>
                 </div>
             </div>

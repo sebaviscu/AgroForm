@@ -20,12 +20,13 @@ namespace AgroForm.Tests.Services
     public class Fase2OrdenTrabajoControllerTests
     {
         private readonly Mock<IOrdenTrabajoService> _service = new();
+        private readonly Mock<IOrdenTrabajoAdjuntoService> _adjuntoService = new();
         private readonly Mock<ILogger<OrdenTrabajoController>> _logger = new();
         private readonly OrdenTrabajoController _controller;
 
         public Fase2OrdenTrabajoControllerTests()
         {
-            _controller = new OrdenTrabajoController(_logger.Object, _service.Object);
+            _controller = new OrdenTrabajoController(_logger.Object, _service.Object, _adjuntoService.Object);
             ConfigurarUsuario(Roles.Administrador);
         }
 
@@ -175,6 +176,9 @@ namespace AgroForm.Tests.Services
         [InlineData(nameof(OrdenTrabajoController.Obtener))]
         [InlineData(nameof(OrdenTrabajoController.ListarEnlaces))]
         [InlineData(nameof(OrdenTrabajoController.ExportarTrazabilidad))]
+        [InlineData(nameof(OrdenTrabajoController.Pdf))]
+        [InlineData(nameof(OrdenTrabajoController.ListarAdjuntos))]
+        [InlineData(nameof(OrdenTrabajoController.DescargarAdjunto))]
         public void Lecturas_SonHttpGet(string accion)
         {
             var metodo = typeof(OrdenTrabajoController).GetMethod(accion);
@@ -273,7 +277,13 @@ namespace AgroForm.Tests.Services
             await Assert.ThrowsAsync<AccessViolationException>(() => _controller.ListarEnlaces(1));
             await Assert.ThrowsAsync<AccessViolationException>(() => _controller.RevocarEnlace(new RevocarEnlaceOrdenTrabajoRequest { Id = 1 }));
             await Assert.ThrowsAsync<AccessViolationException>(() => _controller.ExportarTrazabilidad());
+            await Assert.ThrowsAsync<AccessViolationException>(() => _controller.Pdf(1));
+            await Assert.ThrowsAsync<AccessViolationException>(() => _controller.SubirAdjunto(null, 1, "croquis"));
+            await Assert.ThrowsAsync<AccessViolationException>(() => _controller.ListarAdjuntos(1));
+            await Assert.ThrowsAsync<AccessViolationException>(() => _controller.DescargarAdjunto(1));
+            await Assert.ThrowsAsync<AccessViolationException>(() => _controller.EliminarAdjunto(1));
             _service.VerifyNoOtherCalls();
+            _adjuntoService.VerifyNoOtherCalls();
         }
 
         private static OrdenTrabajoInputDto CrearDto() => new()
@@ -588,6 +598,263 @@ namespace AgroForm.Tests.Services
 
             var redirect = Assert.IsType<RedirectToActionResult>(result);
             Assert.Equal("Login", redirect.ActionName);
+        }
+
+        // ============================================================
+        // PDF y adjuntos
+        // ============================================================
+
+        private static IFormFile CrearArchivo(
+            byte[] contenido,
+            string nombre = "croquis.jpg",
+            string contentType = "image/jpeg")
+        {
+            var mock = new Mock<IFormFile>();
+            mock.SetupGet(f => f.Length).Returns(contenido.Length);
+            mock.SetupGet(f => f.FileName).Returns(nombre);
+            mock.SetupGet(f => f.ContentType).Returns(contentType);
+            mock.Setup(f => f.OpenReadStream()).Returns(() => new MemoryStream(contenido));
+            return mock.Object;
+        }
+
+        private static OrdenTrabajoAdjuntoDto CrearAdjuntoDto(int id = 9) => new()
+        {
+            Id = id,
+            IdOrdenTrabajo = 5,
+            Tipo = TiposAdjuntoOrdenTrabajo.Croquis,
+            NombreArchivo = "croquis.jpg",
+            ContentType = "image/jpeg",
+            TamanoBytes = 10
+        };
+
+        [Fact]
+        public void PdfYAdjuntos_TienenAutorizacionVerbosYLimitesEsperados()
+        {
+            var tipo = typeof(OrdenTrabajoController);
+
+            var pdf = tipo.GetMethod(nameof(OrdenTrabajoController.Pdf))!;
+            Assert.NotNull(pdf.GetCustomAttribute<HttpGetAttribute>());
+
+            var subir = tipo.GetMethod(nameof(OrdenTrabajoController.SubirAdjunto))!;
+            Assert.NotNull(subir.GetCustomAttribute<HttpPostAttribute>());
+            Assert.NotNull(subir.GetCustomAttribute<ValidateAntiForgeryTokenAttribute>());
+            var sizeLimit = subir.GetCustomAttribute<RequestSizeLimitAttribute>();
+            Assert.NotNull(sizeLimit);
+            Assert.Equal(
+                OrdenTrabajoAdjuntoService.LimiteBytesSolicitud,
+                ((Microsoft.AspNetCore.Http.Metadata.IRequestSizeLimitMetadata)sizeLimit!).MaxRequestBodySize);
+            var formLimits = subir.GetCustomAttribute<RequestFormLimitsAttribute>();
+            Assert.NotNull(formLimits);
+            Assert.Equal(OrdenTrabajoAdjuntoService.LimiteBytesSolicitud, formLimits!.MultipartBodyLengthLimit);
+
+            var listar = tipo.GetMethod(nameof(OrdenTrabajoController.ListarAdjuntos))!;
+            Assert.NotNull(listar.GetCustomAttribute<HttpGetAttribute>());
+
+            var descargar = tipo.GetMethod(nameof(OrdenTrabajoController.DescargarAdjunto))!;
+            Assert.NotNull(descargar.GetCustomAttribute<HttpGetAttribute>());
+
+            var eliminar = tipo.GetMethod(nameof(OrdenTrabajoController.EliminarAdjunto))!;
+            Assert.NotNull(eliminar.GetCustomAttribute<HttpDeleteAttribute>());
+            Assert.NotNull(eliminar.GetCustomAttribute<ValidateAntiForgeryTokenAttribute>());
+        }
+
+        [Theory]
+        [InlineData(Roles.Administrador)]
+        [InlineData(Roles.Operador)]
+        public async Task Pdf_ConRolesOperativos_DevuelveArchivoYHeaders(Roles rol)
+        {
+            ConfigurarUsuario(rol);
+            var bytes = new byte[] { 0x25, 0x50, 0x44, 0x46, 0x2D };
+            _service.Setup(s => s.GenerarPdfAsync(5))
+                .ReturnsAsync(OperationResult<byte[]>.SuccessResult(bytes));
+
+            var result = await _controller.Pdf(5);
+
+            var file = Assert.IsType<FileContentResult>(result);
+            Assert.Equal(bytes, file.FileContents);
+            Assert.Equal("application/pdf", file.ContentType);
+            Assert.Equal("orden-trabajo-5.pdf", file.FileDownloadName);
+            Assert.Equal("no-store", _controller.Response.Headers["Cache-Control"].ToString());
+            Assert.Equal("nosniff", _controller.Response.Headers["X-Content-Type-Options"].ToString());
+            Assert.Equal("noindex, nofollow", _controller.Response.Headers["X-Robots-Tag"].ToString());
+        }
+
+        [Fact]
+        public async Task Pdf_ErroresYExcepciones_MapeanRespuesta()
+        {
+            _service.Setup(s => s.GenerarPdfAsync(5))
+                .ReturnsAsync(OperationResult<byte[]>.Failure("No existe", "NOT_FOUND"));
+            Assert.IsType<NotFoundObjectResult>(await _controller.Pdf(5));
+
+            _service.Setup(s => s.GenerarPdfAsync(5))
+                .ReturnsAsync(OperationResult<byte[]>.Failure("Error PDF", "PDF_ERROR"));
+            Assert.IsType<BadRequestObjectResult>(await _controller.Pdf(5));
+
+            _service.Setup(s => s.GenerarPdfAsync(5))
+                .ThrowsAsync(new InvalidOperationException("secreto"));
+            var error = Assert.IsType<ObjectResult>(await _controller.Pdf(5));
+            Assert.Equal(StatusCodes.Status500InternalServerError, error.StatusCode);
+            Assert.DoesNotContain("secreto", ((GenericResponse<object>)error.Value!).Message);
+
+            _service.Setup(s => s.GenerarPdfAsync(5))
+                .ThrowsAsync(new AccessViolationException("sin permiso"));
+            await Assert.ThrowsAsync<AccessViolationException>(() => _controller.Pdf(5));
+        }
+
+        [Fact]
+        public async Task SubirAdjunto_SinArchivo_DevuelveBadRequestSinLlamarAlServicio()
+        {
+            var result = await _controller.SubirAdjunto(null, 5, "croquis");
+            var bad = Assert.IsType<BadRequestObjectResult>(result);
+            var body = Assert.IsType<GenericResponse<OrdenTrabajoAdjuntoDto>>(bad.Value);
+            Assert.False(body.Success);
+            _adjuntoService.VerifyNoOtherCalls();
+
+            var vacio = await _controller.SubirAdjunto(CrearArchivo(Array.Empty<byte>()), 5, "croquis");
+            Assert.IsType<BadRequestObjectResult>(vacio);
+            _adjuntoService.VerifyNoOtherCalls();
+        }
+
+        [Fact]
+        public async Task SubirAdjunto_Exitosa_DevuelveOkConDto()
+        {
+            var bytes = new byte[] { 0xFF, 0xD8, 0xFF, 0x00 };
+            _adjuntoService.Setup(s => s.SubirAsync(
+                    5, "croquis", "croquis.jpg", "image/jpeg",
+                    It.IsAny<Stream>(), bytes.Length, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(OperationResult<OrdenTrabajoAdjuntoDto>.SuccessResult(CrearAdjuntoDto()));
+
+            var result = await _controller.SubirAdjunto(CrearArchivo(bytes), 5, "croquis");
+
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var body = Assert.IsType<GenericResponse<OrdenTrabajoAdjuntoDto>>(ok.Value);
+            Assert.True(body.Success);
+            Assert.Equal(9, body.Object!.Id);
+            Assert.Equal("Adjunto subido correctamente.", body.Message);
+            Assert.Equal("no-store", _controller.Response.Headers["Cache-Control"].ToString());
+        }
+
+        [Theory]
+        [InlineData("NOT_FOUND", StatusCodes.Status404NotFound)]
+        [InlineData("VALIDATION_ERROR", StatusCodes.Status400BadRequest)]
+        [InlineData("DATABASE_ERROR", StatusCodes.Status503ServiceUnavailable)]
+        [InlineData("SAVE_FAILED", StatusCodes.Status503ServiceUnavailable)]
+        public async Task SubirAdjunto_ErroresDelServicio_MapeanEstado(string errorCode, int status)
+        {
+            _adjuntoService.Setup(s => s.SubirAsync(
+                    It.IsAny<int>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(),
+                    It.IsAny<Stream>(), It.IsAny<long>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(OperationResult<OrdenTrabajoAdjuntoDto>.Failure("Error adjunto", errorCode));
+
+            var result = await _controller.SubirAdjunto(CrearArchivo(new byte[] { 1, 2, 3 }), 5, "croquis");
+
+            var objectResult = Assert.IsAssignableFrom<ObjectResult>(result);
+            Assert.Equal(status, objectResult.StatusCode);
+            var body = Assert.IsType<GenericResponse<OrdenTrabajoAdjuntoDto>>(objectResult.Value);
+            Assert.False(body.Success);
+            Assert.Equal("Error adjunto", body.Message);
+        }
+
+        [Fact]
+        public async Task SubirAdjunto_Excepcion_Devuelve500SinDetalle()
+        {
+            _adjuntoService.Setup(s => s.SubirAsync(
+                    It.IsAny<int>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(),
+                    It.IsAny<Stream>(), It.IsAny<long>(), It.IsAny<CancellationToken>()))
+                .ThrowsAsync(new InvalidOperationException("detalle-secreto"));
+
+            var result = await _controller.SubirAdjunto(CrearArchivo(new byte[] { 1, 2, 3 }), 5, "croquis");
+
+            var body = Assert.IsAssignableFrom<ObjectResult>(result);
+            Assert.Equal(StatusCodes.Status500InternalServerError, body.StatusCode);
+            Assert.DoesNotContain("detalle-secreto", ((GenericResponse<object>)body.Value!).Message);
+        }
+
+        [Fact]
+        public async Task ListarAdjuntos_ExitosaYErrores()
+        {
+            _adjuntoService.Setup(s => s.ListarAsync(5, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(OperationResult<List<OrdenTrabajoAdjuntoDto>>.SuccessResult(
+                    new List<OrdenTrabajoAdjuntoDto> { CrearAdjuntoDto() }));
+
+            var ok = Assert.IsType<OkObjectResult>(await _controller.ListarAdjuntos(5));
+            var body = Assert.IsType<GenericResponse<OrdenTrabajoAdjuntoDto>>(ok.Value);
+            Assert.True(body.Success);
+            Assert.Single(body.ListObject!);
+
+            _adjuntoService.Setup(s => s.ListarAsync(6, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(OperationResult<List<OrdenTrabajoAdjuntoDto>>.Failure("No existe", "NOT_FOUND"));
+            Assert.IsType<NotFoundObjectResult>(await _controller.ListarAdjuntos(6));
+
+            _adjuntoService.Setup(s => s.ListarAsync(7, It.IsAny<CancellationToken>()))
+                .ThrowsAsync(new AccessViolationException("sin permiso"));
+            await Assert.ThrowsAsync<AccessViolationException>(() => _controller.ListarAdjuntos(7));
+        }
+
+        [Fact]
+        public async Task DescargarAdjunto_ExitosaAplicaHeadersYErrores()
+        {
+            var bytes = new byte[] { 0x25, 0x50, 0x44, 0x46, 0x2D };
+            _adjuntoService.Setup(s => s.DescargarAsync(9, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(OperationResult<OrdenTrabajoAdjuntoDescargaDto>.SuccessResult(
+                    new OrdenTrabajoAdjuntoDescargaDto
+                    {
+                        Id = 9,
+                        IdOrdenTrabajo = 5,
+                        Tipo = TiposAdjuntoOrdenTrabajo.Remito,
+                        NombreArchivo = "remito.pdf",
+                        ContentType = "application/pdf",
+                        TamanoBytes = bytes.Length,
+                        Contenido = bytes
+                    }));
+
+            var result = await _controller.DescargarAdjunto(9);
+
+            var file = Assert.IsType<FileContentResult>(result);
+            Assert.Equal(bytes, file.FileContents);
+            Assert.Equal("application/pdf", file.ContentType);
+            Assert.Equal("remito.pdf", file.FileDownloadName);
+            Assert.Equal("no-store", _controller.Response.Headers["Cache-Control"].ToString());
+            Assert.Equal("nosniff", _controller.Response.Headers["X-Content-Type-Options"].ToString());
+            Assert.Equal("noindex, nofollow", _controller.Response.Headers["X-Robots-Tag"].ToString());
+
+            _adjuntoService.Setup(s => s.DescargarAsync(10, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(OperationResult<OrdenTrabajoAdjuntoDescargaDto>.Failure("No existe", "NOT_FOUND"));
+            Assert.IsType<NotFoundObjectResult>(await _controller.DescargarAdjunto(10));
+
+            _adjuntoService.Setup(s => s.DescargarAsync(11, It.IsAny<CancellationToken>()))
+                .ThrowsAsync(new InvalidOperationException("detalle"));
+            var error = Assert.IsType<ObjectResult>(await _controller.DescargarAdjunto(11));
+            Assert.Equal(StatusCodes.Status500InternalServerError, error.StatusCode);
+            Assert.DoesNotContain("detalle", ((GenericResponse<object>)error.Value!).Message);
+        }
+
+        [Fact]
+        public async Task EliminarAdjunto_ExitosaYErrores()
+        {
+            _adjuntoService.Setup(s => s.EliminarAsync(9, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(OperationResult.SuccessResult());
+
+            var ok = Assert.IsType<OkObjectResult>(await _controller.EliminarAdjunto(9));
+            var body = Assert.IsType<GenericResponse<int>>(ok.Value);
+            Assert.True(body.Success);
+            Assert.Equal(9, body.Object);
+            Assert.Equal("Adjunto eliminado correctamente.", body.Message);
+
+            _adjuntoService.Setup(s => s.EliminarAsync(10, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(OperationResult.Failure("No existe", "NOT_FOUND"));
+            Assert.IsType<NotFoundObjectResult>(await _controller.EliminarAdjunto(10));
+
+            _adjuntoService.Setup(s => s.EliminarAsync(11, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(OperationResult.Failure("Falla base", "DATABASE_ERROR"));
+            var serviceError = Assert.IsAssignableFrom<ObjectResult>(await _controller.EliminarAdjunto(11));
+            Assert.Equal(StatusCodes.Status503ServiceUnavailable, serviceError.StatusCode);
+
+            _adjuntoService.Setup(s => s.EliminarAsync(12, It.IsAny<CancellationToken>()))
+                .ThrowsAsync(new InvalidOperationException("detalle"));
+            var exception = Assert.IsType<ObjectResult>(await _controller.EliminarAdjunto(12));
+            Assert.Equal(StatusCodes.Status500InternalServerError, exception.StatusCode);
+            Assert.DoesNotContain("detalle", ((GenericResponse<object>)exception.Value!).Message);
         }
     }
 }

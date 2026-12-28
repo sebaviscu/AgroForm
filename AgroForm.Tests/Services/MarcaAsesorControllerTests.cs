@@ -324,8 +324,8 @@ namespace AgroForm.Tests.Services
         {
             ConfigurarUsuario(rol);
             MarcaAsesorDto? capturado = null;
-            _service.Setup(s => s.GuardarAsync(It.IsAny<MarcaAsesorDto?>()))
-                .Callback<MarcaAsesorDto?>(dto => capturado = dto)
+            _service.Setup(s => s.GuardarAsync(It.IsAny<MarcaAsesorDto?>(), It.IsAny<int?>()))
+                .Callback<MarcaAsesorDto?, int?>((dto, _) => capturado = dto)
                 .ReturnsAsync(OperationResult<MarcaAsesorDto>.SuccessResult(CrearDto()));
 
             var result = await _controller.Guardar(new MarcaAsesorVM
@@ -460,8 +460,8 @@ namespace AgroForm.Tests.Services
             byte[]? contenidoCapturado = null;
             string? contentTypeCapturado = null;
             string? nombreCapturado = null;
-            _service.Setup(s => s.GuardarLogoAsync(It.IsAny<byte[]?>(), It.IsAny<string?>(), It.IsAny<string?>()))
-                .Callback<byte[]?, string?, string?>((contenido, contentType, nombre) =>
+            _service.Setup(s => s.GuardarLogoAsync(It.IsAny<byte[]?>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<int?>()))
+                .Callback<byte[]?, string?, string?, int?>((contenido, contentType, nombre, _) =>
                 {
                     contenidoCapturado = contenido;
                     contentTypeCapturado = contentType;

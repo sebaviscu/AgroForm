@@ -17,13 +17,16 @@ namespace AgroForm.Web.Controllers
     {
         private readonly ILogger<OrdenTrabajoController> _logger;
         private readonly IOrdenTrabajoService _service;
+        private readonly IOrdenTrabajoAdjuntoService _adjuntoService;
 
         public OrdenTrabajoController(
             ILogger<OrdenTrabajoController> logger,
-            IOrdenTrabajoService service)
+            IOrdenTrabajoService service,
+            IOrdenTrabajoAdjuntoService adjuntoService)
         {
             _logger = logger;
             _service = service;
+            _adjuntoService = adjuntoService;
         }
 
         [HttpGet]
@@ -354,6 +357,159 @@ namespace AgroForm.Web.Controllers
             }
         }
 
+        [HttpGet("{id:int}")]
+        public async Task<IActionResult> Pdf(int id)
+        {
+            try
+            {
+                ValidarAutorizacion(new[] { Roles.Administrador, Roles.Operador });
+
+                var result = await _service.GenerarPdfAsync(id);
+                if (!result.Success)
+                    return RespuestaError<object>(result.ErrorCode, result.ErrorMessage);
+
+                Response.Headers["Cache-Control"] = "no-store";
+                Response.Headers["X-Content-Type-Options"] = "nosniff";
+                Response.Headers["X-Robots-Tag"] = "noindex, nofollow";
+                return File(result.Data!, "application/pdf", $"orden-trabajo-{id}.pdf");
+            }
+            catch (AccessViolationException) { throw; }
+            catch (Exception ex)
+            {
+                return HandleException(ex, "No se pudo generar el PDF de la orden de trabajo.", nameof(Pdf));
+            }
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [RequestSizeLimit(OrdenTrabajoAdjuntoService.LimiteBytesSolicitud)]
+        [RequestFormLimits(MultipartBodyLengthLimit = OrdenTrabajoAdjuntoService.LimiteBytesSolicitud)]
+        public async Task<IActionResult> SubirAdjunto(
+            [FromForm] IFormFile? archivo,
+            [FromForm] int idOrdenTrabajo,
+            [FromForm] string? tipo)
+        {
+            try
+            {
+                ValidarAutorizacion(new[] { Roles.Administrador, Roles.Operador });
+
+                if (archivo == null || archivo.Length <= 0)
+                {
+                    return BadRequest(new GenericResponse<OrdenTrabajoAdjuntoDto>
+                    {
+                        Success = false,
+                        Message = "Seleccioná un archivo para adjuntar."
+                    });
+                }
+
+                using var stream = archivo.OpenReadStream();
+                var resultado = await _adjuntoService.SubirAsync(
+                    idOrdenTrabajo,
+                    tipo ?? string.Empty,
+                    archivo.FileName ?? string.Empty,
+                    archivo.ContentType ?? string.Empty,
+                    stream,
+                    archivo.Length,
+                    HttpContext?.RequestAborted ?? CancellationToken.None);
+
+                if (!resultado.Success)
+                    return RespuestaErrorAdjunto<OrdenTrabajoAdjuntoDto>(resultado.ErrorCode, resultado.ErrorMessage);
+
+                Response.Headers["Cache-Control"] = "no-store";
+                return Ok(new GenericResponse<OrdenTrabajoAdjuntoDto>
+                {
+                    Success = true,
+                    Object = resultado.Data,
+                    Message = "Adjunto subido correctamente."
+                });
+            }
+            catch (AccessViolationException) { throw; }
+            catch (Exception ex)
+            {
+                return HandleException(ex, "No se pudo adjuntar el archivo.", nameof(SubirAdjunto));
+            }
+        }
+
+        [HttpGet("{idOrden:int}")]
+        public async Task<IActionResult> ListarAdjuntos(int idOrden)
+        {
+            try
+            {
+                ValidarAutorizacion(new[] { Roles.Administrador, Roles.Operador });
+
+                var result = await _adjuntoService.ListarAsync(
+                    idOrden, HttpContext?.RequestAborted ?? CancellationToken.None);
+                if (!result.Success)
+                    return RespuestaErrorAdjunto<OrdenTrabajoAdjuntoDto>(result.ErrorCode, result.ErrorMessage);
+
+                Response.Headers["Cache-Control"] = "no-store";
+                return Ok(new GenericResponse<OrdenTrabajoAdjuntoDto>
+                {
+                    Success = true,
+                    ListObject = result.Data ?? new List<OrdenTrabajoAdjuntoDto>(),
+                    Message = "Adjuntos de la orden obtenidos correctamente."
+                });
+            }
+            catch (AccessViolationException) { throw; }
+            catch (Exception ex)
+            {
+                return HandleException(ex, "No se pudieron listar los adjuntos de la orden.", nameof(ListarAdjuntos));
+            }
+        }
+
+        [HttpGet("{id:int}")]
+        public async Task<IActionResult> DescargarAdjunto(int id)
+        {
+            try
+            {
+                ValidarAutorizacion(new[] { Roles.Administrador, Roles.Operador });
+
+                var resultado = await _adjuntoService.DescargarAsync(
+                    id, HttpContext?.RequestAborted ?? CancellationToken.None);
+                if (!resultado.Success)
+                    return RespuestaErrorAdjunto<object>(resultado.ErrorCode, resultado.ErrorMessage);
+
+                Response.Headers["Cache-Control"] = "no-store";
+                Response.Headers["Pragma"] = "no-cache";
+                Response.Headers["X-Content-Type-Options"] = "nosniff";
+                Response.Headers["X-Robots-Tag"] = "noindex, nofollow";
+                return File(resultado.Data!.Contenido, resultado.Data.ContentType, resultado.Data.NombreArchivo);
+            }
+            catch (AccessViolationException) { throw; }
+            catch (Exception ex)
+            {
+                return HandleException(ex, "No se pudo descargar el adjunto.", nameof(DescargarAdjunto));
+            }
+        }
+
+        [HttpDelete("{id:int}")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> EliminarAdjunto(int id)
+        {
+            try
+            {
+                ValidarAutorizacion(new[] { Roles.Administrador, Roles.Operador });
+
+                var resultado = await _adjuntoService.EliminarAsync(
+                    id, HttpContext?.RequestAborted ?? CancellationToken.None);
+                if (!resultado.Success)
+                    return RespuestaErrorAdjunto<int>(resultado.ErrorCode, resultado.ErrorMessage);
+
+                Response.Headers["Cache-Control"] = "no-store";
+                return Ok(new GenericResponse<int>
+                {
+                    Success = true,
+                    Object = id,
+                    Message = "Adjunto eliminado correctamente."
+                });
+            }
+            catch (AccessViolationException) { throw; }
+            catch (Exception ex)
+            {
+                return HandleException(ex, "No se pudo eliminar el adjunto.", nameof(EliminarAdjunto));
+            }
+        }
+
         [AllowAnonymous]
         [HttpGet("{token}")]
         [EnableRateLimiting(RateLimitPolicies.Reportes)]
@@ -494,6 +650,23 @@ namespace AgroForm.Web.Controllers
                 "CONFIGURATION_ERROR" => StatusCode(StatusCodes.Status503ServiceUnavailable, body),
                 _ => BadRequest(body)
             };
+        }
+
+        private IActionResult RespuestaErrorAdjunto<T>(string? errorCode, string? message)
+        {
+            var body = new GenericResponse<T>
+            {
+                Success = false,
+                Message = message ?? "No se pudo procesar la solicitud."
+            };
+
+            if (errorCode == "NOT_FOUND")
+                return NotFound(body);
+
+            if (errorCode is "DATABASE_ERROR" or "SAVE_FAILED" or "TIMEOUT" or "TRANSIENT_ERROR" or "CONCURRENCY_ERROR")
+                return StatusCode(StatusCodes.Status503ServiceUnavailable, body);
+
+            return BadRequest(body);
         }
 
         private IActionResult HandleException(Exception? ex, string errorMessage, string endpoint = "")

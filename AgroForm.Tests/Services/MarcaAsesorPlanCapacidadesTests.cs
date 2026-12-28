@@ -55,7 +55,9 @@ namespace AgroForm.Tests.Services
             Assert.False(guardar.Success);
             Assert.Equal(PlanLicenciaService.CodigoLimitePlan, guardar.ErrorCode);
 
-            var logo = await _service.GuardarLogoAsync(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }, "image/png", "logo.png");
+            var pngValido = Convert.FromBase64String(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=");
+            var logo = await _service.GuardarLogoAsync(pngValido, "image/png", "logo.png");
             Assert.Equal(PlanLicenciaService.CodigoLimitePlan, logo.ErrorCode);
             var borrarLogo = await _service.EliminarLogoAsync();
             Assert.Equal(PlanLicenciaService.CodigoLimitePlan, borrarLogo.ErrorCode);

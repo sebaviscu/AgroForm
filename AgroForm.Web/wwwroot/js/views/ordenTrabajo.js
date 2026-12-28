@@ -26,6 +26,13 @@
         5: { nombre: 'Vencida', clase: 'bg-warning text-dark' }
     };
 
+    var TIPOS_ADJUNTO = [
+        { valor: 'croquis', nombre: 'Croquis' },
+        { valor: 'remito', nombre: 'Remito' },
+        { valor: 'foto', nombre: 'Foto' },
+        { valor: 'otro', nombre: 'Otro' }
+    ];
+
     function limpiarTexto(valor) {
         if (valor === null || valor === undefined) return '';
         return String(valor).trim();
@@ -242,9 +249,64 @@
         return porDefecto;
     }
 
+    function nombreTipoAdjunto(valor) {
+        var clave = limpiarTexto(valor).toLowerCase();
+        for (var i = 0; i < TIPOS_ADJUNTO.length; i++) {
+            if (TIPOS_ADJUNTO[i].valor === clave) return TIPOS_ADJUNTO[i].nombre;
+        }
+        return clave || 'Otro';
+    }
+
+    function formatearBytes(valor) {
+        var numero = parsearNumero(valor);
+        if (numero === null || numero < 0) return '-';
+        if (numero >= 1024 * 1024) return (numero / (1024 * 1024)).toFixed(2).replace('.', ',') + ' MB';
+        if (numero >= 1024) return (numero / 1024).toFixed(1).replace('.', ',') + ' KB';
+        return Math.round(numero) + ' B';
+    }
+
+    function validarAdjunto(datos) {
+        var entrada = datos && typeof datos === 'object' ? datos : {};
+        var errores = [];
+
+        var idOrden = parsearEnteroPositivo(entrada.idOrdenTrabajo);
+        if (idOrden === null) errores.push('La orden seleccionada es inválida.');
+
+        var tipo = limpiarTexto(entrada.tipo).toLowerCase();
+        var tipoValido = TIPOS_ADJUNTO.some(function (t) { return t.valor === tipo; });
+        if (!tipoValido) errores.push('Seleccioná un tipo de adjunto válido.');
+
+        var nombre = limpiarTexto(entrada.nombreArchivo);
+        if (!nombre) errores.push('Seleccioná un archivo para adjuntar.');
+
+        var tamano = parsearNumero(entrada.tamanoBytes);
+        if (nombre && (tamano === null || tamano <= 0)) errores.push('El archivo está vacío.');
+
+        var maximo = parsearNumero(entrada.maxBytes);
+        if (tamano !== null && maximo !== null && tamano > maximo) {
+            errores.push('El archivo supera el tamaño máximo permitido.');
+        }
+
+        if (errores.length > 0) {
+            return { valido: false, errores: errores, payload: null };
+        }
+
+        return {
+            valido: true,
+            errores: [],
+            payload: {
+                idOrdenTrabajo: idOrden,
+                tipo: tipo,
+                nombreArchivo: nombre,
+                tamanoBytes: tamano
+            }
+        };
+    }
+
     var core = {
         TIPOS_LABOR: TIPOS_LABOR,
         ESTADOS: ESTADOS,
+        TIPOS_ADJUNTO: TIPOS_ADJUNTO,
         limpiarTexto: limpiarTexto,
         parsearNumero: parsearNumero,
         parsearEnteroPositivo: parsearEnteroPositivo,
@@ -254,7 +316,10 @@
         estadoInfo: estadoInfo,
         construirPayloadOrden: construirPayloadOrden,
         construirPayloadEnlace: construirPayloadEnlace,
-        obtenerMensajeError: obtenerMensajeError
+        obtenerMensajeError: obtenerMensajeError,
+        nombreTipoAdjunto: nombreTipoAdjunto,
+        formatearBytes: formatearBytes,
+        validarAdjunto: validarAdjunto
     };
 
     if (typeof module !== 'undefined' && module.exports) {
@@ -274,6 +339,8 @@
     var ordenCompartirId = null;
     var linkGenerado = null;
     var operando = false;
+    var adjuntosOrdenId = null;
+    var adjuntosOperando = false;
 
     function notificarError(mensaje) {
         var texto = mensaje || 'No se pudo completar la operación.';
@@ -382,8 +449,13 @@
                     render: function (data, type, row) {
                         if (type !== 'display') return data;
                         var id = escapeHtml(data);
+                        var idNumero = parsearEnteroPositivo(row.id);
                         var estado = parseInt(row.estado, 10);
                         var botones = '<div class="btn-group btn-group-sm flex-wrap">';
+                        if (idNumero !== null) {
+                            botones += '<a class="btn btn-outline-secondary btn-pdf-orden" title="PDF" target="_blank" rel="noopener" href="/OrdenTrabajo/Pdf/' + idNumero + '"><i class="ph ph-file-pdf"></i></a>';
+                            botones += '<button type="button" class="btn btn-outline-secondary btn-adjuntos-orden" title="Adjuntos" data-id="' + idNumero + '"><i class="ph ph-paperclip"></i></button>';
+                        }
                         if (estado === 1 || estado === 2) {
                             botones += '<button type="button" class="btn btn-outline-primary btn-editar-orden" title="Editar" data-id="' + id + '"><i class="ph ph-pencil"></i></button>';
                         }
@@ -932,6 +1004,173 @@
             });
     }
 
+    function notificarErrorAdjuntos(mensaje) {
+        var texto = mensaje || 'No se pudo completar la operación.';
+        var $alerta = $('#adjuntosOrdenAlerta');
+        if ($alerta.length) {
+            $alerta.removeClass('d-none alert-success alert-danger alert-warning alert-info')
+                .addClass('alert-danger')
+                .text(texto);
+        }
+        mostrarError(texto);
+    }
+
+    function notificarExitoAdjuntos(mensaje) {
+        var texto = mensaje || 'Operación completada.';
+        var $alerta = $('#adjuntosOrdenAlerta');
+        if ($alerta.length) {
+            $alerta.removeClass('d-none alert-success alert-danger alert-warning alert-info')
+                .addClass('alert-success')
+                .text(texto);
+        }
+        mostrarExito(texto);
+    }
+
+    function ocultarAlertaAdjuntos() {
+        $('#adjuntosOrdenAlerta')
+            .addClass('d-none')
+            .removeClass('alert-success alert-danger alert-warning alert-info')
+            .text('');
+    }
+
+    function abrirAdjuntos(id) {
+        adjuntosOrdenId = id;
+        adjuntosOperando = false;
+        $('#adjuntosIdOrden').val(String(id));
+        ocultarAlertaAdjuntos();
+        var form = document.getElementById('formAdjuntoOrden');
+        if (form) form.reset();
+        $('#btnSubirAdjuntoOrden').prop('disabled', false);
+        $('#adjuntosOrdenBody').empty();
+        mostrarModal('modalAdjuntosOrden');
+        cargarAdjuntos(id);
+    }
+
+    function cargarAdjuntos(idOrden) {
+        var $tbody = $('#adjuntosOrdenBody').empty();
+        $.ajax({
+            url: '/OrdenTrabajo/ListarAdjuntos/' + encodeURIComponent(String(idOrden)),
+            type: 'GET',
+            dataType: 'json',
+            success: function (response) {
+                $tbody.empty();
+                if (!response || response.success !== true) {
+                    notificarErrorAdjuntos((response && response.message) || 'No se pudieron cargar los adjuntos.');
+                    return;
+                }
+                var lista = Array.isArray(response.listObject) ? response.listObject : [];
+                if (lista.length === 0) {
+                    $tbody.append($('<tr>').append($('<td colspan="4" class="text-center text-muted">').text('Sin adjuntos cargados.')));
+                    return;
+                }
+                lista.forEach(function (adjunto) {
+                    var id = parsearEnteroPositivo(adjunto && adjunto.id);
+                    if (id === null) return;
+                    var $tr = $('<tr>');
+                    $tr.append($('<td>').text((adjunto && adjunto.nombreArchivo) || '-'));
+                    $tr.append($('<td>').text(nombreTipoAdjunto(adjunto && adjunto.tipo)));
+                    $tr.append($('<td class="text-end">').text(formatearBytes(adjunto && adjunto.tamanoBytes)));
+                    var $acciones = $('<td class="text-end text-nowrap">');
+                    $acciones.append($('<a class="btn btn-sm btn-outline-secondary me-1">')
+                        .attr('href', '/OrdenTrabajo/DescargarAdjunto/' + id)
+                        .text('Descargar'));
+                    $acciones.append($('<button type="button" class="btn btn-sm btn-outline-danger btn-eliminar-adjunto-orden">')
+                        .attr('data-id', String(id))
+                        .text('Eliminar'));
+                    $tr.append($acciones);
+                    $tbody.append($tr);
+                });
+            },
+            error: function (xhr) {
+                $tbody.empty();
+                $tbody.append($('<tr>').append($('<td colspan="4" class="text-center text-muted">').text('No se pudieron cargar los adjuntos.')));
+                notificarErrorAdjuntos(obtenerMensajeError(xhr, 'No se pudieron cargar los adjuntos.'));
+            }
+        });
+    }
+
+    function subirAdjunto() {
+        if (adjuntosOperando) return;
+        var input = document.getElementById('adjuntoArchivo');
+        var archivo = input && input.files && input.files.length > 0 ? input.files[0] : null;
+        var armado = core.validarAdjunto({
+            idOrdenTrabajo: adjuntosOrdenId,
+            tipo: $('#adjuntoTipo').val(),
+            nombreArchivo: archivo ? archivo.name : '',
+            tamanoBytes: archivo ? archivo.size : 0,
+            maxBytes: 2 * 1024 * 1024
+        });
+        if (!armado.valido) {
+            notificarErrorAdjuntos(armado.errores.join(' '));
+            return;
+        }
+
+        var formData = new FormData();
+        formData.append('archivo', archivo);
+        formData.append('idOrdenTrabajo', String(armado.payload.idOrdenTrabajo));
+        formData.append('tipo', armado.payload.tipo);
+
+        adjuntosOperando = true;
+        var $btn = $('#btnSubirAdjuntoOrden');
+        $btn.prop('disabled', true);
+        mostrarLoading('Subiendo adjunto...');
+        $.ajax({
+            url: '/OrdenTrabajo/SubirAdjunto',
+            type: 'POST',
+            data: formData,
+            processData: false,
+            contentType: false,
+            dataType: 'json',
+            success: function (response) {
+                if (response && response.success) {
+                    ocultarAlertaAdjuntos();
+                    notificarExitoAdjuntos(response.message || 'Adjunto subido correctamente.');
+                    var form = document.getElementById('formAdjuntoOrden');
+                    if (form) form.reset();
+                    cargarAdjuntos(adjuntosOrdenId);
+                } else {
+                    notificarErrorAdjuntos((response && response.message) || 'No se pudo subir el adjunto.');
+                }
+            },
+            error: function (xhr) {
+                notificarErrorAdjuntos(obtenerMensajeError(xhr, 'No se pudo subir el adjunto.'));
+            },
+            complete: function () {
+                adjuntosOperando = false;
+                $btn.prop('disabled', false);
+            }
+        });
+    }
+
+    function eliminarAdjunto(id) {
+        if (adjuntosOperando) return;
+        mostrarConfirmacion('¿Eliminar este adjunto? No se podrá recuperar.', 'Eliminar adjunto')
+            .then(function (result) {
+                if (!result || !result.isConfirmed) return;
+                adjuntosOperando = true;
+                mostrarLoading('Eliminando adjunto...');
+                $.ajax({
+                    url: '/OrdenTrabajo/EliminarAdjunto/' + encodeURIComponent(String(id)),
+                    type: 'DELETE',
+                    dataType: 'json',
+                    success: function (response) {
+                        if (response && response.success) {
+                            notificarExitoAdjuntos(response.message || 'Adjunto eliminado correctamente.');
+                            cargarAdjuntos(adjuntosOrdenId);
+                        } else {
+                            notificarErrorAdjuntos((response && response.message) || 'No se pudo eliminar el adjunto.');
+                        }
+                    },
+                    error: function (xhr) {
+                        notificarErrorAdjuntos(obtenerMensajeError(xhr, 'No se pudo eliminar el adjunto.'));
+                    },
+                    complete: function () {
+                        adjuntosOperando = false;
+                    }
+                });
+            });
+    }
+
     $(document).ready(function () {
         inicializarTabla();
         cargarCampos();
@@ -971,6 +1210,16 @@
         $('#btnCompartirEmailOrden').on('click', compartirEmail);
         $('#enlacesOrdenBody').on('click', '.btn-revocar-enlace-orden', function () {
             revocarEnlace($(this).attr('data-id'));
+        });
+        $('#tblOrdenesTrabajo tbody').on('click', '.btn-adjuntos-orden', function () {
+            abrirAdjuntos($(this).attr('data-id'));
+        });
+        $('#formAdjuntoOrden').on('submit', function (evento) {
+            evento.preventDefault();
+            subirAdjunto();
+        });
+        $('#adjuntosOrdenBody').on('click', '.btn-eliminar-adjunto-orden', function () {
+            eliminarAdjunto($(this).attr('data-id'));
         });
     });
 })(typeof window !== 'undefined' ? window : this, typeof document !== 'undefined' ? document : null, typeof jQuery !== 'undefined' ? jQuery : null);

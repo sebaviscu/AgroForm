@@ -71,7 +71,7 @@ namespace AgroForm.Tests.Services
                 .Setup(e => e.EnviarActivacionCuentaAsync(
                     It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(),
                     It.IsAny<int>(), It.IsAny<string?>()))
-                .Callback<string, string, string, int, string?>((destino, nombre, url, horas, referencia) =>
+                .Callback<string, string, string, int, string?, MarcaEmailDto?>((destino, nombre, url, horas, referencia, _) =>
                 {
                     _ultimoMail = new MailCapturado(destino, nombre, url, horas, referencia);
                     _llamadasMail++;

@@ -236,6 +236,19 @@ namespace AgroForm.Business.Services
             if (marca.LogoContenido is not { Length: > 0 } contenido)
                 return null;
 
+            // Defensa en profundidad para logos preexistentes en base: se
+            // revalida formato y dimensiones reales antes de decodificar.
+            if (!MarcaAsesorService.TryDetectarFormatoImagen(contenido, out var contentType, out _)
+                || !ImagenDimensionValidator.TryValidarDimensiones(
+                    contenido,
+                    contentType,
+                    MarcaAsesorService.MaxDimensionLogoLado,
+                    out _,
+                    out _))
+            {
+                return null;
+            }
+
             try
             {
                 var imageData = ImageDataFactory.Create(contenido);

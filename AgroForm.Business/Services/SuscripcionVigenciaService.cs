@@ -406,6 +406,7 @@ namespace AgroForm.Business.Services
 
             try
             {
+                var marcaEmail = await ResolverMarcaEmailAsync(unitOfWork, logger, idLicencia, cancellationToken);
                 var usuarios = await unitOfWork.Repository<Usuario>().Query()
                     .AsNoTracking()
                     .Where(u => u.IdLicencia == idLicencia && u.Rol == Roles.Administrador && u.Activo)
@@ -419,7 +420,8 @@ namespace AgroForm.Business.Services
                             usuario.Nombre,
                             asunto,
                             mensaje,
-                            $"Licencia:{idLicencia}");
+                            $"Licencia:{idLicencia}",
+                            marcaEmail);
                     }
                     catch (Exception ex)
                     {
@@ -430,6 +432,42 @@ namespace AgroForm.Business.Services
             catch (Exception ex)
             {
                 logger.LogWarning(ex, "No se pudieron cargar los administradores para avisos de suscripción");
+            }
+        }
+
+        /// <summary>
+        /// Resuelve en servidor la marca de email de la licencia (los llamadores
+        /// están en un system scope acotado). Ante cualquier error cae a RindeCampo
+        /// (null) para no bloquear el aviso.
+        /// </summary>
+        private static async Task<MarcaEmailDto?> ResolverMarcaEmailAsync(
+            IUnitOfWork unitOfWork,
+            ILogger logger,
+            int idLicencia,
+            CancellationToken cancellationToken)
+        {
+            try
+            {
+                var licencia = await unitOfWork.Repository<Licencia>().Query()
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(l => l.Id == idLicencia, cancellationToken);
+                if (licencia == null)
+                    return null;
+
+                var marca = await MarcaAsesorResolucion.ResolverMarcaEfectivaAsync(
+                    unitOfWork, licencia, null, cancellationToken);
+                return EmailMarcaHelper.CrearDesdeMarca(marca);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex,
+                    "No se pudo resolver la marca de email para la licencia {IdLicencia}; se usa RindeCampo.",
+                    idLicencia);
+                return null;
             }
         }
     }

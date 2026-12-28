@@ -1467,6 +1467,7 @@ namespace AgroForm.Business.Services
 
             var asunto = evento.Titulo;
             var referencia = $"Alerta:{regla.Id}:{evento.ClaveDedupe}";
+            var marcaEmail = await ResolverMarcaEmailAsync(idLicencia, cancellationToken);
             var enviados = 0;
             string? primerError = null;
 
@@ -1479,7 +1480,8 @@ namespace AgroForm.Business.Services
                         usuario.Nombre,
                         asunto,
                         evento.Mensaje,
-                        referencia);
+                        referencia,
+                        marcaEmail);
                     enviados++;
                 }
                 catch (Exception ex)
@@ -1497,6 +1499,38 @@ namespace AgroForm.Business.Services
                 Estado = EstadoAlertaEnviada.Error,
                 Error = primerError ?? "No se pudo enviar el email de la alerta."
             };
+        }
+
+        /// <summary>
+        /// Resuelve en servidor la marca de email de la licencia evaluada. Corre
+        /// dentro del system scope acotado de la evaluación y cae a RindeCampo
+        /// (null) ante cualquier error para no bloquear el envío de la alerta.
+        /// </summary>
+        private async Task<MarcaEmailDto?> ResolverMarcaEmailAsync(int idLicencia, CancellationToken cancellationToken)
+        {
+            try
+            {
+                var licencia = await _unitOfWork.Repository<Licencia>().Query()
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(l => l.Id == idLicencia, cancellationToken);
+                if (licencia == null)
+                    return null;
+
+                var marca = await MarcaAsesorResolucion.ResolverMarcaEfectivaAsync(
+                    _unitOfWork, licencia, null, cancellationToken);
+                return EmailMarcaHelper.CrearDesdeMarca(marca);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex,
+                    "No se pudo resolver la marca de email para la licencia {IdLicencia}; se usa RindeCampo.",
+                    idLicencia);
+                return null;
+            }
         }
 
         private async Task<CanalResultado> EnviarPushAsync(

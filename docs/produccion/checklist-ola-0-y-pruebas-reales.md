@@ -106,7 +106,7 @@ Referencia: `runbook-despliegue.md` (secciones 5.3 a 5.8), `runbook-backup-resto
   - `Script SQL/sp_labores.sql` (con `-d AgroForm`).
   - `Script SQL/rls_multitenancy.sql` con contraseñas reales en el script temporal (no usar placeholders; borrar el temporal; no commitear copias). Recrea `TenantPolicy` y los grants por tabla; hacerlo sin tráfico activo.
 - [ ] **DBA:** verificar que `agroform_app` no sea `db_owner`/`sysadmin`/owner de base ni miembro de `agroform_system_role`; `agroform_system` distinto de `SQL` y en `agroform_system_role`.
-- [ ] **DBA/Dev:** verificar `TenantPolicy` habilitada y cobertura esperada (**63 predicados FILTER / 189 BLOCK** al 27/12/2026, incluyendo `AuditoriasExportacion`, `MensajesWebhookWhatsApp` como global sensible y las tablas de Fase 2); confirmar `EmailEnviado`/`Licencias` según diseño y grants por tabla.
+- [ ] **DBA/Dev:** verificar `TenantPolicy` habilitada y cobertura esperada (**65 predicados FILTER / 195 BLOCK** al 28/12/2026, incluyendo `AuditoriasExportacion`, `MensajesWebhookWhatsApp` como global sensible y las tablas de Fase 2, más `MarcasClienteAsesor` y `AdjuntosOrdenTrabajo`); confirmar `EmailEnviado`/`Licencias` según diseño y grants por tabla.
 - [ ] **DBA/Dev:** prueba de RLS con `agroform_app`: con `SESSION_CONTEXT` de licencia 1 sólo ve filas de licencia 1; sin contexto devuelve 0 filas; intento de escritura/borrado de otra licencia rechazado. No dar acceso SQL crudo/TRUNCATE a usuarios no confiables.
 - [ ] **Dev/Operación:** smoke posterior: login normal y SuperAdmin, `/health` Healthy, consulta real a la base, pantallas nuevas (`/ClienteAsesor/Index`, `/ExportContable/Index`, `/WhatsApp/Index`, `/Alertas/Index`).
 - [ ] **DBA:** rollback definido: restore del backup (no revertir a medias con tráfico activo). Registrar quién decide y cómo.
@@ -165,6 +165,7 @@ Referencia: `AgroForm.Web/appsettings.example.json` (plantilla sin secretos), `r
 ### 6.3 Web Push / VAPID y alertas (Owner + Dev + Operación)
 
 - [ ] **Owner/Seguridad:** generar par de claves VAPID P-256 (`WebPush__PublicKey`, `WebPush__PrivateKey` en base64url) y `WebPush__Subject` (contacto `mailto:`/URL), guardar la privada en bóveda.
+- [ ] **Dev/Owner (D3-07):** verificar en staging el branding de emails: aviso de suscripción/alerta con nombre visible `"{asesor} vía RindeCampo"`, logo/pie del asesor, `From` con dominio verificado y activación pública con RindeCampo.
 - [ ] **Dev/Owner:** configurar `WebPush__Habilitado=true`, `WebPush__PublicKey`, `WebPush__PrivateKey`, `WebPush__Subject`, `Alertas__Habilitado=true`, `Alertas__CheckMinutos`, `Alertas__HoraEvaluacion` (si se usa) y `Alertas__Timezone`.
 - [ ] **Dev:** verificar SSRF: `/Push/Suscribir` sólo acepta endpoints HTTPS públicos (rechaza localhost/hosts internos/IP privadas/link-local) y el cliente WebPush no sigue redirecciones.
 - [ ] **Dev:** crear regla de alerta de prueba y habilitar canales/preferencias; probar envío in-app, email y push; usar `POST /Alertas/EvaluarAhora` (Administrador) en staging para forzar una evaluación controlada y revisar `AlertasEnviadas`/historial (respetar dedupe y horario silencioso).
@@ -196,7 +197,7 @@ Referencia: `AgroForm.Web/appsettings.example.json` (plantilla sin secretos), `r
 Referencia: `docs/produccion/uat-go-live.md` (matriz completa de escenarios y firmas).
 
 - [ ] **Owner:** seleccionar 5–10 design partners (incluyendo al menos un asesor/empresa con cartera y un productor) y acordar datos de prueba/anonimizados, fechas y consentimiento.
-- [ ] **UAT Lead/QA:** ejecutar en staging la matriz de `uat-go-live.md` más los flujos de Fase 2: onboarding de asesor y cartera, marca visual, portal autenticado del productor, export contable CSV/XLSX/PDF y auditoría de descarga, captura WhatsApp/IA, alertas/push, orden de trabajo y enlace público, PWA offline y cierre PDF compartido.
+- [ ] **UAT Lead/QA:** ejecutar en staging la matriz de `uat-go-live.md` más los flujos de Fase 2: onboarding de asesor y cartera, marca visual por licencia y por cliente (campaña exclusiva/shared), branding de emails, portal autenticado del productor, export contable CSV/XLSX/PDF y auditoría de descarga, captura WhatsApp/IA, alertas/push, órdenes de trabajo completas (múltiples productos, PDF, croquis/adjuntos y enlace público), PWA offline y cierre PDF compartido.
 - [ ] **UAT Lead/QA:** probar aislamiento entre dos licencias y entre dos clientes de la misma licencia (IDOR/URL/POST, 403/404, sin fuga de datos).
 - [ ] **Dev/Operación:** registrar defectos con severidad y evidencia; corregir y re-testear; ningún defecto S1 de aislamiento puede quedar abierto para go-live.
 - [ ] **Owner/UAT Lead:** registrar feedback de design partners, NPS/satisfacción y confirmación de precio/planes/cupos (incluido Plan Gratuito y límites de marca/WhatsApp/IA).
@@ -208,7 +209,7 @@ Referencia: `docs/produccion/uat-go-live.md` (matriz completa de escenarios y fi
 ## 9. Decisiones y pendientes documentales (owner)
 
 - [ ] **Owner:** revisar y dejar constancia de recepción de `docs/adr/0003-arca-facturacion-electronica.md`: export contable cubre al contador; facturación ARCA no está implementada y es add-on separado sujeto a criterios de activación. Confirmar si se aprueba o descarta el spike del add-on.
-- [ ] **Owner:** revisar `docs/adr/0004-branding-por-cliente-y-emails.md`: branding visual por licencia implementado; B5 (por cliente) y B6 (emails) diferidos. Confirmar si hay demanda/design partner que justifique activarlos.
+- [ ] **Owner:** revisar `docs/adr/0004-branding-por-cliente-y-emails.md`: branding visual por licencia, marca por cliente (B5) y branding de emails (B6) implementados el 28/12/2026; validar su uso y textos en UAT/D3 (envío real con Resend) y confirmar si se mantiene el alcance.
 - [ ] **Owner:** definir explícitamente si se acepta el riesgo de `Automation:ApiKey` global hasta Fase 2/3 o si se prioriza migrar lluvia a API keys por licencia.
 - [ ] **Owner:** aprobar plan de cobertura 100 % focalizada (Ola E) y fecha de release candidato; el release no se cierra con deuda crítica/altos abiertos.
 

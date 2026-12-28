@@ -22,7 +22,7 @@
 | 5 | [UAT y go-live](uat-go-live.md) | Aceptación funcional, seguridad y decisión go/no-go | Matriz de escenarios, criterios de aceptación, checklist y firmas |
 | 6 | [Integración satelital con Copernicus](copernicus-integracion.md) | Entender cómo funciona, configurarla, usarla y ver brechas conocidas | Arquitectura, credenciales, endpoints, tablas, operación y faltantes |
 | 7 | [Automatización satelital con Activepieces](activepieces-copernicus.md) | Configurar o probar la actualización programada de índices satelitales | Contrato HTTP, flujo recomendado, API key, timezone y manejo de errores |
-| 8 | [Runbook de onboarding de asesor y portal del productor](runbook-onboarding-asesor-y-portal-productor.md) | Alta de clientes de cartera, usuarios Productor/Lectura, portal `/Portal/MiPortal`, PDF y enlaces públicos | Cartera, marca visual por licencia, roles, portal autenticado, revocación/expiración de enlaces y troubleshooting |
+| 8 | [Runbook de onboarding de asesor y portal del productor](runbook-onboarding-asesor-y-portal-productor.md) | Alta de clientes de cartera, usuarios Productor/Lectura, portal `/Portal/MiPortal`, PDF y enlaces públicos | Cartera, marca visual por licencia y por cliente (B5), branding de emails (B6), roles, portal autenticado, revocación/expiración de enlaces y troubleshooting |
 | 9 | [Checklist Ola 0 y pruebas reales (D3)](checklist-ola-0-y-pruebas-reales.md) | Preparación de staging/producción, rotación de secretos, SQL incremental, MP sandbox, WhatsApp/IA/Web Push/Resend y UAT | Acciones owner/operación con evidencia, pruebas reales D3 y criterios de salida (sin secretos) |
 
 ### Lectura según el escenario

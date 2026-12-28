@@ -206,12 +206,14 @@ namespace AgroForm.Business.Services
             try
             {
                 var urlActivacion = ConstruirUrlActivacion(rawToken);
+                // Flujo público de activación: siempre con la marca RindeCampo (ADR 0004).
                 await _emailService.EnviarActivacionCuentaAsync(
                     email,
                     nombre,
                     urlActivacion,
                     horasVigencia,
-                    referencia: $"Licencia:{licencia!.Id};Usuario:{usuario!.Id}");
+                    referencia: $"Licencia:{licencia!.Id};Usuario:{usuario!.Id}",
+                    marca: null);
             }
             catch (Exception ex)
             {
@@ -424,12 +426,14 @@ namespace AgroForm.Business.Services
             try
             {
                 var urlActivacion = ConstruirUrlActivacion(rawToken);
+                // Flujo público de activación: siempre con la marca RindeCampo (ADR 0004).
                 await _emailService.EnviarActivacionCuentaAsync(
                     emailNormalizado,
                     usuario!.Nombre,
                     urlActivacion,
                     horasVigencia,
-                    referencia: $"Licencia:{usuario.IdLicencia};Usuario:{usuario.Id}");
+                    referencia: $"Licencia:{usuario.IdLicencia};Usuario:{usuario.Id}",
+                    marca: null);
             }
             catch (Exception ex)
             {

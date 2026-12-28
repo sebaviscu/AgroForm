@@ -26,14 +26,14 @@ public sealed class RegistroActivacionConcurrenteIntegrationTests
         public string? UltimaUrl { get; private set; }
 
         public Task EnviarActivacionCuentaAsync(string emailDestino, string nombre, string urlActivacion,
-            int horasVigencia, string? referencia = null)
+            int horasVigencia, string? referencia = null, MarcaEmailDto? marca = null)
         {
             UltimaUrl = urlActivacion;
             return Task.CompletedTask;
         }
 
         public Task EnviarAvisoSuscripcionAsync(string emailDestino, string nombre, string asunto,
-            string mensaje, string? referencia = null)
+            string mensaje, string? referencia = null, MarcaEmailDto? marca = null)
             => Task.CompletedTask;
     }
 

@@ -1764,6 +1764,28 @@ CREATE UNIQUE INDEX UX_EnlacesOrdenTrabajo_TokenHash ON dbo.EnlacesOrdenTrabajo(
 CREATE INDEX IX_EnlacesOrdenTrabajo_IdLicencia ON dbo.EnlacesOrdenTrabajo(IdLicencia);
 CREATE INDEX IX_EnlacesOrdenTrabajo_IdOrdenTrabajo ON dbo.EnlacesOrdenTrabajo(IdOrdenTrabajo);
 
+CREATE TABLE dbo.AdjuntosOrdenTrabajo (
+    Id INT IDENTITY(1,1) PRIMARY KEY,
+    IdLicencia INT NOT NULL,
+    IdOrdenTrabajo INT NOT NULL,
+    Tipo NVARCHAR(20) NOT NULL,
+    NombreArchivo NVARCHAR(255) NOT NULL,
+    ContentType NVARCHAR(100) NOT NULL,
+    TamanoBytes INT NOT NULL,
+    Contenido VARBINARY(MAX) NOT NULL,
+    RegistrationDate DATETIME NULL,
+    RegistrationUser NVARCHAR(150) NULL,
+    ModificationDate DATETIME NULL,
+    ModificationUser NVARCHAR(150) NULL,
+    CONSTRAINT FK_AdjuntosOrdenTrabajo_Licencias FOREIGN KEY (IdLicencia)
+        REFERENCES dbo.Licencias(Id) ON DELETE CASCADE,
+    CONSTRAINT FK_AdjuntosOrdenTrabajo_OrdenesTrabajo FOREIGN KEY (IdOrdenTrabajo)
+        REFERENCES dbo.OrdenesTrabajo(Id) ON DELETE NO ACTION
+);
+
+CREATE INDEX IX_AdjuntosOrdenTrabajo_IdLicencia ON dbo.AdjuntosOrdenTrabajo(IdLicencia);
+CREATE INDEX IX_AdjuntosOrdenTrabajo_IdOrdenTrabajo ON dbo.AdjuntosOrdenTrabajo(IdOrdenTrabajo);
+
 CREATE TABLE dbo.DocumentosExtraidos (
     Id INT IDENTITY(1,1) PRIMARY KEY,
     IdLicencia INT NOT NULL,
@@ -1851,6 +1873,34 @@ CREATE TABLE dbo.ClientesAsesor (
 );
 
 CREATE INDEX IX_ClientesAsesor_IdLicencia ON dbo.ClientesAsesor(IdLicencia);
+
+CREATE TABLE dbo.MarcasClienteAsesor (
+    Id INT IDENTITY(1,1) PRIMARY KEY,
+    IdLicencia INT NOT NULL,
+    IdClienteAsesor INT NOT NULL,
+    NombreComercial NVARCHAR(150) NOT NULL,
+    EmailContacto NVARCHAR(256) NULL,
+    TelefonoContacto NVARCHAR(50) NULL,
+    ColorPrimario NVARCHAR(7) NULL,
+    ColorSecundario NVARCHAR(7) NULL,
+    TextoPie NVARCHAR(500) NULL,
+    LogoContenido VARBINARY(MAX) NULL,
+    LogoContentType NVARCHAR(50) NULL,
+    LogoVersion NVARCHAR(64) NULL,
+    RegistrationDate DATETIME NULL,
+    RegistrationUser NVARCHAR(150) NULL,
+    ModificationDate DATETIME NULL,
+    ModificationUser NVARCHAR(150) NULL,
+    CONSTRAINT FK_MarcasClienteAsesor_Licencias FOREIGN KEY (IdLicencia)
+        REFERENCES dbo.Licencias(Id) ON DELETE CASCADE,
+    CONSTRAINT FK_MarcasClienteAsesor_ClientesAsesor FOREIGN KEY (IdClienteAsesor)
+        REFERENCES dbo.ClientesAsesor(Id) ON DELETE NO ACTION
+);
+
+CREATE UNIQUE INDEX UX_MarcasClienteAsesor_IdLicencia_IdClienteAsesor
+    ON dbo.MarcasClienteAsesor(IdLicencia, IdClienteAsesor);
+CREATE INDEX IX_MarcasClienteAsesor_IdClienteAsesor
+    ON dbo.MarcasClienteAsesor(IdClienteAsesor);
 
 ALTER TABLE dbo.Campos WITH CHECK ADD CONSTRAINT FK_Campos_ClientesAsesor
     FOREIGN KEY (IdClienteAsesor) REFERENCES dbo.ClientesAsesor(Id) ON DELETE NO ACTION;

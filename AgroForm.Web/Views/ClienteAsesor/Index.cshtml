@@ -163,6 +163,120 @@
     </div>
 </div>
 
+<div class="modal fade" id="modalMarcaCliente" tabindex="-1" aria-labelledby="modalMarcaClienteLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <form id="formMarcaCliente" novalidate>
+                @Html.AntiForgeryToken()
+                <div class="modal-header modal-header-app">
+                    <h5 class="modal-title" id="modalMarcaClienteLabel">
+                        Marca del cliente <span class="text-muted fw-normal">· <span id="nombreClienteMarca"></span></span>
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body">
+                    <input type="hidden" id="idClienteMarca" value="" />
+                    <div id="marcaClienteAlerta" class="alert d-none" role="alert"></div>
+                    <div class="alert alert-info small" role="note">
+                        <i class="ph ph-info me-1"></i>
+                        Si el cliente no tiene una marca propia se usa la marca de la licencia/RindeCampo.
+                        La marca por cliente se aplica cuando el plan contratado lo permite (PermiteMarcaAsesor).
+                    </div>
+                    <div class="row g-3">
+                        <div class="col-12">
+                            <label for="nombreComercialCliente" class="form-label">Nombre comercial <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control" id="nombreComercialCliente" maxlength="150" required
+                                   placeholder="Ej.: Establecimiento La Esperanza" autocomplete="off" />
+                            <div class="invalid-feedback">Ingresá el nombre comercial (hasta 150 caracteres).</div>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="emailContactoCliente" class="form-label">Email de contacto</label>
+                            <input type="email" class="form-control" id="emailContactoCliente" maxlength="256"
+                                   placeholder="contacto@ejemplo.com" autocomplete="off" />
+                            <div class="invalid-feedback">Ingresá un email de contacto válido.</div>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="telefonoContactoCliente" class="form-label">Teléfono de contacto</label>
+                            <input type="tel" class="form-control" id="telefonoContactoCliente" maxlength="50"
+                                   placeholder="+54 11 5555-5555" autocomplete="off" />
+                            <div class="invalid-feedback">Ingresá un teléfono válido (números, espacios, +, -, paréntesis y puntos).</div>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="colorPrimarioCliente" class="form-label">Color primario</label>
+                            <div class="input-group">
+                                <input type="color" class="form-control form-control-color" id="colorPrimarioClientePicker"
+                                       value="#0d6efd" aria-label="Selector de color primario"
+                                       data-color-target="#colorPrimarioCliente" />
+                                <input type="text" class="form-control" id="colorPrimarioCliente"
+                                       maxlength="7" placeholder="#RRGGBB" autocomplete="off"
+                                       data-color-picker="#colorPrimarioClientePicker" />
+                                <button type="button" class="btn btn-outline-secondary" id="btnLimpiarColorPrimarioCliente"
+                                        data-color-clear="#colorPrimarioCliente" aria-label="Quitar color primario">
+                                    <i class="ph ph-x"></i>
+                                </button>
+                            </div>
+                            <div class="form-text">Hex de 3 o 6 dígitos (ej.: #0D6EFD o #FFF). Vacío usa el color de la licencia.</div>
+                            <div class="invalid-feedback">Usá un color hexadecimal válido (#RGB o #RRGGBB).</div>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="colorSecundarioCliente" class="form-label">Color secundario</label>
+                            <div class="input-group">
+                                <input type="color" class="form-control form-control-color" id="colorSecundarioClientePicker"
+                                       value="#6c757d" aria-label="Selector de color secundario"
+                                       data-color-target="#colorSecundarioCliente" />
+                                <input type="text" class="form-control" id="colorSecundarioCliente"
+                                       maxlength="7" placeholder="#RRGGBB" autocomplete="off"
+                                       data-color-picker="#colorSecundarioClientePicker" />
+                                <button type="button" class="btn btn-outline-secondary" id="btnLimpiarColorSecundarioCliente"
+                                        data-color-clear="#colorSecundarioCliente" aria-label="Quitar color secundario">
+                                    <i class="ph ph-x"></i>
+                                </button>
+                            </div>
+                            <div class="form-text">Hex de 3 o 6 dígitos (ej.: #6C757D o #000). Vacío usa el color de la licencia.</div>
+                            <div class="invalid-feedback">Usá un color hexadecimal válido (#RGB o #RRGGBB).</div>
+                        </div>
+                        <div class="col-12">
+                            <label for="textoPieCliente" class="form-label">Texto del pie de informes</label>
+                            <textarea class="form-control" id="textoPieCliente" rows="3" maxlength="500"
+                                      placeholder="Ej.: Informe generado para Establecimiento La Esperanza."></textarea>
+                            <div class="form-text">Hasta 500 caracteres, sin saltos de línea ni caracteres de control.</div>
+                            <div class="invalid-feedback">El texto del pie no puede superar los 500 caracteres ni contener caracteres inválidos.</div>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label">Logo</label>
+                            <div class="border rounded bg-light d-flex align-items-center justify-content-center p-3 mb-3">
+                                <img id="marcaClienteLogoPreview" class="img-fluid d-none" alt="Logo de la marca del cliente" />
+                                <div id="marcaClienteLogoVacio" class="text-muted small text-center">
+                                    <i class="ph ph-image display-6 d-block mb-1"></i>Sin logo cargado
+                                </div>
+                            </div>
+                            <label for="archivoLogoCliente" class="form-label small">Subir logo (PNG, JPG o WebP, máximo 512 KB)</label>
+                            <input type="file" class="form-control" id="archivoLogoCliente" name="logo"
+                                   accept="image/png,image/jpeg,image/webp" />
+                            <div class="form-text" id="nombreArchivoLogoCliente"></div>
+                            <div class="d-flex flex-wrap gap-2 mt-3">
+                                <button type="button" class="btn btn-outline-primary btn-sm" id="btnSubirLogoCliente">
+                                    <i class="ph ph-upload-simple me-1"></i>Subir logo
+                                </button>
+                                <button type="button" class="btn btn-outline-danger btn-sm d-none" id="btnEliminarLogoCliente">
+                                    <i class="ph ph-trash me-1"></i>Quitar logo
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-primary" id="btnGuardarMarcaCliente">
+                        <i class="ph ph-check-circle me-1"></i>Guardar
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
 @section Scripts {
+    <script src="~/js/views/marcaAsesor-core.js" asp-append-version="true"></script>
     <script src="~/js/views/clienteAsesor.js" asp-append-version="true"></script>
 }

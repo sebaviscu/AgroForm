@@ -715,4 +715,80 @@ IF OBJECT_ID(N'dbo.MensajesWebhookWhatsApp', N'U') IS NOT NULL
     CREATE INDEX IX_MensajesWebhookWhatsApp_Estado_ProximoIntento ON dbo.MensajesWebhookWhatsApp(Estado, ProximoIntento);
 GO
 
+/* 10. Fase 2: adjuntos de órdenes de trabajo y marca por cliente de cartera */
+
+IF OBJECT_ID(N'dbo.AdjuntosOrdenTrabajo', N'U') IS NULL
+   AND OBJECT_ID(N'dbo.Licencias', N'U') IS NOT NULL
+   AND OBJECT_ID(N'dbo.OrdenesTrabajo', N'U') IS NOT NULL
+BEGIN
+    CREATE TABLE dbo.AdjuntosOrdenTrabajo (
+        Id INT IDENTITY(1,1) PRIMARY KEY,
+        IdLicencia INT NOT NULL,
+        IdOrdenTrabajo INT NOT NULL,
+        Tipo NVARCHAR(20) NOT NULL,
+        NombreArchivo NVARCHAR(255) NOT NULL,
+        ContentType NVARCHAR(100) NOT NULL,
+        TamanoBytes INT NOT NULL,
+        Contenido VARBINARY(MAX) NOT NULL,
+        RegistrationDate DATETIME NULL,
+        RegistrationUser NVARCHAR(150) NULL,
+        ModificationDate DATETIME NULL,
+        ModificationUser NVARCHAR(150) NULL,
+        CONSTRAINT FK_AdjuntosOrdenTrabajo_Licencias FOREIGN KEY (IdLicencia)
+            REFERENCES dbo.Licencias(Id) ON DELETE CASCADE,
+        CONSTRAINT FK_AdjuntosOrdenTrabajo_OrdenesTrabajo FOREIGN KEY (IdOrdenTrabajo)
+            REFERENCES dbo.OrdenesTrabajo(Id) ON DELETE NO ACTION
+    );
+END
+GO
+
+IF OBJECT_ID(N'dbo.AdjuntosOrdenTrabajo', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_AdjuntosOrdenTrabajo_IdLicencia' AND object_id = OBJECT_ID(N'dbo.AdjuntosOrdenTrabajo'))
+    CREATE INDEX IX_AdjuntosOrdenTrabajo_IdLicencia ON dbo.AdjuntosOrdenTrabajo(IdLicencia);
+GO
+IF OBJECT_ID(N'dbo.AdjuntosOrdenTrabajo', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_AdjuntosOrdenTrabajo_IdOrdenTrabajo' AND object_id = OBJECT_ID(N'dbo.AdjuntosOrdenTrabajo'))
+    CREATE INDEX IX_AdjuntosOrdenTrabajo_IdOrdenTrabajo ON dbo.AdjuntosOrdenTrabajo(IdOrdenTrabajo);
+GO
+
+IF OBJECT_ID(N'dbo.MarcasClienteAsesor', N'U') IS NULL
+   AND OBJECT_ID(N'dbo.Licencias', N'U') IS NOT NULL
+   AND OBJECT_ID(N'dbo.ClientesAsesor', N'U') IS NOT NULL
+BEGIN
+    CREATE TABLE dbo.MarcasClienteAsesor (
+        Id INT IDENTITY(1,1) PRIMARY KEY,
+        IdLicencia INT NOT NULL,
+        IdClienteAsesor INT NOT NULL,
+        NombreComercial NVARCHAR(150) NOT NULL,
+        EmailContacto NVARCHAR(256) NULL,
+        TelefonoContacto NVARCHAR(50) NULL,
+        ColorPrimario NVARCHAR(7) NULL,
+        ColorSecundario NVARCHAR(7) NULL,
+        TextoPie NVARCHAR(500) NULL,
+        LogoContenido VARBINARY(MAX) NULL,
+        LogoContentType NVARCHAR(50) NULL,
+        LogoVersion NVARCHAR(64) NULL,
+        RegistrationDate DATETIME NULL,
+        RegistrationUser NVARCHAR(150) NULL,
+        ModificationDate DATETIME NULL,
+        ModificationUser NVARCHAR(150) NULL,
+        CONSTRAINT FK_MarcasClienteAsesor_Licencias FOREIGN KEY (IdLicencia)
+            REFERENCES dbo.Licencias(Id) ON DELETE CASCADE,
+        CONSTRAINT FK_MarcasClienteAsesor_ClientesAsesor FOREIGN KEY (IdClienteAsesor)
+            REFERENCES dbo.ClientesAsesor(Id) ON DELETE NO ACTION
+    );
+END
+GO
+
+IF OBJECT_ID(N'dbo.MarcasClienteAsesor', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_MarcasClienteAsesor_IdLicencia_IdClienteAsesor' AND object_id = OBJECT_ID(N'dbo.MarcasClienteAsesor'))
+    CREATE UNIQUE INDEX UX_MarcasClienteAsesor_IdLicencia_IdClienteAsesor
+        ON dbo.MarcasClienteAsesor(IdLicencia, IdClienteAsesor);
+GO
+IF OBJECT_ID(N'dbo.MarcasClienteAsesor', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_MarcasClienteAsesor_IdClienteAsesor' AND object_id = OBJECT_ID(N'dbo.MarcasClienteAsesor'))
+    CREATE INDEX IX_MarcasClienteAsesor_IdClienteAsesor
+        ON dbo.MarcasClienteAsesor(IdClienteAsesor);
+GO
+
 PRINT 'Migración Fase 2 aplicada. Continuar con fks_compuestas.sql, IX_indices.sql y rls_multitenancy.sql.';

@@ -56,7 +56,7 @@ namespace AgroForm.Tests.Services
                 .Setup(e => e.EnviarActivacionCuentaAsync(
                     It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(),
                     It.IsAny<int>(), It.IsAny<string?>()))
-                .Callback<string, string, string, int, string?>((d, _, u, _, _) =>
+                .Callback<string, string, string, int, string?, MarcaEmailDto?>((d, _, u, _, _, _) =>
                 {
                     ultimoDestino = d;
                     ultimaUrl = u;
@@ -244,7 +244,7 @@ namespace AgroForm.Tests.Services
                 .Setup(e => e.EnviarActivacionCuentaAsync(
                     It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(),
                     It.IsAny<int>(), It.IsAny<string?>()))
-                .Callback<string, string, string, int, string?>((_, _, u, _, _) => url2 = u)
+                .Callback<string, string, string, int, string?, MarcaEmailDto?>((_, _, u, _, _, _) => url2 = u)
                 .Returns(Task.CompletedTask);
 
             var result = await _service.ReenviarActivacionAsync("juan@example.com");

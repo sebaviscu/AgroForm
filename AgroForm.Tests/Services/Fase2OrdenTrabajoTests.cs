@@ -218,6 +218,41 @@ namespace AgroForm.Tests.Services
             });
         }
 
+        private async Task SembrarExtrasMultiProductoAsync()
+        {
+            await AddTestDataAsync(new Producto
+            {
+                Id = 3,
+                IdLicencia = 1,
+                Nombre = "Atrazina",
+                Tipo = TipoProductoStockEnum.Agroquimico,
+                CostoReferencia = 150m,
+                RegistroSENASA = "SENASA-456",
+                PrincipioActivo = "Atrazina",
+                CarenciaDias = 7,
+                PeriodoReingresoHoras = 12,
+                Activo = true
+            });
+            await AddTestDataAsync(new Deposito
+            {
+                Id = 3,
+                IdLicencia = 1,
+                Nombre = "Depósito secundario",
+                Activo = true,
+                EsPredeterminado = false
+            });
+            await AddTestDataAsync(new UnidadMedida
+            {
+                Id = 2,
+                Nombre = "Kilogramo por hectárea",
+                Sigla = "kg/ha",
+                Categoria = CategoriaUnidad.PesoPorSuperficie,
+                DimensionBase = DimensionBase.MasaPorArea,
+                FactorConversion = 1m,
+                Activo = true
+            });
+        }
+
         private static OrdenTrabajoInputDto CrearDto(
             int? id = null,
             int idCampo = 1,
@@ -1249,6 +1284,406 @@ namespace AgroForm.Tests.Services
             Assert.Null(labor.IdDepositoStock);
             Assert.Equal(0, await DbContext.MovimientosStock.CountAsync());
             Assert.Contains("Orden de trabajo #", labor.Observacion);
+            Assert.Contains("Coadyuvante", labor.Observacion);
+        }
+
+        [Fact]
+        public async Task ConfirmarAsync_DosProductosConsumibles_GeneraDosLaboresYDosMovimientos()
+        {
+            await SembrarBaseAsync();
+            await SembrarExtrasMultiProductoAsync();
+            var servicio = CrearServicio();
+            var dto = CrearDto(
+                observaciones: "Aplicación múltiple",
+                detalles: new[]
+                {
+                    new OrdenTrabajoDetalleDto
+                    {
+                        IdProducto = 1,
+                        Dosis = 2.5m,
+                        Unidad = "L",
+                        IdDeposito = 1,
+                        Observacion = "Primero"
+                    },
+                    new OrdenTrabajoDetalleDto
+                    {
+                        IdProducto = 3,
+                        Dosis = 2m,
+                        Unidad = "kg/ha",
+                        IdDeposito = 3,
+                        Observacion = "Segundo"
+                    }
+                });
+            var (orden, token, _) = await CrearOrdenConEnlaceAsync(servicio, dto: dto);
+
+            var resultado = await servicio.ConfirmarAsync(token, new ConfirmarOrdenTrabajoRequest
+            {
+                FechaReal = new DateOnly(2026, 12, 27),
+                Observaciones = "Dos productos"
+            });
+
+            Assert.True(resultado.Success, resultado.ErrorMessage);
+            Assert.Equal(EstadoOrdenTrabajo.Confirmada, resultado.Data!.Estado);
+
+            var labores = await DbContext.Pulverizaciones.AsNoTracking().OrderBy(p => p.Id).ToListAsync();
+            Assert.Equal(2, labores.Count);
+            Assert.Equal(resultado.Data.IdLaborGenerada, labores[0].Id);
+            Assert.All(labores, l =>
+            {
+                Assert.Equal(1, l.IdLicencia);
+                Assert.Equal(1, l.IdCampania);
+                Assert.Equal(1, l.IdLote);
+                Assert.Equal(1, l.IdCicloCultivo);
+                Assert.Equal(new DateTime(2026, 12, 27), l.Fecha);
+            });
+
+            Assert.Equal(1, labores[0].IdProductoStock);
+            Assert.Equal(2.5m, labores[0].CantidadProductoStock);
+            Assert.Equal(1, labores[0].IdDepositoStock);
+            Assert.Contains("Glifosato", labores[0].Observacion);
+            Assert.Contains("Dos productos", labores[0].Observacion);
+
+            Assert.Equal(3, labores[1].IdProductoStock);
+            Assert.Equal(200m, labores[1].CantidadProductoStock);
+            Assert.Equal(3, labores[1].IdDepositoStock);
+            Assert.Equal(2, labores[1].IdUnidadDosis);
+            Assert.Contains("Atrazina", labores[1].Observacion);
+            Assert.Contains("Dos productos", labores[1].Observacion);
+
+            var movimientos = await DbContext.MovimientosStock.AsNoTracking().OrderBy(m => m.Id).ToListAsync();
+            Assert.Equal(2, movimientos.Count);
+            Assert.Contains(movimientos, m => m.IdProducto == 1
+                && m.IdDeposito == 1
+                && m.Cantidad == -2.5m
+                && m.IdLabor == labores[0].Id
+                && m.Tipo == TipoMovimientoStockEnum.Consumo);
+            Assert.Contains(movimientos, m => m.IdProducto == 3
+                && m.IdDeposito == 3
+                && m.Cantidad == -200m
+                && m.IdLabor == labores[1].Id
+                && m.Tipo == TipoMovimientoStockEnum.Consumo);
+
+            var entidad = await DbContext.OrdenesTrabajo.AsNoTracking().FirstAsync(o => o.Id == orden.Id);
+            Assert.Equal(labores[0].Id, entidad.IdLaborGenerada);
+        }
+
+        [Fact]
+        public async Task ConfirmarAsync_SegundoProductoInexistente_NoGeneraLaboresNiConfirma()
+        {
+            await SembrarBaseAsync();
+            await SembrarExtrasMultiProductoAsync();
+            var servicio = CrearServicio();
+            var dto = CrearDto(detalles: new[]
+            {
+                new OrdenTrabajoDetalleDto { IdProducto = 1, Dosis = 2.5m, Unidad = "L", IdDeposito = 1 },
+                new OrdenTrabajoDetalleDto { IdProducto = 3, Dosis = 2m, Unidad = "L", IdDeposito = 3 }
+            });
+            var (orden, token, _) = await CrearOrdenConEnlaceAsync(servicio, dto: dto);
+            await EliminarAsync(DbContext.Productos.Where(p => p.Id == 3));
+
+            var resultado = await servicio.ConfirmarAsync(token, null);
+
+            Assert.False(resultado.Success);
+            Assert.Equal("VALIDATION_ERROR", resultado.ErrorCode);
+            Assert.Contains("producto", resultado.ErrorMessage);
+            Assert.Equal(0, await DbContext.Pulverizaciones.CountAsync());
+            Assert.Equal(0, await DbContext.MovimientosStock.CountAsync());
+            var entidad = await DbContext.OrdenesTrabajo.AsNoTracking().FirstAsync(o => o.Id == orden.Id);
+            Assert.Equal(EstadoOrdenTrabajo.Enviada, entidad.Estado);
+            Assert.Null(entidad.IdLaborGenerada);
+        }
+
+        [Fact]
+        public async Task ConfirmarAsync_SegundoDepositoInexistente_NoGeneraLaboresNiConfirma()
+        {
+            await SembrarBaseAsync();
+            await SembrarExtrasMultiProductoAsync();
+            var servicio = CrearServicio();
+            var dto = CrearDto(detalles: new[]
+            {
+                new OrdenTrabajoDetalleDto { IdProducto = 1, Dosis = 2.5m, Unidad = "L", IdDeposito = 1 },
+                new OrdenTrabajoDetalleDto { IdProducto = 3, Dosis = 2m, Unidad = "L", IdDeposito = 3 }
+            });
+            var (orden, token, _) = await CrearOrdenConEnlaceAsync(servicio, dto: dto);
+            await EliminarAsync(DbContext.Depositos.Where(d => d.Id == 3));
+
+            var resultado = await servicio.ConfirmarAsync(token, null);
+
+            Assert.False(resultado.Success);
+            Assert.Equal("VALIDATION_ERROR", resultado.ErrorCode);
+            Assert.Contains("depósito", resultado.ErrorMessage);
+            Assert.Equal(0, await DbContext.Pulverizaciones.CountAsync());
+            Assert.Equal(0, await DbContext.MovimientosStock.CountAsync());
+            var entidad = await DbContext.OrdenesTrabajo.AsNoTracking().FirstAsync(o => o.Id == orden.Id);
+            Assert.Equal(EstadoOrdenTrabajo.Enviada, entidad.Estado);
+            Assert.Null(entidad.IdLaborGenerada);
+        }
+
+        [Fact]
+        public async Task ConfirmarAsync_ProductoDuplicado_GeneraDosLaboresYDosMovimientos()
+        {
+            await SembrarBaseAsync();
+            var servicio = CrearServicio();
+            var dto = CrearDto(detalles: new[]
+            {
+                new OrdenTrabajoDetalleDto { IdProducto = 1, Dosis = 1m, Unidad = "L", IdDeposito = 1 },
+                new OrdenTrabajoDetalleDto { IdProducto = 1, Dosis = 2m, Unidad = "L", IdDeposito = 1 }
+            });
+            var (_, token, _) = await CrearOrdenConEnlaceAsync(servicio, dto: dto);
+
+            var resultado = await servicio.ConfirmarAsync(token, null);
+
+            Assert.True(resultado.Success, resultado.ErrorMessage);
+            var labores = await DbContext.Pulverizaciones.AsNoTracking().OrderBy(p => p.Id).ToListAsync();
+            Assert.Equal(2, labores.Count);
+            Assert.All(labores, l => Assert.Equal(1, l.IdProductoStock));
+            var movimientos = await DbContext.MovimientosStock.AsNoTracking().ToListAsync();
+            Assert.Equal(2, movimientos.Count);
+            Assert.Contains(movimientos, m => m.Cantidad == -1m);
+            Assert.Contains(movimientos, m => m.Cantidad == -2m);
+            var stock = await DbContext.StocksProductoDeposito.AsNoTracking().SingleAsync();
+            Assert.Equal(-3m, stock.Cantidad);
+        }
+
+        [Fact]
+        public async Task ConfirmarAsync_ProductoSinDosis_NoConsumeStock()
+        {
+            await SembrarBaseAsync();
+            var servicio = CrearServicio();
+            var dto = CrearDto(observaciones: null, detalles: new OrdenTrabajoDetalleDto
+            {
+                IdProducto = 1,
+                Dosis = null
+            });
+            var (_, token, _) = await CrearOrdenConEnlaceAsync(servicio, dto: dto);
+
+            var resultado = await servicio.ConfirmarAsync(token, null);
+
+            Assert.True(resultado.Success, resultado.ErrorMessage);
+            var labor = await DbContext.Pulverizaciones.AsNoTracking().SingleAsync();
+            Assert.Null(labor.IdProductoStock);
+            Assert.Null(labor.CantidadProductoStock);
+            Assert.Null(labor.IdDepositoStock);
+            Assert.Equal(0, await DbContext.MovimientosStock.CountAsync());
+            Assert.Contains("Orden de trabajo #", labor.Observacion);
+            Assert.Contains("Glifosato", labor.Observacion);
+        }
+
+        [Fact]
+        public async Task ConfirmarAsync_ProductoConIdYDosisCero_QuedaEnObservacionSinConsumirStock()
+        {
+            await SembrarBaseAsync();
+            var servicio = CrearServicio();
+            var dto = CrearDto(observaciones: null, detalles: new OrdenTrabajoDetalleDto
+            {
+                IdProducto = 1,
+                Dosis = 1m,
+                Unidad = "L",
+                IdDeposito = 1
+            });
+            var (orden, token, _) = await CrearOrdenConEnlaceAsync(servicio, dto: dto);
+            var detalle = await DbContext.OrdenesTrabajoDetalle.FirstAsync(d => d.IdOrdenTrabajo == orden.Id);
+            detalle.Dosis = 0m;
+            await DbContext.SaveChangesAsync();
+            DbContext.ChangeTracker.Clear();
+
+            var resultado = await servicio.ConfirmarAsync(token, null);
+
+            Assert.True(resultado.Success, resultado.ErrorMessage);
+            var labor = await DbContext.Pulverizaciones.AsNoTracking().SingleAsync();
+            Assert.Null(labor.IdProductoStock);
+            Assert.Null(labor.CantidadProductoStock);
+            Assert.Null(labor.IdDepositoStock);
+            Assert.Equal(0, await DbContext.MovimientosStock.CountAsync());
+            Assert.Contains("Glifosato", labor.Observacion);
+            Assert.Contains("Producto: Glifosato", labor.Observacion);
+        }
+
+        [Theory]
+        [InlineData(TipoActividadEnum.Cosecha)]
+        [InlineData(TipoActividadEnum.Monitoreo)]
+        public async Task ConfirmarAsync_TipoSinConsumoConDosProductos_GeneraUnaLaborSinStockConAmbosEnObservacion(
+            TipoActividadEnum tipo)
+        {
+            await SembrarBaseAsync();
+            await SembrarExtrasMultiProductoAsync();
+            var servicio = CrearServicio();
+            var dto = CrearDto(
+                tipoLabor: tipo,
+                observaciones: "Informe de campo",
+                detalles: new[]
+                {
+                    new OrdenTrabajoDetalleDto
+                    {
+                        IdProducto = 1,
+                        Dosis = 2.5m,
+                        Unidad = "L",
+                        IdDeposito = 1
+                    },
+                    new OrdenTrabajoDetalleDto
+                    {
+                        IdProducto = 3,
+                        Dosis = 2m,
+                        Unidad = "kg/ha",
+                        IdDeposito = 3
+                    }
+                });
+            var (_, token, _) = await CrearOrdenConEnlaceAsync(servicio, dto: dto);
+
+            var resultado = await servicio.ConfirmarAsync(token, null);
+
+            Assert.True(resultado.Success, resultado.ErrorMessage);
+            Assert.True(resultado.Data!.IdLaborGenerada > 0);
+            Assert.Equal(0, await DbContext.MovimientosStock.CountAsync());
+            Assert.Equal(0, await DbContext.StocksProductoDeposito.CountAsync());
+
+            ILabor labor;
+            if (tipo == TipoActividadEnum.Cosecha)
+            {
+                Assert.Equal(1, await DbContext.Cosechas.CountAsync());
+                labor = await DbContext.Cosechas.AsNoTracking().SingleAsync();
+            }
+            else
+            {
+                Assert.Equal(1, await DbContext.Monitoreos.CountAsync());
+                labor = await DbContext.Monitoreos.AsNoTracking().SingleAsync();
+            }
+
+            Assert.Contains("Informe de campo", labor.Observacion);
+            Assert.Contains("Glifosato", labor.Observacion);
+            Assert.Contains("Atrazina", labor.Observacion);
+        }
+
+        [Fact]
+        public async Task CrearYEditarAsync_MasDeMaxDetallesPorOrden_DevuelveValidacion()
+        {
+            await SembrarBaseAsync();
+            var servicio = CrearServicio();
+            var detalles = Enumerable.Range(1, OrdenTrabajoService.MaxDetallesPorOrden + 1)
+                .Select(i => new OrdenTrabajoDetalleDto { ProductoTexto = $"Detalle {i}" })
+                .ToList();
+            var demasiados = detalles.ToArray();
+
+            var crear = await servicio.CrearAsync(CrearDto(detalles: demasiados));
+            Assert.False(crear.Success);
+            Assert.Equal("VALIDATION_ERROR", crear.ErrorCode);
+            Assert.Contains(OrdenTrabajoService.MaxDetallesPorOrden.ToString(), crear.ErrorMessage);
+
+            var orden = await CrearOrdenAsync(servicio);
+            var editar = await servicio.EditarAsync(new OrdenTrabajoInputDto
+            {
+                Id = orden.Id,
+                IdCampo = 1,
+                IdLote = 1,
+                TipoLabor = TipoActividadEnum.Pulverizacion,
+                FechaPlanificada = new DateOnly(2026, 12, 26),
+                Detalles = demasiados.ToList()
+            });
+            Assert.False(editar.Success);
+            Assert.Equal("VALIDATION_ERROR", editar.ErrorCode);
+            Assert.Contains(OrdenTrabajoService.MaxDetallesPorOrden.ToString(), editar.ErrorMessage);
+
+            var exacto = detalles.Take(OrdenTrabajoService.MaxDetallesPorOrden).ToArray();
+            var ok = await servicio.CrearAsync(CrearDto(detalles: exacto));
+            Assert.True(ok.Success, ok.ErrorMessage);
+            Assert.Equal(OrdenTrabajoService.MaxDetallesPorOrden, ok.Data!.Detalles.Count);
+        }
+
+        [Fact]
+        public async Task ObtenerPublico_ConCampoExclusivoDeCliente_UsaMarcaClienteYRespetaPlan()
+        {
+            await SembrarBaseAsync();
+            await SembrarMarcaAsync();
+            await AddTestDataAsync(new ClienteAsesor
+            {
+                Id = 10,
+                IdLicencia = 1,
+                Nombre = "Cliente Exclusivo",
+                Activo = true
+            });
+            await AddTestDataAsync(new MarcaClienteAsesor
+            {
+                Id = 1,
+                IdLicencia = 1,
+                IdClienteAsesor = 10,
+                NombreComercial = "Marca Cliente",
+                EmailContacto = "cliente@test.local",
+                TelefonoContacto = "+54 11 4444-0000",
+                ColorPrimario = "#0D6EFD",
+                ColorSecundario = "#198754",
+                TextoPie = "Pie cliente",
+                LogoContenido = PngValido,
+                LogoContentType = "image/png",
+                LogoVersion = "v1"
+            });
+            var campo = await DbContext.Campos.FirstAsync(c => c.Id == 1);
+            campo.IdClienteAsesor = 10;
+            await DbContext.SaveChangesAsync();
+            DbContext.ChangeTracker.Clear();
+            var servicio = CrearServicio();
+            var (_, token, _) = await CrearOrdenConEnlaceAsync(servicio);
+
+            var resultado = await servicio.ObtenerPublicoAsync(token);
+
+            Assert.True(resultado.Success, resultado.ErrorMessage);
+            Assert.Equal("Marca Cliente", resultado.Data!.Marca.NombreComercial);
+            Assert.Equal("cliente@test.local", resultado.Data.Marca.EmailContacto);
+            Assert.Equal("+54 11 4444-0000", resultado.Data.Marca.TelefonoContacto);
+            Assert.Equal("#0D6EFD", resultado.Data.Marca.ColorPrimario);
+            Assert.Equal("#198754", resultado.Data.Marca.ColorSecundario);
+            Assert.Equal("Pie cliente", resultado.Data.Marca.TextoPie);
+            Assert.StartsWith("data:image/png;base64,", resultado.Data.Marca.LogoDataUri);
+
+            // Campo sin cliente exclusivo (campaña compartida): fallback marca de licencia.
+            campo = await DbContext.Campos.FirstAsync(c => c.Id == 1);
+            campo.IdClienteAsesor = null;
+            await DbContext.SaveChangesAsync();
+            DbContext.ChangeTracker.Clear();
+            var fallbackLicencia = await servicio.ObtenerPublicoAsync(token);
+            Assert.True(fallbackLicencia.Success);
+            Assert.Equal("Asesor Agro", fallbackLicencia.Data!.Marca.NombreComercial);
+            Assert.Null(fallbackLicencia.Data.Marca.ColorPrimario);
+        }
+
+        [Fact]
+        public async Task ObtenerPublico_ConMarcaClienteYPlanGratuito_NoExponeMarca()
+        {
+            await SembrarBaseAsync(esPlanGratuito: true);
+            await SembrarMarcaAsync();
+            await AddTestDataAsync(new ClienteAsesor
+            {
+                Id = 10,
+                IdLicencia = 1,
+                Nombre = "Cliente Exclusivo",
+                Activo = true
+            });
+            await AddTestDataAsync(new MarcaClienteAsesor
+            {
+                Id = 1,
+                IdLicencia = 1,
+                IdClienteAsesor = 10,
+                NombreComercial = "Marca Cliente",
+                ColorPrimario = "#0D6EFD",
+                ColorSecundario = "#198754",
+                TextoPie = "Pie cliente",
+                LogoContenido = PngValido,
+                LogoContentType = "image/png",
+                LogoVersion = "v1"
+            });
+            var campo = await DbContext.Campos.FirstAsync(c => c.Id == 1);
+            campo.IdClienteAsesor = 10;
+            await DbContext.SaveChangesAsync();
+            DbContext.ChangeTracker.Clear();
+            var servicio = CrearServicio();
+            var (_, token, _) = await CrearOrdenConEnlaceAsync(servicio);
+
+            var resultado = await servicio.ObtenerPublicoAsync(token);
+
+            Assert.True(resultado.Success, resultado.ErrorMessage);
+            Assert.Null(resultado.Data!.Marca.NombreComercial);
+            Assert.Null(resultado.Data.Marca.LogoDataUri);
+            Assert.Null(resultado.Data.Marca.ColorPrimario);
+            Assert.Null(resultado.Data.Marca.TextoPie);
         }
 
         [Theory]

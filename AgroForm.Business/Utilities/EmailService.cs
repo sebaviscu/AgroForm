@@ -37,33 +37,63 @@ namespace AgroForm.Business.Utilities
         }
 
         public async Task EnviarActivacionCuentaAsync(string emailDestino, string nombre,
-            string urlActivacion, int horasVigencia, string? referencia = null)
+            string urlActivacion, int horasVigencia, string? referencia = null,
+            MarcaEmailDto? marca = null)
         {
-            var html = ActivacionCuentaBody(nombre, urlActivacion, LogoUrlEmail(), horasVigencia);
+            var marcaEmail = EmailMarcaHelper.Normalizar(marca);
+            var logoUrl = LogoUrlEmail();
+            var html = marcaEmail == null
+                ? ActivacionCuentaBody(nombre, urlActivacion, logoUrl, horasVigencia)
+                : ActivacionCuentaBodyConMarca(nombre, urlActivacion, logoUrl, horasVigencia, marcaEmail);
+            var remitente = ResolverRemitente(marcaEmail, "Activación");
 
             await SendEmailAsync(
-                origen: "Activación",
                 recipientEmails: new[] { emailDestino },
                 subject: "Activá tu cuenta en RindeCampo",
                 body: html,
-                marca: MarcaConfigurada(),
+                emisor: remitente.Emisor,
+                displayName: remitente.DisplayName,
                 auditoriaTipo: TipoEmail.ActivacionCuenta,
                 auditoriaReferencia: referencia);
         }
 
         public async Task EnviarAvisoSuscripcionAsync(string emailDestino, string nombre, string asunto,
-            string mensaje, string? referencia = null)
+            string mensaje, string? referencia = null, MarcaEmailDto? marca = null)
         {
-            var html = AvisoSuscripcionBody(nombre, asunto, mensaje, LogoUrlEmail());
+            var marcaEmail = EmailMarcaHelper.Normalizar(marca);
+            var logoUrl = LogoUrlEmail();
+            var html = marcaEmail == null
+                ? AvisoSuscripcionBody(nombre, asunto, mensaje, logoUrl)
+                : AvisoSuscripcionBodyConMarca(nombre, asunto, mensaje, logoUrl, marcaEmail);
+            var remitente = ResolverRemitente(marcaEmail, "Suscripción");
 
             await SendEmailAsync(
-                origen: "Suscripción",
                 recipientEmails: new[] { emailDestino },
                 subject: string.IsNullOrWhiteSpace(asunto) ? "Aviso de tu suscripción en RindeCampo" : asunto.Trim(),
                 body: html,
-                marca: MarcaConfigurada(),
+                emisor: remitente.Emisor,
+                displayName: remitente.DisplayName,
                 auditoriaTipo: TipoEmail.AvisoSuscripcion,
                 auditoriaReferencia: referencia);
+        }
+
+        /// <summary>
+        /// Remitente visible: con marca usa "{nombre} vía RindeCampo" (mismo
+        /// valor como emisor auditado); sin marca conserva la configuración
+        /// global Email:FromName y el formato histórico "{marca} {origen}".
+        /// </summary>
+        private (string Emisor, string DisplayName) ResolverRemitente(MarcaEmailDto? marcaEmail, string origen)
+        {
+            var marcaConfigurada = MarcaConfigurada();
+            if (marcaEmail == null)
+                return (marcaConfigurada, $"{marcaConfigurada} {origen}");
+
+            var nombre = EmailMarcaHelper.SanitizarDisplayName(marcaEmail.NombreComercial);
+            if (string.IsNullOrWhiteSpace(nombre))
+                return (marcaConfigurada, $"{marcaConfigurada} {origen}");
+
+            var visible = $"{nombre} vía RindeCampo";
+            return (visible, visible);
         }
 
         public static string AvisoSuscripcionBody(string? nombre, string? asunto, string? mensaje, string logoUrl)
@@ -88,8 +118,8 @@ namespace AgroForm.Business.Utilities
             return LayoutEmail(contenido, logoUrl);
         }
 
-        private async Task SendEmailAsync(string origen, IEnumerable<string> recipientEmails, string subject,
-            string body, string marca, string auditoriaTipo, string? auditoriaReferencia)
+        private async Task SendEmailAsync(IEnumerable<string> recipientEmails, string subject,
+            string body, string emisor, string displayName, string auditoriaTipo, string? auditoriaReferencia)
         {
             var html = body;
 
@@ -104,11 +134,10 @@ namespace AgroForm.Business.Utilities
             {
                 _logger.LogInformation("Envío de email omitido por configuración (Email:OmitirEnvios).");
                 await AuditarAsync(auditoriaTipo, auditoriaReferencia, destinatarios, subject, html,
-                    marca, EstadoEmailEnviado.Omitido, "Envío omitido por configuración.");
+                    emisor, EstadoEmailEnviado.Omitido, "Envío omitido por configuración.");
                 return;
             }
 
-            var nombreEmpresa = marca;
             try
             {
                 if (destinatarios.Count == 0)
@@ -130,9 +159,12 @@ namespace AgroForm.Business.Utilities
                     Timeout = SmtpTimeoutSegundos * 1000
                 };
 
+                // El display name ya viene saneado; se vuelve a limpiar por defensa
+                // contra CR/LF, comillas y controles antes de construir la cabecera.
+                var displaySeguro = EmailMarcaHelper.SanitizarDisplayName(displayName);
                 using var mailMessage = new MailMessage
                 {
-                    From = new MailAddress(fromAddress.Trim(), $"{nombreEmpresa} {origen}"),
+                    From = new MailAddress(fromAddress.Trim(), displaySeguro),
                     Subject = subject,
                     SubjectEncoding = Encoding.UTF8,
                     BodyEncoding = Encoding.UTF8,
@@ -164,12 +196,12 @@ namespace AgroForm.Business.Utilities
                 await smtpClient.SendMailAsync(mailMessage, cts.Token);
 
                 await AuditarAsync(auditoriaTipo, auditoriaReferencia, destinatarios, subject, html,
-                    nombreEmpresa, EstadoEmailEnviado.Enviado, null);
+                    emisor, EstadoEmailEnviado.Enviado, null);
             }
             catch (Exception ex)
             {
                 await AuditarAsync(auditoriaTipo, auditoriaReferencia, destinatarios, subject, html,
-                    nombreEmpresa, EstadoEmailEnviado.Error, ex.Message);
+                    emisor, EstadoEmailEnviado.Error, ex.Message);
                 throw new Exception($"Error al enviar el correo: {ex.Message}", ex);
             }
         }
@@ -313,6 +345,163 @@ namespace AgroForm.Business.Utilities
                 <tr>
                 <td style="padding:18px 32px;background-color:#f5f6fa;border-radius:0 0 12px 12px;font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#6c757d;text-align:center;">
                 Este es un correo automático. Por favor no responder.
+                </td>
+                </tr>
+                </table>
+                </td>
+                </tr>
+                </table>
+                </body>
+                </html>
+                """;
+        }
+
+        /// <summary>
+        /// HTML del mail de activación con la marca segura del asesor (B6). Plantilla
+        /// fija: todo dato de la marca o del usuario se escapa en HTML; los colores
+        /// son hex normalizados y el logo solo puede ser un data URI raster validado
+        /// o el logo público de RindeCampo. Deja explícito que el envío es vía
+        /// RindeCampo y no cambia el dominio remitente.
+        /// </summary>
+        public static string ActivacionCuentaBodyConMarca(string? nombre, string urlActivacion,
+            string logoUrl, int horasVigencia, MarcaEmailDto marca)
+        {
+            var marcaSegura = EmailMarcaHelper.Normalizar(marca);
+            if (marcaSegura == null)
+                return ActivacionCuentaBody(nombre, urlActivacion, logoUrl, horasVigencia);
+
+            var saludo = string.IsNullOrWhiteSpace(nombre)
+                ? "Hola"
+                : $"Hola {WebUtility.HtmlEncode(nombre)}";
+            var url = WebUtility.HtmlEncode(urlActivacion);
+            var vigencia = Math.Max(1, horasVigencia);
+            var nombreMarca = WebUtility.HtmlEncode(marcaSegura.NombreComercial);
+            var colorPrimario = marcaSegura.ColorPrimario ?? MarcaAsesorBranding.ColorPrimarioRindeCampo;
+            var colorSecundario = marcaSegura.ColorSecundario ?? MarcaAsesorBranding.ColorSecundarioRindeCampo;
+            var colorTexto = MarcaAsesorBranding.ObtenerColorTextoContraste(colorPrimario);
+
+            var contenido = $$"""
+                <div style="background-color:{{colorPrimario}};border-radius:10px;padding:24px;text-align:center;color:{{colorTexto}};border-bottom:4px solid {{colorSecundario}};">
+                    <div style="font-size:22px;font-weight:bold;">{{nombreMarca}}</div>
+                    <div style="font-size:14px;margin-top:6px;">vía RindeCampo</div>
+                </div>
+
+                <p style="margin:24px 0 0;">{{saludo}}, gracias por registrarte. Hacé clic en el botón para activar tu cuenta:</p>
+
+                <p style="text-align:center;margin:26px 0;">
+                    <a href="{{url}}" style="display:inline-block;background-color:{{colorPrimario}};color:{{colorTexto}};text-decoration:none;font-weight:bold;font-size:15px;padding:14px 30px;border-radius:8px;">Activar mi cuenta</a>
+                </p>
+
+                <div style="background-color:#f5f6fa;border:1px solid #e1e4e8;border-left:4px solid {{colorSecundario}};border-radius:10px;padding:18px 20px;">
+                    <div style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:{{colorPrimario}};font-weight:bold;margin-bottom:8px;">Importante</div>
+                    <div>El link vence en <strong>{{vigencia}} horas</strong> y se puede usar <strong>una sola vez</strong>.</div>
+                    <div style="font-size:13px;color:#6c757d;margin-top:10px;">Si no fuiste vos, ignorá este mail: tu cuenta no se activa sin este paso.</div>
+                </div>
+
+                <p style="margin:16px 0 0;font-size:13px;color:#6c757d;">Si el botón no abre, copiá y pegá este link en el navegador:<br>
+                    <span style="word-break:break-all;color:{{colorPrimario}};">{{url}}</span>
+                </p>
+
+                <p style="margin:16px 0 0;font-size:12px;color:#6c757d;">Este correo es de {{nombreMarca}} y se envió a través de RindeCampo.</p>
+                """;
+
+            return LayoutEmailConMarca(contenido, marcaSegura, logoUrl);
+        }
+
+        /// <summary>
+        /// HTML del aviso de suscripción con la marca segura del asesor (B6).
+        /// Mismas reglas de escapado y plantilla fija que el mail de activación.
+        /// </summary>
+        public static string AvisoSuscripcionBodyConMarca(string? nombre, string? asunto,
+            string? mensaje, string logoUrl, MarcaEmailDto marca)
+        {
+            var marcaSegura = EmailMarcaHelper.Normalizar(marca);
+            if (marcaSegura == null)
+                return AvisoSuscripcionBody(nombre, asunto, mensaje, logoUrl);
+
+            var saludo = string.IsNullOrWhiteSpace(nombre)
+                ? "Hola"
+                : $"Hola {WebUtility.HtmlEncode(nombre)}";
+            var titulo = WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(asunto) ? "Aviso de tu suscripción" : asunto.Trim());
+            var cuerpo = WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(mensaje) ? string.Empty : mensaje.Trim());
+            var nombreMarca = WebUtility.HtmlEncode(marcaSegura.NombreComercial);
+            var colorPrimario = marcaSegura.ColorPrimario ?? MarcaAsesorBranding.ColorPrimarioRindeCampo;
+            var colorSecundario = marcaSegura.ColorSecundario ?? MarcaAsesorBranding.ColorSecundarioRindeCampo;
+            var colorTexto = MarcaAsesorBranding.ObtenerColorTextoContraste(colorPrimario);
+
+            var contenido = $$"""
+                <div style="background-color:{{colorPrimario}};border-radius:10px;padding:24px;text-align:center;color:{{colorTexto}};border-bottom:4px solid {{colorSecundario}};">
+                    <div style="font-size:22px;font-weight:bold;">{{titulo}}</div>
+                    <div style="font-size:14px;margin-top:6px;">{{nombreMarca}} · vía RindeCampo</div>
+                </div>
+
+                <p style="margin:24px 0 0;">{{saludo}}:</p>
+                <p style="margin:12px 0 0;">{{cuerpo}}</p>
+                <p style="margin:16px 0 0;font-size:13px;color:#6c757d;">Podés revisar el estado de tu plan desde la aplicación, en Plan y suscripción.</p>
+                <p style="margin:16px 0 0;font-size:12px;color:#6c757d;">Este correo es de {{nombreMarca}} y se envió a través de RindeCampo.</p>
+                """;
+
+            return LayoutEmailConMarca(contenido, marcaSegura, logoUrl);
+        }
+
+        /// <summary>
+        /// Layout de los emails con marca del asesor: logo data URI validado (o logo
+        /// público de RindeCampo), pie con texto/contacto escapados y la aclaración
+        /// de que el envío se hace a través de RindeCampo.
+        /// </summary>
+        public static string LayoutEmailConMarca(string contenidoHtml, MarcaEmailDto marca, string logoUrl)
+        {
+            var marcaSegura = EmailMarcaHelper.Normalizar(marca);
+            if (marcaSegura == null)
+                return LayoutEmail(contenidoHtml, logoUrl);
+
+            var nombreMarca = WebUtility.HtmlEncode(marcaSegura.NombreComercial);
+            var colorSecundario = marcaSegura.ColorSecundario ?? MarcaAsesorBranding.ColorSecundarioRindeCampo;
+            var logo = string.IsNullOrWhiteSpace(marcaSegura.LogoDataUri)
+                ? logoUrl
+                : marcaSegura.LogoDataUri;
+            var logoSeguro = WebUtility.HtmlEncode(logo ?? string.Empty);
+
+            var piePartes = new List<string>();
+            if (!string.IsNullOrWhiteSpace(marcaSegura.TextoPie))
+                piePartes.Add($"<div>{WebUtility.HtmlEncode(marcaSegura.TextoPie)}</div>");
+
+            var contactos = new List<string>();
+            if (!string.IsNullOrWhiteSpace(marcaSegura.EmailContacto))
+                contactos.Add(WebUtility.HtmlEncode(marcaSegura.EmailContacto));
+            if (!string.IsNullOrWhiteSpace(marcaSegura.TelefonoContacto))
+                contactos.Add(WebUtility.HtmlEncode(marcaSegura.TelefonoContacto));
+            if (contactos.Count > 0)
+                piePartes.Add($"<div>Contacto: {string.Join(" · ", contactos)}</div>");
+
+            var pieHtml = string.Join("\n", piePartes);
+
+            return $$"""
+                <!DOCTYPE html>
+                <html lang="es">
+                <head>
+                <meta charset="utf-8">
+                <meta name="viewport" content="width=device-width, initial-scale=1">
+                </head>
+                <body style="margin:0;padding:0;background-color:#f5f6fa;">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f5f6fa;">
+                <tr>
+                <td align="center" style="padding:24px 12px;">
+                <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:600px;max-width:600px;background-color:#ffffff;border-radius:12px;border-top:4px solid {{colorSecundario}};">
+                <tr>
+                <td align="center" style="padding:28px 24px 4px;">
+                <img src="{{logoSeguro}}" alt="{{nombreMarca}}" width="72" style="display:block;width:72px;height:auto;border:0;" />
+                </td>
+                </tr>
+                <tr>
+                <td style="padding:20px 32px 32px;font-family:Arial,Helvetica,sans-serif;color:#212529;font-size:15px;line-height:1.6;">
+                {{contenidoHtml}}
+                </td>
+                </tr>
+                <tr>
+                <td style="padding:18px 32px;background-color:#f5f6fa;border-radius:0 0 12px 12px;font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#6c757d;text-align:center;">
+                {{pieHtml}}
+                <div style="margin-top:6px;">Enviado a través de RindeCampo. Este es un correo automático. Por favor no responder.</div>
                 </td>
                 </tr>
                 </table>

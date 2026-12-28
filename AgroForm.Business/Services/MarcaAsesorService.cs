@@ -21,7 +21,10 @@ namespace AgroForm.Business.Services
         public const int MaxTelefonoContacto = 50;
         public const int MaxColorHex = 7;
         public const int MaxTextoPie = 500;
+        public const int MaxDimensionLogoLado = 2048;
         public const string MensajePlanGratuito = "La marca propia no está disponible en tu plan actual. Actualizá tu plan para configurarla.";
+        private const string MensajeClienteInvalido = "El cliente seleccionado no es válido.";
+        private const string MensajeClienteNoEncontrado = "El cliente no existe o no pertenece a su licencia.";
 
         private static readonly byte[] FirmaPng = { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A };
         private static readonly byte[] FirmaJpeg = { 0xFF, 0xD8, 0xFF };
@@ -36,14 +39,28 @@ namespace AgroForm.Business.Services
         {
         }
 
-        public async Task<OperationResult<MarcaAsesorDto>> ObtenerMarcaAsync()
+        public async Task<OperationResult<MarcaAsesorDto>> ObtenerMarcaAsync(int? idClienteAsesor = null)
         {
             try
             {
+                if (idClienteAsesor.HasValue && idClienteAsesor.Value <= 0)
+                    return OperationResult<MarcaAsesorDto>.Failure(MensajeClienteInvalido, "VALIDATION_ERROR");
+
+                if (idClienteAsesor.HasValue && !await ClienteAsesorExisteAsync(idClienteAsesor.Value))
+                    return OperationResult<MarcaAsesorDto>.Failure(MensajeClienteNoEncontrado, "NOT_FOUND");
+
                 // En el Plan Gratuito la marca propia no está disponible: la
                 // lectura devuelve una marca vacía y las escrituras/uso se bloquean.
                 if (await EsPlanGratuitoAsync())
-                    return OperationResult<MarcaAsesorDto>.SuccessResult(new MarcaAsesorDto());
+                    return OperationResult<MarcaAsesorDto>.SuccessResult(new MarcaAsesorDto { IdClienteAsesor = idClienteAsesor });
+
+                if (idClienteAsesor.HasValue)
+                {
+                    var marcaCliente = await _unitOfWork.Repository<MarcaClienteAsesor>().Query()
+                        .AsNoTracking()
+                        .FirstOrDefaultAsync(m => m.IdClienteAsesor == idClienteAsesor.Value);
+                    return OperationResult<MarcaAsesorDto>.SuccessResult(MapearDto(marcaCliente, idClienteAsesor));
+                }
 
                 var marca = await GetQuery().AsNoTracking().FirstOrDefaultAsync();
                 return OperationResult<MarcaAsesorDto>.SuccessResult(MapearDto(marca));
@@ -55,10 +72,13 @@ namespace AgroForm.Business.Services
             }
         }
 
-        public async Task<OperationResult<MarcaAsesorDto>> GuardarAsync(MarcaAsesorDto? dto)
+        public async Task<OperationResult<MarcaAsesorDto>> GuardarAsync(MarcaAsesorDto? dto, int? idClienteAsesor = null)
         {
             if (dto == null)
                 return OperationResult<MarcaAsesorDto>.Failure("Los datos de la marca son inválidos.", "VALIDATION_ERROR");
+
+            if (idClienteAsesor.HasValue && idClienteAsesor.Value <= 0)
+                return OperationResult<MarcaAsesorDto>.Failure(MensajeClienteInvalido, "VALIDATION_ERROR");
 
             var nombre = (dto.NombreComercial ?? string.Empty).Trim();
             var email = string.IsNullOrWhiteSpace(dto.EmailContacto) ? null : dto.EmailContacto.Trim();
@@ -96,9 +116,34 @@ namespace AgroForm.Business.Services
 
             try
             {
+                if (idClienteAsesor.HasValue && !await ClienteAsesorExisteAsync(idClienteAsesor.Value))
+                    return OperationResult<MarcaAsesorDto>.Failure(MensajeClienteNoEncontrado, "NOT_FOUND");
+
                 if (await EsPlanGratuitoAsync())
                     return OperationResult<MarcaAsesorDto>.Failure(
                         MensajePlanGratuito, PlanLicenciaService.CodigoLimitePlan);
+
+                if (idClienteAsesor.HasValue)
+                {
+                    var repoCliente = _unitOfWork.Repository<MarcaClienteAsesor>();
+                    var marcaCliente = await repoCliente.Query()
+                        .FirstOrDefaultAsync(m => m.IdClienteAsesor == idClienteAsesor.Value);
+                    if (marcaCliente == null)
+                    {
+                        marcaCliente = new MarcaClienteAsesor { IdClienteAsesor = idClienteAsesor.Value };
+                        await repoCliente.AddAsync(marcaCliente);
+                    }
+
+                    marcaCliente.NombreComercial = nombre;
+                    marcaCliente.EmailContacto = email;
+                    marcaCliente.TelefonoContacto = telefono;
+                    marcaCliente.ColorPrimario = colorPrimario;
+                    marcaCliente.ColorSecundario = colorSecundario;
+                    marcaCliente.TextoPie = textoPie;
+
+                    await _unitOfWork.SaveAsync();
+                    return OperationResult<MarcaAsesorDto>.SuccessResult(MapearDto(marcaCliente, idClienteAsesor));
+                }
 
                 var entity = await GetQuery().FirstOrDefaultAsync();
                 if (entity == null)
@@ -124,8 +169,11 @@ namespace AgroForm.Business.Services
             }
         }
 
-        public async Task<OperationResult<MarcaAsesorDto>> GuardarLogoAsync(byte[]? contenido, string? contentType, string? nombreArchivo)
+        public async Task<OperationResult<MarcaAsesorDto>> GuardarLogoAsync(byte[]? contenido, string? contentType, string? nombreArchivo, int? idClienteAsesor = null)
         {
+            if (idClienteAsesor.HasValue && idClienteAsesor.Value <= 0)
+                return OperationResult<MarcaAsesorDto>.Failure(MensajeClienteInvalido, "VALIDATION_ERROR");
+
             if (contenido == null || contenido.Length == 0)
                 return OperationResult<MarcaAsesorDto>.Failure("El logo está vacío.", "VALIDATION_ERROR");
 
@@ -149,11 +197,46 @@ namespace AgroForm.Business.Services
             if (!tipoValido)
                 return OperationResult<MarcaAsesorDto>.Failure("El tipo de archivo del logo no es válido.", "VALIDATION_ERROR");
 
+            if (!ImagenDimensionValidator.TryValidarDimensiones(
+                    contenido,
+                    contentTypeDetectado,
+                    MaxDimensionLogoLado,
+                    out _,
+                    out _))
+            {
+                return OperationResult<MarcaAsesorDto>.Failure(
+                    $"Las dimensiones del logo no son válidas o superan el máximo permitido ({MaxDimensionLogoLado} px por lado).",
+                    "VALIDATION_ERROR");
+            }
+
             try
             {
+                if (idClienteAsesor.HasValue && !await ClienteAsesorExisteAsync(idClienteAsesor.Value))
+                    return OperationResult<MarcaAsesorDto>.Failure(MensajeClienteNoEncontrado, "NOT_FOUND");
+
                 if (await EsPlanGratuitoAsync())
                     return OperationResult<MarcaAsesorDto>.Failure(
                         MensajePlanGratuito, PlanLicenciaService.CodigoLimitePlan);
+
+                var version = Convert.ToHexString(SHA256.HashData(contenido)).ToLowerInvariant();
+                if (idClienteAsesor.HasValue)
+                {
+                    var repoCliente = _unitOfWork.Repository<MarcaClienteAsesor>();
+                    var marcaCliente = await repoCliente.Query()
+                        .FirstOrDefaultAsync(m => m.IdClienteAsesor == idClienteAsesor.Value);
+                    if (marcaCliente == null)
+                    {
+                        marcaCliente = new MarcaClienteAsesor { IdClienteAsesor = idClienteAsesor.Value };
+                        await repoCliente.AddAsync(marcaCliente);
+                    }
+
+                    marcaCliente.LogoContenido = contenido;
+                    marcaCliente.LogoContentType = contentTypeDetectado;
+                    marcaCliente.LogoVersion = version;
+
+                    await _unitOfWork.SaveAsync();
+                    return OperationResult<MarcaAsesorDto>.SuccessResult(MapearDto(marcaCliente, idClienteAsesor));
+                }
 
                 var entity = await GetQuery().FirstOrDefaultAsync();
                 if (entity == null)
@@ -164,7 +247,7 @@ namespace AgroForm.Business.Services
 
                 entity.LogoContenido = contenido;
                 entity.LogoContentType = contentTypeDetectado;
-                entity.LogoVersion = Convert.ToHexString(SHA256.HashData(contenido)).ToLowerInvariant();
+                entity.LogoVersion = version;
 
                 await _unitOfWork.SaveAsync();
                 return OperationResult<MarcaAsesorDto>.SuccessResult(MapearDto(entity));
@@ -176,13 +259,34 @@ namespace AgroForm.Business.Services
             }
         }
 
-        public async Task<OperationResult<MarcaAsesorDto>> EliminarLogoAsync()
+        public async Task<OperationResult<MarcaAsesorDto>> EliminarLogoAsync(int? idClienteAsesor = null)
         {
+            if (idClienteAsesor.HasValue && idClienteAsesor.Value <= 0)
+                return OperationResult<MarcaAsesorDto>.Failure(MensajeClienteInvalido, "VALIDATION_ERROR");
+
             try
             {
+                if (idClienteAsesor.HasValue && !await ClienteAsesorExisteAsync(idClienteAsesor.Value))
+                    return OperationResult<MarcaAsesorDto>.Failure(MensajeClienteNoEncontrado, "NOT_FOUND");
+
                 if (await EsPlanGratuitoAsync())
                     return OperationResult<MarcaAsesorDto>.Failure(
                         MensajePlanGratuito, PlanLicenciaService.CodigoLimitePlan);
+
+                if (idClienteAsesor.HasValue)
+                {
+                    var marcaCliente = await _unitOfWork.Repository<MarcaClienteAsesor>().Query()
+                        .FirstOrDefaultAsync(m => m.IdClienteAsesor == idClienteAsesor.Value);
+                    if (marcaCliente == null)
+                        return OperationResult<MarcaAsesorDto>.SuccessResult(new MarcaAsesorDto { IdClienteAsesor = idClienteAsesor });
+
+                    marcaCliente.LogoContenido = null;
+                    marcaCliente.LogoContentType = null;
+                    marcaCliente.LogoVersion = null;
+
+                    await _unitOfWork.SaveAsync();
+                    return OperationResult<MarcaAsesorDto>.SuccessResult(MapearDto(marcaCliente, idClienteAsesor));
+                }
 
                 var entity = await GetQuery().FirstOrDefaultAsync();
                 if (entity == null)
@@ -202,15 +306,34 @@ namespace AgroForm.Business.Services
             }
         }
 
-        public async Task<OperationResult<MarcaAsesorLogoDto>> ObtenerLogoAsync()
+        public async Task<OperationResult<MarcaAsesorLogoDto>> ObtenerLogoAsync(int? idClienteAsesor = null)
         {
+            if (idClienteAsesor.HasValue && idClienteAsesor.Value <= 0)
+                return OperationResult<MarcaAsesorLogoDto>.Failure(MensajeClienteInvalido, "VALIDATION_ERROR");
+
             try
             {
+                if (idClienteAsesor.HasValue && !await ClienteAsesorExisteAsync(idClienteAsesor.Value))
+                    return OperationResult<MarcaAsesorLogoDto>.Failure(MensajeClienteNoEncontrado, "NOT_FOUND");
+
                 if (await EsPlanGratuitoAsync())
                     return OperationResult<MarcaAsesorLogoDto>.Failure("No hay un logo configurado.", "NOT_FOUND");
 
-                var entity = await GetQuery().AsNoTracking().FirstOrDefaultAsync();
-                if (entity?.LogoContenido is not { Length: > 0 } contenido)
+                byte[]? contenido;
+                if (idClienteAsesor.HasValue)
+                {
+                    var marcaCliente = await _unitOfWork.Repository<MarcaClienteAsesor>().Query()
+                        .AsNoTracking()
+                        .FirstOrDefaultAsync(m => m.IdClienteAsesor == idClienteAsesor.Value);
+                    contenido = marcaCliente?.LogoContenido;
+                }
+                else
+                {
+                    var entity = await GetQuery().AsNoTracking().FirstOrDefaultAsync();
+                    contenido = entity?.LogoContenido;
+                }
+
+                if (contenido is not { Length: > 0 })
                     return OperationResult<MarcaAsesorLogoDto>.Failure("No hay un logo configurado.", "NOT_FOUND");
 
                 if (!TryDetectarFormatoImagen(contenido, out var contentType, out _))
@@ -227,6 +350,19 @@ namespace AgroForm.Business.Services
                 _logger.LogError(ex, "Error al obtener el logo del asesor");
                 return OperationResult<MarcaAsesorLogoDto>.Failure("No se pudo obtener el logo del asesor.", "DATABASE_ERROR");
             }
+        }
+
+        private async Task<bool> ClienteAsesorExisteAsync(int idClienteAsesor)
+        {
+            if (idClienteAsesor <= 0)
+                return false;
+
+            var query = _unitOfWork.Repository<ClienteAsesor>().Query();
+            var idLicencia = _userContext.IdLicencia;
+            if (idLicencia.HasValue)
+                query = query.Where(c => c.IdLicencia == idLicencia.Value);
+
+            return await query.AnyAsync(c => c.Id == idClienteAsesor);
         }
 
         private async Task<bool> EsPlanGratuitoAsync()
@@ -254,6 +390,26 @@ namespace AgroForm.Business.Services
             var tieneLogo = entity.LogoContenido is { Length: > 0 };
             return new MarcaAsesorDto
             {
+                NombreComercial = entity.NombreComercial,
+                EmailContacto = entity.EmailContacto,
+                TelefonoContacto = entity.TelefonoContacto,
+                ColorPrimario = entity.ColorPrimario,
+                ColorSecundario = entity.ColorSecundario,
+                TextoPie = entity.TextoPie,
+                TieneLogo = tieneLogo,
+                LogoVersion = tieneLogo ? entity.LogoVersion : null
+            };
+        }
+
+        private static MarcaAsesorDto MapearDto(MarcaClienteAsesor? entity, int? idClienteAsesor)
+        {
+            if (entity == null)
+                return new MarcaAsesorDto { IdClienteAsesor = idClienteAsesor };
+
+            var tieneLogo = entity.LogoContenido is { Length: > 0 };
+            return new MarcaAsesorDto
+            {
+                IdClienteAsesor = entity.IdClienteAsesor,
                 NombreComercial = entity.NombreComercial,
                 EmailContacto = entity.EmailContacto,
                 TelefonoContacto = entity.TelefonoContacto,

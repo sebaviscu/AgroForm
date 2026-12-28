@@ -11,7 +11,7 @@ namespace AgroForm.Business.Contracts
         /// Si el envío falla, el EmailService ya auditó el error y relanza la excepción.
         /// </summary>
         Task EnviarActivacionCuentaAsync(string emailDestino, string nombre, string urlActivacion,
-            int horasVigencia, string? referencia = null);
+            int horasVigencia, string? referencia = null, MarcaEmailDto? marca = null);
 
         /// <summary>
         /// Envía un aviso transaccional de suscripción (gracia, vencimiento o
@@ -19,6 +19,6 @@ namespace AgroForm.Business.Contracts
         /// EmailEnviado como AvisoSuscripcion.
         /// </summary>
         Task EnviarAvisoSuscripcionAsync(string emailDestino, string nombre, string asunto,
-            string mensaje, string? referencia = null);
+            string mensaje, string? referencia = null, MarcaEmailDto? marca = null);
     }
 }

@@ -15,8 +15,32 @@ namespace AgroForm.Tests.Services
         private static readonly byte[] PngValido = Convert.FromBase64String(
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=");
 
-        private static readonly byte[] JpegValido = { 0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10 };
-        private static readonly byte[] WebpValido = Encoding.ASCII.GetBytes("RIFF1234WEBP");
+        private static readonly byte[] JpegValido =
+        {
+            0xFF, 0xD8, // SOI
+            0xFF, 0xC0, 0x00, 0x0B, 0x08, // SOF0, longitud, precisión
+            0x00, 0x01, // alto = 1
+            0x00, 0x01, // ancho = 1
+            0x01, 0x01, 0x11, 0x00 // componentes mínimos
+        };
+        private static readonly byte[] WebpValido = CrearWebp(1, 1);
+
+        private static byte[] CrearWebp(int ancho, int alto)
+        {
+            var bytes = new byte[30];
+            Encoding.ASCII.GetBytes("RIFF").CopyTo(bytes, 0);
+            Encoding.ASCII.GetBytes("WEBP").CopyTo(bytes, 8);
+            Encoding.ASCII.GetBytes("VP8X").CopyTo(bytes, 12);
+            var w = ancho - 1;
+            var h = alto - 1;
+            bytes[24] = (byte)(w & 0xFF);
+            bytes[25] = (byte)((w >> 8) & 0xFF);
+            bytes[26] = (byte)((w >> 16) & 0xFF);
+            bytes[27] = (byte)(h & 0xFF);
+            bytes[28] = (byte)((h >> 8) & 0xFF);
+            bytes[29] = (byte)((h >> 16) & 0xFF);
+            return bytes;
+        }
 
         public MarcaAsesorServiceTests()
         {
