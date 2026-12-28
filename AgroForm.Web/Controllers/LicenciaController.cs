@@ -133,8 +133,15 @@ namespace AgroForm.Web.Controllers
             try
             {
                 ValidarAutorizacion(new[] { Model.EnumClass.Roles.SuperAdmin });
-                
+
                 // Validaciones básicas
+                if (request == null)
+                {
+                    gResponse.Success = false;
+                    gResponse.Message = "Los datos de la licencia son obligatorios";
+                    return BadRequest(gResponse);
+                }
+
                 if (request.Usuario == null)
                 {
                     gResponse.Success = false;

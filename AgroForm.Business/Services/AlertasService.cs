@@ -534,7 +534,10 @@ namespace AgroForm.Business.Services
             if (!SoloClaves(obj, new[] { "idproducto", "umbral", "iddeposito" }))
                 return OperationResult<ParametrosAlerta>.Failure("Los parámetros de stock mínimo no contienen claves válidas.", "VALIDATION_ERROR");
 
-            if (!obj.TryGetValue("idproducto", out var prodEl) || !prodEl.TryGetInt32(out var idProducto) || idProducto <= 0)
+            if (!obj.TryGetValue("idproducto", out var prodEl)
+                || prodEl.ValueKind != JsonValueKind.Number
+                || !prodEl.TryGetInt32(out var idProducto)
+                || idProducto <= 0)
                 return OperationResult<ParametrosAlerta>.Failure("IdProducto es obligatorio y debe ser un entero positivo.", "VALIDATION_ERROR");
 
             if (!obj.TryGetValue("umbral", out var umbralEl) || umbralEl.ValueKind != JsonValueKind.Number || !umbralEl.TryGetDecimal(out var umbral) || umbral < 0)
@@ -543,7 +546,7 @@ namespace AgroForm.Business.Services
             int? idDeposito = null;
             if (obj.TryGetValue("iddeposito", out var depEl))
             {
-                if (!depEl.TryGetInt32(out var dep) || dep <= 0)
+                if (depEl.ValueKind != JsonValueKind.Number || !depEl.TryGetInt32(out var dep) || dep <= 0)
                     return OperationResult<ParametrosAlerta>.Failure("IdDeposito debe ser un entero positivo.", "VALIDATION_ERROR");
                 idDeposito = dep;
             }

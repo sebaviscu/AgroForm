@@ -48,6 +48,7 @@ namespace AgroForm.Web.Controllers
         {
             try
             {
+                ValidarAutorizacion();
                 var result = await _service.GetVisibleByLicenseAsync();
                 if (!result.Success)
                     return Json(new { success = false, message = result.ErrorMessage });

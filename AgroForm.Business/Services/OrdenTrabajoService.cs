@@ -219,7 +219,6 @@ namespace AgroForm.Business.Services
                     if (anteriores.Count > 0)
                     {
                         await repoDetalles.DeleteRangeAsync(anteriores);
-                        await _unitOfWork.SaveAsync();
                     }
                     orden.Detalles.Clear();
 
@@ -1078,14 +1077,24 @@ namespace AgroForm.Business.Services
             var query = GetQuery()
                 .Include(o => o.Campo)
                 .Include(o => o.Lote)
-                .Include(o => o.Campania)
                 .Include(o => o.Detalles)
                 .AsQueryable();
 
             if (asNoTracking)
                 query = query.AsNoTracking();
 
-            return await query.FirstOrDefaultAsync(o => o.Id == id);
+            var orden = await query.FirstOrDefaultAsync(o => o.Id == id);
+            if (orden == null)
+                return null;
+
+            // Se carga la campaña por separado para que una orden con una campaña
+            // inexistente o inaccesible siga siendo localizable y los llamadores
+            // puedan validar y reportar el error funcional correspondiente.
+            var campaniaQuery = _unitOfWork.Repository<Campania>().Query();
+            if (asNoTracking)
+                campaniaQuery = campaniaQuery.AsNoTracking();
+            orden.Campania = (await campaniaQuery.FirstOrDefaultAsync(c => c.Id == orden.IdCampania))!;
+            return orden;
         }
 
         private async Task<OperationResult> ValidarPayloadAsync(OrdenTrabajoInputDto dto, int idCampania)

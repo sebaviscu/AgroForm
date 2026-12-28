@@ -208,7 +208,7 @@ namespace AgroForm.Business.Services
             return true;
         }
 
-        private static bool EsIpPrivadaOLinkLocal(IPAddress ip)
+        internal static bool EsIpPrivadaOLinkLocal(IPAddress ip)
         {
             if (ip.IsIPv4MappedToIPv6)
                 ip = ip.MapToIPv4();

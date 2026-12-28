@@ -356,7 +356,11 @@ namespace AgroForm.Business.Services
                                 .ThenInclude(cc => cc.Cultivo)
                         .Include(c => c.Lotes)
                             .ThenInclude(l => l.CicloCultivos)
+                                .ThenInclude(cc => cc.Campania)
+                        .Include(c => c.Lotes)
+                            .ThenInclude(l => l.CicloCultivos)
                                 .ThenInclude(cc => cc.Siembras)
+                                    .ThenInclude(s => s.Cultivo)
                         .Include(c => c.Lotes)
                             .ThenInclude(l => l.CicloCultivos)
                                 .ThenInclude(cc => cc.Cosechas)
@@ -1286,7 +1290,8 @@ namespace AgroForm.Business.Services
             // Comparativa entre campañas (ordenada cronológicamente por IdCampania)
             var ciclosPorCampania = todosCiclos
                 .GroupBy(cc => cc.IdCampania)
-                .OrderByDescending(g => g.Key) // Usar IdCampania (secuencial) en vez de nombre alfabético
+                .OrderByDescending(g => g.Max(cc => cc.Campania?.FechaInicio ?? cc.FechaInicio))
+                .ThenByDescending(g => g.Key)
                 .ToList();
 
             if (ciclosPorCampania.Count >= 2)
@@ -3382,7 +3387,7 @@ namespace AgroForm.Business.Services
                 >= 71 and <= 77 => "ph-snowflake",
                 >= 80 and <= 82 => "ph-cloud-showers-heavy",
                 >= 85 and <= 86 => "ph-snowflake",
-                >= 95 => "ph-cloud-lightning",
+                >= 95 and <= 99 => "ph-cloud-lightning",
                 _ => "ph-question"
             };
         }

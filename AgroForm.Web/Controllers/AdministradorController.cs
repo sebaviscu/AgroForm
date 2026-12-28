@@ -79,6 +79,15 @@ namespace AgroForm.Web.Controllers
             {
                 ValidarAutorizacion(new[] { Roles.SuperAdmin });
                 var licencia = await _service.GetByIdAsync(id);
+                if (!licencia.Success)
+                {
+                    gResponse.Success = false;
+                    gResponse.Message = licencia.ErrorMessage;
+                    return string.Equals(licencia.ErrorCode, "NOT_FOUND", StringComparison.OrdinalIgnoreCase)
+                        ? NotFound(gResponse)
+                        : BadRequest(gResponse);
+                }
+
                 gResponse.Success = true;
                 gResponse.Object = Map<Licencia, LicenciaVM>(licencia.Data);
                 gResponse.Message = "Datos obtenidos correctamente";
@@ -100,9 +109,32 @@ namespace AgroForm.Web.Controllers
             try
             {
                 ValidarAutorizacion(new[] { Roles.SuperAdmin });
-                
+
+                if (dto == null)
+                {
+                    gResponse.Success = false;
+                    gResponse.Message = "Los datos de la licencia son obligatorios";
+                    return BadRequest(gResponse);
+                }
+
+                if (dto.Usuario == null)
+                {
+                    gResponse.Success = false;
+                    gResponse.Message = "Los datos del usuario administrador son obligatorios";
+                    return BadRequest(gResponse);
+                }
+
+                if (string.IsNullOrEmpty(dto.Usuario.Nombre)
+                    || string.IsNullOrEmpty(dto.Usuario.Email)
+                    || string.IsNullOrEmpty(dto.Usuario.Password))
+                {
+                    gResponse.Success = false;
+                    gResponse.Message = "Nombre, email y contraseña del administrador son obligatorios";
+                    return BadRequest(gResponse);
+                }
+
                 var entity = Map<LicenciaVM, Licencia>(dto);
-                
+
                 // Usamos el nuevo método atómico que crea Licencia + Usuario
                 var result = await _service.CreateLicenseWithAdminAsync(
                     entity, 

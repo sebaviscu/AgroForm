@@ -158,9 +158,22 @@ namespace AgroForm.Web.Controllers
         {
             try
             {
+                // Autorizar antes de consultar cualquier servicio
+                var user = ValidarAutorizacion(new[] { Roles.Administrador, Roles.SuperAdmin });
+
                 // Validar que la moneda exista
                 var monedas = await _monedaService.GetAllAsync();
-                if (!monedas.Success || monedas.Data.All(m => m.Id != idMoneda))
+                if (!monedas.Success)
+                {
+                    var errorResponse = new GenericResponse<object>
+                    {
+                        Success = false,
+                        Message = "No se pudieron obtener las monedas"
+                    };
+                    return BadRequest(errorResponse);
+                }
+
+                if (monedas.Data.All(m => m.Id != idMoneda))
                 {
                     var errorResponse = new GenericResponse<object>
                     {
@@ -170,8 +183,6 @@ namespace AgroForm.Web.Controllers
                     return BadRequest(errorResponse);
                 }
 
-                // Obtener usuario actual y actualizar su configuración
-                var user = ValidarAutorizacion(new[] { Roles.Administrador, Roles.SuperAdmin });
                 var usuario = await _service.GetByIdAsync(user.IdUsuario);
 
                 if (!usuario.Success)
@@ -197,10 +208,11 @@ namespace AgroForm.Web.Controllers
                     return BadRequest(errorResponse);
                 }
 
-                // Actualizar los claims de Moneda e IdMonedaReferencia
-                // para que el cambio surta efecto inmediatamente sin requerir un nuevo login
-                await UpdateClaimAsync("Moneda", idMoneda.ToString());
-                await UpdateClaimAsync("IdMonedaReferencia", idMoneda.ToString());
+                // Actualizar los claims de Moneda e IdMonedaReferencia en una sola
+                // reemisión de cookie para que el cambio surta efecto inmediatamente.
+                await UpdateClaimsAsync(
+                    ("Moneda", idMoneda.ToString()),
+                    ("IdMonedaReferencia", idMoneda.ToString()));
                 
                 // Recargar el UserContext para que tome los nuevos claims
                 //_userContext.ReloadUser();

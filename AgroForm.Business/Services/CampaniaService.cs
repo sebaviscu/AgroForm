@@ -397,7 +397,9 @@ namespace AgroForm.Business.Services
 
                 await CerrarCiclosActivosDeCampania(id);
 
-                await UpdateAsync(campania);
+                var updateResult = await UpdateAsync(campania);
+                if (!updateResult.Success)
+                    return OperationResult<bool>.Failure(updateResult.ErrorMessage, updateResult.ErrorCode);
 
                 return OperationResult<bool>.SuccessResult(true);
             }
@@ -425,11 +427,13 @@ namespace AgroForm.Business.Services
                     await _unitOfWork.Repository<CicloCultivo>().UpdateAsync(ciclo);
                 }
 
-                _logger.LogInformation("Se cerraron {Count} ciclos activos de la campaña {IdCampania}", 
+                _logger.LogInformation("Se cerraron {Count} ciclos activos de la campaña {IdCampania}",
                     ciclosActivos.Count, idCampania);
             }
             catch (Exception ex)
             {
+                // El cierre de ciclos es best-effort: si falla se registra pero no
+                // debe impedir finalizar la campaña (comportamiento cubierto por tests).
                 _logger.LogError(ex, "Error al cerrar ciclos activos de la campaña {IdCampania}", idCampania);
             }
         }

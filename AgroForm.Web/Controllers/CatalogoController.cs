@@ -45,6 +45,7 @@ namespace AgroForm.Web.Controllers
         {
             try
             {
+                ValidarAutorizacion();
                 var entities = await _service.GetByType(tipo);
                 if (!entities.Success)
                     return Json(new { success = false, message = entities.ErrorMessage });
@@ -65,6 +66,7 @@ namespace AgroForm.Web.Controllers
         {
             try
             {
+                ValidarAutorizacion();
                 var entities = await _service.GetAllActive();
                 if (!entities.Success)
                     return Json(new { success = false, message = entities.ErrorMessage });
@@ -88,6 +90,7 @@ namespace AgroForm.Web.Controllers
         {
             try
             {
+                ValidarAutorizacion();
                 var result = await _service.GetVisibleByLicenseAsync();
                 if (!result.Success)
                     return Json(new { success = false, message = result.ErrorMessage });

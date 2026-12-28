@@ -65,7 +65,7 @@ namespace AgroForm.Tests.Security
             Assert.Equal(HealthStatus.Unhealthy, result.Status);
             Assert.DoesNotContain(password, result.Description ?? string.Empty, StringComparison.Ordinal);
             Assert.DoesNotContain("127.0.0.1", result.Description ?? string.Empty, StringComparison.Ordinal);
-            Assert.True(sw.Elapsed < TimeSpan.FromSeconds(6),
+            Assert.True(sw.Elapsed < TimeSpan.FromSeconds(SqlConnectivityHealthCheck.OverallTimeoutSeconds + 2),
                 $"El health check tardó {sw.Elapsed}; debe respetar el timeout acotado.");
         }
 

@@ -66,12 +66,26 @@ namespace AgroForm.Web.Controllers
 
                 var result = await _dolarService.ObtenerCotizacionesAsync();
 
-                if (!result.Success)
+                if (!result.Success || result.Data == null)
                 {
                     _logger.LogError("Error al obtener cotizaciones de DolarApi: {ErrorMessage}", result.ErrorMessage);
+                    return StatusCode(500, new
+                    {
+                        ok = false,
+                        error = "No se pudieron obtener las cotizaciones."
+                    });
                 }
 
-                await _monedaService.ActualizarMonedasCotizacionAsync(result.Data);
+                var actualizado = await _monedaService.ActualizarMonedasCotizacionAsync(result.Data);
+                if (!actualizado)
+                {
+                    _logger.LogError("Error al actualizar las monedas con las cotizaciones de DolarApi.");
+                    return StatusCode(500, new
+                    {
+                        ok = false,
+                        error = "No se pudieron actualizar las cotizaciones."
+                    });
+                }
 
                 var monedaActyual = await _monedaService.ObtenerTipoCambioActualAsync();
 

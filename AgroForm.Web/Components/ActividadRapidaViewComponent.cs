@@ -38,7 +38,7 @@ namespace AgroForm.Web.Components
             var tiposActividad = await _tipoActividadService.GetAllByCamapniaAsync();
             var lotes = await _loteService.GetAllWithDetailsAsync();
 
-            var lotesVM = lotes.Data.Adapt<List<LoteVM>>();
+            var lotesVM = lotes.Data?.Adapt<List<LoteVM>>() ?? new List<LoteVM>();
 
             var vm = new ActividadRapidaVM
             {

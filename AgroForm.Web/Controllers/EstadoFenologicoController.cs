@@ -44,6 +44,7 @@ namespace AgroForm.Web.Controllers
         {
             try
             {
+                ValidarAutorizacion();
                 var resultLabores = await _service.GetFenologicosByCultivoAsync(id);
                 if (!resultLabores.Success)
                 {

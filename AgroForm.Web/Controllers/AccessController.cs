@@ -606,7 +606,7 @@ namespace AgroForm.Web.Controllers
                     esPrueba = licencia.EsPrueba,
                     fechaFinPrueba = licencia.FechaFinPrueba?.ToString("yyyy-MM-dd"),
                     expirada = licencia.EsPrueba && licencia.FechaFinPrueba.HasValue
-                        ? licencia.FechaFinPrueba.Value.Date < today
+                        ? licencia.FechaFinPrueba.Value.Date <= today
                         : false,
                     diasRestantes = licencia.EsPrueba && licencia.FechaFinPrueba.HasValue
                         ? (int)(licencia.FechaFinPrueba.Value.Date - today).TotalDays

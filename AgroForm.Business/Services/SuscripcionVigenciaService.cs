@@ -423,11 +423,19 @@ namespace AgroForm.Business.Services
                             $"Licencia:{idLicencia}",
                             marcaEmail);
                     }
+                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                    {
+                        throw;
+                    }
                     catch (Exception ex)
                     {
                         logger.LogWarning(ex, "No se pudo enviar el aviso de suscripción al usuario {IdUsuario}", usuario.Id);
                     }
                 }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
             }
             catch (Exception ex)
             {

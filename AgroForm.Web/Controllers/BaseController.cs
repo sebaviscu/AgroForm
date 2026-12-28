@@ -433,42 +433,38 @@ namespace AgroForm.Web.Controllers
         // autenticado podía invocarla y reemitir la cookie con otro claim.
         // Solo la usan los controllers derivados con claims de configuración.
         [NonAction]
-        protected async Task UpdateClaimAsync(string claimType, string? newValue = null)
+        protected Task UpdateClaimAsync(string claimType, string? newValue = null)
+            => UpdateClaimsAsync((claimType, newValue));
+
+        [NonAction]
+        protected async Task UpdateClaimsAsync(params (string ClaimType, string? NewValue)[] updates)
         {
             var user = HttpContext.User;
 
-            if (user.Identity.IsAuthenticated)
-            {
-                var claims = user.Claims.ToList();
-
-                var claimToRemove = claims.FirstOrDefault(c => c.Type == claimType);
-                if (claimToRemove != null)
-                {
-                    claims.Remove(claimToRemove);
-                }
-
-                if (newValue != null)
-                {
-                    claims.Add(new Claim(claimType, newValue));
-                }
-
-                var claimsIdentity = new ClaimsIdentity(claims, "AgroFormAuth");
-                var claimsPrincipal = new ClaimsPrincipal(claimsIdentity);
-
-                // Actualiza la cookie
-                var properties = new AuthenticationProperties
-                {
-                    AllowRefresh = true,
-                    IsPersistent = (HttpContext.Request.Cookies["AgroFormAuth"] != null)
-                };
-                await HttpContext.SignInAsync("AgroFormAuth", claimsPrincipal, properties);
-
-                // Actualiza el HttpContext.User
-                HttpContext.User = claimsPrincipal;
-            }
-            else
+            if (!user.Identity.IsAuthenticated)
                 throw new UnauthorizedAccessException("El usuario no está autenticado.");
 
+            var claims = user.Claims.ToList();
+            foreach (var (claimType, newValue) in updates)
+            {
+                claims.RemoveAll(c => c.Type == claimType);
+                if (newValue != null)
+                    claims.Add(new Claim(claimType, newValue));
+            }
+
+            var claimsIdentity = new ClaimsIdentity(claims, "AgroFormAuth");
+            var claimsPrincipal = new ClaimsPrincipal(claimsIdentity);
+
+            // Actualiza la cookie una sola vez para todos los claims modificados
+            var properties = new AuthenticationProperties
+            {
+                AllowRefresh = true,
+                IsPersistent = (HttpContext.Request.Cookies["AgroFormAuth"] != null)
+            };
+            await HttpContext.SignInAsync("AgroFormAuth", claimsPrincipal, properties);
+
+            // Actualiza el HttpContext.User
+            HttpContext.User = claimsPrincipal;
         }
     }
 }

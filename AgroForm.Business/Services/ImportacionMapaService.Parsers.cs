@@ -70,16 +70,40 @@ namespace AgroForm.Business.Services
         private static bool PareceXml(byte[] contenido)
         {
             var inicio = 0;
+            var utf16Le = false;
+            var utf16Be = false;
             if (contenido.Length >= 3
                 && contenido[0] == 0xEF && contenido[1] == 0xBB && contenido[2] == 0xBF)
             {
                 inicio = 3;
             }
-            else if (contenido.Length >= 2
-                     && ((contenido[0] == 0xFF && contenido[1] == 0xFE)
-                         || (contenido[0] == 0xFE && contenido[1] == 0xFF)))
+            else if (contenido.Length >= 2 && contenido[0] == 0xFF && contenido[1] == 0xFE)
             {
                 inicio = 2;
+                utf16Le = true;
+            }
+            else if (contenido.Length >= 2 && contenido[0] == 0xFE && contenido[1] == 0xFF)
+            {
+                inicio = 2;
+                utf16Be = true;
+            }
+
+            if (utf16Le || utf16Be)
+            {
+                char LeerUnidad(int posicion) => utf16Le
+                    ? (char)(contenido[posicion] | (contenido[posicion + 1] << 8))
+                    : (char)((contenido[posicion] << 8) | contenido[posicion + 1]);
+
+                while (inicio + 1 < contenido.Length)
+                {
+                    var actual = LeerUnidad(inicio);
+                    if (actual == ' ' || actual == '\t' || actual == '\r' || actual == '\n')
+                        inicio += 2;
+                    else
+                        break;
+                }
+
+                return inicio + 1 < contenido.Length && LeerUnidad(inicio) == '<';
             }
 
             while (inicio < contenido.Length
@@ -681,6 +705,7 @@ namespace AgroForm.Business.Services
             var posicion = 32;
             var offsetCampo = 1;
             var encontroTerminador = false;
+            var camposLeidos = 0;
 
             while (posicion + 32 <= longitudCabecera)
             {
@@ -690,9 +715,10 @@ namespace AgroForm.Business.Services
                     break;
                 }
 
-                if (campos.Count >= MaxCamposDbf)
+                if (camposLeidos >= MaxCamposDbf)
                     return Invalido("El archivo .dbf tiene demasiados campos.");
 
+                camposLeidos++;
                 var nombreCrudo = LeerTextoDbf(dbf, posicion, 11);
                 var nombre = nombreCrudo.Split('\0')[0].Trim();
                 var tipo = (char)dbf[posicion + 11];

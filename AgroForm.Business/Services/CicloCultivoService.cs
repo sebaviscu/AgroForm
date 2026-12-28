@@ -17,21 +17,31 @@ namespace AgroForm.Business.Services
 
         public override async Task<OperationResult<CicloCultivo>> UpdateAsync(CicloCultivo entity)
         {
-            if (!await ExisteEnLicenciaAsync<Lote>(entity.IdLote))
+            try
             {
-                return OperationResult<CicloCultivo>.Failure(
-                    "El lote no existe o no pertenece a su licencia.",
-                    "VALIDATION_ERROR");
-            }
+                if (!await ExisteEnLicenciaAsync<Lote>(entity.IdLote))
+                {
+                    return OperationResult<CicloCultivo>.Failure(
+                        "El lote no existe o no pertenece a su licencia.",
+                        "VALIDATION_ERROR");
+                }
 
-            if (!await ExisteEnLicenciaAsync<Cultivo>(entity.IdCultivo))
+                if (!await ExisteEnLicenciaAsync<Cultivo>(entity.IdCultivo))
+                {
+                    return OperationResult<CicloCultivo>.Failure(
+                        "El cultivo no existe o no pertenece a su licencia.",
+                        "VALIDATION_ERROR");
+                }
+
+                return await base.UpdateAsync(entity);
+            }
+            catch (Exception ex)
             {
+                _logger.LogError(ex, "Error al actualizar el ciclo de cultivo {Id}", entity.Id);
                 return OperationResult<CicloCultivo>.Failure(
-                    "El cultivo no existe o no pertenece a su licencia.",
-                    "VALIDATION_ERROR");
+                    "Ocurrió un problema al actualizar el ciclo de cultivo.",
+                    "DATABASE_ERROR");
             }
-
-            return await base.UpdateAsync(entity);
         }
 
         /// <summary>
@@ -57,6 +67,13 @@ namespace AgroForm.Business.Services
                         "VALIDATION_ERROR");
                 }
 
+                if (!_userContext.IdCampaña.HasValue)
+                {
+                    return OperationResult<CicloCultivo>.Failure(
+                        "No hay una campaña activa para crear el ciclo de cultivo.",
+                        "VALIDATION_ERROR");
+                }
+
                 // Check if there's already an active (non-closed) cycle for this lot + epoca
                 var existingActivo = await _repository.Query()
                     .FirstOrDefaultAsync(c =>
@@ -75,10 +92,9 @@ namespace AgroForm.Business.Services
                 entity.FechaInicio = TimeHelper.GetArgentinaTime();
                 entity.FechaFin = null;
 
-                // La campaña activa se asigna en el servicio; CicloCultivo ya
-                // implementa IEntityBaseWithCampania.
-                if (_userContext.IdCampaña.HasValue)
-                    entity.IdCampania = _userContext.IdCampaña.Value;
+                // La campaña activa es obligatoria: CicloCultivo.IdCampania es una FK
+                // no nullable y un ciclo sin campaña válida fallaría al persistir.
+                entity.IdCampania = _userContext.IdCampaña.Value;
 
                 return await base.CreateAsync(entity);
             }

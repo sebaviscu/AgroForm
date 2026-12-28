@@ -112,6 +112,13 @@ namespace AgroForm.Business.Services
 
         public override async Task<OperationResult<List<Usuario>>> CreateRangeAsync(List<Usuario> entityList)
         {
+            if (entityList == null)
+                return OperationResult<List<Usuario>>.Failure("La lista de usuarios es obligatoria.", "VALIDATION_ERROR");
+            if (entityList.Count == 0)
+                return OperationResult<List<Usuario>>.Failure("La lista de usuarios no puede estar vacía.", "VALIDATION_ERROR");
+            if (entityList.Any(e => e == null))
+                return OperationResult<List<Usuario>>.Failure("La lista de usuarios contiene elementos nulos.", "VALIDATION_ERROR");
+
             foreach (var entity in entityList)
             {
                 if (string.IsNullOrWhiteSpace(entity.PasswordHash))
@@ -200,6 +207,7 @@ namespace AgroForm.Business.Services
             // asignado). IdLicencia y EmailConfirmed son [NonUpdatable] y
             // UpdateAsync no los copia; sus cambios pasan por flujos dedicados.
             Usuario? existente = null;
+            var lecturaPreviaFallida = false;
             try
             {
                 existente = await _repository.Query()
@@ -209,7 +217,9 @@ namespace AgroForm.Business.Services
             catch (Exception ex)
             {
                 // La lectura previa es sólo para decidir la invalidación; el
-                // resultado de la operación lo reporta base.UpdateAsync.
+                // resultado de la operación lo reporta base.UpdateAsync. Si la
+                // lectura falla, se invalida conservadoramente ante un update exitoso.
+                lecturaPreviaFallida = true;
                 _logger.LogWarning(ex, "No se pudo leer el estado previo del usuario {Id}", entity.Id);
             }
 
@@ -263,7 +273,7 @@ namespace AgroForm.Business.Services
                 }
             }
 
-            if (result.Success && cambiaAutorizacion)
+            if (result.Success && (cambiaAutorizacion || lecturaPreviaFallida))
                 _sesionInvalidacion?.InvalidarUsuario(entity.Id);
 
             return result;
@@ -346,6 +356,7 @@ namespace AgroForm.Business.Services
 
             var cambianAutorizacion = new HashSet<int>();
             var clientesDeseados = new Dictionary<int, int?>();
+            var lecturaPreviaFallida = false;
             try
             {
                 var ids = entityList.Where(u => u != null).Select(u => u.Id).Distinct().ToList();
@@ -385,6 +396,7 @@ namespace AgroForm.Business.Services
             }
             catch (Exception ex)
             {
+                lecturaPreviaFallida = true;
                 _logger.LogWarning(ex, "No se pudo leer el estado previo de los usuarios a actualizar");
             }
 
@@ -425,8 +437,16 @@ namespace AgroForm.Business.Services
 
             if (result.Success)
             {
-                foreach (var id in cambianAutorizacion)
-                    _sesionInvalidacion?.InvalidarUsuario(id);
+                if (lecturaPreviaFallida)
+                {
+                    foreach (var entidad in entidades)
+                        _sesionInvalidacion?.InvalidarUsuario(entidad.Id);
+                }
+                else
+                {
+                    foreach (var id in cambianAutorizacion)
+                        _sesionInvalidacion?.InvalidarUsuario(id);
+                }
             }
 
             return result;

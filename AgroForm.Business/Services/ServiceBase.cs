@@ -142,6 +142,11 @@ namespace AgroForm.Business.Services
 
         public virtual async Task<OperationResult<List<T>>> CreateRangeAsync(List<T> entityList)
         {
+            if (entityList == null)
+                return OperationResult<List<T>>.Failure("La lista de registros es obligatoria.", "VALIDATION_ERROR");
+            if (entityList.Count == 0)
+                return OperationResult<List<T>>.Failure("La lista de registros no puede estar vacía.", "VALIDATION_ERROR");
+
             try
             {
                 foreach (var entity in entityList)
@@ -221,6 +226,11 @@ namespace AgroForm.Business.Services
 
         public virtual async Task<OperationResult<List<T>>> UpdateRangeAsync(List<T> entityList)
         {
+            if (entityList == null)
+                return OperationResult<List<T>>.Failure("La lista de registros es obligatoria.", "VALIDATION_ERROR");
+            if (entityList.Count == 0)
+                return OperationResult<List<T>>.Failure("La lista de registros no puede estar vacía.", "VALIDATION_ERROR");
+
             try
             {
                 var ids = entityList.Select(e => e.Id).Distinct().ToList();
@@ -302,6 +312,11 @@ namespace AgroForm.Business.Services
 
         public virtual async Task<OperationResult> DeleteRangeAsync(List<int> ids)
         {
+            if (ids == null)
+                return OperationResult.Failure("La lista de identificadores es obligatoria.", "VALIDATION_ERROR");
+            if (ids.Count == 0)
+                return OperationResult.Failure("La lista de identificadores no puede estar vacía.", "VALIDATION_ERROR");
+
             try
             {
                 var entities = await _repository.Query()
@@ -403,7 +418,7 @@ namespace AgroForm.Business.Services
             if (!string.IsNullOrEmpty(ErrorCode))
                 result += $", ErrorCode=\"{ErrorCode}\"";
             
-            if (Data != null)
+            if (Success && Data != null)
                 result += $", Data={Data}";
             
             return result;
