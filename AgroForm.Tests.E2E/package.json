@@ -14,7 +14,7 @@
     "codegen": "node scripts/codegen.mjs"
   },
   "devDependencies": {
-    "@playwright/test": "1.65.2",
+    "@playwright/test": "1.66.1",
     "@types/node": "^22.0.0",
     "typescript": "^5.7.0"
   }
