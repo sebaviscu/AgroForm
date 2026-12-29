@@ -86,6 +86,36 @@ namespace AgroForm.Tests.Security
             Assert.False(MercadoPagoWebhookSignature.Validar(xSignature, "req-1", "123", Secreto));
         }
 
+        [Theory]
+        [InlineData("9223372036854775807")]
+        [InlineData("-9223372036854775808")]
+        [InlineData("999999999999999999")]
+        [InlineData("-999999999999999999")]
+        public void TsNumericoFueraDeRango_EsRechazadoSinLanzar(string ts)
+        {
+            var xSignature = $"ts={ts},v1={new string('a', 64)}";
+
+            Assert.False(MercadoPagoWebhookSignature.Validar(xSignature, "req-1", "123", Secreto));
+        }
+
+        [Fact]
+        public void FirmaConCaracteresNoHexadecimales_EsRechazada()
+        {
+            var ts = TsAhoraMs();
+            var firma = Firmar("123", "req-1", ts);
+            var adulterada = firma[..^1] + "z";
+
+            Assert.False(MercadoPagoWebhookSignature.Validar(adulterada, "req-1", "123", Secreto));
+        }
+
+        [Fact]
+        public void HeaderSinV1ConTsVigente_EsRechazado()
+        {
+            var xSignature = $"ts={TsAhoraMs()}";
+
+            Assert.False(MercadoPagoWebhookSignature.Validar(xSignature, "req-1", "123", Secreto));
+        }
+
         [Fact]
         public void HeaderMalFormado_EsRechazado()
         {

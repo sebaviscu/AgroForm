@@ -3,6 +3,7 @@ using AgroForm.Business.Services;
 using AgroForm.Model;
 using AgroForm.Model.Actividades;
 using AgroForm.Web.Controllers;
+using AgroForm.Web.Models;
 using AgroForm.Web.Models.CicloCultivo;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -60,7 +61,12 @@ namespace AgroForm.Tests.Services
 
             var result = await _controller.GetAll();
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var response = Assert.IsType<AgroForm.Web.Utilities.GenericResponse<CicloCultivoVM>>(ok.Value);
+            Assert.True(response.Success);
+            var ciclo = Assert.Single(response.ListObject!);
+            Assert.Equal(1, ciclo.Id);
+            Assert.Equal(1, ciclo.IdLote);
         }
 
         [Fact]
@@ -83,7 +89,12 @@ namespace AgroForm.Tests.Services
 
             var result = await _controller.GetByLote(1);
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var response = Assert.IsType<AgroForm.Web.Utilities.GenericResponse<CicloCultivoVM>>(ok.Value);
+            Assert.True(response.Success);
+            var ciclo = Assert.Single(response.ListObject!);
+            Assert.Equal(1, ciclo.IdLote);
+            _service.Verify(s => s.ObtenerCiclosPorLoteAsync(1), Times.Once);
         }
 
         [Fact]
@@ -106,7 +117,13 @@ namespace AgroForm.Tests.Services
                 Epoca = EpocaSiembra.primera
             });
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var response = Assert.IsType<AgroForm.Web.Utilities.GenericResponse<CicloCultivoVM>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.NotNull(response.Object);
+            Assert.Equal(5, response.Object!.Id);
+            Assert.Equal(1, response.Object.IdLote);
+            _service.Verify(s => s.CrearCicloAsync(1, 1, EpocaSiembra.primera), Times.Once);
         }
 
         [Fact]

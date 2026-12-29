@@ -104,7 +104,12 @@ namespace AgroForm.Tests.Services
 
             var result = await _controller.GetRecent();
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<LaborDTO>>(ok.Value);
+            Assert.True(response.Success);
+            var labor = Assert.Single(response.ListObject!);
+            Assert.Equal(1, labor.Id);
+            Assert.Equal("Siembra", labor.TipoActividad);
         }
 
         [Fact]
@@ -115,7 +120,12 @@ namespace AgroForm.Tests.Services
 
             var result = await _controller.GetBy(1, (int)TipoActividadEnum.Siembra);
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<object>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.NotNull(response.Object);
+            _actividadService.Verify(
+                s => s.GetLaboresByAsync(1, TipoActividadEnum.Siembra), Times.Once);
         }
 
         private static ActividadRapidaVM CrearVmConClave(string? clave = null) => new()

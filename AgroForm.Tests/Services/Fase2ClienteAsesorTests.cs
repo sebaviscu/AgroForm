@@ -300,6 +300,11 @@ namespace AgroForm.Tests.Services
             var result = await _service.CreateAsync(new ClienteAsesor { Nombre = "La Esperanza" });
 
             Assert.True(result.Success, result.ErrorMessage);
+            Assert.True(result.Data!.Id > 0);
+            Assert.Equal("La Esperanza", result.Data.Nombre);
+            Assert.Equal(1, result.Data.IdLicencia);
+            var guardado = await DbContext.ClientesAsesor.AsNoTracking().SingleAsync(c => c.Id == result.Data.Id);
+            Assert.True(guardado.Activo);
         }
 
         [Fact]
@@ -321,6 +326,17 @@ namespace AgroForm.Tests.Services
             var result = await _service.CreateAsync(new ClienteAsesor { Nombre = "La Esperanza" });
 
             Assert.True(result.Success, result.ErrorMessage);
+            Assert.Equal("La Esperanza", result.Data!.Nombre);
+            Assert.Equal(1, result.Data.IdLicencia);
+            using (TenantAccessor.BeginSystemScope("verificar clientes de ambas licencias"))
+            {
+                var enOtraLicencia = await DbContext.ClientesAsesor.AsNoTracking()
+                    .Where(c => c.Nombre == "La Esperanza")
+                    .Select(c => c.IdLicencia)
+                    .ToListAsync();
+                Assert.Contains(2, enOtraLicencia);
+                Assert.Contains(1, enOtraLicencia);
+            }
         }
 
         // ============================================================

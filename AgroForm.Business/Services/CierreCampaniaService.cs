@@ -440,12 +440,19 @@ namespace AgroForm.Business.Services
             var gastos = campania.Gastos.ToList();
 
 
-            reporte.GastosTotalesArs = gastos.Any() ? gastos.Sum(r => r.CostoARS.Value) : 0;
-            reporte.GastosTotalesUsd = gastos.Any() ? gastos.Sum(r => r.CostoUSD.Value) : 0;
+            // CostoARS/CostoUSD son nullable en el modelo (gastos legacy o cargados
+            // sin costo): un gasto sin costo suma 0 y no debe romper el cierre.
+            reporte.GastosTotalesArs = gastos.Sum(r => r.CostoARS.GetValueOrDefault());
+            reporte.GastosTotalesUsd = gastos.Sum(r => r.CostoUSD.GetValueOrDefault());
 
             var gastosAgrupados = gastos
                 .GroupBy(r => r.TipoGasto.GetDisplayName())
-                .Select(g => new { Categoria = g.Key, CostoArs = g.Sum(r => r.CostoARS.Value), CostoUsd = g.Sum(r => r.CostoUSD.Value) })
+                .Select(g => new
+                {
+                    Categoria = g.Key,
+                    CostoArs = g.Sum(r => r.CostoARS.GetValueOrDefault()),
+                    CostoUsd = g.Sum(r => r.CostoUSD.GetValueOrDefault())
+                })
                 .ToList();
 
             reporte.GastosPorCategoriaJson = JsonSerializer.Serialize(gastosAgrupados);

@@ -66,7 +66,13 @@ namespace AgroForm.Tests.Services
 
             var result = await _controller.Index();
 
-            Assert.IsType<ViewResult>(result);
+            var view = Assert.IsType<ViewResult>(result);
+            var vm = Assert.IsType<RegistroClimaIndexVM>(view.Model);
+            Assert.Equal(2, vm.Campos.Count);
+            Assert.Equal("TODOS", vm.Campos[0].Text);
+            Assert.Contains(vm.Campos, c => c.Text == "Campo Test");
+            Assert.Single(vm.Climas);
+            Assert.Equal(1, vm.Climas[0].IdCampo);
         }
 
         [Fact]

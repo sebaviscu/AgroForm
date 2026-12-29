@@ -268,6 +268,21 @@ namespace AgroForm.Tests.Services
         }
 
         [Fact]
+        public async Task CreateAsync_FechaRemitoDefault_SePersisteComoNull()
+        {
+            await SembrarBaseAsync();
+            var entity = CrearCompra();
+            entity.FechaRemito = default(DateOnly);
+
+            var result = await _service.CreateAsync(entity);
+
+            Assert.True(result.Success, result.ErrorMessage);
+            Assert.Null(result.Data!.FechaRemito);
+            var guardada = await DbContext.ComprasProducto.AsNoTracking().SingleAsync(c => c.Id == result.Data.Id);
+            Assert.Null(guardada.FechaRemito);
+        }
+
+        [Fact]
         public async Task CreateAsync_SinProveedorNiComprobanteNiObservacion_UsaDescripcionSimple()
         {
             await SembrarBaseAsync();

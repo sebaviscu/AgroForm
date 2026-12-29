@@ -114,6 +114,10 @@ namespace AgroForm.Tests.Services
 
             await service.EnviarActivacionCuentaAsync(
                 "juan@example.com", "Juan", "https://app.agroform.test/Access/Activar?token=abc", 24);
+
+            auditoria.Verify(
+                a => a.RegistrarAsync(It.IsAny<EmailEnviado>(), It.IsAny<CancellationToken>()),
+                Times.Once);
         }
     }
 }

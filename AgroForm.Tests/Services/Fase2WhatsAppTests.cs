@@ -644,6 +644,7 @@ namespace AgroForm.Tests.Services
             Assert.False(WhatsAppWebhookSignature.ValidarFirma("sha256=" + new string('z', 64), body, "secreto"));
 
             Assert.True(WhatsAppWebhookSignature.ValidarChallenge("subscribe", "tok", "tok"));
+            Assert.False(WhatsAppWebhookSignature.ValidarChallenge("SUBSCRIBE", "tok", "tok"));
             Assert.False(WhatsAppWebhookSignature.ValidarChallenge("other", "tok", "tok"));
             Assert.False(WhatsAppWebhookSignature.ValidarChallenge("subscribe", "", "tok"));
             Assert.False(WhatsAppWebhookSignature.ValidarChallenge("subscribe", "tok", ""));

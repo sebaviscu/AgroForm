@@ -106,7 +106,11 @@ namespace AgroForm.Tests.Services
                 IdCampania = 1
             });
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<ReporteCampoIntegralDto>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.NotNull(response.Object);
+            _reportService.Verify(s => s.GetReporteCampoIntegralAsync(1, 1), Times.Once);
         }
 
         [Fact]
@@ -135,7 +139,11 @@ namespace AgroForm.Tests.Services
 
             var result = await _controller.CierreCampania(1);
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<byte[]>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal(new byte[] { 1, 2, 3 }, response.Object);
+            _cierreService.Verify(s => s.GenerarPdfReporteAsync(It.IsAny<ReporteCierreCampania>()), Times.Once);
         }
 
         [Fact]

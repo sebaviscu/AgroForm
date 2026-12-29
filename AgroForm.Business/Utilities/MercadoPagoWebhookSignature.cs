@@ -40,9 +40,19 @@ namespace AgroForm.Business.Utilities
 
             // MP manda `ts` en milisegundos; se toleran segundos (webhooks
             // viejos o tests). Ventana de replay: ±10 minutos.
-            var emitido = tsValor > 10_000_000_000
-                ? DateTimeOffset.FromUnixTimeMilliseconds(tsValor)
-                : DateTimeOffset.FromUnixTimeSeconds(tsValor);
+            // Un ts numérico fuera de rango es una firma inválida, no un error 500.
+            DateTimeOffset emitido;
+            try
+            {
+                emitido = tsValor > 10_000_000_000
+                    ? DateTimeOffset.FromUnixTimeMilliseconds(tsValor)
+                    : DateTimeOffset.FromUnixTimeSeconds(tsValor);
+            }
+            catch (ArgumentOutOfRangeException)
+            {
+                return false;
+            }
+
             if ((DateTimeOffset.UtcNow - emitido).Duration() > TimeSpan.FromMinutes(10))
                 return false;
 

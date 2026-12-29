@@ -35,10 +35,20 @@ namespace AgroForm.Tests.Services
         public async Task AdquirirAsync_LicenciasDistintas_NoSeBloquean()
         {
             var primero = await PlanLicenciaLock.AdquirirAsync(null, 9002);
-            var segundo = await PlanLicenciaLock.AdquirirAsync(null, 9003);
+            // Si compartieran el semáforo, el segundo await quedaría colgado
+            // hasta el timeout de 5 s; se acota explícitamente para fallar rápido.
+            var segundo = await PlanLicenciaLock.AdquirirAsync(null, 9003)
+                .WaitAsync(TimeSpan.FromSeconds(2));
+
+            Assert.Equal(1, PlanLicenciaLock.ReferenciasRecurso("plan-licencia:9002"));
+            Assert.Equal(1, PlanLicenciaLock.ReferenciasRecurso("plan-licencia:9003"));
 
             primero.Dispose();
+            Assert.Equal(0, PlanLicenciaLock.ReferenciasRecurso("plan-licencia:9002"));
+            Assert.Equal(1, PlanLicenciaLock.ReferenciasRecurso("plan-licencia:9003"));
+
             segundo.Dispose();
+            Assert.Equal(0, PlanLicenciaLock.ReferenciasRecurso("plan-licencia:9003"));
         }
 
         [Fact]

@@ -152,6 +152,20 @@ namespace AgroForm.Tests.Services
         }
 
         [Fact]
+        public async Task Recibir_TsFueraDeRangoEnFirma_Devuelve401SinLlamarServicio()
+        {
+            var controller = CrearController(
+                body: "{}",
+                signature: $"ts=9223372036854775807,v1={new string('a', 64)}",
+                requestId: "req-1");
+
+            var result = await controller.Recibir(CancellationToken.None, "123", "subscription_preapproval");
+
+            Assert.IsType<UnauthorizedObjectResult>(result);
+            _service.VerifyNoOtherCalls();
+        }
+
+        [Fact]
         public async Task Recibir_ExtraeDatosDelBodyYProcesa()
         {
             const string body = """

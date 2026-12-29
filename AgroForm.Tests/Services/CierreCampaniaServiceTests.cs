@@ -483,6 +483,60 @@ namespace AgroForm.Tests.Services
         }
 
         [Fact]
+        public async Task GenerarReporteCierreAsync_GastosConCostoNull_NoRompeYSumaCero()
+        {
+            var ahora = TimeHelper.GetArgentinaTime();
+            await AddTestDataAsync(new Campania
+            {
+                Id = 1,
+                Nombre = "Campaña con gastos sin costo",
+                IdLicencia = 1,
+                EstadosCampania = EnumClass.EstadosCamapaña.EnCurso,
+                FechaInicio = ahora.AddMonths(-6)
+            });
+            await AddTestDataAsync(new Gasto
+            {
+                Id = 1,
+                IdLicencia = 1,
+                IdCampania = 1,
+                TipoGasto = EnumClass.TipoGastoEnum.Otros,
+                Observacion = "Gasto legacy sin costo",
+                Costo = null,
+                CostoARS = null,
+                CostoUSD = null,
+                Fecha = DateOnly.FromDateTime(ahora)
+            });
+            await AddTestDataAsync(new Gasto
+            {
+                Id = 2,
+                IdLicencia = 1,
+                IdCampania = 1,
+                TipoGasto = EnumClass.TipoGastoEnum.Insumos,
+                Observacion = "Gasto con costo",
+                Costo = 100m,
+                CostoARS = 100m,
+                CostoUSD = 10m,
+                Fecha = DateOnly.FromDateTime(ahora)
+            });
+
+            var result = await _cierreCampaniaService.GenerarReporteCierreAsync(1);
+
+            Assert.True(result.Success, result.ErrorMessage);
+            Assert.NotNull(result.Data);
+            Assert.Equal(100m, result.Data.GastosTotalesArs);
+            Assert.Equal(10m, result.Data.GastosTotalesUsd);
+            using var doc = System.Text.Json.JsonDocument.Parse(result.Data.GastosPorCategoriaJson);
+            var categorias = doc.RootElement.EnumerateArray().ToList();
+            Assert.Equal(2, categorias.Count);
+            var sinCosto = categorias.Single(c => c.GetProperty("Categoria").GetString() == "Otros");
+            Assert.Equal(0m, sinCosto.GetProperty("CostoArs").GetDecimal());
+            Assert.Equal(0m, sinCosto.GetProperty("CostoUsd").GetDecimal());
+
+            var campania = await DbContext.Campanias.AsNoTracking().SingleAsync(c => c.Id == 1);
+            Assert.Equal(EnumClass.EstadosCamapaña.Finalizada, campania.EstadosCampania);
+        }
+
+        [Fact]
         public async Task GenerarReporteCierreAsync_SoloReemplazaReporteDeLaCampaniaActual()
         {
             // Arrange

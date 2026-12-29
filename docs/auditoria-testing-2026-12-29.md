@@ -1,0 +1,175 @@
+# Auditoría integral de testing — AgroForm / RindeCampo
+
+- **Fecha:** 29 de diciembre de 2026
+- **Alcance:** auditoría de la suite existente (unitarios, integración SQL/RLS, JS y Playwright), corrección de tests defectuosos, ampliación de tests, corrección de bugs reales detectados, mutation testing y validación final.
+- **Base:** working tree posterior al commit `654e865` (suite de 5609 unitarios / 216 integración / 946 JS).
+
+## 1. Estado inicial (línea base medida el 29/12/2026)
+
+| Suite | Casos | Resultado | Detalle |
+|---|---:|---|---|
+| Unitarios (`AgroForm.Tests`) | 5609 | 5609 OK | xUnit + Moq + EF InMemory + coverlet; 270 archivos / 313 clases |
+| Integración SQL/RLS (`AgroForm.Tests.Integration`) | 216 | 216 OK | xUnit + SQL Server LocalDB descartable con scripts reales de `Script SQL/`; 47 archivos |
+| JavaScript (`AgroForm.Tests.E2E/js-tests`) | 946 | 946 OK | Node test runner (`node --test`), 49 archivos / 174 suites |
+| Playwright estático/Chromium sin app | 10 | 10 OK | 6 de `security-static.spec.ts` + 4 de `notificaciones-lluvia.spec.ts` |
+| Playwright con app/credenciales | 9 | No ejecutados | 4 `runtime-smoke.spec.ts` + 5 `smoke.spec.ts` requieren app en `https://localhost:7001` (y credenciales los autenticados) |
+| Typecheck TS / landing pricing | — | OK | `tsc --noEmit` y `generate-landing-pricing.cjs --check` |
+
+**Cobertura inicial (sólo unitarios, `TestResults/coverage-audit-2026-12-29-unit`):**
+
+- Todos los archivos del denominador (427 archivos, incluye vistas Razor generadas, `Program.cs`, ViewModels web, etc.): **95,34 % líneas** (51.713/54.241) y **85,04 % ramas** (16.487/19.388).
+- Producción filtrada (263 archivos de Business/Data/Model/Web sin vistas Razor, `Program.cs`, ViewModels web ni `Business/Contracts`): **98,98 % líneas** (49.154/49.663) y **93,58 % ramas** (16.332/17.452).
+
+**Incidencias de infraestructura en la línea base:** la primera corrida de integración falló 216/216 durante la inicialización del fixture (`IX_indices.sql`, error de transporte de LocalDB) porque otro repositorio (`Trakvia`) estaba ejecutando builds/tests concurrentes sobre la misma instancia de LocalDB. Se reinició LocalDB, se limpiaron bases/logins `AgroForm_Test_*` y se ejecutó la suite serializando colecciones (`TestResults/integration.runsettings`): **216/216 OK**. No fue un fallo de los tests ni del producto.
+
+## 2. Auditoría de calidad de los tests existentes
+
+Análisis estático sobre 4.725 métodos de test unitarios y revisión manual de casos sospechosos:
+
+- **Tests sin aserciones:** 36 métodos no contenían `Assert.*` ni `Verify(...)` textual; se revisaron todos. La mayoría llama a helpers de aserción (`AssertValidationFailureAsync`, `AssertPdfValido`, `AssertForbidden`, etc.) o verifica contratos de “no lanza” (`Record.Exception` implícito) o usa `VerifyNoOtherCalls()`. Se detectaron **2 defectuosos reales**:
+  - `PlanLicenciaLockTests.AdquirirAsync_LicenciasDistintas_NoSeBloquean`: no verificaba nada y, si el lock se compartiera por error, el segundo `await` colgaba el worker hasta el timeout de 5 s. **Corregido** con `WaitAsync(2 s)` y aserciones de referencias por recurso.
+  - `EmailServiceTests.EnviarActivacionCuentaAsync_FalloDeAuditoriaNoRompeElFlujoOmitido`: no verificaba que el flujo de auditoría se hubiera intentado. **Corregido** con `Verify(RegistrarAsync, Times.Once)`.
+- **Aserciones demasiado permisivas:** 131 tests de controller sólo verificaban `Assert.IsType<OkObjectResult>(result)` sin inspeccionar `Value` ni efectos. Se fortalecieron **8 tests representativos de controllers de negocio** (`ActividadController`, `CicloCultivoController`, `RegistroClimaController`, `ReporteController`) con aserciones de payload (`GenericResponse`, ítems, `Object`), mapeo y `Verify` de llamada al servicio.
+- **Tests de controllers con mocks:** los controllers mockean servicios (correcto para unitarios); las reglas reales, transacciones, locks, RLS, FKs e índices se validan en `AgroForm.Tests.Integration` contra SQL Server real, no con InMemory.
+- **Determinismo/aislamiento:** no hay `Thread.Sleep`; sólo 10 usos de `Task.Delay`/timeouts acotados en tests de background/IAs/importación justificados por cancelación o espera de ejecución. Las pruebas usan `TimeHelper.GetArgentinaTime()` o fechas explícitas; `ServiceTestBase` recrea la base InMemory por test y limpia en `Dispose`. No se encontraron `catch` que oculten assertions ni tests deshabilitados/comentados.
+- **Duplicados:** nombres repetidos entre archivos distintos son contratos CRUD por entidad (`GetByIdAsync_DebeRetornarNotFound...`), no duplicaciones literales. Se verificó que `ImportacionServiceTests` y parsers estén serializados en la colección `ImportacionServiceSerial` (comparten estado estático de locks).
+- **Mocks que ocultan errores:** se validó que `PdfService`, `EmailService`, RLS y transacciones críticas tengan tests propios sobre implementación real; los mocks en tests de servicios de orquestación sólo verifican delegación. `ServiceTestBase.PdfServiceMock` devuelve un PDF sintético para orquestación, pero `PdfServiceTests`/`Fase2OrdenTrabajoPdfTests` validan PDFs reales extrayendo texto (iText7).
+- **Riesgos residuales:** 123 tests de controller siguen verificando principalmente el tipo de resultado/status (endpoints simples o cubiertos por integración); se recomienda fortalecerlos al tocar cada módulo. Dos callbacks HTTP de tests usan `.Result` (`Fase2WhatsAppTests`), aceptable hoy pero conviene migrarlos a `await` si se reordena el handler.
+
+## 3. Tests agregados y corregidos
+
+### Unitarios nuevos (9 casos nuevos)
+
+- `AgroForm.Tests/Security/MercadoPagoWebhookSignatureTests.cs`
+  - `TsNumericoFueraDeRango_EsRechazadoSinLanzar` (4 casos `[InlineData]`: `long.MaxValue`, `long.MinValue`, `±999999999999999999`).
+  - `FirmaConCaracteresNoHexadecimales_EsRechazada`.
+  - `HeaderSinV1ConTsVigente_EsRechazado` (agregado tras el mutation testing para matar el mutante MP-01).
+- `AgroForm.Tests/Services/MercadoPagoWebhookControllerTests.cs`
+  - `Recibir_TsFueraDeRangoEnFirma_Devuelve401SinLlamarServicio`.
+- `AgroForm.Tests/Services/CompraProductoServiceTests.cs`
+  - `CreateAsync_FechaRemitoDefault_SePersisteComoNull` (cubre la normalización de `DateOnly` default a `null`).
+- `AgroForm.Tests/Services/CierreCampaniaServiceTests.cs`
+  - `GenerarReporteCierreAsync_GastosConCostoNull_NoRompeYSumaCero`.
+
+### Tests existentes fortalecidos (sin cambiar contratos)
+
+- `ActividadControllerTests`: `GetRecent` valida `GenericResponse<LaborDTO>`, `Success` e ítem mapeado; `GetBy` valida `Object` y `Verify`.
+- `CicloCultivoControllerTests`: `GetAll`, `GetByLote` y `Crear` validan `GenericResponse<CicloCultivoVM>`, lista/objeto mapeado, `Success`, `Id`/`IdLote` y `Verify`.
+- `RegistroClimaControllerTests`: `Index` valida modelo (`Campos` con `TODOS` + campo, `Climas` mapeado).
+- `ReporteControllerTests`: `GetReporteCampoIntegral` valida `GenericResponse<ReporteCampoIntegralDto>`, `Object` y `Verify`; `CierreCampania` valida `GenericResponse<byte[]>` y bytes devueltos.
+- `Fase2ClienteAsesorTests`: altas válidas con nombre duplicado en cliente inactivo/otra licencia ahora verifican persistencia, `IdLicencia` y datos guardados (con system scope para leer ambas licencias).
+- `Fase2WhatsAppTests`: `ValidarChallenge` ahora verifica que `SUBSCRIBE` en mayúsculas se rechace (comparación exacta de `subscribe`; cubre el mutante WA-05).
+- `PlanLicenciaLockTests`, `EmailServiceTests`: aserciones faltantes agregadas.
+
+## 4. Estado final
+
+**Corridas finales (29/12/2026):**
+
+| Suite | Casos | Resultado | Detalle |
+|---|---:|---|---|
+| Build (`dotnet build AgroForm.sln --nologo`) | — | 0 errores | 58 advertencias preexistentes (nullable/analyzers/obsoletos), sin errores |
+| Unitarios (`AgroForm.Tests`) | 5618 | 5618 OK | 1 m 24 s; +9 casos respecto de la línea base |
+| Integración SQL/RLS (`AgroForm.Tests.Integration`) | 216 | 216 OK | 6 m 6 s; ejecutada con `TestResults/integration.runsettings` (colecciones serializadas) |
+| JavaScript (`npm run test:js`) | 946 | 946 OK | 174 suites, 49 archivos |
+| Typecheck TS (`npm run typecheck`) | — | OK | `tsc --noEmit` |
+| Landing pricing (`node scripts/generate-landing-pricing.cjs --check`) | — | OK | 5 archivos consistentes |
+| Playwright estático/sin app | 10 | 10 OK | 6 de `security-static.spec.ts` + 4 de `notificaciones-lluvia.spec.ts` |
+| Playwright con app/credenciales | 9 | No ejecutados | 4 de `runtime-smoke.spec.ts` + 5 de `smoke.spec.ts`; requieren app en `https://localhost:7001` y `AGROFORM_E2E_*` |
+| Mutation testing focalizado | 11 mutantes | 11 muertos (100 %) | 0 supervivientes; ver detalle abajo |
+
+**Cobertura final (sólo unitarios, `TestResults/coverage-audit-2026-12-29-unit-final2/…/coverage.cobertura.xml`):**
+
+- Todos los archivos (427): **95,34 % líneas** (51.724/54.251) y **85,04 % ramas** (16.484/19.384).
+- Producción filtrada (263 archivos; excluye vistas Razor, `Program.cs`, ViewModels web y `Business/Contracts`): **98,98 % líneas** (49.165/49.673) y **93,59 % ramas** (16.329/17.448).
+- Desglose de producción: Business (sin Contracts) 99,03 % líneas / 94,07 % ramas; Data 99,56 % / 86,28 %; Model 98,52 % / 82,84 %; Web (Controllers/Utilities/Components/Filters) 98,71 % / 92,63 %; Contracts (excluido del denominador de producción) 98,15 % / 94,23 %.
+
+**Cobertura combinada unitarios + integración (`TestResults/coverage-audit-2026-12-29-integration-final/…/coverage.cobertura.xml`):**
+
+- Todos los archivos (427): **95,91 % líneas** (52.031/54.251) y **85,35 % ramas** (16.545/19.384); la integración aporta 307 líneas adicionales.
+- Producción (263 archivos): **99,60 % líneas** (49.472/49.673) y **93,94 % ramas** (16.390/17.448). Restan 201 líneas sin cubrir (0,40 %), correspondientes a defensas internas/SQL/errores externos ya inventariadas en `plans/plan-cobertura-tests-2026-12-28.md`.
+
+**Mutation testing focalizado:**
+
+- **Alcance:** 11 mutantes manuales dirigidos sobre `MercadoPagoWebhookSignature` (6) y `WhatsAppWebhookSignature` (5): validación de `v1` faltante, umbral timestamp ms/segundos, ventana de replay, inversión de comparación temporal, normalización de firma, re-lanzamiento de `ts` fuera de rango, longitud de firma, hex inválido, body nulo, comparación de challenge y modo `subscribe`.
+- **Primera corrida:** 9 muertos / 2 supervivientes (MP-01: omitir control de `v1` faltante; WA-05: aceptar `SUBSCRIBE` en mayúsculas). Se agregaron `HeaderSinV1ConTsVigente_EsRechazado` y la aserción de `SUBSCRIBE` en `Fase2WhatsAppTests`.
+- **Corrida final:** **11/11 mutantes muertos (100 %), 0 supervivientes**. El arnés dirigido muta temporalmente el fuente, recompila `AgroForm.Business`, ejecuta los tests filtrados y restaura el fuente; no queda código mutado en el working tree.
+- **Stryker.NET 5.2.0:** se intentó en este host, pero el `testhost` quedó bloqueado durante el initial test run bajo instrumentación (y hubo contención de builds/tests de otros repositorios sobre la misma máquina). No se commiteó configuración de Stryker no validada; se recomienda repetirlo en un runner de CI dedicado.
+
+## 5. Bugs encontrados
+
+### Bug 1 — Webhook Mercado Pago: `ts` numérico extremo devolvía HTTP 500 en vez de 401
+
+- **Módulo:** `AgroForm.Business/Utilities/MercadoPagoWebhookSignature.cs` + `MercadoPagoWebhookController`.
+- **Descripción:** `Validar` hacía `long.TryParse(ts)` y luego `DateTimeOffset.FromUnixTimeSeconds/Milliseconds` sin validar rango. Un header `x-signature` con `ts=9223372036854775807` o `ts=-9223372036854775808` lanzaba `ArgumentOutOfRangeException`, que el controller capturaba como error inesperado y respondía 500.
+- **Comportamiento actual (antes):** firma inválida con `ts` fuera de rango => excepción no controlada => HTTP 500 + log de error.
+- **Comportamiento esperado:** toda firma inválida debe responder HTTP 401 sin procesar el evento y sin excepciones.
+- **Impacto:** ruido/abuso de logs y 500 provocable por un request anónimo malicioso; rompe el contrato fail-closed del webhook.
+- **Solución aplicada:** captura acotada de `ArgumentOutOfRangeException` en `Validar` devolviendo `false`.
+- **Tests que evitan reaparición:** `MercadoPagoWebhookSignatureTests.TsNumericoFueraDeRango_EsRechazadoSinLanzar` y `MercadoPagoWebhookControllerTests.Recibir_TsFueraDeRangoEnFirma_Devuelve401SinLlamarServicio`.
+
+### Bug 2 — Cierre de campaña fallaba si existía un gasto con costo nulo
+
+- **Módulo:** `AgroForm.Business/Services/CierreCampaniaService.cs` (`CalcularDatosGastosAsync`).
+- **Descripción:** `Gasto.CostoARS`/`CostoUSD` son `decimal?` (y el alta admite gastos sin costo: `CalcularCostoARS(null)` devuelve `null`). El cierre hacía `gastos.Sum(r => r.CostoARS.Value)` y `CostoUSD.Value`, lanzando `InvalidOperationException` (“Nullable object must have a value”) al generar el reporte de cierre.
+- **Comportamiento actual (antes):** cierre de campaña con un gasto sin costo => excepción no controlada => HTTP 500/operación fallida (y no se finaliza correctamente el reporte).
+- **Comportamiento esperado:** un gasto sin costo suma 0 en totales y en el JSON por categoría; el cierre debe completarse.
+- **Impacto:** bloqueo del cierre de campaña y del PDF/reporte compartido para licencias con gastos legacy o sin costo.
+- **Solución aplicada:** `Sum(r => r.CostoARS.GetValueOrDefault())` / `CostoUSD.GetValueOrDefault()` y lo mismo en el agrupado por categoría.
+- **Tests que evitan reaparición:** `CierreCampaniaServiceTests.GenerarReporteCierreAsync_GastosConCostoNull_NoRompeYSumaCero`.
+
+## 6. Pendientes (no validables en este entorno)
+
+- Playwright autenticado (`smoke.spec.ts`) y `runtime-smoke.spec.ts`: requieren aplicación levantada en `https://localhost:7001` y credenciales `AGROFORM_E2E_*`; no se levantó la app ni se tocó la base local.
+- D3 sandbox/dispositivo (WhatsApp/IA/Web Push/Resend), APIs maquinaria/mercados, ARCA, PWA real en dispositivo y UAT: bloqueados por credenciales/ambiente del owner (ver `docs/produccion/pendientes-owner-2026-12-28.md`).
+- La suite de integración puede ser lenta/inestable si otro proceso usa la misma instancia de LocalDB; se recomienda ejecutarla en CI con SQL Server dedicado (ya configurado en `.github/workflows/ci.yml`) y, en local, de forma serializada.
+- Stryker.NET completo sobre el proyecto queda pendiente para un runner dedicado: en este host el `testhost` bajo instrumentación se bloqueó durante el initial test run. El score reportado (11/11) proviene del arnés dirigido sobre los dos validadores de firma.
+- No se ejecutó `dotnet test AgroForm.sln` (incluye integración) ni DDL sobre bases existentes.
+
+## 7. Recomendaciones
+
+1. Incorporar al CI el gate de cobertura combinada y un job periódico (no bloqueante por tiempo) de mutation testing focalizado con Stryker.NET en un runner dedicado (webhooks/firmas, tenancy y cierre de campaña).
+2. Convertir las aserciones de tipo de resultado restantes (123 tests de controller) en aserciones de payload/efecto al tocar cada controller; usar `MockBehavior.Strict` cuando no se esperen llamadas.
+3. Mantener `ServiceTestBase` con una base InMemory por test (ya lo hace) y agregar `WaitAsync` explícito a tests que esperen locks/semáforos para evitar cuelgues si hay regresiones.
+4. Reemplazar `.Result` en callbacks de tests HTTP por `await` o `GetAwaiter().GetResult()` documentado.
+5. Antes de desplegar, revisar los pendientes externos de `docs/produccion/pendientes-owner-2026-12-28.md` (P0.1 secretos/key ring, staging/prod, SQL incremental autorizado, credenciales externas).
+
+## 8. Comandos de ejecución
+
+```powershell
+# Build
+dotnet build AgroForm.sln --nologo
+
+# Unitarios
+dotnet test AgroForm.Tests/AgroForm.Tests.csproj --nologo
+
+# Integración SQL/RLS (requiere SQL Server / LocalDB)
+dotnet test AgroForm.Tests.Integration/AgroForm.Tests.Integration.csproj --nologo
+
+# Unitarios con cobertura
+dotnet test AgroForm.Tests/AgroForm.Tests.csproj --nologo --collect:"XPlat Code Coverage" --results-directory TestResults/coverage
+
+# Integración con cobertura (serializada en local)
+dotnet test AgroForm.Tests.Integration/AgroForm.Tests.Integration.csproj --nologo --settings TestResults/integration.runsettings --collect:"XPlat Code Coverage" --results-directory TestResults/coverage-integration
+
+# JavaScript (Node test runner)
+cd AgroForm.Tests.E2E
+npm run test:js
+npm run typecheck
+node scripts/generate-landing-pricing.cjs --check
+
+# Playwright estático / sin app
+npx playwright test tests/security-static.spec.ts
+npx playwright test tests/notificaciones-lluvia.spec.ts
+npx playwright test --list
+
+# Playwright con app+credenciales (requiere app en https://localhost:7001 y AGROFORM_E2E_*)
+npm run test:runtime
+npm test
+
+# Mutation testing focalizado
+# Esta auditoría ejecutó un arnés dirigido de 11 mutantes sobre
+# MercadoPagoWebhookSignature y WhatsAppWebhookSignature (11 muertos / 0 supervivientes).
+# Para Stryker.NET completo, instalar la tool y ejecutarlo en un runner dedicado:
+# dotnet tool install --global dotnet-stryker
+# dotnet stryker
+```
