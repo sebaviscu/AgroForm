@@ -7,6 +7,13 @@ conserva como entrada de release y se actualiza al cerrar cada versión.
 
 ## Log de cambios
 
+### 2026-12-28 - Documento consolidado de credenciales y pendientes del owner
+
+- Se creó `docs/produccion/pendientes-owner-2026-12-28.md` con el listado en tablas de credenciales/accesos pendientes, acciones operativas, decisiones y orden sugerido para cerrar Ola 0, D3, UAT y go-live (sin secretos reales).
+- Se enlazó desde `docs/produccion/index.md` (tabla de orden de lectura y registro de cambios) y se mantiene la referencia cruzada al checklist detallado `checklist-ola-0-y-pruebas-reales.md`.
+- **Verificación:** tarea exclusivamente documental (sin cambios de código); no aplica build/tests. Sin commit (documento y ajustes en working tree posteriores al commit `654e865`).
+- **Archivos tocados:** `docs/produccion/pendientes-owner-2026-12-28.md`, `docs/produccion/index.md`, `version.md`.
+
 ### 2026-12-28 - Cobertura integral de tests (unitarios, JS, integración SQL/RLS) y fixes detectados
 
 - **Ola de cobertura T0–T8:** se ejecutó el plan `plans/plan-cobertura-tests-2026-12-28.md` con tests unitarios nuevos (servicios, controllers, view components, startup/utilidades, modelos con lógica), tests JS de vistas/components/scripts globales y cobertura combinada unitaria + integración. Se pasó de 4300 unitarios / 844 JS / 86,33 % líneas / 74,46 % ramas unitarias a **5609 unitarios / 946 JS / 216 integración** y **99,59 % líneas / 93,93 % ramas** en producción combinada (95,91 % / 85,35 % sobre los 427 archivos con vistas/Program/contratos/DTOs web incluidos). Los 202 renglones productivos restantes (0,41 %) quedaron inventariados y justificados en el plan (ramas SQL cubiertas por integración, defensas inalcanzables por contrato interno, auto-properties triviales, cierres de `PeriodicTimer` y código generado/wiring excluido).

@@ -24,6 +24,7 @@
 | 7 | [Automatización satelital con Activepieces](activepieces-copernicus.md) | Configurar o probar la actualización programada de índices satelitales | Contrato HTTP, flujo recomendado, API key, timezone y manejo de errores |
 | 8 | [Runbook de onboarding de asesor y portal del productor](runbook-onboarding-asesor-y-portal-productor.md) | Alta de clientes de cartera, usuarios Productor/Lectura, portal `/Portal/MiPortal`, PDF y enlaces públicos | Cartera, marca visual por licencia y por cliente (B5), branding de emails (B6), roles, portal autenticado, revocación/expiración de enlaces y troubleshooting |
 | 9 | [Checklist Ola 0 y pruebas reales (D3)](checklist-ola-0-y-pruebas-reales.md) | Preparación de staging/producción, rotación de secretos, SQL incremental, MP sandbox, WhatsApp/IA/Web Push/Resend y UAT | Acciones owner/operación con evidencia, pruebas reales D3 y criterios de salida (sin secretos) |
+| 10 | [Pendientes del owner: credenciales y acciones](pendientes-owner-2026-12-28.md) | Vista rápida del owner al 28/12/2026 | Credenciales/accesos pendientes, acciones operativas, decisiones y orden sugerido de ejecución |
 
 ### Lectura según el escenario
 
@@ -32,6 +33,7 @@
 - **Automatización satelital (Copernicus + Activepieces):** 6 → 7 → 1 (despliegue/configuración) → 4 (monitoreo).
 - **Onboarding de asesor/cartera y portal del productor:** 8 → 5 (UAT) → 4 (monitoreo).
 - **Preparación de lanzamiento / Ola 0 y pruebas reales:** 9 → 3 (rotación) → 1 (despliegue) → 2 (backup/restore) → 5 (UAT/go-live).
+- **Pendientes del owner (vista rápida):** 10 → 9 (detalle y evidencia) → 3 → 1 → 2 → 5.
 - **Incidente de disponibilidad:** 4 (diagnóstico) → 1 (rollback) → 2 (restore si hay datos comprometidos).
 - **Incidente de seguridad:** 3 (rotación inmediata) → 4 (evidencia y alertas) → 5 (revalidación).
 - **Pérdida de datos:** 2 (restore) → 1 (verificación de aplicación) → 5 (aceptación del restore).
@@ -135,6 +137,7 @@ Completar antes del go-live. No inventar nombres ni teléfonos.
 | 2026-12-09 | Creación inicial de los seis documentos operativos | `[completar]` | Pendiente de revisión por DBA, Seguridad y Product Owner |
 | 2026-12-21 | Se agrega la guía de automatización satelital con Activepieces y la integración Copernicus | `[completar]` | Pendiente de validación en staging |
 | 2026-12-27 | Se agregan el runbook de onboarding de asesor/portal del productor y el checklist de Ola 0 y pruebas reales D3 | `[completar]` | Pendiente de ejecución/validación en staging y revisión del owner |
+| 2026-12-28 | Se agrega el documento consolidado de credenciales y pendientes del owner (`pendientes-owner-2026-12-28.md`) | `[completar]` | Pendiente de revisión/ejecución del owner |
 
 ---
 
