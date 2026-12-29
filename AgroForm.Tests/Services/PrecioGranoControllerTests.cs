@@ -316,7 +316,14 @@ namespace AgroForm.Tests.Services
 
             var result = await _controller.Create(payloadDesdeJson);
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<PrecioGranoVM>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Registro creado correctamente", response.Message);
+            var vmRespuesta = Assert.IsType<PrecioGranoVM>(response.Object);
+            Assert.Equal(0, vmRespuesta.Id);
+            Assert.Equal(2, vmRespuesta.IdCultivo);
+            Assert.True(vmRespuesta.EsDolar);
             Assert.NotNull(capturado);
             Assert.Equal(0, capturado!.Id);
             Assert.Null(capturado.IdLicencia);
@@ -325,6 +332,7 @@ namespace AgroForm.Tests.Services
             Assert.Null(capturado.RegistrationUser);
             Assert.Null(capturado.ModificationDate);
             Assert.Null(capturado.ModificationUser);
+            _service.Verify(s => s.CreateAsync(It.IsAny<PrecioGrano>()), Times.Once);
         }
 
         [Fact]
@@ -463,7 +471,14 @@ namespace AgroForm.Tests.Services
 
             var result = await _controller.Update(payload);
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<PrecioGranoVM>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Registro actualizado correctamente", response.Message);
+            var vmRespuesta = Assert.IsType<PrecioGranoVM>(response.Object);
+            Assert.Equal(5, vmRespuesta.Id);
+            Assert.Equal(2, vmRespuesta.IdCultivo);
+            Assert.True(vmRespuesta.EsDolar);
             Assert.NotNull(capturado);
             Assert.Equal(5, capturado!.Id);
             Assert.Null(capturado.IdLicencia);
@@ -472,6 +487,7 @@ namespace AgroForm.Tests.Services
             Assert.Null(capturado.RegistrationUser);
             Assert.Null(capturado.ModificationDate);
             Assert.Null(capturado.ModificationUser);
+            _service.Verify(s => s.UpdateAsync(It.IsAny<PrecioGrano>()), Times.Once);
         }
 
         [Fact]
@@ -544,7 +560,11 @@ namespace AgroForm.Tests.Services
 
             var result = await _controller.Delete(1);
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<PrecioGranoVM>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Registro eliminado correctamente", response.Message);
+            Assert.Null(response.Object);
             _service.Verify(s => s.DeleteAsync(1), Times.Once);
         }
 

@@ -137,7 +137,10 @@ namespace AgroForm.Tests.Services
                 Visible = false
             });
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<object>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Visibilidad actualizada correctamente", response.Message);
             _cultivoService.Verify(s => s.ToggleActivoAsync(1), Times.Once);
             _cultivoService.Verify(s => s.SetVisibilityAsync(It.IsAny<int>(), It.IsAny<bool>()), Times.Never);
         }
@@ -161,7 +164,10 @@ namespace AgroForm.Tests.Services
                 Visible = true
             });
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<object>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Visibilidad actualizada correctamente", response.Message);
             _cultivoService.Verify(s => s.SetVisibilityAsync(2, true), Times.Once);
             _cultivoService.Verify(s => s.ToggleActivoAsync(It.IsAny<int>()), Times.Never);
         }

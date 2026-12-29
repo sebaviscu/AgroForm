@@ -191,7 +191,7 @@ namespace AgroForm.Tests.Services
 
             var result = await _controller.CrearLabor(CrearVmConClave());
 
-            Assert.IsType<OkObjectResult>(result);
+            AssertCrearLaborOk(result);
             _actividadService.Verify(s => s.SaveActividadAsync(
                 It.Is<List<ILabor>>(l => l.Count == 1 && l[0] is Siembra)),
                 Times.Once);
@@ -484,7 +484,7 @@ namespace AgroForm.Tests.Services
 
             var result = await _controller.CrearLabor(vm);
 
-            Assert.IsType<OkObjectResult>(result);
+            AssertCrearLaborOk(result);
             _cicloService.Verify(s => s.ObtenerCicloActivoAsync(It.IsAny<int>(), It.IsAny<EpocaSiembra?>()), Times.Never);
             _actividadService.Verify(s => s.SaveActividadAsync(It.IsAny<List<ILabor>>()), Times.Once);
         }
@@ -513,7 +513,7 @@ namespace AgroForm.Tests.Services
 
             var result = await _controller.CrearLabor(CrearVmConClave());
 
-            Assert.IsType<OkObjectResult>(result);
+            AssertCrearLaborOk(result);
             _cicloService.Verify(s => s.CrearCicloAsync(1, 1, null), Times.Once);
             _actividadService.Verify(s => s.SaveActividadAsync(It.IsAny<List<ILabor>>()), Times.Once);
         }
@@ -534,7 +534,7 @@ namespace AgroForm.Tests.Services
 
             var result = await _controller.CrearLabor(CrearVmConClave());
 
-            Assert.IsType<OkObjectResult>(result);
+            AssertCrearLaborOk(result);
             _actividadService.Verify(s => s.SaveActividadAsync(It.IsAny<List<ILabor>>()), Times.Once);
         }
 
@@ -578,7 +578,7 @@ namespace AgroForm.Tests.Services
 
             var result = await _controller.CrearLabor(vm);
 
-            Assert.IsType<OkObjectResult>(result);
+            AssertCrearLaborOk(result);
             _cicloService.Verify(s => s.CrearCicloAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<EpocaSiembra?>()), Times.Never);
             _actividadService.Verify(s => s.SaveActividadAsync(It.IsAny<List<ILabor>>()), Times.Once);
         }
@@ -600,7 +600,7 @@ namespace AgroForm.Tests.Services
 
             var result = await _controller.CrearLabor(CrearVmConClave());
 
-            Assert.IsType<OkObjectResult>(result);
+            AssertCrearLaborOk(result);
             _campaniaService.Verify(s => s.UpdateAsync(It.Is<Campania>(c => c.EstadosCampania == EstadosCamapaña.EnCurso)), Times.Once);
         }
 
@@ -696,7 +696,7 @@ namespace AgroForm.Tests.Services
 
             var result = await _controller.CrearLabor(vm);
 
-            Assert.IsType<OkObjectResult>(result);
+            AssertCrearLaborOk(result);
             _actividadService.Verify(s => s.SaveActividadAsync(It.IsAny<List<ILabor>>()), Times.Once);
         }
 
@@ -825,7 +825,7 @@ namespace AgroForm.Tests.Services
 
             var result = await _controller.CrearLabor(vm);
 
-            Assert.IsType<OkObjectResult>(result);
+            AssertCrearLaborOk(result);
             Assert.NotNull(actividades);
             Assert.Equal(2, actividades!.Count);
             var siembra1 = Assert.IsType<Siembra>(actividades[0]);
@@ -862,7 +862,7 @@ namespace AgroForm.Tests.Services
                 IdDepositoStock = 2,
                 CondicionesClimaticas = "Buenas"
             };
-            Assert.IsType<OkObjectResult>(await _controller.CrearLabor(vmPulverizacion));
+            AssertCrearLaborOk(await _controller.CrearLabor(vmPulverizacion));
             var pulverizacion = Assert.IsType<Pulverizacion>(guardadas!.Single());
             Assert.Equal(7, pulverizacion.IdProductoStock);
             Assert.Equal(3m, pulverizacion.CantidadProductoStock);
@@ -876,7 +876,7 @@ namespace AgroForm.Tests.Services
                 CantidadProductoStock = 4,
                 IdDepositoStock = 3
             };
-            Assert.IsType<OkObjectResult>(await _controller.CrearLabor(vmFertilizacion));
+            AssertCrearLaborOk(await _controller.CrearLabor(vmFertilizacion));
             var fertilizacion = Assert.IsType<Fertilizacion>(guardadas!.Single());
             Assert.Equal(8, fertilizacion.IdProductoStock);
             Assert.Equal(4m, fertilizacion.CantidadProductoStock);
@@ -891,7 +891,7 @@ namespace AgroForm.Tests.Services
                 CantidadProductoStock = 5,
                 IdDepositoStock = 4
             };
-            Assert.IsType<OkObjectResult>(await _controller.CrearLabor(vmSiembra));
+            AssertCrearLaborOk(await _controller.CrearLabor(vmSiembra));
             var siembra = Assert.IsType<Siembra>(guardadas!.Single());
             Assert.Equal(9, siembra.IdProductoStock);
             Assert.Equal(5m, siembra.CantidadProductoStock);
@@ -922,6 +922,15 @@ namespace AgroForm.Tests.Services
                 .ThrowsAsync(new AccessViolationException("sin permiso"));
 
             await Assert.ThrowsAsync<AccessViolationException>(() => _controller.CrearLabor(CrearVmConClave()));
+        }
+
+        private static GenericResponse<int> AssertCrearLaborOk(IActionResult result)
+        {
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<int>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal(string.Empty, response.Message);
+            return response;
         }
     }
 }

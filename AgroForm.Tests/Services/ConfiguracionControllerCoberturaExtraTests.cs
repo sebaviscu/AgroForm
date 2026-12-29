@@ -1019,7 +1019,9 @@ namespace AgroForm.Tests.Services
                 Visible = true
             });
 
-            Assert.IsType<OkObjectResult>(result);
+            var response = LeerOk<GenericResponse<object>>(result);
+            Assert.True(response.Success);
+            Assert.Equal("Visibilidad actualizada correctamente", response.Message);
             _catalogoService.Verify(s => s.ToggleActivoAsync(1), Times.Once);
             _catalogoService.Verify(s => s.SetVisibilityAsync(It.IsAny<int>(), It.IsAny<bool>()), Times.Never);
         }

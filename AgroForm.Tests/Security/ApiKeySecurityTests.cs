@@ -156,9 +156,16 @@ namespace AgroForm.Tests.Security
 
             var result = await controller.ActualizarDolar(ClaveValida);
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var json = System.Text.Json.JsonSerializer.Serialize(ok.Value);
+            Assert.Contains("\"ok\":true", json);
+            Assert.Contains("\"message\":\"Cotizaciones actualizadas\"", json);
+            Assert.Contains("\"date\":", json);
             dolarService.Verify(s => s.ObtenerCotizacionesAsync(), Times.Once);
             monedaService.Verify(s => s.ActualizarMonedasCotizacionAsync(cotizaciones), Times.Once);
+            monedaService.Verify(s => s.ObtenerTipoCambioActualAsync(), Times.Once);
+            dolarService.VerifyNoOtherCalls();
+            monedaService.VerifyNoOtherCalls();
         }
 
         [Fact]
@@ -178,7 +185,13 @@ namespace AgroForm.Tests.Security
 
             var result = await controller.ConsultarLluvia(ClaveValida);
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var json = System.Text.Json.JsonSerializer.Serialize(ok.Value);
+            Assert.Contains("\"ok\":true", json);
+            Assert.Contains("\"success\":true", json);
+            Assert.Contains("\"message\":\"Lluvia consultada\"", json);
+            Assert.Contains("\"data\":", json);
+            Assert.Contains("\"date\":", json);
         }
 
         [Fact]
@@ -198,7 +211,11 @@ namespace AgroForm.Tests.Security
 
             var result = await controller.GenerarResumenSemanal(ClaveValida);
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var json = System.Text.Json.JsonSerializer.Serialize(ok.Value);
+            Assert.Contains("\"ok\":true", json);
+            Assert.Contains("\"message\":\"Resumen semanal generado\"", json);
+            Assert.Contains("\"date\":", json);
         }
 
         [Theory]

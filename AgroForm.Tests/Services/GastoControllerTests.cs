@@ -87,7 +87,13 @@ namespace AgroForm.Tests.Services
                 EsDolar = true
             });
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<GastoVM>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Registro creado correctamente", response.Message);
+            Assert.NotNull(response.Object);
+            Assert.Equal(1, response.Object!.Id);
+            Assert.Equal(1, response.Object.IdCampania);
             _service.Verify(s => s.CreateAsync(It.Is<Gasto>(g =>
                 g.CostoARS == 10000m &&
                 g.CostoUSD == 10m &&
@@ -111,7 +117,12 @@ namespace AgroForm.Tests.Services
                 EsDolar = false
             });
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<GastoVM>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Registro creado correctamente", response.Message);
+            Assert.NotNull(response.Object);
+            Assert.Equal(1, response.Object!.Id);
             _service.Verify(s => s.CreateAsync(It.Is<Gasto>(g =>
                 g.IdMoneda == (int)Monedas.Peso &&
                 g.CostoARS == 1500m &&
@@ -199,7 +210,13 @@ namespace AgroForm.Tests.Services
 
             var result = await _controller.Create(CrearGastoVm());
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<GastoVM>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Registro creado correctamente", response.Message);
+            Assert.NotNull(response.Object);
+            Assert.Equal(5, response.Object!.Id);
+            _service.Verify(s => s.CreateAsync(It.IsAny<Gasto>()), Times.Once);
             _idempotenciaService.VerifyNoOtherCalls();
         }
 

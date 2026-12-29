@@ -571,11 +571,32 @@ namespace AgroForm.Tests.Services
                     CrearClaims(((int)Roles.SuperAdmin).ToString()),
                     "AgroFormAuth")));
 
-            Assert.IsType<OkObjectResult>(await controller.GetPendientes());
-            Assert.IsType<OkObjectResult>(await controller.GetAvisoLluvia(7));
-            Assert.IsType<OkObjectResult>(
+            var okPendientes = Assert.IsType<OkObjectResult>(await controller.GetPendientes());
+            var responsePendientes = Assert.IsType<GenericResponse<NotificacionPendienteVM>>(okPendientes.Value);
+            Assert.True(responsePendientes.Success);
+            Assert.Equal("Avisos pendientes obtenidos correctamente", responsePendientes.Message);
+            Assert.NotNull(responsePendientes.ListObject);
+            Assert.Empty(responsePendientes.ListObject!);
+
+            var okAviso = Assert.IsType<OkObjectResult>(await controller.GetAvisoLluvia(7));
+            var responseAviso = Assert.IsType<GenericResponse<AvisoLluviaVM>>(okAviso.Value);
+            Assert.True(responseAviso.Success);
+            Assert.Equal("Aviso de lluvia obtenido correctamente", responseAviso.Message);
+            Assert.Equal(7, responseAviso.Object!.Id);
+            Assert.Equal(7, responseAviso.Object.IdNotificacion);
+
+            var okConfirmar = Assert.IsType<OkObjectResult>(
                 await controller.ConfirmarLluvia(new ConfirmarLluviaRequestDto { IdNotificacion = 9 }));
-            Assert.IsType<OkObjectResult>(await controller.MarcarLeida(5));
+            var responseConfirmar = Assert.IsType<GenericResponse<ConfirmarLluviaResultadoVM>>(okConfirmar.Value);
+            Assert.True(responseConfirmar.Success);
+            Assert.Equal("Datos de lluvia confirmados correctamente", responseConfirmar.Message);
+            Assert.Equal(1, responseConfirmar.Object!.RegistrosConfirmados);
+
+            var okMarcar = Assert.IsType<OkObjectResult>(await controller.MarcarLeida(5));
+            var responseMarcar = Assert.IsType<GenericResponse<bool>>(okMarcar.Value);
+            Assert.True(responseMarcar.Success);
+            Assert.Equal("Aviso marcado como leído correctamente", responseMarcar.Message);
+            Assert.True(responseMarcar.Object);
 
             service.Verify(s => s.GetPendientesAsync(default), Times.Once);
             service.Verify(s => s.GetAvisoLluviaAsync(7, default), Times.Once);

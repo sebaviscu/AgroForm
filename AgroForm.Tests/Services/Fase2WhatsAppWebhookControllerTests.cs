@@ -536,8 +536,9 @@ namespace AgroForm.Tests.Services
         {
             var body = "{\"entry\":[]}";
             var service = new Mock<IWhatsAppService>();
+            var resultadoEsperado = new ResultadoWebhookDto();
             service.Setup(s => s.EncolarWebhookAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
-                .ReturnsAsync(OperationResult<ResultadoWebhookDto>.SuccessResult(new ResultadoWebhookDto()));
+                .ReturnsAsync(OperationResult<ResultadoWebhookDto>.SuccessResult(resultadoEsperado));
 
             var deshabilitado = CrearWebhook(service, habilitado: false, body: body);
             Assert.Equal(503, StatusDe(await deshabilitado.Recibir(CancellationToken.None)));
@@ -560,8 +561,19 @@ namespace AgroForm.Tests.Services
             // Rate limit por IP con el mismo cache.
             var cache = new MemoryCache(new MemoryCacheOptions());
             var limitado = CrearWebhook(service, body: body, maxMensajes: 1, cache: cache);
-            Assert.IsType<OkObjectResult>(await limitado.Recibir(CancellationToken.None));
-            Assert.Equal(429, StatusDe(await limitado.Recibir(CancellationToken.None)));
+            var ok = Assert.IsType<OkObjectResult>(await limitado.Recibir(CancellationToken.None));
+            var response = Assert.IsType<GenericResponse<ResultadoWebhookDto>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Same(resultadoEsperado, response.Object);
+            Assert.Equal("Webhook recibido y encolado para procesamiento.", response.Message);
+            var limitada = await limitado.Recibir(CancellationToken.None);
+            Assert.Equal(429, StatusDe(limitada));
+            var limitadaBody = Assert.IsType<GenericResponse<object>>(Assert.IsType<ObjectResult>(limitada).Value);
+            Assert.False(limitadaBody.Success);
+            Assert.Equal("Demasiadas solicitudes.", limitadaBody.Message);
+            service.Verify(
+                s => s.EncolarWebhookAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()),
+                Times.Once);
         }
 
         [Fact]

@@ -54,7 +54,14 @@ namespace AgroForm.Tests.Security
                 ModificationUser = "atacante"
             });
 
-            Assert.IsType<OkObjectResult>(resultado);
+            var ok = Assert.IsType<OkObjectResult>(resultado);
+            var response = Assert.IsType<GenericResponse<MassAssignmentTestDto>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Registro creado correctamente", response.Message);
+            Assert.NotNull(response.Object);
+            Assert.Equal(0, response.Object!.Id);
+            Assert.Equal("Alta", response.Object.Nombre);
+
             Assert.NotNull(capturada);
             Assert.Equal(0, capturada!.Id);
             Assert.Null(capturada.IdLicencia);
@@ -63,6 +70,9 @@ namespace AgroForm.Tests.Security
             Assert.Null(capturada.RegistrationUser);
             Assert.Null(capturada.ModificationDate);
             Assert.Null(capturada.ModificationUser);
+
+            service.Verify(s => s.CreateAsync(It.IsAny<MassAssignmentTestEntity>()), Times.Once);
+            service.VerifyNoOtherCalls();
         }
 
         [Fact]
@@ -87,7 +97,14 @@ namespace AgroForm.Tests.Security
                 ModificationUser = "atacante"
             });
 
-            Assert.IsType<OkObjectResult>(resultado);
+            var ok = Assert.IsType<OkObjectResult>(resultado);
+            var response = Assert.IsType<GenericResponse<MassAssignmentTestDto>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Registro actualizado correctamente", response.Message);
+            Assert.NotNull(response.Object);
+            Assert.Equal(5, response.Object!.Id);
+            Assert.Equal("Editado", response.Object.Nombre);
+
             Assert.NotNull(capturada);
             Assert.Equal(5, capturada!.Id);
             Assert.Null(capturada.IdLicencia);
@@ -96,6 +113,9 @@ namespace AgroForm.Tests.Security
             Assert.Null(capturada.RegistrationUser);
             Assert.Null(capturada.ModificationDate);
             Assert.Null(capturada.ModificationUser);
+
+            service.Verify(s => s.UpdateAsync(It.IsAny<MassAssignmentTestEntity>()), Times.Once);
+            service.VerifyNoOtherCalls();
         }
 
         // ============================================================

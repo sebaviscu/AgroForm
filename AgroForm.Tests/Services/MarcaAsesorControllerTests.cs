@@ -169,7 +169,13 @@ namespace AgroForm.Tests.Services
 
             var result = await _controller.Get();
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<MarcaAsesorVM>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Marca del asesor obtenida correctamente.", response.Message);
+            Assert.NotNull(response.Object);
+            Assert.Equal("Agro Asesorías", response.Object!.NombreComercial);
+            _service.Verify(s => s.ObtenerMarcaAsync(), Times.Once);
         }
 
         [Fact]
@@ -314,7 +320,14 @@ namespace AgroForm.Tests.Services
 
             var result = await _controller.Guardar(new MarcaAsesorVM { NombreComercial = "Asesor" });
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<MarcaAsesorVM>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Marca del asesor guardada correctamente.", response.Message);
+            Assert.NotNull(response.Object);
+            Assert.Equal("Agro Asesorías", response.Object!.NombreComercial);
+            _service.Verify(s => s.GuardarAsync(
+                It.Is<MarcaAsesorDto?>(d => d != null && d.NombreComercial == "Asesor"), null), Times.Once);
         }
 
         [Theory]

@@ -141,11 +141,22 @@ namespace AgroForm.Tests.Services
             _service.Setup(s => s.CrearAsync(1, 2, 7, null))
                 .ReturnsAsync(OperationResult<CrearEnlacePortalDto>.SuccessResult(CrearDto()));
             var controller = CrearController();
-            var ok = await controller.Crear(new CrearEnlacePortalRequest { IdCampania = 1, IdCampo = 2, DiasVigencia = 7 });
-            Assert.IsType<OkObjectResult>(ok);
+            var ok = Assert.IsType<OkObjectResult>(
+                await controller.Crear(new CrearEnlacePortalRequest { IdCampania = 1, IdCampo = 2, DiasVigencia = 7 }));
+            var body = Assert.IsType<GenericResponse<CrearEnlacePortalDto>>(ok.Value);
+            Assert.True(body.Success);
+            Assert.Equal("Enlace del portal creado correctamente.", body.Message);
+            Assert.Equal(5, body.Object!.Id);
+            Assert.Equal("https://app.test/Portal/Ver/token", body.Object.Url);
+            Assert.Equal("token", body.Object.Token);
+            Assert.Equal(30, body.Object.DiasVigencia);
             Assert.Equal("no-store", controller.Response.Headers["Cache-Control"]);
+            _service.Verify(s => s.CrearAsync(1, 2, 7, null), Times.Once);
 
-            Assert.IsType<BadRequestObjectResult>(await controller.Crear(null));
+            var requestNulo = Assert.IsType<BadRequestObjectResult>(await controller.Crear(null));
+            var requestNuloBody = Assert.IsType<GenericResponse<CrearEnlacePortalDto>>(requestNulo.Value);
+            Assert.False(requestNuloBody.Success);
+            Assert.Equal("Los datos del enlace son inválidos.", requestNuloBody.Message);
 
             foreach (var (code, expected) in new[]
             {
@@ -154,17 +165,33 @@ namespace AgroForm.Tests.Services
             {
                 _service.Setup(s => s.CrearAsync(It.IsAny<int>(), It.IsAny<int?>(), It.IsAny<int?>(), null))
                     .ReturnsAsync(OperationResult<CrearEnlacePortalDto>.Failure("Error", code));
-                Assert.Equal(expected, StatusDe(await controller.Crear(new CrearEnlacePortalRequest())));
+                var error = await controller.Crear(new CrearEnlacePortalRequest());
+                Assert.Equal(expected, StatusDe(error));
+                var errorBody = Assert.IsType<GenericResponse<CrearEnlacePortalDto>>(
+                    Assert.IsAssignableFrom<ObjectResult>(error).Value);
+                Assert.False(errorBody.Success);
+                Assert.Equal("Error", errorBody.Message);
             }
 
             _service.Setup(s => s.CrearAsync(It.IsAny<int>(), It.IsAny<int?>(), It.IsAny<int?>(), null))
                 .ReturnsAsync(OperationResult<CrearEnlacePortalDto>.Failure(null!, "OTRO"));
-            Assert.Equal(400, StatusDe(await controller.Crear(new CrearEnlacePortalRequest())));
+            var sinMensaje = await controller.Crear(new CrearEnlacePortalRequest());
+            Assert.Equal(400, StatusDe(sinMensaje));
+            var sinMensajeBody = Assert.IsType<GenericResponse<CrearEnlacePortalDto>>(
+                Assert.IsAssignableFrom<ObjectResult>(sinMensaje).Value);
+            Assert.False(sinMensajeBody.Success);
+            Assert.Equal("Error en el enlace del portal.", sinMensajeBody.Message);
             _service.Setup(s => s.CrearAsync(It.IsAny<int>(), It.IsAny<int?>(), It.IsAny<int?>(), null))
                 .ThrowsAsync(new InvalidOperationException("boom"));
-            Assert.Equal(500, StatusDe(await controller.Crear(new CrearEnlacePortalRequest())));
+            var exception = await controller.Crear(new CrearEnlacePortalRequest());
+            Assert.Equal(500, StatusDe(exception));
+            var exceptionBody = Assert.IsType<GenericResponse<object>>(
+                Assert.IsAssignableFrom<ObjectResult>(exception).Value);
+            Assert.False(exceptionBody.Success);
+            Assert.Equal("No se pudo crear el enlace del portal.", exceptionBody.Message);
 
             await Assert.ThrowsAsync<AccessViolationException>(() => CrearController(Roles.Operador).Crear(new CrearEnlacePortalRequest()));
+            _service.Verify(s => s.CrearAsync(It.IsAny<int>(), It.IsAny<int?>(), It.IsAny<int?>(), null), Times.Exactly(7));
         }
 
         [Fact]
@@ -172,10 +199,18 @@ namespace AgroForm.Tests.Services
         {
             _service.Setup(s => s.RevocarAsync(1)).ReturnsAsync(OperationResult.SuccessResult());
             var controller = CrearController();
-            Assert.IsType<OkObjectResult>(await controller.Revocar(new RevocarEnlacePortalRequest { Id = 1 }));
+            var ok = Assert.IsType<OkObjectResult>(await controller.Revocar(new RevocarEnlacePortalRequest { Id = 1 }));
+            var body = Assert.IsType<GenericResponse<object>>(ok.Value);
+            Assert.True(body.Success);
+            Assert.Equal("Enlace del portal revocado correctamente.", body.Message);
+            Assert.Null(body.Object);
             Assert.Equal("no-store", controller.Response.Headers["Cache-Control"]);
+            _service.Verify(s => s.RevocarAsync(1), Times.Once);
 
-            Assert.IsType<BadRequestObjectResult>(await controller.Revocar(null));
+            var requestNulo = Assert.IsType<BadRequestObjectResult>(await controller.Revocar(null));
+            var requestNuloBody = Assert.IsType<GenericResponse<object>>(requestNulo.Value);
+            Assert.False(requestNuloBody.Success);
+            Assert.Equal("Los datos del enlace son inválidos.", requestNuloBody.Message);
 
             foreach (var (code, expected) in new[]
             {
@@ -184,13 +219,24 @@ namespace AgroForm.Tests.Services
             {
                 _service.Setup(s => s.RevocarAsync(It.IsAny<int>()))
                     .ReturnsAsync(OperationResult.Failure("Error", code));
-                Assert.Equal(expected, StatusDe(await controller.Revocar(new RevocarEnlacePortalRequest { Id = 2 })));
+                var error = await controller.Revocar(new RevocarEnlacePortalRequest { Id = 2 });
+                Assert.Equal(expected, StatusDe(error));
+                var errorBody = Assert.IsType<GenericResponse<object>>(
+                    Assert.IsAssignableFrom<ObjectResult>(error).Value);
+                Assert.False(errorBody.Success);
+                Assert.Equal("Error", errorBody.Message);
             }
 
             _service.Setup(s => s.RevocarAsync(It.IsAny<int>())).ThrowsAsync(new InvalidOperationException("boom"));
-            Assert.Equal(500, StatusDe(await controller.Revocar(new RevocarEnlacePortalRequest { Id = 3 })));
+            var exception = await controller.Revocar(new RevocarEnlacePortalRequest { Id = 3 });
+            Assert.Equal(500, StatusDe(exception));
+            var exceptionBody = Assert.IsType<GenericResponse<object>>(
+                Assert.IsAssignableFrom<ObjectResult>(exception).Value);
+            Assert.False(exceptionBody.Success);
+            Assert.Equal("No se pudo revocar el enlace del portal.", exceptionBody.Message);
 
             await Assert.ThrowsAsync<AccessViolationException>(() => CrearController(Roles.Operador).Revocar(new RevocarEnlacePortalRequest()));
+            _service.Verify(s => s.RevocarAsync(It.IsAny<int>()), Times.Exactly(5));
         }
 
         [Fact]

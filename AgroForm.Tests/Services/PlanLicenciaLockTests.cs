@@ -20,13 +20,14 @@ namespace AgroForm.Tests.Services
             primero.Dispose();
             primero.Dispose(); // idempotente
 
-            var segundo = await segundoTask;
+            var segundo = await segundoTask.WaitAsync(TimeSpan.FromSeconds(10));
             segundo.Dispose();
 
             Assert.Equal(0, PlanLicenciaLock.ReferenciasRecurso("plan-licencia:9001"));
 
             // Luego de liberar todo, la licencia se puede volver a adquirir.
-            var tercero = await PlanLicenciaLock.AdquirirAsync(null, 9001);
+            var tercero = await PlanLicenciaLock.AdquirirAsync(null, 9001)
+                .WaitAsync(TimeSpan.FromSeconds(10));
             tercero.Dispose();
             Assert.Equal(0, PlanLicenciaLock.ReferenciasRecurso("plan-licencia:9001"));
         }
@@ -35,10 +36,11 @@ namespace AgroForm.Tests.Services
         public async Task AdquirirAsync_LicenciasDistintas_NoSeBloquean()
         {
             var primero = await PlanLicenciaLock.AdquirirAsync(null, 9002);
-            // Si compartieran el semáforo, el segundo await quedaría colgado
-            // hasta el timeout de 5 s; se acota explícitamente para fallar rápido.
+            // Si compartieran el semáforo, el timeout interno de 5 s devolvería
+            // un handle no adquirido y las aserciones siguientes fallarían; el
+            // WaitAsync de 10 s evita además un cuelgue indefinido del test.
             var segundo = await PlanLicenciaLock.AdquirirAsync(null, 9003)
-                .WaitAsync(TimeSpan.FromSeconds(2));
+                .WaitAsync(TimeSpan.FromSeconds(10));
 
             Assert.Equal(1, PlanLicenciaLock.ReferenciasRecurso("plan-licencia:9002"));
             Assert.Equal(1, PlanLicenciaLock.ReferenciasRecurso("plan-licencia:9003"));

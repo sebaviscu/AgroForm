@@ -128,7 +128,13 @@ namespace AgroForm.Tests.Services
 
             var result = await CrearController(rol: Roles.Operador).GetAll();
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<EstadoFenologicoVM>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Datos obtenidos correctamente", response.Message);
+            Assert.NotNull(response.ListObject);
+            Assert.Empty(response.ListObject!);
+            _service.Verify(s => s.GetAllAsync(), Times.Once);
         }
 
         [Fact]
@@ -320,7 +326,12 @@ namespace AgroForm.Tests.Services
                 }
             });
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<EstadoFenologicoVM>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Registro creado correctamente", response.Message);
+            Assert.Equal(7, response.Object!.Id);
+            Assert.Equal("Emergencia", response.Object.Nombre);
             Assert.NotNull(capturado);
             Assert.NotNull(capturado!.Cultivo);
             Assert.Equal(0, capturado.Cultivo.Id);
@@ -329,6 +340,7 @@ namespace AgroForm.Tests.Services
             Assert.Null(capturado.Cultivo.RegistrationUser);
             Assert.Null(capturado.Cultivo.ModificationUser);
             Assert.Equal("Cultivo anidado", capturado.Cultivo.Nombre);
+            _service.Verify(s => s.CreateAsync(It.IsAny<EstadoFenologico>()), Times.Once);
         }
 
         [Theory]
@@ -359,7 +371,12 @@ namespace AgroForm.Tests.Services
 
             var result = await CrearController(rol: rol).Create(new EstadoFenologicoVM { Nombre = "Nuevo" });
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<EstadoFenologicoVM>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Registro creado correctamente", response.Message);
+            Assert.Equal(1, response.Object!.Id);
+            Assert.Equal("Emergencia", response.Object.Nombre);
             _service.Verify(s => s.CreateAsync(It.IsAny<EstadoFenologico>()), Times.Once);
         }
 

@@ -2310,7 +2310,7 @@ namespace AgroForm.Tests.Services
             Assert.Equal(1, ImportacionService.ConfirmacionesActivas);
 
             liberar.TrySetResult(true);
-            var resultados = await Task.WhenAll(primero, segundo);
+            var resultados = await Task.WhenAll(primero, segundo).WaitAsync(TimeSpan.FromSeconds(5));
 
             Assert.All(resultados, r => Assert.True(r.Success, r.ErrorMessage));
             Assert.Equal(0, ImportacionService.ConfirmacionesActivas);

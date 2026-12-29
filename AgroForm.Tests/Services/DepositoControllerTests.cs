@@ -158,13 +158,20 @@ namespace AgroForm.Tests.Services
                 RegistrationDate = new DateTime(2000, 1, 1)
             });
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<DepositoVM>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Registro creado correctamente", response.Message);
+            Assert.NotNull(response.Object);
+            Assert.Equal(5, response.Object!.Id);
+            Assert.Equal("Galpón", response.Object.Nombre);
             Assert.NotNull(capturado);
             Assert.Equal(0, capturado!.Id);
             Assert.Null(capturado.IdLicencia);
             Assert.Null(capturado.RegistrationUser);
             Assert.Null(capturado.RegistrationDate);
             Assert.Equal("Galpón", capturado.Nombre);
+            _service.Verify(s => s.CreateAsync(It.IsAny<Deposito>()), Times.Once);
         }
 
         [Fact]
@@ -183,8 +190,20 @@ namespace AgroForm.Tests.Services
                 .ReturnsAsync(OperationResult<Deposito>.SuccessResult(new Deposito { Id = 1, Nombre = "X" }));
             _service.Setup(s => s.DeleteAsync(1)).ReturnsAsync(OperationResult.SuccessResult());
 
-            Assert.IsType<OkObjectResult>(await _controller.Update(new DepositoVM { Id = 1, Nombre = "X" }));
-            Assert.IsType<OkObjectResult>(await _controller.Delete(1));
+            var updateResult = await _controller.Update(new DepositoVM { Id = 1, Nombre = "X" });
+            var updateOk = Assert.IsType<OkObjectResult>(updateResult);
+            var updateBody = Assert.IsType<GenericResponse<DepositoVM>>(updateOk.Value);
+            Assert.True(updateBody.Success);
+            Assert.Equal("Registro actualizado correctamente", updateBody.Message);
+            Assert.NotNull(updateBody.Object);
+            Assert.Equal(1, updateBody.Object!.Id);
+            Assert.Equal("X", updateBody.Object.Nombre);
+
+            var deleteResult = await _controller.Delete(1);
+            var deleteOk = Assert.IsType<OkObjectResult>(deleteResult);
+            var deleteBody = Assert.IsType<GenericResponse<DepositoVM>>(deleteOk.Value);
+            Assert.True(deleteBody.Success);
+            Assert.Equal("Registro eliminado correctamente", deleteBody.Message);
 
             _service.Verify(s => s.UpdateAsync(It.IsAny<Deposito>()), Times.Once);
             _service.Verify(s => s.DeleteAsync(1), Times.Once);

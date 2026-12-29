@@ -89,8 +89,16 @@ namespace AgroForm.Tests.Services
 
             var result = await _controller.Iniciar(2);
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<CampaniaVM>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Campaña iniciada correctamente", response.Message);
+            Assert.NotNull(response.Object);
+            Assert.Equal(2, response.Object!.Id);
+            Assert.Equal("Campaña 2", response.Object.Nombre);
+            Assert.Equal(EstadosCamapaña.EnCurso, response.Object.EstadosCampania);
             _userContext.Verify(u => u.SetCampaniaActiva(2), Times.Once);
+            _service.Verify(s => s.IniciarCampania(2), Times.Once);
         }
 
         [Fact]
@@ -120,8 +128,13 @@ namespace AgroForm.Tests.Services
 
             var result = await _controller.Finalizar(2);
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<int>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Campaña finalizada correctamente", response.Message);
             _userContext.Verify(u => u.SetCampaniaActiva(null), Times.Once);
+            _service.Verify(s => s.FinalizarCampaña(2), Times.Once);
+            _cierreService.Verify(s => s.GenerarReporteCierreAsync(2), Times.Once);
         }
 
         [Fact]
@@ -150,8 +163,12 @@ namespace AgroForm.Tests.Services
 
             var result = await _controller.SetCurrent(2);
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<bool>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Cambio de campaña", response.Message);
             _userContext.Verify(u => u.SetCampaniaActiva(2), Times.Once);
+            _service.Verify(s => s.GetByIdAsync(2), Times.Once);
         }
 
         [Fact]
@@ -307,9 +324,17 @@ namespace AgroForm.Tests.Services
                 Lotes = null!
             });
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<CampaniaVM>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Registro actualizado correctamente", response.Message);
+            Assert.NotNull(response.Object);
+            Assert.Equal(2, response.Object!.Id);
+            Assert.Equal("Campaña 2", response.Object.Nombre);
             Assert.NotNull(lotesCapturados);
             Assert.Empty(lotesCapturados!);
+            _service.Verify(s => s.ActualizarConLotesAsync(
+                It.IsAny<int>(), It.IsAny<Campania>(), It.IsAny<IReadOnlyCollection<Lote>?>()), Times.Once);
             _planLicenciaService.Verify(p => p.ValidarCreacionLotesAsync(It.IsAny<IReadOnlyCollection<Lote>>()), Times.Never);
             _loteService.Verify(s => s.CreateRangeForCampaniaAsync(It.IsAny<List<Lote>>(), It.IsAny<int>()), Times.Never);
         }
@@ -350,10 +375,21 @@ namespace AgroForm.Tests.Services
                 Lotes = null!
             });
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<CampaniaVM>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Registro actualizado correctamente", response.Message);
+            Assert.NotNull(response.Object);
+            Assert.Equal(2, response.Object!.Id);
+            Assert.Equal("Campaña en curso", response.Object.Nombre);
+            Assert.Equal(EstadosCamapaña.EnCurso, response.Object.EstadosCampania);
+            Assert.Equal(fechaFinOriginal, response.Object.FechaFin);
             Assert.NotNull(capturada);
             Assert.Equal(EstadosCamapaña.EnCurso, capturada!.EstadosCampania);
             Assert.Equal(fechaFinOriginal, capturada.FechaFin);
+            Assert.Equal("Campaña en curso editada", capturada.Nombre);
+            _service.Verify(s => s.ActualizarConLotesAsync(
+                It.IsAny<int>(), It.IsAny<Campania>(), It.IsAny<IReadOnlyCollection<Lote>?>()), Times.Once);
         }
 
         [Fact]
@@ -392,10 +428,20 @@ namespace AgroForm.Tests.Services
                 Lotes = null!
             });
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<CampaniaVM>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Registro actualizado correctamente", response.Message);
+            Assert.NotNull(response.Object);
+            Assert.Equal(2, response.Object!.Id);
+            Assert.Equal(EstadosCamapaña.Finalizada, response.Object.EstadosCampania);
+            Assert.Equal(fechaFinOriginal, response.Object.FechaFin);
             Assert.NotNull(capturada);
             Assert.Equal(EstadosCamapaña.Finalizada, capturada!.EstadosCampania);
             Assert.Equal(fechaFinOriginal, capturada.FechaFin);
+            Assert.Equal("Campaña finalizada editada", capturada.Nombre);
+            _service.Verify(s => s.ActualizarConLotesAsync(
+                It.IsAny<int>(), It.IsAny<Campania>(), It.IsAny<IReadOnlyCollection<Lote>?>()), Times.Once);
         }
 
         [Fact]
@@ -506,11 +552,21 @@ namespace AgroForm.Tests.Services
                 }
             });
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<CampaniaVM>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Registro actualizado correctamente", response.Message);
+            Assert.NotNull(response.Object);
+            Assert.Equal(2, response.Object!.Id);
+            Assert.Equal("Campaña 2", response.Object.Nombre);
             Assert.NotNull(lotesCapturados);
             Assert.Single(lotesCapturados!);
             Assert.Equal(2, campaniaDestino);
             Assert.Equal(1, lotesCapturados![0].IdCampo);
+            Assert.Equal(2, lotesCapturados[0].IdCampania);
+            Assert.Equal("Lote 1", lotesCapturados[0].Nombre);
+            _service.Verify(s => s.ActualizarConLotesAsync(
+                It.IsAny<int>(), It.IsAny<Campania>(), It.IsAny<IReadOnlyCollection<Lote>?>()), Times.Once);
             _service.Verify(s => s.UpdateAsync(It.IsAny<Campania>()), Times.Never);
             _loteService.Verify(s => s.CreateRangeForCampaniaAsync(It.IsAny<List<Lote>>(), It.IsAny<int>()), Times.Never);
         }

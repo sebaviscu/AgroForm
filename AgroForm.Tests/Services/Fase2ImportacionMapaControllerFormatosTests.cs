@@ -103,6 +103,18 @@ namespace AgroForm.Tests.Services
                     new ImportacionMapaResumenDto { Estado = "Listo", Importadas = 1, FilasProcesadas = 1 }));
         }
 
+        private static void AssertOkResumen(IActionResult result)
+        {
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<ImportacionMapaResumenDto>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Importación de mapa finalizada correctamente.", response.Message);
+            Assert.NotNull(response.Object);
+            Assert.Equal("Listo", response.Object!.Estado);
+            Assert.Equal(1, response.Object.Importadas);
+            Assert.Equal(1, response.Object.FilasProcesadas);
+        }
+
         [Fact]
         public async Task Procesar_AceptaXmlZipYShpYLlamaAlServicio()
         {
@@ -112,25 +124,25 @@ namespace AgroForm.Tests.Services
             var xml = Encoding.UTF8.GetBytes("<ISO11783_TaskData><TSK Lote=\"Lote 1\" Rendimiento=\"8\"/></ISO11783_TaskData>");
             var rXml = await controller.Procesar(
                 CrearArchivo(xml, "mapa.xml", "application/xml; charset=utf-8"), null, null);
-            Assert.IsType<OkObjectResult>(rXml);
+            AssertOkResumen(rXml);
             _service.Verify(s => s.ProcesarAsync(
                 "mapa.xml", It.Is<byte[]>(b => b.SequenceEqual(xml)), It.IsAny<CancellationToken>()), Times.Once);
 
             var zip = new byte[] { 0x50, 0x4B, 0x03, 0x04, 0x00, 0x00 };
             var rZip = await controller.Procesar(
                 CrearArchivo(zip, "mapa.zip", "application/x-zip-compressed"), null, null);
-            Assert.IsType<OkObjectResult>(rZip);
+            AssertOkResumen(rZip);
             _service.Verify(s => s.ProcesarAsync(
                 "mapa.zip", It.Is<byte[]>(b => b.SequenceEqual(zip)), It.IsAny<CancellationToken>()), Times.Once);
 
             var rTextXml = await controller.Procesar(
                 CrearArchivo(xml, "mapa.xml", "text/xml"), null, null);
-            Assert.IsType<OkObjectResult>(rTextXml);
+            AssertOkResumen(rTextXml);
 
             var shp = new byte[] { 1, 2, 3, 4 };
             var rShp = await controller.Procesar(
                 CrearArchivo(shp, "mapa.shp", "application/octet-stream"), null, null);
-            Assert.IsType<OkObjectResult>(rShp);
+            AssertOkResumen(rShp);
             _service.Verify(s => s.ProcesarAsync(
                 "mapa.shp", It.Is<byte[]>(b => b.SequenceEqual(shp)), It.IsAny<CancellationToken>()), Times.Once);
         }

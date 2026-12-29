@@ -261,7 +261,20 @@ namespace AgroForm.Tests.Services
             conBodyInvalido.ControllerContext = new ControllerContext { HttpContext = httpInvalido };
 
             var r1 = await conBodyInvalido.Recibir(CancellationToken.None, "123", "payment", "created");
-            Assert.IsType<OkObjectResult>(r1);
+            var ok1 = Assert.IsType<OkObjectResult>(r1);
+            var body1 = Assert.IsType<GenericResponse<WebhookProcesamientoDto>>(ok1.Value);
+            Assert.True(body1.Success);
+            Assert.Equal("Evento de Mercado Pago procesado correctamente.", body1.Message);
+            Assert.NotNull(body1.Object);
+            Assert.True(body1.Object!.Procesado);
+            service.Verify(s => s.ProcesarWebhookAsync(
+                It.Is<ProcesarWebhookRequest>(r =>
+                    r.ResourceId == "123" &&
+                    r.Tipo == "payment" &&
+                    r.Accion == "created" &&
+                    r.EventId == null &&
+                    r.Payload == "no-json"),
+                It.IsAny<CancellationToken>()), Times.Once);
 
             var conBodyArray = new MercadoPagoWebhookController(
                 Mock.Of<ILogger<MercadoPagoWebhookController>>(),
@@ -277,7 +290,20 @@ namespace AgroForm.Tests.Services
             conBodyArray.ControllerContext = new ControllerContext { HttpContext = httpArray };
 
             var r2 = await conBodyArray.Recibir(CancellationToken.None, "123", "payment", "created");
-            Assert.IsType<OkObjectResult>(r2);
+            var ok2 = Assert.IsType<OkObjectResult>(r2);
+            var body2 = Assert.IsType<GenericResponse<WebhookProcesamientoDto>>(ok2.Value);
+            Assert.True(body2.Success);
+            Assert.Equal("Evento de Mercado Pago procesado correctamente.", body2.Message);
+            Assert.NotNull(body2.Object);
+            Assert.True(body2.Object!.Procesado);
+            service.Verify(s => s.ProcesarWebhookAsync(
+                It.Is<ProcesarWebhookRequest>(r =>
+                    r.ResourceId == "123" &&
+                    r.Tipo == "payment" &&
+                    r.Accion == "created" &&
+                    r.EventId == null &&
+                    r.Payload == "[]"),
+                It.IsAny<CancellationToken>()), Times.Once);
 
             var conBodyRaro = new MercadoPagoWebhookController(
                 Mock.Of<ILogger<MercadoPagoWebhookController>>(),
@@ -293,7 +319,20 @@ namespace AgroForm.Tests.Services
             conBodyRaro.ControllerContext = new ControllerContext { HttpContext = httpRaro };
 
             var r3 = await conBodyRaro.Recibir(CancellationToken.None, "123", "payment");
-            Assert.IsType<OkObjectResult>(r3);
+            var ok3 = Assert.IsType<OkObjectResult>(r3);
+            var body3 = Assert.IsType<GenericResponse<WebhookProcesamientoDto>>(ok3.Value);
+            Assert.True(body3.Success);
+            Assert.Equal("Evento de Mercado Pago procesado correctamente.", body3.Message);
+            Assert.NotNull(body3.Object);
+            Assert.True(body3.Object!.Procesado);
+            service.Verify(s => s.ProcesarWebhookAsync(
+                It.Is<ProcesarWebhookRequest>(r =>
+                    r.ResourceId == "123" &&
+                    r.Tipo == "payment" &&
+                    r.Accion == null &&
+                    r.EventId == "55" &&
+                    r.Payload == """{ "data": "no-objeto", "type": null, "id": 55 }"""),
+                It.IsAny<CancellationToken>()), Times.Once);
 
             var conBodyVacio = new MercadoPagoWebhookController(
                 Mock.Of<ILogger<MercadoPagoWebhookController>>(),
@@ -309,7 +348,22 @@ namespace AgroForm.Tests.Services
             conBodyVacio.ControllerContext = new ControllerContext { HttpContext = httpVacio };
 
             var r4 = await conBodyVacio.Recibir(CancellationToken.None, "123", "payment");
-            Assert.IsType<OkObjectResult>(r4);
+            var ok4 = Assert.IsType<OkObjectResult>(r4);
+            var body4 = Assert.IsType<GenericResponse<WebhookProcesamientoDto>>(ok4.Value);
+            Assert.True(body4.Success);
+            Assert.Equal("Evento de Mercado Pago procesado correctamente.", body4.Message);
+            Assert.NotNull(body4.Object);
+            Assert.True(body4.Object!.Procesado);
+            service.Verify(s => s.ProcesarWebhookAsync(
+                It.Is<ProcesarWebhookRequest>(r =>
+                    r.ResourceId == "123" &&
+                    r.Tipo == "payment" &&
+                    r.Accion == null &&
+                    r.EventId == null &&
+                    r.Payload == null),
+                It.IsAny<CancellationToken>()), Times.Once);
+            service.Verify(s => s.ProcesarWebhookAsync(
+                It.IsAny<ProcesarWebhookRequest>(), It.IsAny<CancellationToken>()), Times.Exactly(4));
         }
 
         [Fact]
@@ -323,14 +377,45 @@ namespace AgroForm.Tests.Services
             ConfigurarExito();
 
             var result = await controller.Recibir(CancellationToken.None);
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<WebhookProcesamientoDto>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Evento de Mercado Pago procesado correctamente.", response.Message);
+            Assert.NotNull(response.Object);
+            Assert.Equal("key", response.Object!.EventKey);
+            Assert.True(response.Object.Procesado);
+            Assert.Equal(10, response.Object.IdSuscripcion);
+            Assert.Equal("authorized", response.Object.EstadoSuscripcion);
+            _service.Verify(s => s.ProcesarWebhookAsync(
+                It.Is<ProcesarWebhookRequest>(r =>
+                    r.ResourceId == "body-id" &&
+                    r.Tipo == "payment" &&
+                    r.Accion == "created" &&
+                    r.EventId == null &&
+                    r.Payload == """{ "data": { "id": "body-id" }, "type": "payment", "action": "created" }"""),
+                It.IsAny<CancellationToken>()), Times.Once);
 
             var sinData = CrearController(
                 body: """{ "type": "payment" }""",
                 signature: Firmar("sin-data", "req-1"),
                 requestId: "req-1");
             var resultSinData = await sinData.Recibir(CancellationToken.None, "sin-data");
-            Assert.IsType<OkObjectResult>(resultSinData);
+            var okSinData = Assert.IsType<OkObjectResult>(resultSinData);
+            var responseSinData = Assert.IsType<GenericResponse<WebhookProcesamientoDto>>(okSinData.Value);
+            Assert.True(responseSinData.Success);
+            Assert.Equal("Evento de Mercado Pago procesado correctamente.", responseSinData.Message);
+            Assert.NotNull(responseSinData.Object);
+            Assert.Equal("key", responseSinData.Object!.EventKey);
+            _service.Verify(s => s.ProcesarWebhookAsync(
+                It.Is<ProcesarWebhookRequest>(r =>
+                    r.ResourceId == "sin-data" &&
+                    r.Tipo == "payment" &&
+                    r.Accion == null &&
+                    r.EventId == null &&
+                    r.Payload == """{ "type": "payment" }"""),
+                It.IsAny<CancellationToken>()), Times.Once);
+            _service.Verify(s => s.ProcesarWebhookAsync(
+                It.IsAny<ProcesarWebhookRequest>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
         }
 
         [Fact]

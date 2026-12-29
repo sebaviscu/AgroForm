@@ -463,12 +463,24 @@ namespace AgroForm.Tests.Services
             {
                 var result = await controller.Procesar(
                     CrearArchivo(contentType: contentType, nombre: "mapa.csv"), null, null);
-                Assert.IsType<OkObjectResult>(result);
+                var ok = Assert.IsType<OkObjectResult>(result);
+                var response = Assert.IsType<GenericResponse<ImportacionMapaResumenDto>>(ok.Value);
+                Assert.True(response.Success);
+                Assert.Equal("Importación de mapa finalizada correctamente.", response.Message);
+                Assert.NotNull(response.Object);
+                Assert.Equal("Listo", response.Object!.Estado);
             }
 
             var textoConNombre = await controller.Procesar(
                 null, "lote;rendimiento\nLote 1;8", "  mi_mapa.csv  ");
-            Assert.IsType<OkObjectResult>(textoConNombre);
+            var okTexto = Assert.IsType<OkObjectResult>(textoConNombre);
+            var responseTexto = Assert.IsType<GenericResponse<ImportacionMapaResumenDto>>(okTexto.Value);
+            Assert.True(responseTexto.Success);
+            Assert.Equal("Importación de mapa finalizada correctamente.", responseTexto.Message);
+            Assert.NotNull(responseTexto.Object);
+            Assert.Equal("Listo", responseTexto.Object!.Estado);
+            _service.Verify(s => s.ProcesarAsync(
+                "mapa.csv", It.IsAny<byte[]>(), It.IsAny<CancellationToken>()), Times.Exactly(4));
             _service.Verify(s => s.ProcesarAsync(
                 "mi_mapa.csv", It.IsAny<byte[]>(), It.IsAny<CancellationToken>()), Times.Once);
         }

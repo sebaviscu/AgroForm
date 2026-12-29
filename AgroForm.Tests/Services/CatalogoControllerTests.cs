@@ -140,7 +140,13 @@ namespace AgroForm.Tests.Services
 
             var result = await CrearController(rol: Roles.Operador).GetAll();
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<CatalogoVM>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Datos obtenidos correctamente", response.Message);
+            Assert.NotNull(response.ListObject);
+            Assert.Empty(response.ListObject!);
+            _service.Verify(s => s.GetAllAsync(), Times.Once);
         }
 
         [Fact]
@@ -344,7 +350,12 @@ namespace AgroForm.Tests.Services
 
             var result = await CrearController(rol: rol).Create(new CatalogoVM { Nombre = "Creado" });
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<CatalogoVM>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Registro creado correctamente", response.Message);
+            Assert.Equal(1, response.Object!.Id);
+            Assert.Equal("Creado", response.Object.Nombre);
             _service.Verify(s => s.CreateAsync(It.IsAny<Catalogo>()), Times.Once);
         }
 

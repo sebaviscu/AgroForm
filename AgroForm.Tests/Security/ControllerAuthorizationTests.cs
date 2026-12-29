@@ -4,6 +4,7 @@ using AgroForm.Business.Services;
 using AgroForm.Model;
 using AgroForm.Web.Controllers;
 using AgroForm.Web.Models;
+using AgroForm.Web.Utilities;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Controllers;
@@ -289,10 +290,21 @@ namespace AgroForm.Tests.Security
                 Mock.Of<IDolarApiService>());
             Configurar(controller, Roles.SuperAdmin);
 
-            Assert.IsType<OkObjectResult>(await controller.Update(new MonedaVM { Id = 1 }));
-            Assert.IsType<OkObjectResult>(await controller.Delete(1));
+            var updateResult = Assert.IsType<OkObjectResult>(await controller.Update(new MonedaVM { Id = 1 }));
+            var updateResponse = Assert.IsType<GenericResponse<MonedaVM>>(updateResult.Value);
+            Assert.True(updateResponse.Success);
+            Assert.Equal("Registro actualizado correctamente", updateResponse.Message);
+            Assert.NotNull(updateResponse.Object);
+            Assert.Equal(1, updateResponse.Object!.Id);
+
+            var deleteResult = Assert.IsType<OkObjectResult>(await controller.Delete(1));
+            var deleteResponse = Assert.IsType<GenericResponse<MonedaVM>>(deleteResult.Value);
+            Assert.True(deleteResponse.Success);
+            Assert.Equal("Registro eliminado correctamente", deleteResponse.Message);
+
             service.Verify(s => s.UpdateAsync(It.IsAny<Moneda>()), Times.Once);
             service.Verify(s => s.DeleteAsync(1), Times.Once);
+            service.VerifyNoOtherCalls();
         }
 
         [Fact]
@@ -309,10 +321,21 @@ namespace AgroForm.Tests.Security
                 service.Object);
             Configurar(controller, Roles.SuperAdmin);
 
-            Assert.IsType<OkObjectResult>(await controller.Update(new TipoActividadVM { Id = 1 }));
-            Assert.IsType<OkObjectResult>(await controller.Delete(1));
+            var updateResult = Assert.IsType<OkObjectResult>(await controller.Update(new TipoActividadVM { Id = 1 }));
+            var updateResponse = Assert.IsType<GenericResponse<TipoActividadVM>>(updateResult.Value);
+            Assert.True(updateResponse.Success);
+            Assert.Equal("Registro actualizado correctamente", updateResponse.Message);
+            Assert.NotNull(updateResponse.Object);
+            Assert.Equal(1, updateResponse.Object!.Id);
+
+            var deleteResult = Assert.IsType<OkObjectResult>(await controller.Delete(1));
+            var deleteResponse = Assert.IsType<GenericResponse<TipoActividadVM>>(deleteResult.Value);
+            Assert.True(deleteResponse.Success);
+            Assert.Equal("Registro eliminado correctamente", deleteResponse.Message);
+
             service.Verify(s => s.UpdateAsync(It.IsAny<TipoActividad>()), Times.Once);
             service.Verify(s => s.DeleteAsync(1), Times.Once);
+            service.VerifyNoOtherCalls();
         }
 
         [Theory]

@@ -94,10 +94,16 @@ namespace AgroForm.Tests.Services
 
             var result = await _controller.ActualizarDolar(ApiKey);
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var body = Serializar(ok.Value);
+            Assert.Contains("\"ok\":true", body);
+            Assert.Contains("\"message\":\"Cotizaciones actualizadas\"", body);
+            Assert.Contains("\"date\":", body);
+            _dolarService.Verify(s => s.ObtenerCotizacionesAsync(), Times.Once);
             _monedaService.Verify(
                 s => s.ActualizarMonedasCotizacionAsync(cotizaciones),
                 Times.Once);
+            _monedaService.Verify(s => s.ObtenerTipoCambioActualAsync(), Times.Once);
         }
 
         [Fact]
@@ -160,7 +166,13 @@ namespace AgroForm.Tests.Services
 
             var result = await _controller.ConsultarLluvia(ApiKey, notificar: false);
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var body = Serializar(ok.Value);
+            Assert.Contains("\"ok\":true", body);
+            Assert.Contains("\"success\":true", body);
+            Assert.Contains("\"message\":\"Lluvia consultada\"", body);
+            Assert.Contains("\"data\":", body);
+            Assert.Contains("\"RegistrosCreados\":1", body);
             _lluviaService.Verify(
                 s => s.ProcesarDiaAsync(ayer, null, false, It.IsAny<CancellationToken>()),
                 Times.Once);
@@ -176,7 +188,13 @@ namespace AgroForm.Tests.Services
 
             var result = await _controller.ConsultarLluvia(ApiKey, fecha: "2026-12-15");
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var body = Serializar(ok.Value);
+            Assert.Contains("\"ok\":true", body);
+            Assert.Contains("\"success\":true", body);
+            Assert.Contains("\"message\":\"Lluvia consultada\"", body);
+            Assert.Contains("\"data\":", body);
+            Assert.Contains("\"RegistrosCreados\":1", body);
             _lluviaService.Verify(
                 s => s.ProcesarDiaAsync(fecha, null, true, It.IsAny<CancellationToken>()),
                 Times.Once);
@@ -192,7 +210,13 @@ namespace AgroForm.Tests.Services
 
             var result = await _controller.ConsultarLluvia(ApiKey, fecha: "2026-12-15", notificar: false);
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var body = Serializar(ok.Value);
+            Assert.Contains("\"ok\":true", body);
+            Assert.Contains("\"success\":true", body);
+            Assert.Contains("\"message\":\"Lluvia consultada\"", body);
+            Assert.Contains("\"data\":", body);
+            Assert.Contains("\"RegistrosCreados\":1", body);
             _lluviaService.Verify(
                 s => s.ProcesarDiaAsync(fecha, null, false, It.IsAny<CancellationToken>()),
                 Times.Once);
@@ -214,7 +238,13 @@ namespace AgroForm.Tests.Services
 
             var result = await _controller.ConsultarLluvia(ApiKey, desde: "2026-12-01", hasta: "2026-12-05");
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var body = Serializar(ok.Value);
+            Assert.Contains("\"ok\":true", body);
+            Assert.Contains("\"success\":true", body);
+            Assert.Contains("\"message\":\"Lluvia consultada\"", body);
+            Assert.Contains("\"data\":", body);
+            Assert.Contains("\"RegistrosCreados\":2", body);
             _lluviaService.Verify(
                 s => s.ProcesarRangoAsync(desde, hasta, null, false, It.IsAny<CancellationToken>()),
                 Times.Once);
@@ -239,7 +269,13 @@ namespace AgroForm.Tests.Services
                 hasta: "2026-12-05",
                 notificar: true);
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var body = Serializar(ok.Value);
+            Assert.Contains("\"ok\":true", body);
+            Assert.Contains("\"success\":true", body);
+            Assert.Contains("\"message\":\"Lluvia consultada\"", body);
+            Assert.Contains("\"data\":", body);
+            Assert.Contains("\"RegistrosCreados\":0", body);
             _lluviaService.Verify(
                 s => s.ProcesarRangoAsync(desde, hasta, null, true, It.IsAny<CancellationToken>()),
                 Times.Once);
@@ -356,7 +392,13 @@ namespace AgroForm.Tests.Services
 
             var result = await _controller.ConsultarLluvia(ApiKey, fecha: "2026-12-15", idLicencia: 7);
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var body = Serializar(ok.Value);
+            Assert.Contains("\"ok\":true", body);
+            Assert.Contains("\"success\":true", body);
+            Assert.Contains("\"message\":\"Lluvia consultada\"", body);
+            Assert.Contains("\"data\":", body);
+            Assert.Contains("\"RegistrosCreados\":1", body);
             _lluviaService.Verify(
                 s => s.ProcesarDiaAsync(fecha, 7, true, It.IsAny<CancellationToken>()),
                 Times.Once);
@@ -381,7 +423,13 @@ namespace AgroForm.Tests.Services
                 hasta: "2026-12-05",
                 idLicencia: 7);
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var body = Serializar(ok.Value);
+            Assert.Contains("\"ok\":true", body);
+            Assert.Contains("\"success\":true", body);
+            Assert.Contains("\"message\":\"Lluvia consultada\"", body);
+            Assert.Contains("\"data\":", body);
+            Assert.Contains("\"RegistrosCreados\":0", body);
             _lluviaService.Verify(
                 s => s.ProcesarRangoAsync(desde, hasta, 7, false, It.IsAny<CancellationToken>()),
                 Times.Once);
@@ -446,7 +494,13 @@ namespace AgroForm.Tests.Services
 
             var result = await _controller.ConsultarLluvia(ApiKey);
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var body = Serializar(ok.Value);
+            Assert.Contains("\"ok\":true", body);
+            Assert.Contains("\"success\":true", body);
+            Assert.Contains("\"message\":\"Lluvia consultada\"", body);
+            Assert.Contains("\"data\":", body);
+            Assert.Contains("\"RegistrosCreados\":1", body);
             _lluviaService.Verify(
                 s => s.ProcesarDiaAsync(ayer, null, true, CancellationToken.None),
                 Times.Once);
@@ -469,7 +523,13 @@ namespace AgroForm.Tests.Services
 
             var result = await controller.ConsultarLluvia(ApiKey, fecha: "2026-12-15", idLicencia: 7);
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var body = Serializar(ok.Value);
+            Assert.Contains("\"ok\":true", body);
+            Assert.Contains("\"success\":true", body);
+            Assert.Contains("\"message\":\"Lluvia consultada\"", body);
+            Assert.Contains("\"data\":", body);
+            Assert.Contains("\"RegistrosCreados\":1", body);
             var auditoria = Assert.Single(logger.Entradas, e => e.Nivel == LogLevel.Information);
             Assert.Contains("lluvia/consultar", auditoria.Mensaje, StringComparison.Ordinal);
             Assert.Contains("idLicencia", auditoria.Mensaje, StringComparison.Ordinal);
@@ -518,7 +578,13 @@ namespace AgroForm.Tests.Services
 
             var result = await controller.ConsultarLluvia(ApiKey);
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var body = Serializar(ok.Value);
+            Assert.Contains("\"ok\":true", body);
+            Assert.Contains("\"success\":true", body);
+            Assert.Contains("\"message\":\"Lluvia consultada\"", body);
+            Assert.Contains("\"data\":", body);
+            Assert.Contains("\"RegistrosCreados\":1", body);
             Assert.Equal(cts.Token, tokenRecibido);
             Assert.Equal(httpContext.RequestAborted, tokenRecibido);
         }

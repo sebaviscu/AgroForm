@@ -54,7 +54,15 @@ namespace AgroForm.Tests.Security
                 ModificationUser = "atacante"
             });
 
-            Assert.IsType<OkObjectResult>(resultado);
+            var ok = Assert.IsType<OkObjectResult>(resultado);
+            var response = Assert.IsType<GenericResponse<UsuarioVM>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Registro creado correctamente", response.Message);
+            Assert.NotNull(response.Object);
+            Assert.Equal(0, response.Object!.Id);
+            Assert.Equal("Alta", response.Object.Nombre);
+            Assert.Equal("alta@test.com", response.Object.Email);
+
             Assert.NotNull(capturado);
             Assert.Equal(0, capturado!.Id);
             Assert.Null(capturado.IdLicencia);
@@ -68,6 +76,7 @@ namespace AgroForm.Tests.Security
             Assert.False(string.IsNullOrEmpty(capturado.PasswordHash));
             Assert.NotEqual("Password123", capturado.PasswordHash);
             Assert.Empty(capturado.PasswordSalt);
+            service.Verify(s => s.CreateAsync(It.IsAny<Usuario>()), Times.Once);
         }
 
         [Fact]
@@ -102,7 +111,11 @@ namespace AgroForm.Tests.Security
                 ModificationUser = "atacante"
             });
 
-            Assert.IsType<OkObjectResult>(resultado);
+            var ok = Assert.IsType<OkObjectResult>(resultado);
+            var response = Assert.IsType<GenericResponse<RegistroClimaVM>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Registro creado correctamente", response.Message);
+
             Assert.NotNull(capturado);
             Assert.Equal(0, capturado!.Id);
             Assert.Null(capturado.IdLicencia);
@@ -113,6 +126,7 @@ namespace AgroForm.Tests.Security
             Assert.Null(capturado.RegistrationUser);
             Assert.Null(capturado.ModificationDate);
             Assert.Null(capturado.ModificationUser);
+            service.Verify(s => s.CreateAsync(It.IsAny<RegistroClima>()), Times.Once);
         }
 
         [Fact]
@@ -153,7 +167,14 @@ namespace AgroForm.Tests.Security
                 ModificationUser = "atacante"
             });
 
-            Assert.IsType<OkObjectResult>(resultado);
+            var ok = Assert.IsType<OkObjectResult>(resultado);
+            var response = Assert.IsType<GenericResponse<CampaniaVM>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Registro actualizado correctamente", response.Message);
+            Assert.NotNull(response.Object);
+            Assert.Equal(5, response.Object!.Id);
+            Assert.Equal("Editada", response.Object.Nombre);
+
             Assert.NotNull(capturada);
             Assert.Equal(5, capturada!.Id);
             Assert.Null(capturada.IdLicencia);
@@ -162,6 +183,10 @@ namespace AgroForm.Tests.Security
             Assert.Null(capturada.RegistrationUser);
             Assert.Null(capturada.ModificationDate);
             Assert.Null(capturada.ModificationUser);
+
+            service.Verify(s => s.GetByIdAsync(5), Times.Once);
+            service.Verify(s => s.ActualizarConLotesAsync(
+                5, It.IsAny<Campania>(), It.IsAny<IReadOnlyCollection<Lote>?>()), Times.Once);
         }
 
         [Fact]
@@ -211,10 +236,21 @@ namespace AgroForm.Tests.Security
                 }
             });
 
-            Assert.IsType<OkObjectResult>(resultado);
+            var ok = Assert.IsType<OkObjectResult>(resultado);
+            var response = Assert.IsType<GenericResponse<CampaniaVM>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Registro actualizado correctamente", response.Message);
+            Assert.NotNull(response.Object);
+            Assert.Equal(5, response.Object!.Id);
+            Assert.Equal("Editada", response.Object.Nombre);
+
             Assert.NotNull(lotesCreados);
             Assert.Single(lotesCreados!);
             Assert.Equal("Lote Nuevo", lotesCreados![0].Nombre);
+
+            service.Verify(s => s.GetByIdAsync(5), Times.Once);
+            service.Verify(s => s.ActualizarConLotesAsync(
+                5, It.IsAny<Campania>(), It.IsAny<IReadOnlyCollection<Lote>?>()), Times.Once);
         }
 
         private static void Configurar(Controller controller)

@@ -843,9 +843,17 @@ namespace AgroForm.Tests.Services
             var primera = await controller.ActualizarIndicesLote(5);
             var segunda = await controller.ActualizarIndicesLote(5);
 
-            Assert.IsType<OkObjectResult>(primera);
+            var ok = Assert.IsType<OkObjectResult>(primera);
+            var jsonOk = JsonSerializer.Serialize(ok.Value);
+            Assert.Contains("\"success\":true", jsonOk);
+            Assert.Contains("\"registrosInsertados\":0", jsonOk);
+            Assert.Contains("0 registros insertados", jsonOk);
             var limitada = Assert.IsType<ObjectResult>(segunda);
             Assert.Equal(StatusCodes.Status429TooManyRequests, limitada.StatusCode);
+            var jsonLimitada = JsonSerializer.Serialize(limitada.Value);
+            Assert.Contains("\"success\":false", jsonLimitada);
+            Assert.Contains("en curso o solicitada recientemente", jsonLimitada);
+            _loteService.Verify(s => s.GetByIdAsync(5), Times.Exactly(2));
             _sateliteService.Verify(s => s.ActualizarIndicesLoteAsync(5, 1, null, null), Times.Once);
         }
     }

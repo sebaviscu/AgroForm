@@ -87,7 +87,14 @@ namespace AgroForm.Tests.Security
                 }
             });
 
-            Assert.IsType<OkObjectResult>(resultado);
+            var ok = Assert.IsType<OkObjectResult>(resultado);
+            var response = Assert.IsType<GenericResponse<CampoVM>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Registro creado correctamente", response.Message);
+            Assert.NotNull(response.Object);
+            Assert.Equal(0, response.Object!.Id);
+            Assert.Equal("Campo", response.Object.Nombre);
+
             Assert.NotNull(capturado);
             Assert.Equal(0, capturado!.Id);
             Assert.Null(capturado.IdLicencia);
@@ -103,6 +110,8 @@ namespace AgroForm.Tests.Security
             Assert.Null(lote.RegistrationUser);
             Assert.Null(lote.ModificationDate);
             Assert.Null(lote.ModificationUser);
+
+            service.Verify(s => s.CreateAsync(It.IsAny<Campo>()), Times.Once);
         }
 
         [Fact]
@@ -169,7 +178,14 @@ namespace AgroForm.Tests.Security
                 }
             });
 
-            Assert.IsType<OkObjectResult>(resultado);
+            var ok = Assert.IsType<OkObjectResult>(resultado);
+            var response = Assert.IsType<GenericResponse<CampaniaVM>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Registro actualizado correctamente", response.Message);
+            Assert.NotNull(response.Object);
+            Assert.Equal(5, response.Object!.Id);
+            Assert.Equal("Campaña", response.Object.Nombre);
+
             Assert.NotNull(capturada);
             Assert.NotNull(lotesCreados);
             Assert.Single(lotesCreados!);
@@ -183,6 +199,10 @@ namespace AgroForm.Tests.Security
             Assert.Null(lote.RegistrationUser);
             Assert.Null(lote.ModificationDate);
             Assert.Null(lote.ModificationUser);
+
+            service.Verify(s => s.GetByIdAsync(5), Times.Once);
+            service.Verify(s => s.ActualizarConLotesAsync(
+                5, It.IsAny<Campania>(), It.IsAny<IReadOnlyCollection<Lote>?>()), Times.Once);
         }
 
         [Fact]

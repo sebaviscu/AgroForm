@@ -172,13 +172,27 @@ namespace AgroForm.Tests.Services
         public async Task Deactivate_ValidaYDevuelveResultado()
         {
             _service.Setup(s => s.DeactivatePlanAsync(1)).ReturnsAsync(OperationResult.SuccessResult());
-            Assert.IsType<OkObjectResult>(await _controller.Deactivate(1));
+            var ok = Assert.IsType<OkObjectResult>(await _controller.Deactivate(1));
+            var okBody = Assert.IsType<GenericResponse<PlanLicenciaVM>>(ok.Value);
+            Assert.True(okBody.Success);
+            Assert.Equal("Plan desactivado correctamente", okBody.Message);
+            Assert.Null(okBody.Object);
+            _service.Verify(s => s.DeactivatePlanAsync(1), Times.Once);
 
             _service.Setup(s => s.DeactivatePlanAsync(2)).ReturnsAsync(OperationResult.Failure("No existe", "NOT_FOUND"));
-            Assert.IsType<BadRequestObjectResult>(await _controller.Deactivate(2));
+            var notFound = Assert.IsType<BadRequestObjectResult>(await _controller.Deactivate(2));
+            var notFoundBody = Assert.IsType<GenericResponse<PlanLicenciaVM>>(notFound.Value);
+            Assert.False(notFoundBody.Success);
+            Assert.Equal("No existe", notFoundBody.Message);
+            _service.Verify(s => s.DeactivatePlanAsync(2), Times.Once);
 
             _service.Setup(s => s.DeactivatePlanAsync(3)).ThrowsAsync(new Exception("boom"));
-            Assert.IsType<BadRequestObjectResult>(await _controller.Deactivate(3));
+            var exception = Assert.IsType<BadRequestObjectResult>(await _controller.Deactivate(3));
+            var exceptionBody = Assert.IsType<GenericResponse<PlanLicenciaVM>>(exception.Value);
+            Assert.False(exceptionBody.Success);
+            Assert.Equal("No se pudo desactivar el plan.", exceptionBody.Message);
+            _service.Verify(s => s.DeactivatePlanAsync(3), Times.Once);
+            _service.VerifyNoOtherCalls();
         }
 
         [Fact]
@@ -186,16 +200,39 @@ namespace AgroForm.Tests.Services
         {
             var vm = new CambiarPlanLicenciaVM { IdLicencia = 1, IdPlan = 2 };
             _service.Setup(s => s.CambiarPlanLicenciaAsync(1, 2)).ReturnsAsync(OperationResult.SuccessResult());
-            Assert.IsType<OkObjectResult>(await _controller.CambiarPlan(vm));
+            var ok = Assert.IsType<OkObjectResult>(await _controller.CambiarPlan(vm));
+            var okBody = Assert.IsType<GenericResponse<PlanLicenciaVM>>(ok.Value);
+            Assert.True(okBody.Success);
+            Assert.Equal("Plan de la licencia actualizado correctamente", okBody.Message);
+            Assert.Null(okBody.Object);
+            _service.Verify(s => s.CambiarPlanLicenciaAsync(1, 2), Times.Once);
 
-            Assert.IsType<BadRequestObjectResult>(await _controller.CambiarPlan(null!));
-            Assert.IsType<BadRequestObjectResult>(await _controller.CambiarPlan(new CambiarPlanLicenciaVM()));
+            var nulo = Assert.IsType<BadRequestObjectResult>(await _controller.CambiarPlan(null!));
+            var nuloBody = Assert.IsType<GenericResponse<PlanLicenciaVM>>(nulo.Value);
+            Assert.False(nuloBody.Success);
+            Assert.Equal("Licencia y plan son obligatorios.", nuloBody.Message);
+
+            var invalido = Assert.IsType<BadRequestObjectResult>(await _controller.CambiarPlan(new CambiarPlanLicenciaVM()));
+            var invalidoBody = Assert.IsType<GenericResponse<PlanLicenciaVM>>(invalido.Value);
+            Assert.False(invalidoBody.Success);
+            Assert.Equal("Licencia y plan son obligatorios.", invalidoBody.Message);
+            _service.Verify(s => s.CambiarPlanLicenciaAsync(It.IsAny<int>(), It.IsAny<int>()), Times.Once);
 
             _service.Setup(s => s.CambiarPlanLicenciaAsync(1, 9)).ReturnsAsync(OperationResult.Failure("No existe", "NOT_FOUND"));
-            Assert.IsType<BadRequestObjectResult>(await _controller.CambiarPlan(new CambiarPlanLicenciaVM { IdLicencia = 1, IdPlan = 9 }));
+            var error = Assert.IsType<BadRequestObjectResult>(
+                await _controller.CambiarPlan(new CambiarPlanLicenciaVM { IdLicencia = 1, IdPlan = 9 }));
+            var errorBody = Assert.IsType<GenericResponse<PlanLicenciaVM>>(error.Value);
+            Assert.False(errorBody.Success);
+            Assert.Equal("No existe", errorBody.Message);
+            _service.Verify(s => s.CambiarPlanLicenciaAsync(1, 9), Times.Once);
 
             _service.Setup(s => s.CambiarPlanLicenciaAsync(1, 2)).ThrowsAsync(new Exception("boom"));
-            Assert.IsType<BadRequestObjectResult>(await _controller.CambiarPlan(vm));
+            var exception = Assert.IsType<BadRequestObjectResult>(await _controller.CambiarPlan(vm));
+            var exceptionBody = Assert.IsType<GenericResponse<PlanLicenciaVM>>(exception.Value);
+            Assert.False(exceptionBody.Success);
+            Assert.Equal("No se pudo cambiar el plan de la licencia.", exceptionBody.Message);
+            _service.Verify(s => s.CambiarPlanLicenciaAsync(1, 2), Times.Exactly(2));
+            _service.VerifyNoOtherCalls();
         }
 
         [Fact]

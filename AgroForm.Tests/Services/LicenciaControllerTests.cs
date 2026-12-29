@@ -51,7 +51,10 @@ namespace AgroForm.Tests.Services
                 Fecha = TimeHelper.GetArgentinaTime()
             });
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<LicenciaVM>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Pago agregado correctamente", response.Message);
             _service.Verify(s => s.CreatePagarLicencia(
                 It.Is<PagoLicencia>(p => p.Precio == 1500m && p.IdLicencia == 1)),
                 Times.Once);
@@ -81,7 +84,10 @@ namespace AgroForm.Tests.Services
 
             var result = await _controller.DeletePagoLicencia(7);
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<LicenciaVM>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Pago eliminado correctamente", response.Message);
             _service.Verify(s => s.DeletePagoLicencia(7), Times.Once);
         }
 

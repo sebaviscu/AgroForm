@@ -188,11 +188,39 @@ namespace AgroForm.Tests.Services
                 .ReturnsAsync(OperationResult<List<AlertaEnviadaDto>>.SuccessResult(new List<AlertaEnviadaDto>()));
             var controller = CrearAlertas(servicio.Object, rol: Roles.Operador);
 
-            Assert.IsType<OkObjectResult>(await controller.GetReglas());
-            Assert.IsType<OkObjectResult>(await controller.GetOpciones());
-            Assert.IsType<OkObjectResult>(await controller.GetPreferencias());
-            Assert.IsType<OkObjectResult>(await controller.GuardarPreferencia(new PreferenciaAlertaRequest { Canal = "app" }));
-            Assert.IsType<OkObjectResult>(await controller.GetHistorial(1));
+            var reglas = LeerResponse<ReglaAlertaDto>(await controller.GetReglas());
+            Assert.NotNull(reglas.ListObject);
+            Assert.Empty(reglas.ListObject);
+            Assert.Equal("Reglas de alerta obtenidas correctamente.", reglas.Message);
+
+            var opciones = LeerResponse<OpcionesAlertasDto>(await controller.GetOpciones());
+            Assert.NotNull(opciones.Object);
+            Assert.Equal("Opciones de alertas obtenidas correctamente.", opciones.Message);
+
+            var preferencias = LeerResponse<PreferenciaAlertaDto>(await controller.GetPreferencias());
+            Assert.NotNull(preferencias.ListObject);
+            Assert.Empty(preferencias.ListObject);
+            Assert.Equal("Preferencias de alertas obtenidas correctamente.", preferencias.Message);
+
+            var guardar = LeerResponse<PreferenciaAlertaDto>(
+                await controller.GuardarPreferencia(new PreferenciaAlertaRequest { Canal = "app" }));
+            Assert.Equal(1, guardar.Object!.Id);
+            Assert.Equal("app", guardar.Object.Canal);
+            Assert.Equal("Preferencia de alerta guardada correctamente.", guardar.Message);
+
+            var historial = LeerResponse<AlertaEnviadaDto>(await controller.GetHistorial(1));
+            Assert.NotNull(historial.ListObject);
+            Assert.Empty(historial.ListObject);
+            Assert.Equal("Historial de alertas obtenido correctamente.", historial.Message);
+
+            servicio.Verify(s => s.ListarReglasAsync(It.IsAny<CancellationToken>()), Times.Once);
+            servicio.Verify(s => s.ObtenerOpcionesAsync(It.IsAny<CancellationToken>()), Times.Once);
+            servicio.Verify(s => s.ListarPreferenciasAsync(It.IsAny<CancellationToken>()), Times.Once);
+            servicio.Verify(s => s.GuardarPreferenciaAsync(
+                It.Is<PreferenciaAlertaRequest>(r => r.Canal == "app"),
+                It.IsAny<CancellationToken>()), Times.Once);
+            servicio.Verify(s => s.ListarHistorialAsync(1, It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Once);
+            servicio.VerifyNoOtherCalls();
         }
 
         [Fact]
@@ -315,29 +343,68 @@ namespace AgroForm.Tests.Services
                 }));
             var controller = CrearAlertas(servicio.Object);
 
-            Assert.IsType<OkObjectResult>(await controller.EliminarRegla(1));
-            Assert.IsType<NotFoundObjectResult>(await controller.EliminarRegla(2));
-            Assert.Equal(500, Assert.IsType<ObjectResult>(await controller.EliminarRegla(3)).StatusCode);
+            var eliminarOk = LeerResponse<bool>(await controller.EliminarRegla(1));
+            Assert.True(eliminarOk.Object);
+            Assert.Equal("Regla de alerta eliminada correctamente.", eliminarOk.Message);
+            var eliminarNotFound = Assert.IsType<NotFoundObjectResult>(await controller.EliminarRegla(2));
+            var eliminarNotFoundBody = Assert.IsType<GenericResponse<bool>>(eliminarNotFound.Value);
+            Assert.False(eliminarNotFoundBody.Success);
+            Assert.Equal("no", eliminarNotFoundBody.Message);
+            var eliminarException = Assert.IsType<ObjectResult>(await controller.EliminarRegla(3));
+            Assert.Equal(500, eliminarException.StatusCode);
+            var eliminarExceptionBody = Assert.IsType<GenericResponse<object>>(eliminarException.Value);
+            Assert.False(eliminarExceptionBody.Success);
+            Assert.Equal("No se pudo eliminar la regla de alerta.", eliminarExceptionBody.Message);
 
-            Assert.IsType<BadRequestObjectResult>(await controller.GuardarPreferencia(null));
+            var preferenciaNula = Assert.IsType<BadRequestObjectResult>(await controller.GuardarPreferencia(null));
+            var preferenciaNulaBody = Assert.IsType<GenericResponse<PreferenciaAlertaDto>>(preferenciaNula.Value);
+            Assert.False(preferenciaNulaBody.Success);
+            Assert.Equal("Los datos de la preferencia son inválidos.", preferenciaNulaBody.Message);
             servicio.Setup(s => s.GuardarPreferenciaAsync(It.IsAny<PreferenciaAlertaRequest>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(OperationResult<PreferenciaAlertaDto>.Failure("mal", "VALIDATION_ERROR"));
-            Assert.IsType<BadRequestObjectResult>(await controller.GuardarPreferencia(new PreferenciaAlertaRequest()));
+            var preferenciaError = Assert.IsType<BadRequestObjectResult>(
+                await controller.GuardarPreferencia(new PreferenciaAlertaRequest()));
+            var preferenciaErrorBody = Assert.IsType<GenericResponse<PreferenciaAlertaDto>>(preferenciaError.Value);
+            Assert.False(preferenciaErrorBody.Success);
+            Assert.Equal("mal", preferenciaErrorBody.Message);
             servicio.Setup(s => s.GuardarPreferenciaAsync(It.IsAny<PreferenciaAlertaRequest>(), It.IsAny<CancellationToken>()))
                 .ThrowsAsync(new Exception("boom"));
-            Assert.Equal(500, Assert.IsType<ObjectResult>(await controller.GuardarPreferencia(new PreferenciaAlertaRequest())).StatusCode);
+            var preferenciaException = Assert.IsType<ObjectResult>(
+                await controller.GuardarPreferencia(new PreferenciaAlertaRequest()));
+            Assert.Equal(500, preferenciaException.StatusCode);
+            var preferenciaExceptionBody = Assert.IsType<GenericResponse<object>>(preferenciaException.Value);
+            Assert.False(preferenciaExceptionBody.Success);
+            Assert.Equal("No se pudo guardar la preferencia de alerta.", preferenciaExceptionBody.Message);
 
             var evaluado = await controller.EvaluarAhora();
             var respEval = LeerResponse<ResultadoEvaluacionAlertasDto>(evaluado);
-            Assert.Equal(3, respEval.Object!.AlertasEnviadas);
+            Assert.Equal(2, respEval.Object!.ReglasEvaluadas);
+            Assert.Equal(3, respEval.Object.AlertasEnviadas);
             Assert.Contains("2 regla", respEval.Message);
+            Assert.Equal("Evaluación completada: 3 alerta(s) enviada(s) en 2 regla(s).", respEval.Message);
 
             servicio.Setup(s => s.EvaluarMiLicenciaAsync(It.IsAny<CancellationToken>()))
                 .ReturnsAsync(OperationResult<ResultadoEvaluacionAlertasDto>.Failure("sin licencia", "VALIDATION_ERROR"));
-            Assert.IsType<BadRequestObjectResult>(await controller.EvaluarAhora());
+            var evaluarError = Assert.IsType<BadRequestObjectResult>(await controller.EvaluarAhora());
+            var evaluarErrorBody = Assert.IsType<GenericResponse<ResultadoEvaluacionAlertasDto>>(evaluarError.Value);
+            Assert.False(evaluarErrorBody.Success);
+            Assert.Equal("sin licencia", evaluarErrorBody.Message);
             servicio.Setup(s => s.EvaluarMiLicenciaAsync(It.IsAny<CancellationToken>()))
                 .ThrowsAsync(new Exception("boom"));
-            Assert.Equal(500, Assert.IsType<ObjectResult>(await controller.EvaluarAhora()).StatusCode);
+            var evaluarException = Assert.IsType<ObjectResult>(await controller.EvaluarAhora());
+            Assert.Equal(500, evaluarException.StatusCode);
+            var evaluarExceptionBody = Assert.IsType<GenericResponse<object>>(evaluarException.Value);
+            Assert.False(evaluarExceptionBody.Success);
+            Assert.Equal("No se pudieron evaluar las alertas.", evaluarExceptionBody.Message);
+
+            servicio.Verify(s => s.EliminarReglaAsync(1, It.IsAny<CancellationToken>()), Times.Once);
+            servicio.Verify(s => s.EliminarReglaAsync(2, It.IsAny<CancellationToken>()), Times.Once);
+            servicio.Verify(s => s.EliminarReglaAsync(3, It.IsAny<CancellationToken>()), Times.Once);
+            servicio.Verify(s => s.GuardarPreferenciaAsync(
+                It.IsAny<PreferenciaAlertaRequest>(),
+                It.IsAny<CancellationToken>()), Times.Exactly(2));
+            servicio.Verify(s => s.EvaluarMiLicenciaAsync(It.IsAny<CancellationToken>()), Times.Exactly(3));
+            servicio.VerifyNoOtherCalls();
         }
 
         // ============================================================
@@ -399,39 +466,86 @@ namespace AgroForm.Tests.Services
             controller.HttpContext.Request.Headers["User-Agent"] = "test-agent";
 
             var ok = await controller.Suscribir(request);
-            Assert.Equal(4, LeerObject<SuscripcionPushDto>(ok).Id);
+            var suscribirResp = LeerResponse<SuscripcionPushDto>(ok);
+            Assert.Equal(4, suscribirResp.Object!.Id);
+            Assert.True(suscribirResp.Object.Activa);
+            Assert.Equal("Notificaciones push activadas correctamente.", suscribirResp.Message);
             var userAgentRecibido = servicio.Invocations
                 .Where(i => i.Method.Name == nameof(ISuscripcionPushService.SuscribirAsync))
                 .Select(i => i.Arguments[1] as string)
                 .FirstOrDefault();
             Assert.Equal("test-agent", userAgentRecibido);
+            servicio.Verify(s => s.SuscribirAsync(request, "test-agent", It.IsAny<CancellationToken>()), Times.Once);
 
-            Assert.IsType<BadRequestObjectResult>(await controller.Suscribir(null));
+            var suscribirNulo = Assert.IsType<BadRequestObjectResult>(await controller.Suscribir(null));
+            var suscribirNuloBody = Assert.IsType<GenericResponse<SuscripcionPushDto>>(suscribirNulo.Value);
+            Assert.False(suscribirNuloBody.Success);
+            Assert.Equal("Los datos de la suscripción son inválidos.", suscribirNuloBody.Message);
 
             servicio.Setup(s => s.SuscribirAsync(It.IsAny<SuscribirPushRequest>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(OperationResult<SuscripcionPushDto>.Failure("mal", "VALIDATION_ERROR"));
-            Assert.IsType<BadRequestObjectResult>(await controller.Suscribir(request));
+            var suscribirError = Assert.IsType<BadRequestObjectResult>(await controller.Suscribir(request));
+            var suscribirErrorBody = Assert.IsType<GenericResponse<SuscripcionPushDto>>(suscribirError.Value);
+            Assert.False(suscribirErrorBody.Success);
+            Assert.Equal("mal", suscribirErrorBody.Message);
             servicio.Setup(s => s.SuscribirAsync(It.IsAny<SuscribirPushRequest>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(OperationResult<SuscripcionPushDto>.Failure("db", "DATABASE_ERROR"));
-            Assert.Equal(500, Assert.IsType<ObjectResult>(await controller.Suscribir(request)).StatusCode);
+            var suscribirDb = Assert.IsType<ObjectResult>(await controller.Suscribir(request));
+            Assert.Equal(500, suscribirDb.StatusCode);
+            var suscribirDbBody = Assert.IsType<GenericResponse<SuscripcionPushDto>>(suscribirDb.Value);
+            Assert.False(suscribirDbBody.Success);
+            Assert.Equal("db", suscribirDbBody.Message);
             servicio.Setup(s => s.SuscribirAsync(It.IsAny<SuscribirPushRequest>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
                 .ThrowsAsync(new Exception("boom"));
-            Assert.Equal(500, Assert.IsType<ObjectResult>(await controller.Suscribir(request)).StatusCode);
+            var suscribirException = Assert.IsType<ObjectResult>(await controller.Suscribir(request));
+            Assert.Equal(500, suscribirException.StatusCode);
+            var suscribirExceptionBody = Assert.IsType<GenericResponse<object>>(suscribirException.Value);
+            Assert.False(suscribirExceptionBody.Success);
+            Assert.Equal("No se pudo guardar la suscripción push.", suscribirExceptionBody.Message);
 
             var baja = new DesuscribirPushRequest { Endpoint = "https://push.test/a" };
             servicio.Setup(s => s.DesuscribirAsync(baja, It.IsAny<CancellationToken>())).ReturnsAsync(OperationResult.SuccessResult());
-            Assert.IsType<OkObjectResult>(await controller.Desuscribir(baja));
-            Assert.IsType<BadRequestObjectResult>(await controller.Desuscribir(null));
+            var desuscribirOk = Assert.IsType<OkObjectResult>(await controller.Desuscribir(baja));
+            var desuscribirBody = Assert.IsType<GenericResponse<bool>>(desuscribirOk.Value);
+            Assert.True(desuscribirBody.Success);
+            Assert.True(desuscribirBody.Object);
+            Assert.Equal("Notificaciones push desactivadas correctamente.", desuscribirBody.Message);
+            servicio.Verify(s => s.DesuscribirAsync(baja, It.IsAny<CancellationToken>()), Times.Once);
+
+            var desuscribirNulo = Assert.IsType<BadRequestObjectResult>(await controller.Desuscribir(null));
+            var desuscribirNuloBody = Assert.IsType<GenericResponse<bool>>(desuscribirNulo.Value);
+            Assert.False(desuscribirNuloBody.Success);
+            Assert.Equal("Los datos de la baja son inválidos.", desuscribirNuloBody.Message);
 
             servicio.Setup(s => s.DesuscribirAsync(It.IsAny<DesuscribirPushRequest>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(OperationResult.Failure("no", "NOT_FOUND"));
-            Assert.IsType<NotFoundObjectResult>(await controller.Desuscribir(baja));
+            var desuscribirNotFound = Assert.IsType<NotFoundObjectResult>(await controller.Desuscribir(baja));
+            var desuscribirNotFoundBody = Assert.IsType<GenericResponse<bool>>(desuscribirNotFound.Value);
+            Assert.False(desuscribirNotFoundBody.Success);
+            Assert.Equal("no", desuscribirNotFoundBody.Message);
             servicio.Setup(s => s.DesuscribirAsync(It.IsAny<DesuscribirPushRequest>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(OperationResult.Failure("db", "DATABASE_ERROR"));
-            Assert.Equal(500, Assert.IsType<ObjectResult>(await controller.Desuscribir(baja)).StatusCode);
+            var desuscribirDb = Assert.IsType<ObjectResult>(await controller.Desuscribir(baja));
+            Assert.Equal(500, desuscribirDb.StatusCode);
+            var desuscribirDbBody = Assert.IsType<GenericResponse<bool>>(desuscribirDb.Value);
+            Assert.False(desuscribirDbBody.Success);
+            Assert.Equal("db", desuscribirDbBody.Message);
             servicio.Setup(s => s.DesuscribirAsync(It.IsAny<DesuscribirPushRequest>(), It.IsAny<CancellationToken>()))
                 .ThrowsAsync(new Exception("boom"));
-            Assert.Equal(500, Assert.IsType<ObjectResult>(await controller.Desuscribir(baja)).StatusCode);
+            var desuscribirException = Assert.IsType<ObjectResult>(await controller.Desuscribir(baja));
+            Assert.Equal(500, desuscribirException.StatusCode);
+            var desuscribirExceptionBody = Assert.IsType<GenericResponse<object>>(desuscribirException.Value);
+            Assert.False(desuscribirExceptionBody.Success);
+            Assert.Equal("No se pudo dar de baja la suscripción push.", desuscribirExceptionBody.Message);
+
+            servicio.Verify(s => s.SuscribirAsync(
+                It.IsAny<SuscribirPushRequest>(),
+                It.IsAny<string?>(),
+                It.IsAny<CancellationToken>()), Times.Exactly(4));
+            servicio.Verify(s => s.DesuscribirAsync(
+                It.IsAny<DesuscribirPushRequest>(),
+                It.IsAny<CancellationToken>()), Times.Exactly(4));
+            servicio.VerifyNoOtherCalls();
         }
     }
 }

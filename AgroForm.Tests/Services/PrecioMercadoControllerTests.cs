@@ -164,10 +164,33 @@ namespace AgroForm.Tests.Services
                 .ReturnsAsync(OperationResult<PrecioMercadoGranoItemDto>.SuccessResult(new PrecioMercadoGranoItemDto { Cultivo = "soja", Nombre = "Soja" }));
             var controller = CrearController();
 
-            Assert.IsType<OkObjectResult>(await controller.Historico(2, "maiz", true));
-            Assert.IsType<OkObjectResult>(await controller.Dolar(true));
-            Assert.IsType<OkObjectResult>(await controller.FasTeorico());
-            Assert.IsType<OkObjectResult>(await controller.Referencia("soja"));
+            var historicoOk = Assert.IsType<OkObjectResult>(await controller.Historico(2, "maiz", true));
+            var historicoBody = Assert.IsType<GenericResponse<PrecioMercadoHistoricoDto>>(historicoOk.Value);
+            Assert.True(historicoBody.Success);
+            Assert.Equal("Datos de mercado obtenidos correctamente.", historicoBody.Message);
+            Assert.Equal(2, historicoBody.Object!.Dias);
+
+            var dolarOk = Assert.IsType<OkObjectResult>(await controller.Dolar(true));
+            var dolarBody = Assert.IsType<GenericResponse<GranosArDolarDto>>(dolarOk.Value);
+            Assert.True(dolarBody.Success);
+            Assert.Equal("Datos de mercado obtenidos correctamente.", dolarBody.Message);
+            Assert.Equal(1655m, dolarBody.Object!.OficialVenta);
+
+            var fasOk = Assert.IsType<OkObjectResult>(await controller.FasTeorico());
+            var fasBody = Assert.IsType<GenericResponse<GranosArFasTeoricoDto>>(fasOk.Value);
+            Assert.True(fasBody.Success);
+            Assert.NotNull(fasBody.Object);
+
+            var referenciaOk = Assert.IsType<OkObjectResult>(await controller.Referencia("soja"));
+            var referenciaBody = Assert.IsType<GenericResponse<PrecioMercadoGranoItemDto>>(referenciaOk.Value);
+            Assert.True(referenciaBody.Success);
+            Assert.Equal("soja", referenciaBody.Object!.Cultivo);
+            Assert.Equal("Soja", referenciaBody.Object.Nombre);
+
+            _service.Verify(s => s.ObtenerHistoricoAsync(2, "maiz", true, It.IsAny<CancellationToken>()), Times.Once);
+            _service.Verify(s => s.ObtenerDolarAsync(true, It.IsAny<CancellationToken>()), Times.Once);
+            _service.Verify(s => s.ObtenerFasTeoricoAsync(false, It.IsAny<CancellationToken>()), Times.Once);
+            _service.Verify(s => s.ObtenerReferenciaAsync("soja", It.IsAny<CancellationToken>()), Times.Once);
 
             _service.Setup(s => s.ObtenerReferenciaAsync(null, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(OperationResult<PrecioMercadoGranoItemDto>.Failure("Falta cultivo", "VALIDATION_ERROR"));
@@ -187,10 +210,26 @@ namespace AgroForm.Tests.Services
                 .ReturnsAsync(OperationResult<GranosArFasTeoricoDto>.SuccessResult(new GranosArFasTeoricoDto()));
 
             var operador = CrearController(Roles.Operador);
-            Assert.IsType<OkObjectResult>(await operador.Pizarra(true));
-            Assert.IsType<OkObjectResult>(await operador.Historico(7, "soja", true));
-            Assert.IsType<OkObjectResult>(await operador.Dolar(true));
-            Assert.IsType<OkObjectResult>(await operador.FasTeorico(true));
+            var operadorPizarra = Assert.IsType<OkObjectResult>(await operador.Pizarra(true));
+            var operadorPizarraBody = Assert.IsType<GenericResponse<GranosArPizarraDto>>(operadorPizarra.Value);
+            Assert.True(operadorPizarraBody.Success);
+            Assert.NotNull(operadorPizarraBody.Object);
+            Assert.Equal("soja", operadorPizarraBody.Object!.Granos.Keys.Single());
+
+            var operadorHistorico = Assert.IsType<OkObjectResult>(await operador.Historico(7, "soja", true));
+            var operadorHistoricoBody = Assert.IsType<GenericResponse<PrecioMercadoHistoricoDto>>(operadorHistorico.Value);
+            Assert.True(operadorHistoricoBody.Success);
+            Assert.NotNull(operadorHistoricoBody.Object);
+
+            var operadorDolar = Assert.IsType<OkObjectResult>(await operador.Dolar(true));
+            var operadorDolarBody = Assert.IsType<GenericResponse<GranosArDolarDto>>(operadorDolar.Value);
+            Assert.True(operadorDolarBody.Success);
+            Assert.NotNull(operadorDolarBody.Object);
+
+            var operadorFas = Assert.IsType<OkObjectResult>(await operador.FasTeorico(true));
+            var operadorFasBody = Assert.IsType<GenericResponse<GranosArFasTeoricoDto>>(operadorFas.Value);
+            Assert.True(operadorFasBody.Success);
+            Assert.NotNull(operadorFasBody.Object);
 
             _service.Verify(s => s.ObtenerPizarraAsync(false, It.IsAny<CancellationToken>()), Times.Once);
             _service.Verify(s => s.ObtenerHistoricoAsync(7, "soja", false, It.IsAny<CancellationToken>()), Times.Once);
@@ -204,33 +243,51 @@ namespace AgroForm.Tests.Services
             _service.Setup(s => s.ObtenerPizarraAsync(true, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(OperationResult<GranosArPizarraDto>.SuccessResult(PizarraDto()));
             var admin = CrearController(Roles.Administrador);
-            Assert.IsType<OkObjectResult>(await admin.Pizarra(true));
+            var adminPizarra = Assert.IsType<OkObjectResult>(await admin.Pizarra(true));
+            var adminPizarraBody = Assert.IsType<GenericResponse<GranosArPizarraDto>>(adminPizarra.Value);
+            Assert.True(adminPizarraBody.Success);
+            Assert.Equal("soja", adminPizarraBody.Object!.Granos.Keys.Single());
             _service.Verify(s => s.ObtenerPizarraAsync(true, It.IsAny<CancellationToken>()), Times.Once);
 
             _service.Setup(s => s.ObtenerDolarAsync(true, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(OperationResult<GranosArDolarDto>.SuccessResult(new GranosArDolarDto()));
             var super = CrearController(Roles.SuperAdmin);
-            Assert.IsType<OkObjectResult>(await super.Dolar(true));
+            var superDolar = Assert.IsType<OkObjectResult>(await super.Dolar(true));
+            var superDolarBody = Assert.IsType<GenericResponse<GranosArDolarDto>>(superDolar.Value);
+            Assert.True(superDolarBody.Success);
+            Assert.NotNull(superDolarBody.Object);
             _service.Verify(s => s.ObtenerDolarAsync(true, It.IsAny<CancellationToken>()), Times.Once);
 
             _service.Setup(s => s.ObtenerDolarAsync(false, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(OperationResult<GranosArDolarDto>.SuccessResult(new GranosArDolarDto()));
-            Assert.IsType<OkObjectResult>(await super.Dolar(false));
+            var superDolarFalse = Assert.IsType<OkObjectResult>(await super.Dolar(false));
+            var superDolarFalseBody = Assert.IsType<GenericResponse<GranosArDolarDto>>(superDolarFalse.Value);
+            Assert.True(superDolarFalseBody.Success);
+            Assert.NotNull(superDolarFalseBody.Object);
             _service.Verify(s => s.ObtenerDolarAsync(false, It.IsAny<CancellationToken>()), Times.Exactly(2));
 
             _service.Setup(s => s.ObtenerHistoricoAsync(3, "trigo", true, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(OperationResult<PrecioMercadoHistoricoDto>.SuccessResult(new PrecioMercadoHistoricoDto()));
-            Assert.IsType<OkObjectResult>(await CrearController(Roles.Administrador).Historico(3, "trigo", true));
+            var adminHistorico = Assert.IsType<OkObjectResult>(await CrearController(Roles.Administrador).Historico(3, "trigo", true));
+            var adminHistoricoBody = Assert.IsType<GenericResponse<PrecioMercadoHistoricoDto>>(adminHistorico.Value);
+            Assert.True(adminHistoricoBody.Success);
+            Assert.NotNull(adminHistoricoBody.Object);
             _service.Verify(s => s.ObtenerHistoricoAsync(3, "trigo", true, It.IsAny<CancellationToken>()), Times.Once);
             _service.Setup(s => s.ObtenerHistoricoAsync(3, "trigo", false, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(OperationResult<PrecioMercadoHistoricoDto>.SuccessResult(new PrecioMercadoHistoricoDto()));
-            Assert.IsType<OkObjectResult>(await CrearController(Roles.Administrador).Historico(3, "trigo", false));
+            var adminHistoricoFalse = Assert.IsType<OkObjectResult>(await CrearController(Roles.Administrador).Historico(3, "trigo", false));
+            var adminHistoricoFalseBody = Assert.IsType<GenericResponse<PrecioMercadoHistoricoDto>>(adminHistoricoFalse.Value);
+            Assert.True(adminHistoricoFalseBody.Success);
+            Assert.NotNull(adminHistoricoFalseBody.Object);
             _service.Verify(s => s.ObtenerHistoricoAsync(3, "trigo", false, It.IsAny<CancellationToken>()), Times.Once);
 
             var anonimo = CrearController(null, autenticado: false);
             _service.Setup(s => s.ObtenerFasTeoricoAsync(false, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(OperationResult<GranosArFasTeoricoDto>.SuccessResult(new GranosArFasTeoricoDto()));
-            Assert.IsType<OkObjectResult>(await anonimo.FasTeorico(true));
+            var anonimoFas = Assert.IsType<OkObjectResult>(await anonimo.FasTeorico(true));
+            var anonimoFasBody = Assert.IsType<GenericResponse<GranosArFasTeoricoDto>>(anonimoFas.Value);
+            Assert.True(anonimoFasBody.Success);
+            Assert.NotNull(anonimoFasBody.Object);
             _service.Verify(s => s.ObtenerFasTeoricoAsync(false, It.IsAny<CancellationToken>()), Times.Exactly(2));
         }
 
@@ -240,23 +297,44 @@ namespace AgroForm.Tests.Services
             _service.Setup(s => s.ActualizarAsync(It.IsAny<CancellationToken>()))
                 .ReturnsAsync(OperationResult<GranosArPizarraDto>.SuccessResult(PizarraDto()));
             var admin = CrearController(Roles.Administrador);
-            var ok = await admin.Actualizar();
-            Assert.IsType<OkObjectResult>(ok);
+            var ok = Assert.IsType<OkObjectResult>(await admin.Actualizar());
+            var body = Assert.IsType<GenericResponse<GranosArPizarraDto>>(ok.Value);
+            Assert.True(body.Success);
+            Assert.Equal("Precios de mercado actualizados correctamente.", body.Message);
+            Assert.Equal("soja", body.Object!.Granos.Keys.Single());
             Assert.Equal("no-store", admin.Response.Headers["Cache-Control"]);
+            _service.Verify(s => s.ActualizarAsync(It.IsAny<CancellationToken>()), Times.Once);
 
             var super = CrearController(Roles.SuperAdmin);
-            Assert.IsType<OkObjectResult>(await super.Actualizar());
+            var superOk = Assert.IsType<OkObjectResult>(await super.Actualizar());
+            var superBody = Assert.IsType<GenericResponse<GranosArPizarraDto>>(superOk.Value);
+            Assert.True(superBody.Success);
+            Assert.Equal("soja", superBody.Object!.Granos.Keys.Single());
+            Assert.Equal("no-store", super.Response.Headers["Cache-Control"]);
+            _service.Verify(s => s.ActualizarAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
 
             var operador = CrearController(Roles.Operador);
             await Assert.ThrowsAsync<AccessViolationException>(() => operador.Actualizar());
+            _service.Verify(s => s.ActualizarAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
 
             _service.Setup(s => s.ActualizarAsync(It.IsAny<CancellationToken>()))
                 .ReturnsAsync(OperationResult<GranosArPizarraDto>.Failure("Rate limit", "RATE_LIMIT"));
-            Assert.Equal(502, StatusDe(await CrearController().Actualizar()));
+            var rateLimit = await CrearController().Actualizar();
+            Assert.Equal(502, StatusDe(rateLimit));
+            var rateLimitBody = Assert.IsType<GenericResponse<object>>(
+                Assert.IsAssignableFrom<ObjectResult>(rateLimit).Value);
+            Assert.False(rateLimitBody.Success);
+            Assert.Equal("Rate limit", rateLimitBody.Message);
 
             _service.Setup(s => s.ActualizarAsync(It.IsAny<CancellationToken>()))
                 .ThrowsAsync(new InvalidOperationException("boom"));
-            Assert.Equal(500, StatusDe(await CrearController().Actualizar()));
+            var exception = await CrearController().Actualizar();
+            Assert.Equal(500, StatusDe(exception));
+            var exceptionBody = Assert.IsType<GenericResponse<object>>(
+                Assert.IsAssignableFrom<ObjectResult>(exception).Value);
+            Assert.False(exceptionBody.Success);
+            Assert.Equal("No se pudieron actualizar los precios de mercado.", exceptionBody.Message);
+            _service.Verify(s => s.ActualizarAsync(It.IsAny<CancellationToken>()), Times.Exactly(4));
         }
     }
 }

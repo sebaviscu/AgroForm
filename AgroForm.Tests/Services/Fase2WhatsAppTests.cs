@@ -974,10 +974,10 @@ namespace AgroForm.Tests.Services
         public async Task WhatsAppCloudClient_EnviarTexto_ExitosoYErrores()
         {
             string? capturedBody = null;
-            var handler = new StubHandler((req, ct) =>
+            var handler = new StubHandler(async (req, ct) =>
             {
-                capturedBody = req.Content!.ReadAsStringAsync(ct).Result;
-                return Task.FromResult(JsonResponse(HttpStatusCode.OK, "{}"));
+                capturedBody = await req.Content!.ReadAsStringAsync(ct);
+                return JsonResponse(HttpStatusCode.OK, "{}");
             });
             var client = CrearClienteWhatsApp(handler);
 
@@ -1417,12 +1417,12 @@ namespace AgroForm.Tests.Services
                 {"choices":[{"message":{"content":"```json\n{\"tipo\":\"Labor\",\"tipoLabor\":\"Pulverizacion\",\"lote\":\"Lote 3\",\"producto\":\"Glifosato\",\"dosis\":2}\n```"}}],"usage":{"prompt_tokens":12,"completion_tokens":8}}
                 """;
             var ok = new ExtraccionLaborIAService(
-                new StubHttpClientFactory(new StubHandler((req, _) =>
+                new StubHttpClientFactory(new StubHandler(async (req, ct) =>
                 {
                     Assert.Contains("chat/completions", req.RequestUri!.AbsoluteUri);
                     Assert.Equal("Bearer", req.Headers.Authorization!.Scheme);
-                    Assert.Contains("modelo", req.Content!.ReadAsStringAsync().Result);
-                    return Task.FromResult(JsonResponse(HttpStatusCode.OK, okJson));
+                    Assert.Contains("modelo", await req.Content!.ReadAsStringAsync(ct));
+                    return JsonResponse(HttpStatusCode.OK, okJson);
                 })),
                 ConfigWhatsAppHabilitado(),
                 NullLogger<ExtraccionLaborIAService>.Instance);

@@ -200,7 +200,13 @@ namespace AgroForm.Tests.Services
             _service.Setup(s => s.ListarAsync())
                 .ReturnsAsync(OperationResult<List<OrdenTrabajoDto>>.SuccessResult(new List<OrdenTrabajoDto>()));
 
-            Assert.IsType<OkObjectResult>(await _controller.Listar());
+            var ok = Assert.IsType<OkObjectResult>(await _controller.Listar());
+            var response = Assert.IsType<GenericResponse<OrdenTrabajoDto>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Órdenes de trabajo obtenidas correctamente.", response.Message);
+            Assert.NotNull(response.ListObject);
+            Assert.Empty(response.ListObject!);
+            _service.Verify(s => s.ListarAsync(), Times.Once);
         }
 
         [Fact]

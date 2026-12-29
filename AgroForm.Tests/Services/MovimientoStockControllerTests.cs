@@ -234,7 +234,16 @@ namespace AgroForm.Tests.Services
 
             var result = await _controller.Buscar(1, 2, 3, 4);
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<MovimientoStockVM>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Datos obtenidos correctamente", response.Message);
+            Assert.NotNull(response.ListObject);
+            var vm = Assert.Single(response.ListObject!);
+            Assert.Equal(1, vm.Id);
+            Assert.Equal("Glifosato", vm.ProductoNombre);
+            Assert.Equal("Sucursal", vm.DepositoNombre);
+            Assert.Equal("2026/27", vm.CampaniaNombre);
             _service.Verify(s => s.BuscarAsync(1, 2, 3, (TipoMovimientoStockEnum?)4), Times.Once);
         }
 
@@ -243,12 +252,21 @@ namespace AgroForm.Tests.Services
         {
             _service.Setup(s => s.BuscarAsync(null, null, null, null))
                 .ReturnsAsync(OperationResult<List<MovimientoStock>>.SuccessResult(new List<MovimientoStock>()));
-            Assert.IsType<OkObjectResult>(await _controller.Buscar(null, null, null, null));
+            var ok = Assert.IsType<OkObjectResult>(await _controller.Buscar(null, null, null, null));
+            var response = Assert.IsType<GenericResponse<MovimientoStockVM>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Datos obtenidos correctamente", response.Message);
+            Assert.NotNull(response.ListObject);
+            Assert.Empty(response.ListObject!);
+            _service.Verify(s => s.BuscarAsync(null, null, null, null), Times.Once);
 
             _service.Setup(s => s.BuscarAsync(9, null, null, null))
                 .ThrowsAsync(new InvalidOperationException("boom"));
             var error = Assert.IsType<ObjectResult>(await _controller.Buscar(9, null, null, null));
             Assert.Equal(StatusCodes.Status500InternalServerError, error.StatusCode);
+            var errorBody = Assert.IsType<GenericResponse<object>>(error.Value);
+            Assert.False(errorBody.Success);
+            Assert.Equal("No se pudieron buscar los movimientos de stock.", errorBody.Message);
         }
 
         [Fact]

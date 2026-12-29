@@ -150,7 +150,10 @@ namespace AgroForm.Tests.Services
 
             var result = await _controller.Cerrar(new CerrarCicloVM { IdCicloCultivo = 5 });
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var response = Assert.IsType<AgroForm.Web.Utilities.GenericResponse<int>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Ciclo cerrado correctamente", response.Message);
         }
     }
 }

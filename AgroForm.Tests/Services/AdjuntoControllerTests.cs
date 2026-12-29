@@ -180,7 +180,17 @@ namespace AgroForm.Tests.Services
 
             var result = await controller.Subir(CrearArchivo(JpegBytes()), "siembra", 10);
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<AdjuntoOperacionDto>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Foto adjuntada correctamente.", response.Message);
+            Assert.NotNull(response.Object);
+            Assert.Equal(5, response.Object!.Id);
+            Assert.Equal(TiposAdjuntoOperacion.Siembra, response.Object.TipoEntidad);
+            Assert.Equal(10, response.Object.IdEntidad);
+            Assert.Equal("foto.jpg", response.Object.NombreArchivo);
+            Assert.Equal("image/jpeg", response.Object.ContentType);
+            Assert.Equal(8, response.Object.TamanoBytes);
             _service.Verify(s => s.SubirAsync(
                 "siembra", 10, "foto.jpg", "image/jpeg",
                 It.IsAny<Stream>(), JpegBytes().Length, It.IsAny<CancellationToken>()), Times.Once);
@@ -283,7 +293,15 @@ namespace AgroForm.Tests.Services
 
             var result = await controller.Subir(CrearArchivo(JpegBytes()), "siembra", 10);
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<AdjuntoOperacionDto>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Foto adjuntada correctamente.", response.Message);
+            Assert.NotNull(response.Object);
+            Assert.Equal(5, response.Object!.Id);
+            _service.Verify(s => s.SubirAsync(
+                "siembra", 10, "foto.jpg", "image/jpeg",
+                It.IsAny<Stream>(), JpegBytes().Length, It.IsAny<CancellationToken>()), Times.Once);
         }
 
         [Fact]
@@ -346,7 +364,12 @@ namespace AgroForm.Tests.Services
                 10,
                 archivoNombre: "foto de campo.jpg");
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<AdjuntoOperacionDto>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Foto adjuntada correctamente.", response.Message);
+            Assert.NotNull(response.Object);
+            Assert.Equal(5, response.Object!.Id);
             _service.Verify(s => s.SubirAsync(
                 "siembra", 10, "foto de campo.jpg", "image/jpeg",
                 It.IsAny<Stream>(), JpegBytes().Length, It.IsAny<CancellationToken>()), Times.Once);
@@ -364,7 +387,12 @@ namespace AgroForm.Tests.Services
                 10,
                 archivoNombre: "   ");
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<AdjuntoOperacionDto>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Foto adjuntada correctamente.", response.Message);
+            Assert.NotNull(response.Object);
+            Assert.Equal(5, response.Object!.Id);
             _service.Verify(s => s.SubirAsync(
                 "siembra", 10, "camara.jpg", "image/jpeg",
                 It.IsAny<Stream>(), JpegBytes().Length, It.IsAny<CancellationToken>()), Times.Once);
@@ -381,7 +409,12 @@ namespace AgroForm.Tests.Services
                 tipo: null,
                 idEntidad: 10);
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<AdjuntoOperacionDto>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Foto adjuntada correctamente.", response.Message);
+            Assert.NotNull(response.Object);
+            Assert.Equal(5, response.Object!.Id);
             _service.Verify(s => s.SubirAsync(
                 string.Empty, 10, string.Empty, string.Empty,
                 It.IsAny<Stream>(), JpegBytes().Length, It.IsAny<CancellationToken>()), Times.Once);

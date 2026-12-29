@@ -27,14 +27,14 @@
 Análisis estático sobre 4.725 métodos de test unitarios y revisión manual de casos sospechosos:
 
 - **Tests sin aserciones:** 36 métodos no contenían `Assert.*` ni `Verify(...)` textual; se revisaron todos. La mayoría llama a helpers de aserción (`AssertValidationFailureAsync`, `AssertPdfValido`, `AssertForbidden`, etc.) o verifica contratos de “no lanza” (`Record.Exception` implícito) o usa `VerifyNoOtherCalls()`. Se detectaron **2 defectuosos reales**:
-  - `PlanLicenciaLockTests.AdquirirAsync_LicenciasDistintas_NoSeBloquean`: no verificaba nada y, si el lock se compartiera por error, el segundo `await` colgaba el worker hasta el timeout de 5 s. **Corregido** con `WaitAsync(2 s)` y aserciones de referencias por recurso.
+  - `PlanLicenciaLockTests.AdquirirAsync_LicenciasDistintas_NoSeBloquean`: no verificaba nada y, si el lock se compartiera por error, el segundo `await` colgaba el worker hasta el timeout de 5 s. **Corregido** con `WaitAsync(10 s)` (el timeout interno de 5 s evita cuelgues; el `WaitAsync` acota el fallo) y aserciones de referencias por recurso.
   - `EmailServiceTests.EnviarActivacionCuentaAsync_FalloDeAuditoriaNoRompeElFlujoOmitido`: no verificaba que el flujo de auditoría se hubiera intentado. **Corregido** con `Verify(RegistrarAsync, Times.Once)`.
-- **Aserciones demasiado permisivas:** 131 tests de controller sólo verificaban `Assert.IsType<OkObjectResult>(result)` sin inspeccionar `Value` ni efectos. Se fortalecieron **8 tests representativos de controllers de negocio** (`ActividadController`, `CicloCultivoController`, `RegistroClimaController`, `ReporteController`) con aserciones de payload (`GenericResponse`, ítems, `Object`), mapeo y `Verify` de llamada al servicio.
+- **Aserciones demasiado permisivas:** 131 tests de controller sólo verificaban `Assert.IsType<OkObjectResult>(result)` sin inspeccionar `Value` ni efectos. Se fortalecieron **los 131** (8 en la primera pasada sobre `Actividad`, `CicloCultivo`, `RegistroClima` y `Reporte`, y los 123 restantes en el cierre del 29/12 sobre servicios/seguridad/cartera/operaciones/webhooks) con aserciones de payload (`GenericResponse<T>`, DTOs, anónimos, listas, `Object`) y `Verify`/`VerifyNoOtherCalls` de efectos. Análisis estático final: **0 métodos con `OkObjectResult` sin validar `.Value`/payload**.
 - **Tests de controllers con mocks:** los controllers mockean servicios (correcto para unitarios); las reglas reales, transacciones, locks, RLS, FKs e índices se validan en `AgroForm.Tests.Integration` contra SQL Server real, no con InMemory.
 - **Determinismo/aislamiento:** no hay `Thread.Sleep`; sólo 10 usos de `Task.Delay`/timeouts acotados en tests de background/IAs/importación justificados por cancelación o espera de ejecución. Las pruebas usan `TimeHelper.GetArgentinaTime()` o fechas explícitas; `ServiceTestBase` recrea la base InMemory por test y limpia en `Dispose`. No se encontraron `catch` que oculten assertions ni tests deshabilitados/comentados.
 - **Duplicados:** nombres repetidos entre archivos distintos son contratos CRUD por entidad (`GetByIdAsync_DebeRetornarNotFound...`), no duplicaciones literales. Se verificó que `ImportacionServiceTests` y parsers estén serializados en la colección `ImportacionServiceSerial` (comparten estado estático de locks).
 - **Mocks que ocultan errores:** se validó que `PdfService`, `EmailService`, RLS y transacciones críticas tengan tests propios sobre implementación real; los mocks en tests de servicios de orquestación sólo verifican delegación. `ServiceTestBase.PdfServiceMock` devuelve un PDF sintético para orquestación, pero `PdfServiceTests`/`Fase2OrdenTrabajoPdfTests` validan PDFs reales extrayendo texto (iText7).
-- **Riesgos residuales:** 123 tests de controller siguen verificando principalmente el tipo de resultado/status (endpoints simples o cubiertos por integración); se recomienda fortalecerlos al tocar cada módulo. Dos callbacks HTTP de tests usan `.Result` (`Fase2WhatsAppTests`), aceptable hoy pero conviene migrarlos a `await` si se reordena el handler.
+- **Riesgos residuales:** los dos callbacks HTTP de tests que usaban `.Result` (`Fase2WhatsAppTests`) fueron migrados a `await`; los tests de lock/semáforo tienen `WaitAsync` explícito. Queda como buena práctica usar `MockBehavior.Strict` en mocks nuevos donde no se esperen llamadas no configuradas.
 
 ## 3. Tests agregados y corregidos
 
@@ -58,8 +58,9 @@ Análisis estático sobre 4.725 métodos de test unitarios y revisión manual de
 - `RegistroClimaControllerTests`: `Index` valida modelo (`Campos` con `TODOS` + campo, `Climas` mapeado).
 - `ReporteControllerTests`: `GetReporteCampoIntegral` valida `GenericResponse<ReporteCampoIntegralDto>`, `Object` y `Verify`; `CierreCampania` valida `GenericResponse<byte[]>` y bytes devueltos.
 - `Fase2ClienteAsesorTests`: altas válidas con nombre duplicado en cliente inactivo/otra licencia ahora verifican persistencia, `IdLicencia` y datos guardados (con system scope para leer ambas licencias).
-- `Fase2WhatsAppTests`: `ValidarChallenge` ahora verifica que `SUBSCRIBE` en mayúsculas se rechace (comparación exacta de `subscribe`; cubre el mutante WA-05).
-- `PlanLicenciaLockTests`, `EmailServiceTests`: aserciones faltantes agregadas.
+- `Fase2WhatsAppTests`: `ValidarChallenge` ahora verifica que `SUBSCRIBE` en mayúsculas se rechace (comparación exacta de `subscribe`; cubre el mutante WA-05); los callbacks HTTP usan `async`/`await` en lugar de `.Result`.
+- `PlanLicenciaLockTests`, `PlanLicenciaLockCoberturaExtraTests`, `ImportacionServiceTests`: `WaitAsync` con timeout explícito en esperas de locks/semáforos; aserciones faltantes agregadas en `PlanLicenciaLockTests` y `EmailServiceTests`.
+- **Cierre de recomendaciones (29/12/2026):** se fortalecieron los 123 tests de controller restantes en 47 archivos de `AgroForm.Tests/Services` y `AgroForm.Tests/Security` (payload/efectos en lugar de sólo tipo de resultado), se agregaron al CI el gate de cobertura combinada y el workflow semanal/manual de mutation testing, y se versionó el arnés dirigido de mutantes.
 
 ## 4. Estado final
 
@@ -67,15 +68,15 @@ Análisis estático sobre 4.725 métodos de test unitarios y revisión manual de
 
 | Suite | Casos | Resultado | Detalle |
 |---|---:|---|---|
-| Build (`dotnet build AgroForm.sln --nologo`) | — | 0 errores | 58 advertencias preexistentes (nullable/analyzers/obsoletos), sin errores |
-| Unitarios (`AgroForm.Tests`) | 5618 | 5618 OK | 1 m 24 s; +9 casos respecto de la línea base |
+| Build (`dotnet build AgroForm.sln --nologo`) | — | 0 errores | 56 advertencias preexistentes (nullable/analyzers/obsoletos), sin errores |
+| Unitarios (`AgroForm.Tests`) | 5618 | 5618 OK | 2 m 1 s tras fortalecer los 131 tests; +9 casos respecto de la línea base |
 | Integración SQL/RLS (`AgroForm.Tests.Integration`) | 216 | 216 OK | 6 m 6 s; ejecutada con `TestResults/integration.runsettings` (colecciones serializadas) |
 | JavaScript (`npm run test:js`) | 946 | 946 OK | 174 suites, 49 archivos |
 | Typecheck TS (`npm run typecheck`) | — | OK | `tsc --noEmit` |
 | Landing pricing (`node scripts/generate-landing-pricing.cjs --check`) | — | OK | 5 archivos consistentes |
 | Playwright estático/sin app | 10 | 10 OK | 6 de `security-static.spec.ts` + 4 de `notificaciones-lluvia.spec.ts` |
 | Playwright con app/credenciales | 9 | No ejecutados | 4 de `runtime-smoke.spec.ts` + 5 de `smoke.spec.ts`; requieren app en `https://localhost:7001` y `AGROFORM_E2E_*` |
-| Mutation testing focalizado | 11 mutantes | 11 muertos (100 %) | 0 supervivientes; ver detalle abajo |
+| Mutation testing focalizado | 12 mutantes | 12 muertos (100 %) | 0 supervivientes; `scripts/run-critical-mutants.ps1` + workflow `mutation.yml` |
 
 **Cobertura final (sólo unitarios, `TestResults/coverage-audit-2026-12-29-unit-final2/…/coverage.cobertura.xml`):**
 
@@ -90,10 +91,11 @@ Análisis estático sobre 4.725 métodos de test unitarios y revisión manual de
 
 **Mutation testing focalizado:**
 
-- **Alcance:** 11 mutantes manuales dirigidos sobre `MercadoPagoWebhookSignature` (6) y `WhatsAppWebhookSignature` (5): validación de `v1` faltante, umbral timestamp ms/segundos, ventana de replay, inversión de comparación temporal, normalización de firma, re-lanzamiento de `ts` fuera de rango, longitud de firma, hex inválido, body nulo, comparación de challenge y modo `subscribe`.
-- **Primera corrida:** 9 muertos / 2 supervivientes (MP-01: omitir control de `v1` faltante; WA-05: aceptar `SUBSCRIBE` en mayúsculas). Se agregaron `HeaderSinV1ConTsVigente_EsRechazado` y la aserción de `SUBSCRIBE` en `Fase2WhatsAppTests`.
-- **Corrida final:** **11/11 mutantes muertos (100 %), 0 supervivientes**. El arnés dirigido muta temporalmente el fuente, recompila `AgroForm.Business`, ejecuta los tests filtrados y restaura el fuente; no queda código mutado en el working tree.
-- **Stryker.NET 5.2.0:** se intentó en este host, pero el `testhost` quedó bloqueado durante el initial test run bajo instrumentación (y hubo contención de builds/tests de otros repositorios sobre la misma máquina). No se commiteó configuración de Stryker no validada; se recomienda repetirlo en un runner de CI dedicado.
+- **Alcance:** 12 mutantes dirigidos en `scripts/run-critical-mutants.ps1`: `MercadoPagoWebhookSignature` (6: validación de `v1` faltante, umbral timestamp ms/segundos, ventana de replay, inversión de comparación temporal, normalización de firma, re-lanzamiento de `ts` fuera de rango), `WhatsAppWebhookSignature` (5: longitud de firma, hex inválido, body nulo, comparación de challenge, modo `subscribe`) y `CierreCampaniaService` (1: `CostoARS.Value` sobre nullable).
+- **Primera corrida:** 9 muertos / 2 supervivientes sobre los 11 mutantes de firmas (MP-01: omitir control de `v1` faltante; WA-05: aceptar `SUBSCRIBE` en mayúsculas). Se agregaron `HeaderSinV1ConTsVigente_EsRechazado` y la aserción de `SUBSCRIBE` en `Fase2WhatsAppTests`.
+- **Corrida final:** **12/12 mutantes muertos (100 %), 0 supervivientes**. El arnés dirigido muta temporalmente el fuente, recompila `AgroForm.Business`, copia el ensamblado mutado al output de tests (verificando rutas/errores de copia), ejecuta los tests filtrados y restaura el fuente; no queda código mutado en el working tree.
+- **CI:** `.github/workflows/mutation.yml` ejecuta el arnés semanalmente (lunes 06:00 UTC) y por `workflow_dispatch`; falla si algún mutante sobrevive o hay error de compilación/copia.
+- **Stryker.NET 5.2.0:** se intentó en este host; el filtro `mutate` de esa versión no restringió los archivos mutados y el `testhost` bajo instrumentación quedó bloqueado. No se commiteó configuración de Stryker no validada; el arnés dirigido versionado cubre los 12 mutantes críticos y es el job de CI.
 
 ## 5. Bugs encontrados
 
@@ -119,19 +121,19 @@ Análisis estático sobre 4.725 métodos de test unitarios y revisión manual de
 
 ## 6. Pendientes (no validables en este entorno)
 
-- Playwright autenticado (`smoke.spec.ts`) y `runtime-smoke.spec.ts`: requieren aplicación levantada en `https://localhost:7001` y credenciales `AGROFORM_E2E_*`; no se levantó la app ni se tocó la base local.
+- Playwright autenticado (`smoke.spec.ts`) y `runtime-smoke.spec.ts`: requieren aplicación levantada en `https://localhost:7001` con SQL/RLS sano y credenciales `AGROFORM_E2E_*`. Se intentó levantar la app localmente con `appsettings.Development`: `/health` devolvió 503 por timeout de login SQL y guard RLS `APP_DB_OWNER` de la configuración local; no se tocó la base ni se modificaron credenciales. Sigue pendiente de ambiente/credenciales.
 - D3 sandbox/dispositivo (WhatsApp/IA/Web Push/Resend), APIs maquinaria/mercados, ARCA, PWA real en dispositivo y UAT: bloqueados por credenciales/ambiente del owner (ver `docs/produccion/pendientes-owner-2026-12-28.md`).
 - La suite de integración puede ser lenta/inestable si otro proceso usa la misma instancia de LocalDB; se recomienda ejecutarla en CI con SQL Server dedicado (ya configurado en `.github/workflows/ci.yml`) y, en local, de forma serializada.
-- Stryker.NET completo sobre el proyecto queda pendiente para un runner dedicado: en este host el `testhost` bajo instrumentación se bloqueó durante el initial test run. El score reportado (11/11) proviene del arnés dirigido sobre los dos validadores de firma.
+- Stryker.NET completo sobre el proyecto queda pendiente para un runner dedicado y una versión que respete el filtro `mutate`; en este host el filtro no restringió archivos y el testhost quedó bloqueado. El score 12/12 proviene del arnés dirigido versionado (`scripts/run-critical-mutants.ps1`).
 - No se ejecutó `dotnet test AgroForm.sln` (incluye integración) ni DDL sobre bases existentes.
 
 ## 7. Recomendaciones
 
-1. Incorporar al CI el gate de cobertura combinada y un job periódico (no bloqueante por tiempo) de mutation testing focalizado con Stryker.NET en un runner dedicado (webhooks/firmas, tenancy y cierre de campaña).
-2. Convertir las aserciones de tipo de resultado restantes (123 tests de controller) en aserciones de payload/efecto al tocar cada controller; usar `MockBehavior.Strict` cuando no se esperen llamadas.
-3. Mantener `ServiceTestBase` con una base InMemory por test (ya lo hace) y agregar `WaitAsync` explícito a tests que esperen locks/semáforos para evitar cuelgues si hay regresiones.
-4. Reemplazar `.Result` en callbacks de tests HTTP por `await` o `GetAwaiter().GetResult()` documentado.
-5. Antes de desplegar, revisar los pendientes externos de `docs/produccion/pendientes-owner-2026-12-28.md` (P0.1 secretos/key ring, staging/prod, SQL incremental autorizado, credenciales externas).
+1. **[Completado]** Gate de cobertura combinada en CI (`scripts/verify-combined-coverage.ps1`, umbrales: totales ≥95 % líneas/≥85 % ramas; producción ≥99,5 %/≥93,5 %) y workflow semanal/manual de mutation testing focalizado (`.github/workflows/mutation.yml`, `.github/workflows/ci.yml`).
+2. **[Completado]** Convertir las aserciones de tipo de resultado restantes: se fortalecieron los 131 tests de controller con validación de `.Value`/payload/efectos; el análisis estático final detecta 0 métodos con `OkObjectResult` sin inspeccionar payload. Mantener `MockBehavior.Strict` en mocks nuevos cuando no se esperen llamadas.
+3. **[Completado]** Mantener `ServiceTestBase` con una base InMemory por test y agregar `WaitAsync(10 s)` explícito en `PlanLicenciaLockTests`, `PlanLicenciaLockCoberturaExtraTests` e `ImportacionServiceTests` para evitar cuelgues ante regresiones de locks/semáforos.
+4. **[Completado]** Reemplazar `.Result` en los callbacks HTTP de `Fase2WhatsAppTests` por `async`/`await`.
+5. **[Pendiente externo]** Antes de desplegar, revisar los pendientes de `docs/produccion/pendientes-owner-2026-12-28.md` (P0.1 secretos/key ring, staging/prod, SQL incremental autorizado, credenciales externas, UAT y Playwright con app).
 
 ## 8. Comandos de ejecución
 
@@ -166,10 +168,14 @@ npx playwright test --list
 npm run test:runtime
 npm test
 
-# Mutation testing focalizado
-# Esta auditoría ejecutó un arnés dirigido de 11 mutantes sobre
-# MercadoPagoWebhookSignature y WhatsAppWebhookSignature (11 muertos / 0 supervivientes).
-# Para Stryker.NET completo, instalar la tool y ejecutarlo en un runner dedicado:
-# dotnet tool install --global dotnet-stryker
-# dotnet stryker
+# Gate de cobertura combinada (unitarios + integración)
+pwsh -NoProfile -File scripts/verify-combined-coverage.ps1 `
+  -UnitCoverageDir TestResults/coverage `
+  -IntegrationCoverageDir TestResults/coverage-integration
+
+# Mutation testing focalizado (12 mutantes: firmas + cierre de campaña)
+pwsh -NoProfile -File scripts/run-critical-mutants.ps1
+
+# CI: `.github/workflows/ci.yml` corre build, unitarios, integración, cobertura combinada y gitleaks.
+# CI: `.github/workflows/mutation.yml` corre el arnés semanalmente y por workflow_dispatch.
 ```

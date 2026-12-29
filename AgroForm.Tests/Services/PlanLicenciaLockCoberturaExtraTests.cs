@@ -20,7 +20,7 @@ namespace AgroForm.Tests.Services
 
                 primero.Dispose();
 
-                await using var segundo = await segundoTask;
+                await using var segundo = await segundoTask.WaitAsync(TimeSpan.FromSeconds(10));
                 Assert.Equal(1, PlanLicenciaLock.ReferenciasRecurso(recurso));
             }
             finally
@@ -51,7 +51,8 @@ namespace AgroForm.Tests.Services
 
                 cts.Cancel();
 
-                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => esperaTask);
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(
+                    () => esperaTask.WaitAsync(TimeSpan.FromSeconds(10)));
                 Assert.Equal(1, PlanLicenciaLock.ReferenciasRecurso(recurso));
             }
             finally

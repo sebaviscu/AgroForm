@@ -5,6 +5,7 @@ using AgroForm.Model;
 using AgroForm.Model.Tenancy;
 using AgroForm.Web.Controllers;
 using AgroForm.Web.Models;
+using AgroForm.Web.Utilities;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Controllers;
@@ -262,8 +263,14 @@ namespace AgroForm.Tests.Security
 
             var result = await controller.Create(new CampoVM());
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<CampoVM>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Registro creado correctamente", response.Message);
+            Assert.NotNull(response.Object);
+            Assert.Equal(1, response.Object!.Id);
             service.Verify(s => s.CreateAsync(It.IsAny<Campo>()), Times.Once);
+            service.VerifyNoOtherCalls();
         }
 
         [Fact]
@@ -283,8 +290,12 @@ namespace AgroForm.Tests.Security
 
             var result = await controller.Delete(1);
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<GastoVM>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Registro eliminado correctamente", response.Message);
             service.Verify(s => s.DeleteAsync(1), Times.Once);
+            service.VerifyNoOtherCalls();
         }
 
         [Fact]
@@ -302,8 +313,12 @@ namespace AgroForm.Tests.Security
 
             var result = await controller.ToggleEstadoFenologico(new ToggleEstadoRequest { Id = 1 });
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<object>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Estado fenológico actualizado correctamente", response.Message);
             service.Verify(s => s.ToggleActivoAsync(1), Times.Once);
+            service.VerifyNoOtherCalls();
         }
 
         [Fact]
@@ -399,8 +414,13 @@ namespace AgroForm.Tests.Security
 
             var result = await controller.Delete(1, (int)TipoActividadEnum.Siembra);
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<int>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Labor eliminada correctamente", response.Message);
+            Assert.Equal(0, response.Object);
             service.Verify(s => s.EliminarActividadAsync(1, TipoActividadEnum.Siembra), Times.Once);
+            service.VerifyNoOtherCalls();
         }
 
         [Theory]

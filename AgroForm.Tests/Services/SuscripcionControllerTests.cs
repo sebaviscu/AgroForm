@@ -254,7 +254,16 @@ namespace AgroForm.Tests.Services
 
             var result = await controller.Estado();
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var body = Assert.IsType<GenericResponse<EstadoSuscripcionDto>>(ok.Value);
+            Assert.True(body.Success);
+            Assert.Equal("Estado de la suscripción obtenido correctamente.", body.Message);
+            Assert.Equal(1, body.Object!.IdLicencia!.Value);
+            Assert.True(body.Object.LicenciaActiva);
+            Assert.Equal("Premium", body.Object.PlanActualNombre);
+            Assert.Equal("no-store", controller.Response.Headers["Cache-Control"].ToString());
+            _service.Verify(s => s.ObtenerEstadoAsync(It.IsAny<CancellationToken>()), Times.Once);
+            _service.VerifyNoOtherCalls();
         }
 
         [Fact]
@@ -277,13 +286,62 @@ namespace AgroForm.Tests.Services
 
             var controller = CrearController(Roles.SuperAdmin, licenciaClaim: null);
 
-            Assert.IsType<OkObjectResult>(await controller.Estado());
-            Assert.IsType<OkObjectResult>(await controller.CrearCheckout(new CrearCheckoutSuscripcionRequest { IdPlan = 2 }));
-            Assert.IsType<OkObjectResult>(await controller.Cancelar(new AccionSuscripcionRequest { IdSuscripcion = 1 }));
-            Assert.IsType<OkObjectResult>(await controller.Pausar(new AccionSuscripcionRequest { IdSuscripcion = 1 }));
-            Assert.IsType<OkObjectResult>(await controller.Listar());
-            Assert.IsType<OkObjectResult>(await controller.Pagos());
-            Assert.IsType<OkObjectResult>(await controller.Reconciliar(new ReconciliarSuscripcionRequest { IdSuscripcion = 1 }));
+            var estadoOk = Assert.IsType<OkObjectResult>(await controller.Estado());
+            var estadoBody = Assert.IsType<GenericResponse<EstadoSuscripcionDto>>(estadoOk.Value);
+            Assert.True(estadoBody.Success);
+            Assert.Equal("Premium", estadoBody.Object!.PlanActualNombre);
+            _service.Verify(s => s.ObtenerEstadoAsync(It.IsAny<CancellationToken>()), Times.Once);
+
+            var checkoutOk = Assert.IsType<OkObjectResult>(
+                await controller.CrearCheckout(new CrearCheckoutSuscripcionRequest { IdPlan = 2 }));
+            var checkoutBody = Assert.IsType<GenericResponse<CheckoutSuscripcionDto>>(checkoutOk.Value);
+            Assert.True(checkoutBody.Success);
+            Assert.Equal("pre-5", checkoutBody.Object!.PreapprovalId);
+            _service.Verify(s => s.CrearCheckoutAsync(
+                It.Is<CrearCheckoutSuscripcionRequest>(r => r.IdPlan == 2 && r.CodigoPlan == null),
+                It.IsAny<CancellationToken>()), Times.Once);
+
+            var cancelarOk = Assert.IsType<OkObjectResult>(
+                await controller.Cancelar(new AccionSuscripcionRequest { IdSuscripcion = 1 }));
+            var cancelarBody = Assert.IsType<GenericResponse<SuscripcionMercadoPagoDto>>(cancelarOk.Value);
+            Assert.True(cancelarBody.Success);
+            Assert.Equal(5, cancelarBody.Object!.Id);
+            Assert.Contains("cancelada", cancelarBody.Message);
+            _service.Verify(s => s.CancelarAsync(1, It.IsAny<CancellationToken>()), Times.Once);
+
+            var pausarOk = Assert.IsType<OkObjectResult>(
+                await controller.Pausar(new AccionSuscripcionRequest { IdSuscripcion = 1 }));
+            var pausarBody = Assert.IsType<GenericResponse<SuscripcionMercadoPagoDto>>(pausarOk.Value);
+            Assert.True(pausarBody.Success);
+            Assert.Equal(5, pausarBody.Object!.Id);
+            Assert.Contains("pausada", pausarBody.Message);
+            _service.Verify(s => s.PausarAsync(1, It.IsAny<CancellationToken>()), Times.Once);
+
+            var listarOk = Assert.IsType<OkObjectResult>(await controller.Listar());
+            var listarBody = Assert.IsType<GenericResponse<SuscripcionMercadoPagoDto>>(listarOk.Value);
+            Assert.True(listarBody.Success);
+            Assert.NotNull(listarBody.ListObject);
+            Assert.Empty(listarBody.ListObject);
+            _service.Verify(s => s.ListarAsync(null, null, null, It.IsAny<CancellationToken>()), Times.Once);
+
+            var pagosOk = Assert.IsType<OkObjectResult>(await controller.Pagos());
+            var pagosBody = Assert.IsType<GenericResponse<PagoSuscripcionDto>>(pagosOk.Value);
+            Assert.True(pagosBody.Success);
+            Assert.NotNull(pagosBody.ListObject);
+            Assert.Empty(pagosBody.ListObject);
+            _service.Verify(s => s.ListarPagosAsync(null, null, null, null, It.IsAny<CancellationToken>()), Times.Once);
+
+            var reconciliarOk = Assert.IsType<OkObjectResult>(
+                await controller.Reconciliar(new ReconciliarSuscripcionRequest { IdSuscripcion = 1 }));
+            var reconciliarBody = Assert.IsType<GenericResponse<ReconciliarSuscripcionDto>>(reconciliarOk.Value);
+            Assert.True(reconciliarBody.Success);
+            Assert.True(reconciliarBody.Object!.Procesado);
+            Assert.Equal(7, reconciliarBody.Object.Pago!.Id);
+            _service.Verify(s => s.ReconciliarAsync(
+                It.Is<ReconciliarSuscripcionRequest>(r => r.IdSuscripcion == 1),
+                It.IsAny<CancellationToken>()), Times.Once);
+
+            _service.VerifyNoOtherCalls();
         }
 
         // ============================================================

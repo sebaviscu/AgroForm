@@ -229,7 +229,21 @@ namespace AgroForm.Tests.Services
 
             var result = await _controller.Create(vm);
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<CompraProductoVM>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Registro creado correctamente", response.Message);
+            Assert.NotNull(response.Object);
+            var creado = response.Object!;
+            Assert.Equal(7, creado.Id);
+            Assert.Equal(9, creado.IdGasto);
+            Assert.Equal("Principal", creado.DepositoNombre);
+            Assert.Equal("2026/27", creado.CampaniaNombre);
+            var detalleCreado = Assert.Single(creado.Detalles);
+            Assert.Equal(10, detalleCreado.Id);
+            Assert.Equal(1, detalleCreado.IdProducto);
+            Assert.Equal(2m, detalleCreado.Cantidad);
+            Assert.Equal(200m, detalleCreado.Subtotal);
             Assert.NotNull(capturado);
             Assert.Equal(0, capturado!.Id);
             Assert.Null(capturado.IdLicencia);
@@ -238,6 +252,7 @@ namespace AgroForm.Tests.Services
             Assert.Null(capturado.RegistrationUser);
             Assert.Equal(0, capturado.Detalles.First().Id);
             Assert.Equal(0, capturado.Detalles.First().IdCompraProducto);
+            _service.Verify(s => s.CreateAsync(It.IsAny<CompraProducto>()), Times.Once);
         }
 
         [Fact]
@@ -258,9 +273,19 @@ namespace AgroForm.Tests.Services
 
             var result = await _controller.Create(vm);
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<CompraProductoVM>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Registro creado correctamente", response.Message);
+            Assert.NotNull(response.Object);
+            Assert.Equal(8, response.Object!.Id);
+            Assert.Equal((int)Monedas.Peso, response.Object.IdMoneda);
+            Assert.False(response.Object.EsDolar);
+            Assert.Equal("ARS", response.Object.MonedaCodigo);
+            Assert.Empty(response.Object.Detalles);
             Assert.NotNull(capturado);
             Assert.Equal((int)Monedas.Peso, capturado!.IdMoneda);
+            _service.Verify(s => s.CreateAsync(It.IsAny<CompraProducto>()), Times.Once);
         }
 
         [Theory]

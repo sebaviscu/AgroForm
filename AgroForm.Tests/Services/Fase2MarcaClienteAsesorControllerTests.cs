@@ -154,8 +154,18 @@ namespace AgroForm.Tests.Services
 
             var result = await _controller.SubirLogo(CrearArchivo(), 10);
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<MarcaAsesorVM>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Logo actualizado correctamente.", response.Message);
+            Assert.NotNull(response.Object);
+            Assert.Equal(10, response.Object!.IdClienteAsesor);
+            Assert.Equal("Marca Cliente", response.Object.NombreComercial);
+            Assert.True(response.Object.TieneLogo);
+            Assert.Equal("v1", response.Object.LogoVersion);
             Assert.Equal(10, idCapturado);
+            _service.Verify(s => s.GuardarLogoAsync(
+                It.IsAny<byte[]>(), It.IsAny<string?>(), It.IsAny<string?>(), 10), Times.Once);
         }
 
         [Fact]
@@ -166,7 +176,13 @@ namespace AgroForm.Tests.Services
 
             var result = await _controller.EliminarLogo(10);
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<MarcaAsesorVM>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Logo eliminado correctamente.", response.Message);
+            Assert.NotNull(response.Object);
+            Assert.Equal(10, response.Object!.IdClienteAsesor);
+            Assert.Equal("Marca Cliente", response.Object.NombreComercial);
             _service.Verify(s => s.EliminarLogoAsync(10), Times.Once);
         }
 

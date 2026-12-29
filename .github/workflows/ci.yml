@@ -49,10 +49,14 @@ jobs:
         run: dotnet build AgroForm.sln --no-restore --configuration Release
 
       - name: Unit tests
-        run: dotnet test AgroForm.Tests/AgroForm.Tests.csproj --no-build --configuration Release --logger "console;verbosity=normal"
+        run: dotnet test AgroForm.Tests/AgroForm.Tests.csproj --no-build --configuration Release --logger "console;verbosity=normal" --collect:"XPlat Code Coverage" --results-directory TestResults/unit-coverage
 
       - name: Integration tests (SQL Server + RLS)
-        run: dotnet test AgroForm.Tests.Integration/AgroForm.Tests.Integration.csproj --no-build --configuration Release --logger "console;verbosity=normal"
+        run: dotnet test AgroForm.Tests.Integration/AgroForm.Tests.Integration.csproj --no-build --configuration Release --logger "console;verbosity=normal" --collect:"XPlat Code Coverage" --results-directory TestResults/integration-coverage
+
+      - name: Combined coverage gate
+        shell: pwsh
+        run: ./scripts/verify-combined-coverage.ps1 -UnitCoverageDir TestResults/unit-coverage -IntegrationCoverageDir TestResults/integration-coverage
 
       - name: Vulnerable packages
         run: |
@@ -91,6 +95,7 @@ jobs:
           cache-dependency-path: AgroForm.Tests.E2E/package-lock.json
       - run: npm ci
       - run: npm run test:js
-      - run: npx tsc --noEmit
+      - run: npm run typecheck
+      - run: node scripts/generate-landing-pricing.cjs --check
       - run: npx playwright test tests/security-static.spec.ts
       - run: npx playwright test --list

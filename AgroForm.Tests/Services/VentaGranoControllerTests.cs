@@ -165,7 +165,13 @@ namespace AgroForm.Tests.Services
             _service.Setup(s => s.ListarAsync(2)).ReturnsAsync(
                 OperationResult<List<VentaGrano>>.SuccessResult(new List<VentaGrano>()));
             var controller = CrearController();
-            Assert.IsType<OkObjectResult>(await controller.Listar(2));
+            var okListar = Assert.IsType<OkObjectResult>(await controller.Listar(2));
+            var listarBody = Assert.IsType<GenericResponse<VentaGranoVM>>(okListar.Value);
+            Assert.True(listarBody.Success);
+            Assert.Equal("Ventas de grano obtenidas correctamente.", listarBody.Message);
+            Assert.NotNull(listarBody.ListObject);
+            Assert.Empty(listarBody.ListObject!);
+            _service.Verify(s => s.ListarAsync(2), Times.Once);
 
             foreach (var (code, expected) in new[]
             {
@@ -174,16 +180,35 @@ namespace AgroForm.Tests.Services
             {
                 _service.Setup(s => s.ListarAsync(3))
                     .ReturnsAsync(OperationResult<List<VentaGrano>>.Failure("Error", code));
-                Assert.Equal(expected, StatusDe(await controller.Listar(3)));
+                var errorResult = await controller.Listar(3);
+                Assert.Equal(expected, StatusDe(errorResult));
+                var errorBody = Assert.IsType<GenericResponse<VentaGranoVM>>(
+                    Assert.IsAssignableFrom<ObjectResult>(errorResult).Value);
+                Assert.False(errorBody.Success);
+                Assert.Equal("Error", errorBody.Message);
             }
             _service.Setup(s => s.ListarAsync(4)).ThrowsAsync(new InvalidOperationException("boom"));
             Assert.Equal(500, StatusDe(await controller.Listar(4)));
 
             _service.Setup(s => s.GetByIdAsync(5)).ReturnsAsync(OperationResult<VentaGrano>.SuccessResult(VentaEntidad()));
-            Assert.IsType<OkObjectResult>(await controller.GetById(5));
+            var okGetById = Assert.IsType<OkObjectResult>(await controller.GetById(5));
+            var getByIdBody = Assert.IsType<GenericResponse<VentaGranoVM>>(okGetById.Value);
+            Assert.True(getByIdBody.Success);
+            Assert.Equal("Venta de grano encontrada.", getByIdBody.Message);
+            Assert.NotNull(getByIdBody.Object);
+            Assert.Equal(5, getByIdBody.Object!.Id);
+            Assert.Equal("Soja", getByIdBody.Object.CultivoNombre);
+            Assert.Equal("Lote 1", getByIdBody.Object.LoteNombre);
+            Assert.Equal("ARS", getByIdBody.Object.MonedaCodigo);
+            _service.Verify(s => s.GetByIdAsync(5), Times.Once);
 
             _service.Setup(s => s.GetByIdAsync(6)).ReturnsAsync(OperationResult<VentaGrano>.Failure("No", "NOT_FOUND"));
-            Assert.Equal(404, StatusDe(await controller.GetById(6)));
+            var notFoundGetById = await controller.GetById(6);
+            Assert.Equal(404, StatusDe(notFoundGetById));
+            var notFoundBody = Assert.IsType<GenericResponse<VentaGranoVM>>(
+                Assert.IsAssignableFrom<ObjectResult>(notFoundGetById).Value);
+            Assert.False(notFoundBody.Success);
+            Assert.Equal("No", notFoundBody.Message);
 
             _service.Setup(s => s.GetByIdAsync(7)).ThrowsAsync(new InvalidOperationException("boom"));
             Assert.Equal(500, StatusDe(await controller.GetById(7)));
@@ -205,7 +230,15 @@ namespace AgroForm.Tests.Services
             dto.RegistrationUser = "hacker";
             var ok = await controller.Create(dto);
 
-            Assert.IsType<OkObjectResult>(ok);
+            var okObject = Assert.IsType<OkObjectResult>(ok);
+            var response = Assert.IsType<GenericResponse<VentaGranoVM>>(okObject.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Venta de grano registrada correctamente.", response.Message);
+            Assert.NotNull(response.Object);
+            Assert.Equal(5, response.Object!.Id);
+            Assert.Equal("Soja", response.Object.CultivoNombre);
+            Assert.Equal("Lote 1", response.Object.LoteNombre);
+            Assert.Equal("ARS", response.Object.MonedaCodigo);
             Assert.NotNull(capturada);
             Assert.Equal(0, capturada!.Id);
             Assert.Null(capturada.IdLicencia);
@@ -223,7 +256,10 @@ namespace AgroForm.Tests.Services
             await controller.Create(dtoDolar);
             Assert.Equal((int)Monedas.DolarOficial, capturada!.IdMoneda);
 
-            Assert.IsType<BadRequestObjectResult>(await controller.Create(null!));
+            var nullCreate = Assert.IsType<BadRequestObjectResult>(await controller.Create(null!));
+            var nullBody = Assert.IsType<GenericResponse<VentaGranoVM>>(nullCreate.Value);
+            Assert.False(nullBody.Success);
+            Assert.Equal("Los datos de la venta son inválidos.", nullBody.Message);
 
             foreach (var (code, expected) in new[]
             {
@@ -232,7 +268,12 @@ namespace AgroForm.Tests.Services
             {
                 _service.Setup(s => s.CreateAsync(It.IsAny<VentaGrano>()))
                     .ReturnsAsync(OperationResult<VentaGrano>.Failure("Error", code));
-                Assert.Equal(expected, StatusDe(await controller.Create(VentaVm())));
+                var errorResult = await controller.Create(VentaVm());
+                Assert.Equal(expected, StatusDe(errorResult));
+                var errorBody = Assert.IsType<GenericResponse<VentaGranoVM>>(
+                    Assert.IsAssignableFrom<ObjectResult>(errorResult).Value);
+                Assert.False(errorBody.Success);
+                Assert.Equal("Error", errorBody.Message);
             }
 
             _service.Setup(s => s.CreateAsync(It.IsAny<VentaGrano>())).ThrowsAsync(new InvalidOperationException("boom"));
@@ -248,9 +289,19 @@ namespace AgroForm.Tests.Services
             _service.Setup(s => s.UpdateAsync(It.IsAny<VentaGrano>()))
                 .ReturnsAsync(OperationResult<VentaGrano>.SuccessResult(VentaEntidad()));
             var controller = CrearController();
-            Assert.IsType<OkObjectResult>(await controller.Update(VentaVm()));
+            var okUpdate = Assert.IsType<OkObjectResult>(await controller.Update(VentaVm()));
+            var updateBody = Assert.IsType<GenericResponse<VentaGranoVM>>(okUpdate.Value);
+            Assert.True(updateBody.Success);
+            Assert.Equal("Venta de grano actualizada correctamente.", updateBody.Message);
+            Assert.NotNull(updateBody.Object);
+            Assert.Equal(5, updateBody.Object!.Id);
+            Assert.Equal("Soja", updateBody.Object.CultivoNombre);
+            _service.Verify(s => s.UpdateAsync(It.IsAny<VentaGrano>()), Times.Once);
 
-            Assert.IsType<BadRequestObjectResult>(await controller.Update(null!));
+            var nullUpdate = Assert.IsType<BadRequestObjectResult>(await controller.Update(null!));
+            var nullUpdateBody = Assert.IsType<GenericResponse<VentaGranoVM>>(nullUpdate.Value);
+            Assert.False(nullUpdateBody.Success);
+            Assert.Equal("Los datos de la venta son inválidos.", nullUpdateBody.Message);
 
             foreach (var (code, expected) in new[]
             {
@@ -259,7 +310,12 @@ namespace AgroForm.Tests.Services
             {
                 _service.Setup(s => s.UpdateAsync(It.IsAny<VentaGrano>()))
                     .ReturnsAsync(OperationResult<VentaGrano>.Failure("Error", code));
-                Assert.Equal(expected, StatusDe(await controller.Update(VentaVm())));
+                var errorResult = await controller.Update(VentaVm());
+                Assert.Equal(expected, StatusDe(errorResult));
+                var errorBody = Assert.IsType<GenericResponse<VentaGranoVM>>(
+                    Assert.IsAssignableFrom<ObjectResult>(errorResult).Value);
+                Assert.False(errorBody.Success);
+                Assert.Equal("Error", errorBody.Message);
             }
 
             _service.Setup(s => s.UpdateAsync(It.IsAny<VentaGrano>())).ThrowsAsync(new InvalidOperationException("boom"));
@@ -274,9 +330,18 @@ namespace AgroForm.Tests.Services
         {
             _service.Setup(s => s.AnularAsync(5, "Motivo")).ReturnsAsync(OperationResult.SuccessResult());
             var controller = CrearController();
-            Assert.IsType<OkObjectResult>(await controller.Anular(new AnularVentaGranoRequest { Id = 5, Motivo = "Motivo" }));
+            var okAnular = Assert.IsType<OkObjectResult>(
+                await controller.Anular(new AnularVentaGranoRequest { Id = 5, Motivo = "Motivo" }));
+            var anularBody = Assert.IsType<GenericResponse<object>>(okAnular.Value);
+            Assert.True(anularBody.Success);
+            Assert.Equal("Venta de grano anulada correctamente.", anularBody.Message);
+            Assert.Null(anularBody.Object);
+            _service.Verify(s => s.AnularAsync(5, "Motivo"), Times.Once);
 
-            Assert.IsType<BadRequestObjectResult>(await controller.Anular(null));
+            var nullAnular = Assert.IsType<BadRequestObjectResult>(await controller.Anular(null));
+            var nullAnularBody = Assert.IsType<GenericResponse<object>>(nullAnular.Value);
+            Assert.False(nullAnularBody.Success);
+            Assert.Equal("Los datos de anulación son inválidos.", nullAnularBody.Message);
 
             foreach (var (code, expected) in new[]
             {
@@ -285,7 +350,12 @@ namespace AgroForm.Tests.Services
             {
                 _service.Setup(s => s.AnularAsync(It.IsAny<int>(), It.IsAny<string?>()))
                     .ReturnsAsync(OperationResult.Failure("Error", code));
-                Assert.Equal(expected, StatusDe(await controller.Anular(new AnularVentaGranoRequest { Id = 6, Motivo = "M" })));
+                var errorResult = await controller.Anular(new AnularVentaGranoRequest { Id = 6, Motivo = "M" });
+                Assert.Equal(expected, StatusDe(errorResult));
+                var errorBody = Assert.IsType<GenericResponse<object>>(
+                    Assert.IsAssignableFrom<ObjectResult>(errorResult).Value);
+                Assert.False(errorBody.Success);
+                Assert.Equal("Error", errorBody.Message);
             }
 
             _service.Setup(s => s.AnularAsync(It.IsAny<int>(), It.IsAny<string?>()))
@@ -302,15 +372,31 @@ namespace AgroForm.Tests.Services
             _service.Setup(s => s.ObtenerResumenAsync(1))
                 .ReturnsAsync(OperationResult<VentaGranoResumenDto>.SuccessResult(new VentaGranoResumenDto { IdCampania = 1 }));
             var controller = CrearController();
-            Assert.IsType<OkObjectResult>(await controller.Resumen(1));
+            var okResumen = Assert.IsType<OkObjectResult>(await controller.Resumen(1));
+            var resumenBody = Assert.IsType<GenericResponse<VentaGranoResumenDto>>(okResumen.Value);
+            Assert.True(resumenBody.Success);
+            Assert.Equal("Resumen de ventas obtenido correctamente.", resumenBody.Message);
+            Assert.NotNull(resumenBody.Object);
+            Assert.Equal(1, resumenBody.Object!.IdCampania);
+            _service.Verify(s => s.ObtenerResumenAsync(1), Times.Once);
 
             _service.Setup(s => s.ObtenerResumenAsync(2))
                 .ReturnsAsync(OperationResult<VentaGranoResumenDto>.Failure("No", "NOT_FOUND"));
-            Assert.Equal(404, StatusDe(await controller.Resumen(2)));
+            var notFoundResumen = await controller.Resumen(2);
+            Assert.Equal(404, StatusDe(notFoundResumen));
+            var notFoundResumenBody = Assert.IsType<GenericResponse<VentaGranoResumenDto>>(
+                Assert.IsAssignableFrom<ObjectResult>(notFoundResumen).Value);
+            Assert.False(notFoundResumenBody.Success);
+            Assert.Equal("No", notFoundResumenBody.Message);
 
             _service.Setup(s => s.ObtenerResumenAsync(3))
                 .ReturnsAsync(OperationResult<VentaGranoResumenDto>.Failure("Error", "OTRO"));
-            Assert.Equal(500, StatusDe(await controller.Resumen(3)));
+            var errorResumen = await controller.Resumen(3);
+            Assert.Equal(500, StatusDe(errorResumen));
+            var errorResumenBody = Assert.IsType<GenericResponse<VentaGranoResumenDto>>(
+                Assert.IsAssignableFrom<ObjectResult>(errorResumen).Value);
+            Assert.False(errorResumenBody.Success);
+            Assert.Equal("Error", errorResumenBody.Message);
 
             _service.Setup(s => s.ObtenerResumenAsync(4)).ThrowsAsync(new InvalidOperationException("boom"));
             Assert.Equal(500, StatusDe(await controller.Resumen(4)));

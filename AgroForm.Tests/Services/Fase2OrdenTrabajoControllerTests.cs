@@ -246,20 +246,80 @@ namespace AgroForm.Tests.Services
                 }));
             _service.Setup(s => s.RevocarEnlaceAsync(3)).ReturnsAsync(OperationResult.SuccessResult());
 
-            Assert.IsType<OkObjectResult>(await _controller.Listar());
-            Assert.IsType<OkObjectResult>(await _controller.Obtener(1));
-            Assert.IsType<OkObjectResult>(await _controller.Crear(CrearDto()));
-            Assert.IsType<OkObjectResult>(await _controller.Editar(CrearDto()));
-            Assert.IsType<OkObjectResult>(await _controller.Enviar(new OrdenTrabajoAccionRequest { Id = 1 }));
-            Assert.IsType<OkObjectResult>(await _controller.Cancelar(new OrdenTrabajoAccionRequest { Id = 1 }));
-            Assert.IsType<OkObjectResult>(await _controller.ListarEnlaces(1));
-            Assert.IsType<OkObjectResult>(await _controller.CrearEnlace(new CrearEnlaceOrdenTrabajoRequest
+            var okListar = Assert.IsType<OkObjectResult>(await _controller.Listar());
+            var responseListar = Assert.IsType<GenericResponse<OrdenTrabajoDto>>(okListar.Value);
+            Assert.True(responseListar.Success);
+            Assert.Equal("Órdenes de trabajo obtenidas correctamente.", responseListar.Message);
+            Assert.NotNull(responseListar.ListObject);
+            Assert.Empty(responseListar.ListObject!);
+
+            var okObtener = Assert.IsType<OkObjectResult>(await _controller.Obtener(1));
+            var responseObtener = Assert.IsType<GenericResponse<OrdenTrabajoDto>>(okObtener.Value);
+            Assert.True(responseObtener.Success);
+            Assert.Equal("Orden de trabajo encontrada.", responseObtener.Message);
+            Assert.Equal(1, responseObtener.Object!.Id);
+
+            var okCrear = Assert.IsType<OkObjectResult>(await _controller.Crear(CrearDto()));
+            var responseCrear = Assert.IsType<GenericResponse<OrdenTrabajoDto>>(okCrear.Value);
+            Assert.True(responseCrear.Success);
+            Assert.Equal("Orden de trabajo creada correctamente.", responseCrear.Message);
+            Assert.Equal(5, responseCrear.Object!.Id);
+
+            var okEditar = Assert.IsType<OkObjectResult>(await _controller.Editar(CrearDto()));
+            var responseEditar = Assert.IsType<GenericResponse<OrdenTrabajoDto>>(okEditar.Value);
+            Assert.True(responseEditar.Success);
+            Assert.Equal("Orden de trabajo actualizada correctamente.", responseEditar.Message);
+            Assert.Equal(5, responseEditar.Object!.Id);
+
+            var okEnviar = Assert.IsType<OkObjectResult>(
+                await _controller.Enviar(new OrdenTrabajoAccionRequest { Id = 1 }));
+            var responseEnviar = Assert.IsType<GenericResponse<OrdenTrabajoDto>>(okEnviar.Value);
+            Assert.True(responseEnviar.Success);
+            Assert.Equal("Orden de trabajo enviada correctamente.", responseEnviar.Message);
+            Assert.Equal(1, responseEnviar.Object!.Id);
+
+            var okCancelar = Assert.IsType<OkObjectResult>(
+                await _controller.Cancelar(new OrdenTrabajoAccionRequest { Id = 1 }));
+            var responseCancelar = Assert.IsType<GenericResponse<OrdenTrabajoDto>>(okCancelar.Value);
+            Assert.True(responseCancelar.Success);
+            Assert.Equal("Orden de trabajo cancelada correctamente.", responseCancelar.Message);
+            Assert.Equal(1, responseCancelar.Object!.Id);
+
+            var okEnlaces = Assert.IsType<OkObjectResult>(await _controller.ListarEnlaces(1));
+            var responseEnlaces = Assert.IsType<GenericResponse<EnlaceOrdenTrabajoItemDto>>(okEnlaces.Value);
+            Assert.True(responseEnlaces.Success);
+            Assert.Equal("Enlaces de la orden obtenidos correctamente.", responseEnlaces.Message);
+            Assert.NotNull(responseEnlaces.ListObject);
+            Assert.Empty(responseEnlaces.ListObject!);
+
+            var okCrearEnlace = Assert.IsType<OkObjectResult>(await _controller.CrearEnlace(new CrearEnlaceOrdenTrabajoRequest
             {
                 IdOrdenTrabajo = 1,
                 PermiteConfirmar = true,
                 DiasVigencia = 10
             }));
-            Assert.IsType<OkObjectResult>(await _controller.RevocarEnlace(new RevocarEnlaceOrdenTrabajoRequest { Id = 3 }));
+            var responseCrearEnlace = Assert.IsType<GenericResponse<CrearEnlaceOrdenTrabajoDto>>(okCrearEnlace.Value);
+            Assert.True(responseCrearEnlace.Success);
+            Assert.Equal("Enlace de la orden de trabajo creado correctamente.", responseCrearEnlace.Message);
+            Assert.Equal(3, responseCrearEnlace.Object!.Id);
+            Assert.Equal("token", responseCrearEnlace.Object.Token);
+            Assert.True(responseCrearEnlace.Object.PermiteConfirmar);
+
+            var okRevocar = Assert.IsType<OkObjectResult>(
+                await _controller.RevocarEnlace(new RevocarEnlaceOrdenTrabajoRequest { Id = 3 }));
+            var responseRevocar = Assert.IsType<GenericResponse<object>>(okRevocar.Value);
+            Assert.True(responseRevocar.Success);
+            Assert.Equal("Enlace revocado correctamente.", responseRevocar.Message);
+
+            _service.Verify(s => s.ListarAsync(), Times.Once);
+            _service.Verify(s => s.ObtenerAsync(1), Times.Once);
+            _service.Verify(s => s.CrearAsync(It.IsAny<OrdenTrabajoInputDto>()), Times.Once);
+            _service.Verify(s => s.EditarAsync(It.IsAny<OrdenTrabajoInputDto>()), Times.Once);
+            _service.Verify(s => s.EnviarAsync(1), Times.Once);
+            _service.Verify(s => s.CancelarAsync(1), Times.Once);
+            _service.Verify(s => s.ListarEnlacesAsync(1), Times.Once);
+            _service.Verify(s => s.CrearEnlaceAsync(1, true, 10), Times.Once);
+            _service.Verify(s => s.RevocarEnlaceAsync(3), Times.Once);
         }
 
         [Fact]

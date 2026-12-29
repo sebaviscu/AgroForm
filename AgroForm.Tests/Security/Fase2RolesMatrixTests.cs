@@ -3,6 +3,7 @@ using AgroForm.Business.Services;
 using AgroForm.Model;
 using AgroForm.Web.Controllers;
 using AgroForm.Web.Models;
+using AgroForm.Web.Utilities;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Controllers;
@@ -187,9 +188,29 @@ namespace AgroForm.Tests.Security
             var controller = new BaseProbeController(service.Object);
             Configurar(controller, rol);
 
-            Assert.IsType<OkObjectResult>(await controller.Create(new CampoVM()));
-            Assert.IsType<OkObjectResult>(await controller.Update(new CampoVM { Id = 1 }));
-            Assert.IsType<OkObjectResult>(await controller.Delete(1));
+            var createResult = Assert.IsType<OkObjectResult>(await controller.Create(new CampoVM()));
+            var createResponse = Assert.IsType<GenericResponse<CampoVM>>(createResult.Value);
+            Assert.True(createResponse.Success);
+            Assert.Equal("Registro creado correctamente", createResponse.Message);
+            Assert.NotNull(createResponse.Object);
+            Assert.Equal(1, createResponse.Object!.Id);
+
+            var updateResult = Assert.IsType<OkObjectResult>(await controller.Update(new CampoVM { Id = 1 }));
+            var updateResponse = Assert.IsType<GenericResponse<CampoVM>>(updateResult.Value);
+            Assert.True(updateResponse.Success);
+            Assert.Equal("Registro actualizado correctamente", updateResponse.Message);
+            Assert.NotNull(updateResponse.Object);
+            Assert.Equal(1, updateResponse.Object!.Id);
+
+            var deleteResult = Assert.IsType<OkObjectResult>(await controller.Delete(1));
+            var deleteResponse = Assert.IsType<GenericResponse<CampoVM>>(deleteResult.Value);
+            Assert.True(deleteResponse.Success);
+            Assert.Equal("Registro eliminado correctamente", deleteResponse.Message);
+
+            service.Verify(s => s.CreateAsync(It.IsAny<Campo>()), Times.Once);
+            service.Verify(s => s.UpdateAsync(It.IsAny<Campo>()), Times.Once);
+            service.Verify(s => s.DeleteAsync(1), Times.Once);
+            service.VerifyNoOtherCalls();
         }
 
         [Theory]
@@ -205,13 +226,32 @@ namespace AgroForm.Tests.Security
             Configurar(controller, rol);
 
             Assert.IsType<JsonResult>(await controller.GetAllDataTable());
-            Assert.IsType<OkObjectResult>(await controller.GetAll());
-            Assert.IsType<OkObjectResult>(await controller.GetAllWithDetailsAsync());
-            Assert.IsType<OkObjectResult>(await controller.GetById(1));
+
+            var getAllResult = Assert.IsType<OkObjectResult>(await controller.GetAll());
+            var getAllResponse = Assert.IsType<GenericResponse<CampoVM>>(getAllResult.Value);
+            Assert.True(getAllResponse.Success);
+            Assert.Equal("Datos obtenidos correctamente", getAllResponse.Message);
+            Assert.NotNull(getAllResponse.ListObject);
+            Assert.Empty(getAllResponse.ListObject!);
+
+            var detailsResult = Assert.IsType<OkObjectResult>(await controller.GetAllWithDetailsAsync());
+            var detailsResponse = Assert.IsType<GenericResponse<CampoVM>>(detailsResult.Value);
+            Assert.True(detailsResponse.Success);
+            Assert.Equal("Datos obtenidos correctamente", detailsResponse.Message);
+            Assert.NotNull(detailsResponse.ListObject);
+            Assert.Empty(detailsResponse.ListObject!);
+
+            var getByIdResult = Assert.IsType<OkObjectResult>(await controller.GetById(1));
+            var getByIdResponse = Assert.IsType<GenericResponse<CampoVM>>(getByIdResult.Value);
+            Assert.True(getByIdResponse.Success);
+            Assert.Equal("Registro encontrado", getByIdResponse.Message);
+            Assert.NotNull(getByIdResponse.Object);
+            Assert.Equal(1, getByIdResponse.Object!.Id);
 
             service.Verify(s => s.GetAllAsync(), Times.Exactly(2));
             service.Verify(s => s.GetAllWithDetailsAsync(), Times.Once);
             service.Verify(s => s.GetByIdAsync(1), Times.Once);
+            service.VerifyNoOtherCalls();
         }
 
         [Theory]
@@ -268,8 +308,14 @@ namespace AgroForm.Tests.Security
                 Configurar(controller, rol);
 
                 Assert.IsType<ViewResult>(controller.Index());
-                Assert.IsType<OkObjectResult>(await controller.GetAll());
+                var ok = Assert.IsType<OkObjectResult>(await controller.GetAll());
+                var response = Assert.IsType<GenericResponse<UsuarioVM>>(ok.Value);
+                Assert.True(response.Success);
+                Assert.Equal("Datos obtenidos correctamente", response.Message);
+                Assert.NotNull(response.ListObject);
+                Assert.Empty(response.ListObject!);
                 service.Verify(s => s.GetAllAsync(), Times.Once);
+                service.VerifyNoOtherCalls();
             }
         }
     }

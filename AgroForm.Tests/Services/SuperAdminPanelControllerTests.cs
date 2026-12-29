@@ -99,17 +99,37 @@ namespace AgroForm.Tests.Services
         public async Task Dashboard_ExitoErrorExcepcionYRol()
         {
             _service.Setup(s => s.ObtenerDashboardAsync())
-                .ReturnsAsync(OperationResult<AdminDashboardDto>.SuccessResult(new AdminDashboardDto()));
+                .ReturnsAsync(OperationResult<AdminDashboardDto>.SuccessResult(new AdminDashboardDto
+                {
+                    LicenciasActivas = 4,
+                    MRR = 1234.5m
+                }));
             var controller = CrearController();
-            Assert.IsType<OkObjectResult>(await controller.Dashboard());
+            var ok = Assert.IsType<OkObjectResult>(await controller.Dashboard());
+            var body = Assert.IsType<GenericResponse<AdminDashboardDto>>(ok.Value);
+            Assert.True(body.Success);
+            Assert.Equal("Dashboard obtenido correctamente.", body.Message);
+            Assert.Equal(4, body.Object!.LicenciasActivas);
+            Assert.Equal(1234.5m, body.Object.MRR);
             Assert.Equal("no-store", controller.Response.Headers["Cache-Control"]);
+            _service.Verify(s => s.ObtenerDashboardAsync(), Times.Once);
 
             _service.Setup(s => s.ObtenerDashboardAsync())
                 .ReturnsAsync(OperationResult<AdminDashboardDto>.Failure("Error", "DATABASE_ERROR"));
-            Assert.Equal(500, StatusDe(await controller.Dashboard()));
+            var error = await controller.Dashboard();
+            Assert.Equal(500, StatusDe(error));
+            var errorBody = Assert.IsType<GenericResponse<AdminDashboardDto>>(
+                Assert.IsAssignableFrom<ObjectResult>(error).Value);
+            Assert.False(errorBody.Success);
+            Assert.Equal("Error", errorBody.Message);
 
             _service.Setup(s => s.ObtenerDashboardAsync()).ThrowsAsync(new InvalidOperationException("boom"));
-            Assert.Equal(500, StatusDe(await controller.Dashboard()));
+            var exception = await controller.Dashboard();
+            Assert.Equal(500, StatusDe(exception));
+            var exceptionBody = Assert.IsType<GenericResponse<object>>(
+                Assert.IsAssignableFrom<ObjectResult>(exception).Value);
+            Assert.False(exceptionBody.Success);
+            Assert.Equal("No se pudo obtener el dashboard.", exceptionBody.Message);
 
             _service.Setup(s => s.ObtenerDashboardAsync()).ThrowsAsync(new UnauthorizedAccessException("no auth"));
             var redirect = await CrearController().Dashboard();
@@ -118,6 +138,7 @@ namespace AgroForm.Tests.Services
             Assert.Equal("Access", redirectResult.ControllerName);
 
             await Assert.ThrowsAsync<AccessViolationException>(() => CrearController(Roles.Administrador).Dashboard());
+            _service.Verify(s => s.ObtenerDashboardAsync(), Times.Exactly(4));
         }
 
         [Fact]
@@ -192,14 +213,42 @@ namespace AgroForm.Tests.Services
         public async Task MetricasYExportacion_ExitoErrorExcepcionYRol()
         {
             _service.Setup(s => s.ObtenerMetricasAsync(12))
-                .ReturnsAsync(OperationResult<AdminMetricasDto>.SuccessResult(new AdminMetricasDto()));
-            Assert.IsType<OkObjectResult>(await CrearController().Metricas(12));
+                .ReturnsAsync(OperationResult<AdminMetricasDto>.SuccessResult(new AdminMetricasDto
+                {
+                    Serie = new List<AdminMetricaMensualDto>
+                    {
+                        new() { Periodo = "2026-12", Altas = 3, CobradoARS = 29900m }
+                    }
+                }));
+            var metricasController = CrearController();
+            var metricasOk = Assert.IsType<OkObjectResult>(await metricasController.Metricas(12));
+            var metricasBody = Assert.IsType<GenericResponse<AdminMetricasDto>>(metricasOk.Value);
+            Assert.True(metricasBody.Success);
+            Assert.Equal("Métricas obtenidas correctamente.", metricasBody.Message);
+            Assert.Single(metricasBody.Object!.Serie);
+            Assert.Equal("2026-12", metricasBody.Object.Serie.Single().Periodo);
+            Assert.Equal("no-store", metricasController.Response.Headers["Cache-Control"]);
+            _service.Verify(s => s.ObtenerMetricasAsync(12), Times.Once);
+
             _service.Setup(s => s.ObtenerMetricasAsync(12))
                 .ReturnsAsync(OperationResult<AdminMetricasDto>.Failure("Error", "VALIDATION_ERROR"));
-            Assert.Equal(400, StatusDe(await CrearController().Metricas(12)));
+            var metricasError = await CrearController().Metricas(12);
+            Assert.Equal(400, StatusDe(metricasError));
+            var metricasErrorBody = Assert.IsType<GenericResponse<AdminMetricasDto>>(
+                Assert.IsAssignableFrom<ObjectResult>(metricasError).Value);
+            Assert.False(metricasErrorBody.Success);
+            Assert.Equal("Error", metricasErrorBody.Message);
+
             _service.Setup(s => s.ObtenerMetricasAsync(12)).ThrowsAsync(new InvalidOperationException("boom"));
-            Assert.Equal(500, StatusDe(await CrearController().Metricas(12)));
+            var metricasException = await CrearController().Metricas(12);
+            Assert.Equal(500, StatusDe(metricasException));
+            var metricasExceptionBody = Assert.IsType<GenericResponse<object>>(
+                Assert.IsAssignableFrom<ObjectResult>(metricasException).Value);
+            Assert.False(metricasExceptionBody.Success);
+            Assert.Equal("No se pudieron obtener las métricas.", metricasExceptionBody.Message);
+
             await Assert.ThrowsAsync<AccessViolationException>(() => CrearController(Roles.Operador).Metricas());
+            _service.Verify(s => s.ObtenerMetricasAsync(12), Times.Exactly(3));
 
             _service.Setup(s => s.ExportarMetricasCsvAsync(12))
                 .ReturnsAsync(OperationResult<string>.SuccessResult("csv"));
@@ -207,12 +256,25 @@ namespace AgroForm.Tests.Services
             var fileResult = Assert.IsType<FileContentResult>(file);
             Assert.Equal("text/csv; charset=utf-8", fileResult.ContentType);
             Assert.Equal("metricas-superadmin.csv", fileResult.FileDownloadName);
+            Assert.Equal(new byte[] { 99, 115, 118 }, fileResult.FileContents);
+            _service.Verify(s => s.ExportarMetricasCsvAsync(12), Times.Once);
             _service.Setup(s => s.ExportarMetricasCsvAsync(12))
                 .ReturnsAsync(OperationResult<string>.Failure("Error", "VALIDATION_ERROR"));
-            Assert.Equal(400, StatusDe(await CrearController().ExportarMetricas(12)));
+            var exportError = await CrearController().ExportarMetricas(12);
+            Assert.Equal(400, StatusDe(exportError));
+            var exportErrorBody = Assert.IsType<GenericResponse<object>>(
+                Assert.IsAssignableFrom<ObjectResult>(exportError).Value);
+            Assert.False(exportErrorBody.Success);
+            Assert.Equal("Error", exportErrorBody.Message);
             _service.Setup(s => s.ExportarMetricasCsvAsync(12)).ThrowsAsync(new InvalidOperationException("boom"));
-            Assert.Equal(500, StatusDe(await CrearController().ExportarMetricas(12)));
+            var exportException = await CrearController().ExportarMetricas(12);
+            Assert.Equal(500, StatusDe(exportException));
+            var exportExceptionBody = Assert.IsType<GenericResponse<object>>(
+                Assert.IsAssignableFrom<ObjectResult>(exportException).Value);
+            Assert.False(exportExceptionBody.Success);
+            Assert.Equal("No se pudieron exportar las métricas.", exportExceptionBody.Message);
             await Assert.ThrowsAsync<AccessViolationException>(() => CrearController(Roles.Operador).ExportarMetricas());
+            _service.Verify(s => s.ExportarMetricasCsvAsync(12), Times.Exactly(3));
         }
 
         [Fact]
@@ -260,37 +322,100 @@ namespace AgroForm.Tests.Services
         public async Task AccionesDeLicencia_ExitoErrorExcepcionYRol()
         {
             _service.Setup(s => s.ExtenderPruebaAsync(1, 5)).ReturnsAsync(OperationResult.SuccessResult());
-            Assert.IsType<OkObjectResult>(await CrearController().ExtenderPrueba(new ExtenderPruebaRequest { IdLicencia = 1, Dias = 5 }));
-            Assert.IsType<BadRequestObjectResult>(await CrearController().ExtenderPrueba(null));
+            var extenderController = CrearController();
+            var extenderOk = Assert.IsType<OkObjectResult>(await extenderController.ExtenderPrueba(new ExtenderPruebaRequest { IdLicencia = 1, Dias = 5 }));
+            var extenderBody = Assert.IsType<GenericResponse<object>>(extenderOk.Value);
+            Assert.True(extenderBody.Success);
+            Assert.Equal("Prueba extendida correctamente.", extenderBody.Message);
+            Assert.Null(extenderBody.Object);
+            Assert.Equal("no-store", extenderController.Response.Headers["Cache-Control"]);
+            _service.Verify(s => s.ExtenderPruebaAsync(1, 5), Times.Once);
+            var extenderNull = Assert.IsType<BadRequestObjectResult>(await CrearController().ExtenderPrueba(null));
+            var extenderNullBody = Assert.IsType<GenericResponse<object>>(extenderNull.Value);
+            Assert.False(extenderNullBody.Success);
+            Assert.Equal("Los datos son inválidos.", extenderNullBody.Message);
             _service.Setup(s => s.ExtenderPruebaAsync(It.IsAny<int>(), It.IsAny<int>()))
                 .ReturnsAsync(OperationResult.Failure("Error", "VALIDATION_ERROR"));
-            Assert.Equal(400, StatusDe(await CrearController().ExtenderPrueba(new ExtenderPruebaRequest())));
+            var extenderError = await CrearController().ExtenderPrueba(new ExtenderPruebaRequest());
+            Assert.Equal(400, StatusDe(extenderError));
+            var extenderErrorBody = Assert.IsType<GenericResponse<object>>(
+                Assert.IsAssignableFrom<ObjectResult>(extenderError).Value);
+            Assert.False(extenderErrorBody.Success);
+            Assert.Equal("Error", extenderErrorBody.Message);
             _service.Setup(s => s.ExtenderPruebaAsync(It.IsAny<int>(), It.IsAny<int>()))
                 .ThrowsAsync(new InvalidOperationException("boom"));
-            Assert.Equal(500, StatusDe(await CrearController().ExtenderPrueba(new ExtenderPruebaRequest())));
+            var extenderException = await CrearController().ExtenderPrueba(new ExtenderPruebaRequest());
+            Assert.Equal(500, StatusDe(extenderException));
+            var extenderExceptionBody = Assert.IsType<GenericResponse<object>>(
+                Assert.IsAssignableFrom<ObjectResult>(extenderException).Value);
+            Assert.False(extenderExceptionBody.Success);
+            Assert.Equal("No se pudo extender la prueba.", extenderExceptionBody.Message);
             await Assert.ThrowsAsync<AccessViolationException>(() => CrearController(Roles.Operador).ExtenderPrueba(new ExtenderPruebaRequest()));
+            _service.Verify(s => s.ExtenderPruebaAsync(It.IsAny<int>(), It.IsAny<int>()), Times.Exactly(3));
 
             _service.Setup(s => s.SuspenderAsync(1, "motivo")).ReturnsAsync(OperationResult.SuccessResult());
-            Assert.IsType<OkObjectResult>(await CrearController().Suspender(new AdminAccionLicenciaRequest { IdLicencia = 1, Motivo = "motivo" }));
-            Assert.IsType<BadRequestObjectResult>(await CrearController().Suspender(null));
+            var suspenderController = CrearController();
+            var suspenderOk = Assert.IsType<OkObjectResult>(await suspenderController.Suspender(new AdminAccionLicenciaRequest { IdLicencia = 1, Motivo = "motivo" }));
+            var suspenderBody = Assert.IsType<GenericResponse<object>>(suspenderOk.Value);
+            Assert.True(suspenderBody.Success);
+            Assert.Equal("Licencia suspendida correctamente.", suspenderBody.Message);
+            Assert.Null(suspenderBody.Object);
+            Assert.Equal("no-store", suspenderController.Response.Headers["Cache-Control"]);
+            _service.Verify(s => s.SuspenderAsync(1, "motivo"), Times.Once);
+            var suspenderNull = Assert.IsType<BadRequestObjectResult>(await CrearController().Suspender(null));
+            var suspenderNullBody = Assert.IsType<GenericResponse<object>>(suspenderNull.Value);
+            Assert.False(suspenderNullBody.Success);
+            Assert.Equal("Los datos son inválidos.", suspenderNullBody.Message);
             _service.Setup(s => s.SuspenderAsync(It.IsAny<int>(), It.IsAny<string?>()))
                 .ReturnsAsync(OperationResult.Failure("No", "NOT_FOUND"));
-            Assert.Equal(404, StatusDe(await CrearController().Suspender(new AdminAccionLicenciaRequest())));
+            var suspenderError = await CrearController().Suspender(new AdminAccionLicenciaRequest());
+            Assert.Equal(404, StatusDe(suspenderError));
+            var suspenderErrorBody = Assert.IsType<GenericResponse<object>>(
+                Assert.IsAssignableFrom<ObjectResult>(suspenderError).Value);
+            Assert.False(suspenderErrorBody.Success);
+            Assert.Equal("No", suspenderErrorBody.Message);
             _service.Setup(s => s.SuspenderAsync(It.IsAny<int>(), It.IsAny<string?>()))
                 .ThrowsAsync(new InvalidOperationException("boom"));
-            Assert.Equal(500, StatusDe(await CrearController().Suspender(new AdminAccionLicenciaRequest())));
+            var suspenderException = await CrearController().Suspender(new AdminAccionLicenciaRequest());
+            Assert.Equal(500, StatusDe(suspenderException));
+            var suspenderExceptionBody = Assert.IsType<GenericResponse<object>>(
+                Assert.IsAssignableFrom<ObjectResult>(suspenderException).Value);
+            Assert.False(suspenderExceptionBody.Success);
+            Assert.Equal("No se pudo suspender la licencia.", suspenderExceptionBody.Message);
             await Assert.ThrowsAsync<AccessViolationException>(() => CrearController(Roles.Operador).Suspender(new AdminAccionLicenciaRequest()));
+            _service.Verify(s => s.SuspenderAsync(It.IsAny<int>(), It.IsAny<string?>()), Times.Exactly(3));
 
             _service.Setup(s => s.ReactivarAsync(1, "motivo")).ReturnsAsync(OperationResult.SuccessResult());
-            Assert.IsType<OkObjectResult>(await CrearController().Reactivar(new AdminAccionLicenciaRequest { IdLicencia = 1, Motivo = "motivo" }));
-            Assert.IsType<BadRequestObjectResult>(await CrearController().Reactivar(null));
+            var reactivarController = CrearController();
+            var reactivarOk = Assert.IsType<OkObjectResult>(await reactivarController.Reactivar(new AdminAccionLicenciaRequest { IdLicencia = 1, Motivo = "motivo" }));
+            var reactivarBody = Assert.IsType<GenericResponse<object>>(reactivarOk.Value);
+            Assert.True(reactivarBody.Success);
+            Assert.Equal("Licencia reactivada correctamente.", reactivarBody.Message);
+            Assert.Null(reactivarBody.Object);
+            Assert.Equal("no-store", reactivarController.Response.Headers["Cache-Control"]);
+            _service.Verify(s => s.ReactivarAsync(1, "motivo"), Times.Once);
+            var reactivarNull = Assert.IsType<BadRequestObjectResult>(await CrearController().Reactivar(null));
+            var reactivarNullBody = Assert.IsType<GenericResponse<object>>(reactivarNull.Value);
+            Assert.False(reactivarNullBody.Success);
+            Assert.Equal("Los datos son inválidos.", reactivarNullBody.Message);
             _service.Setup(s => s.ReactivarAsync(It.IsAny<int>(), It.IsAny<string?>()))
                 .ReturnsAsync(OperationResult.Failure("Error", "VALIDATION_ERROR"));
-            Assert.Equal(400, StatusDe(await CrearController().Reactivar(new AdminAccionLicenciaRequest())));
+            var reactivarError = await CrearController().Reactivar(new AdminAccionLicenciaRequest());
+            Assert.Equal(400, StatusDe(reactivarError));
+            var reactivarErrorBody = Assert.IsType<GenericResponse<object>>(
+                Assert.IsAssignableFrom<ObjectResult>(reactivarError).Value);
+            Assert.False(reactivarErrorBody.Success);
+            Assert.Equal("Error", reactivarErrorBody.Message);
             _service.Setup(s => s.ReactivarAsync(It.IsAny<int>(), It.IsAny<string?>()))
                 .ThrowsAsync(new InvalidOperationException("boom"));
-            Assert.Equal(500, StatusDe(await CrearController().Reactivar(new AdminAccionLicenciaRequest())));
+            var reactivarException = await CrearController().Reactivar(new AdminAccionLicenciaRequest());
+            Assert.Equal(500, StatusDe(reactivarException));
+            var reactivarExceptionBody = Assert.IsType<GenericResponse<object>>(
+                Assert.IsAssignableFrom<ObjectResult>(reactivarException).Value);
+            Assert.False(reactivarExceptionBody.Success);
+            Assert.Equal("No se pudo reactivar la licencia.", reactivarExceptionBody.Message);
             await Assert.ThrowsAsync<AccessViolationException>(() => CrearController(Roles.Operador).Reactivar(new AdminAccionLicenciaRequest()));
+            _service.Verify(s => s.ReactivarAsync(It.IsAny<int>(), It.IsAny<string?>()), Times.Exactly(3));
         }
     }
 }

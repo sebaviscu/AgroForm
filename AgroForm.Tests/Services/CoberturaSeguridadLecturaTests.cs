@@ -4,6 +4,8 @@ using AgroForm.Business.Services;
 using AgroForm.Model;
 using AgroForm.Model.Actividades;
 using AgroForm.Web.Controllers;
+using AgroForm.Web.Models;
+using AgroForm.Web.Utilities;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Controllers;
@@ -85,9 +87,31 @@ namespace AgroForm.Tests.Services
             var controller = new CatalogoController(Mock.Of<ILogger<CatalogoController>>(), service.Object);
             controller.ControllerContext = Contexto(nameof(CatalogoController), true, Roles.Operador);
 
-            Assert.IsType<OkObjectResult>(await controller.GetByTipo(TipoCatalogoEnum.Plaga));
-            Assert.IsType<OkObjectResult>(await controller.GetAllActive());
-            Assert.IsType<OkObjectResult>(await controller.GetVisible());
+            var byTipo = Assert.IsType<OkObjectResult>(await controller.GetByTipo(TipoCatalogoEnum.Plaga));
+            var byTipoResponse = Assert.IsType<GenericResponse<CatalogoVM>>(byTipo.Value);
+            Assert.True(byTipoResponse.Success);
+            Assert.Equal("Datos obtenidos correctamente", byTipoResponse.Message);
+            Assert.NotNull(byTipoResponse.ListObject);
+            Assert.Empty(byTipoResponse.ListObject!);
+
+            var activos = Assert.IsType<OkObjectResult>(await controller.GetAllActive());
+            var activosResponse = Assert.IsType<GenericResponse<CatalogoVM>>(activos.Value);
+            Assert.True(activosResponse.Success);
+            Assert.Equal("Datos obtenidos correctamente", activosResponse.Message);
+            Assert.NotNull(activosResponse.ListObject);
+            Assert.Empty(activosResponse.ListObject!);
+
+            var visibles = Assert.IsType<OkObjectResult>(await controller.GetVisible());
+            var visiblesResponse = Assert.IsType<GenericResponse<CatalogoVM>>(visibles.Value);
+            Assert.True(visiblesResponse.Success);
+            Assert.Equal("Datos obtenidos correctamente", visiblesResponse.Message);
+            Assert.NotNull(visiblesResponse.ListObject);
+            Assert.Empty(visiblesResponse.ListObject!);
+
+            service.Verify(s => s.GetByType(TipoCatalogoEnum.Plaga), Times.Once);
+            service.Verify(s => s.GetAllActive(), Times.Once);
+            service.Verify(s => s.GetVisibleByLicenseAsync(), Times.Once);
+            service.VerifyNoOtherCalls();
         }
 
         [Fact]

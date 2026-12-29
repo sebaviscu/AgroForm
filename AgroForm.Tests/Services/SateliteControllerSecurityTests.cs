@@ -257,9 +257,17 @@ namespace AgroForm.Tests.Services
             var primera = await _controller.ActualizarIndicesLoteApi(5);
             var segunda = await _controller.ActualizarIndicesLoteApi(5);
 
-            Assert.IsType<OkObjectResult>(primera);
+            var ok = Assert.IsType<OkObjectResult>(primera);
+            var jsonOk = System.Text.Json.JsonSerializer.Serialize(ok.Value);
+            Assert.Contains("\"success\":true", jsonOk);
+            Assert.Contains("\"registrosInsertados\":3", jsonOk);
+            Assert.Contains("3 registros insertados", jsonOk);
             var limitada = Assert.IsType<ObjectResult>(segunda);
             Assert.Equal(StatusCodes.Status429TooManyRequests, limitada.StatusCode);
+            var jsonLimitada = System.Text.Json.JsonSerializer.Serialize(limitada.Value);
+            Assert.Contains("\"success\":false", jsonLimitada);
+            Assert.Contains("en curso o solicitada recientemente", jsonLimitada);
+            _loteService.Verify(s => s.GetByIdAsync(5), Times.Exactly(2));
             _sateliteService.Verify(
                 s => s.ActualizarIndicesLoteAsync(5, 1, null, null),
                 Times.Once);
@@ -365,7 +373,13 @@ namespace AgroForm.Tests.Services
 
             var result = await _controller.ActualizarIndicesLote(5);
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var json = System.Text.Json.JsonSerializer.Serialize(ok.Value);
+            Assert.Contains("\"success\":true", json);
+            Assert.Contains("\"registrosInsertados\":0", json);
+            Assert.Contains("0 registros insertados", json);
+            _planLicenciaService.Verify(s => s.PermiteSateliteAsync(1), Times.Once);
+            _loteService.Verify(s => s.GetByIdAsync(5), Times.Once);
             _sateliteService.Verify(
                 s => s.ActualizarIndicesLoteAsync(5, 1, null, null),
                 Times.Once);
@@ -385,7 +399,12 @@ namespace AgroForm.Tests.Services
 
             var result = await _controller.ActualizarIndicesLoteApi(5);
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var json = System.Text.Json.JsonSerializer.Serialize(ok.Value);
+            Assert.Contains("\"success\":true", json);
+            Assert.Contains("\"registrosInsertados\":1", json);
+            Assert.Contains("1 registros insertados", json);
+            _loteService.Verify(s => s.GetByIdAsync(5), Times.Once);
             _sateliteService.Verify(
                 s => s.ActualizarIndicesLoteAsync(5, 2, null, null),
                 Times.Once);
@@ -433,7 +452,13 @@ namespace AgroForm.Tests.Services
 
             var result = await _controller.GetLotesPendientes(5);
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<List<LotePendienteActualizacionDto>>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Se encontraron 1 lotes pendientes de actualización", response.Message);
+            Assert.Same(pendientes, response.Object);
+            Assert.Equal(7, Assert.Single(response.Object!).IdLote);
+            _planLicenciaService.Verify(s => s.PermiteSateliteAsync(2), Times.Once);
             _sateliteService.Verify(s => s.GetLotesPendientesAsync(5, 2), Times.Once);
         }
 
@@ -541,7 +566,13 @@ namespace AgroForm.Tests.Services
 
             var result = await _controller.GetLotesPendientes(5);
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<List<LotePendienteActualizacionDto>>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Se encontraron 1 lotes pendientes de actualización", response.Message);
+            Assert.Same(pendientes, response.Object);
+            Assert.Equal(3, Assert.Single(response.Object!).IdLote);
+            _planLicenciaService.Verify(s => s.PermiteSateliteAsync(1), Times.Once);
             _sateliteService.Verify(s => s.GetLotesPendientesAsync(5, null), Times.Once);
         }
 
@@ -714,7 +745,12 @@ namespace AgroForm.Tests.Services
 
             var result = await _controller.Health();
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var json = System.Text.Json.JsonSerializer.Serialize(ok.Value);
+            Assert.Contains("\"status\":\"healthy\"", json);
+            Assert.Contains("\"service\":\"satelite\"", json);
+            Assert.Contains("\"copernicusConnected\":true", json);
+            _sateliteService.Verify(s => s.HealthCheckAsync(), Times.Once);
             _planLicenciaService.Verify(s => s.PermiteSateliteAsync(It.IsAny<int>()), Times.Never);
         }
 

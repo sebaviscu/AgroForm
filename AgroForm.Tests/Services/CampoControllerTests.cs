@@ -118,7 +118,13 @@ namespace AgroForm.Tests.Services
 
             var result = await controller.GetAll();
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<CampoVM>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Datos obtenidos correctamente", response.Message);
+            Assert.NotNull(response.ListObject);
+            Assert.Empty(response.ListObject!);
+            _service.Verify(s => s.GetAllAsync(), Times.Once);
         }
 
         [Fact]

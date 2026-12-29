@@ -210,7 +210,16 @@ namespace AgroForm.Tests.Services
 
             var result = await _controller.Crear(new CrearReporteCompartidoRequest { IdCampania = 1 });
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<CrearReporteCompartidoVM>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Enlace de cierre creado correctamente.", response.Message);
+            var vm = Assert.IsType<CrearReporteCompartidoVM>(response.Object);
+            Assert.Equal(5, vm.Id);
+            Assert.Equal("token123", vm.Token);
+            Assert.Equal("https://localhost:7001/ReporteCompartido/Ver/token123", vm.Url);
+            Assert.Equal(30, vm.DiasVigencia);
+            _service.Verify(s => s.CrearAsync(1, (int?)null, (string?)null), Times.Once);
         }
 
         [Theory]

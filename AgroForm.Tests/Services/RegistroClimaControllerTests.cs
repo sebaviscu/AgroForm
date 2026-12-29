@@ -4,6 +4,7 @@ using AgroForm.Model;
 using AgroForm.Web.Controllers;
 using AgroForm.Web.Models;
 using AgroForm.Web.Models.IndexVM;
+using AgroForm.Web.Utilities;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Controllers;
@@ -89,7 +90,10 @@ namespace AgroForm.Tests.Services
                 IdCampo = 1
             });
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<RegistroClimaVM>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Registro creado correctamente", response.Message);
         }
 
         [Fact]
@@ -110,7 +114,10 @@ namespace AgroForm.Tests.Services
                 IdCampo = 3
             });
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<RegistroClimaVM>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Equal("Registro creado correctamente", response.Message);
             Assert.NotNull(capturado);
             Assert.Equal(fecha, capturado!.Fecha);
             Assert.Equal(12.5m, capturado.Milimetros);

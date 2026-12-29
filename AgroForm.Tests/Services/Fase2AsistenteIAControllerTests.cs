@@ -112,13 +112,21 @@ namespace AgroForm.Tests.Services
         [Fact]
         public async Task Consultar_RequestNulo_UsaRequestVacio()
         {
-            _service.Setup(s => s.ConsultarAsync(It.Is<ConsultaAsistenteRequest>(r => r.Pregunta == null), It.IsAny<CancellationToken>()))
-                .ReturnsAsync(OperationResult<RespuestaAsistenteDto>.SuccessResult(new RespuestaAsistenteDto()));
+            var respuesta = new RespuestaAsistenteDto();
+            _service.Setup(s => s.ConsultarAsync(It.Is<ConsultaAsistenteRequest>(r => r != null && r.Pregunta == null), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(OperationResult<RespuestaAsistenteDto>.SuccessResult(respuesta));
             var controller = CrearControlador();
 
             var result = await controller.Consultar(null);
 
-            Assert.IsType<OkObjectResult>(result);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var response = Assert.IsType<GenericResponse<RespuestaAsistenteDto>>(ok.Value);
+            Assert.True(response.Success);
+            Assert.Same(respuesta, response.Object);
+            Assert.Equal("Consulta respondida.", response.Message);
+            _service.Verify(
+                s => s.ConsultarAsync(It.Is<ConsultaAsistenteRequest>(r => r != null && r.Pregunta == null), It.IsAny<CancellationToken>()),
+                Times.Once);
         }
 
         [Theory]
