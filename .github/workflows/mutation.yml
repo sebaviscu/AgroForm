@@ -8,7 +8,7 @@ on:
 jobs:
   mutation-critical:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
 
     env:
       DOTNET_NOLOGO: "true"
@@ -31,6 +31,9 @@ jobs:
       - name: Restore
         run: dotnet restore AgroForm.sln
 
-      - name: Focused critical mutants
-        shell: pwsh
-        run: ./scripts/run-critical-mutants.ps1
+      - name: Install Stryker.NET
+        run: dotnet tool install --tool-path ./.stryker-tool dotnet-stryker --version 5.2.0
+
+      - name: Focused Stryker mutation testing
+        working-directory: AgroForm.Tests
+        run: ../.stryker-tool/dotnet-stryker --config-file stryker-config.json --output ../TestResults/stryker-out --skip-version-check

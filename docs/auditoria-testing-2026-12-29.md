@@ -68,17 +68,18 @@ Análisis estático sobre 4.725 métodos de test unitarios y revisión manual de
 
 | Suite | Casos | Resultado | Detalle |
 |---|---:|---|---|
-| Build (`dotnet build AgroForm.sln --nologo`) | — | 0 errores | 56 advertencias preexistentes (nullable/analyzers/obsoletos), sin errores |
-| Unitarios (`AgroForm.Tests`) | 5618 | 5618 OK | 2 m 1 s tras fortalecer los 131 tests; +9 casos respecto de la línea base |
-| Integración SQL/RLS (`AgroForm.Tests.Integration`) | 216 | 216 OK | 6 m 6 s; ejecutada con `TestResults/integration.runsettings` (colecciones serializadas) |
+| Build (`dotnet build AgroForm.sln --nologo`) | - | 0 errores | advertencias preexistentes (nullable/analyzers/obsoletos), sin errores |
+| Unitarios (`AgroForm.Tests`) | 5620 | 5620 OK | 2 m 30 s; +11 casos respecto de la línea base (9 de auditoría + 2 de hardening web) |
+| Integración SQL/RLS (`AgroForm.Tests.Integration`) | 216 | 216 OK | ejecutada con `TestResults/integration.runsettings` (colecciones serializadas) |
 | JavaScript (`npm run test:js`) | 946 | 946 OK | 174 suites, 49 archivos |
 | Typecheck TS (`npm run typecheck`) | — | OK | `tsc --noEmit` |
 | Landing pricing (`node scripts/generate-landing-pricing.cjs --check`) | — | OK | 5 archivos consistentes |
 | Playwright estático/sin app | 10 | 10 OK | 6 de `security-static.spec.ts` + 4 de `notificaciones-lluvia.spec.ts` |
 | Playwright con app/credenciales | 9 | No ejecutados | 4 de `runtime-smoke.spec.ts` + 5 de `smoke.spec.ts`; requieren app en `https://localhost:7001` y `AGROFORM_E2E_*` |
-| Mutation testing focalizado | 12 mutantes | 12 muertos (100 %) | 0 supervivientes; `scripts/run-critical-mutants.ps1` + workflow `mutation.yml` |
+| Mutation testing dirigido | 12 mutantes | 12 muertos (100 %) | 0 supervivientes; `scripts/run-critical-mutants.ps1` |
+| Stryker.NET 5.2.0 focalizado | 72 mutantes evaluados | 95,83 % (69 muertos / 3 supervivientes) | `AgroForm.Tests/stryker-config.json` + `mutation.yml`; corrida local exit 0 |
 
-**Cobertura final (sólo unitarios, `TestResults/coverage-audit-2026-12-29-unit-final2/…/coverage.cobertura.xml`):**
+**Cobertura final (medición del 29/12/2026, sólo unitarios, `TestResults/coverage-audit-2026-12-29-unit-final2/…/coverage.cobertura.xml`; los fixes del 30/12 simplificaron `Program.cs` y agregaron 2 tests estáticos sin recalcular el gate):**
 
 - Todos los archivos (427): **95,34 % líneas** (51.724/54.251) y **85,04 % ramas** (16.484/19.384).
 - Producción filtrada (263 archivos; excluye vistas Razor, `Program.cs`, ViewModels web y `Business/Contracts`): **98,98 % líneas** (49.165/49.673) y **93,59 % ramas** (16.329/17.448).
@@ -94,8 +95,8 @@ Análisis estático sobre 4.725 métodos de test unitarios y revisión manual de
 - **Alcance:** 12 mutantes dirigidos en `scripts/run-critical-mutants.ps1`: `MercadoPagoWebhookSignature` (6: validación de `v1` faltante, umbral timestamp ms/segundos, ventana de replay, inversión de comparación temporal, normalización de firma, re-lanzamiento de `ts` fuera de rango), `WhatsAppWebhookSignature` (5: longitud de firma, hex inválido, body nulo, comparación de challenge, modo `subscribe`) y `CierreCampaniaService` (1: `CostoARS.Value` sobre nullable).
 - **Primera corrida:** 9 muertos / 2 supervivientes sobre los 11 mutantes de firmas (MP-01: omitir control de `v1` faltante; WA-05: aceptar `SUBSCRIBE` en mayúsculas). Se agregaron `HeaderSinV1ConTsVigente_EsRechazado` y la aserción de `SUBSCRIBE` en `Fase2WhatsAppTests`.
 - **Corrida final:** **12/12 mutantes muertos (100 %), 0 supervivientes**. El arnés dirigido muta temporalmente el fuente, recompila `AgroForm.Business`, copia el ensamblado mutado al output de tests (verificando rutas/errores de copia), ejecuta los tests filtrados y restaura el fuente; no queda código mutado en el working tree.
-- **CI:** `.github/workflows/mutation.yml` ejecuta el arnés semanalmente (lunes 06:00 UTC) y por `workflow_dispatch`; falla si algún mutante sobrevive o hay error de compilación/copia.
-- **Stryker.NET 5.2.0:** se intentó en este host; el filtro `mutate` de esa versión no restringió los archivos mutados y el `testhost` bajo instrumentación quedó bloqueado. No se commiteó configuración de Stryker no validada; el arnés dirigido versionado cubre los 12 mutantes críticos y es el job de CI.
+- **CI:** `.github/workflows/mutation.yml` ejecuta Stryker.NET focalizado semanalmente (lunes 06:00 UTC) y por `workflow_dispatch`; `scripts/run-critical-mutants.ps1` queda como chequeo rápido local de los 12 mutantes dirigidos.
+- **Stryker.NET 5.2.0 (resuelto el 30/12/2026):** configuración versionada en `AgroForm.Tests/stryker-config.json` con `mutate` enfocado en `MercadoPagoWebhookSignature.cs` y `WhatsAppWebhookSignature.cs`, `test-case-filter` de firmas, `concurrency: 2` y umbrales `high: 90 / low: 70 / break: 90`. La corrida local terminó con **exit 0 y mutation score 95,83 %**: 69 mutantes muertos (30 WhatsApp + 39 Mercado Pago), 3 supervivientes en `MercadoPagoWebhookSignature` y 5 compile errors de mutación descartados por Safe Mode; el filtro `mutate` sí restringió la evaluación (sólo esos archivos tuvieron mutantes Killed/Survived, el resto quedó `Excluded`/`Ignored`). Supervivientes analizados: `continue` de header malformado (línea 28, cubierto ahora con el caso `"ts"` en `HeaderMalFormado_EsRechazado`), y dos comparaciones de borde equivalentes en la práctica (`>` vs `>=` en `10_000_000_000` y en la ventana exacta de 10 minutos, inobservables por el reloj real). Tiempo local de la corrida completa: 31 m 36 s (Stryker compila todo el proyecto antes de filtrar); en CI se dejó timeout de 45 minutos.
 
 ## 5. Bugs encontrados
 
@@ -119,17 +120,31 @@ Análisis estático sobre 4.725 métodos de test unitarios y revisión manual de
 - **Solución aplicada:** `Sum(r => r.CostoARS.GetValueOrDefault())` / `CostoUSD.GetValueOrDefault()` y lo mismo en el agrupado por categoría.
 - **Tests que evitan reaparición:** `CierreCampaniaServiceTests.GenerarReporteCierreAsync_GastosConCostoNull_NoRompeYSumaCero`.
 
+### Bug 3 — 404 y `/favicon.ico` devolvían HTTP 500 por doble `UseStatusCodePagesWithReExecute`
+
+- **Módulo:** `AgroForm.Web/Program.cs`.
+- **Descripción:** había dos registros de `UseStatusCodePagesWithReExecute` (`/Home/Error` antes de routing y `/404` después de `UseAuthorization`). Un 404 de archivo estático disparaba la re-ejecución fuera del pipeline de autorización y terminaba en `InvalidOperationException: Endpoint HomeController.Error404 contains authorization metadata, but a middleware was not found`, devolviendo 500 en lugar de la página 404.
+- **Solución:** un único `UseStatusCodePagesWithReExecute("/404")` antes de `UseRouting`, que re-ejecuta el pipeline completo hasta `HomeController.Error404` (`[AllowAnonymous]`).
+- **Verificación:** Playwright MCP sobre `/favicon.ico` y `/ruta-inexistente-404` devuelve HTTP 404 con la vista “Página No Encontrada”; test estático `WebHardeningSourceTests.Program_ReejecutaStatusCodesUnaSolaVezAntesDeRouting`.
+
+### Bug 4 — `ReenviarActivacion` no declaraba favicon local
+
+- **Módulo:** `AgroForm.Web/Views/Registro/ReenviarActivacion.cshtml`.
+- **Descripción:** la vista standalone no incluía `<link rel="icon">`, por lo que el navegador pedía `/favicon.ico` y, combinado con el Bug 3, generaba un error de consola/HTTP 500; `runtime-smoke` detecta cualquier respuesta ≥400.
+- **Solución:** se agregaron los mismos links de ícono local que usan Login/Registro (`/images/iconos/android-launchericon-192-192.png` y `/images/favicon.ico`).
+- **Verificación:** Playwright MCP confirmó `/Access/ReenviarActivacion` con 0 errores de consola; test estático `WebHardeningSourceTests.ReenviarActivacion_DeclaraFaviconLocal`.
+
 ## 6. Pendientes (no validables en este entorno)
 
-- Playwright autenticado (`smoke.spec.ts`) y `runtime-smoke.spec.ts`: requieren aplicación levantada en `https://localhost:7001` con SQL/RLS sano y credenciales `AGROFORM_E2E_*`. Se intentó levantar la app localmente con `appsettings.Development`: `/health` devolvió 503 por timeout de login SQL y guard RLS `APP_DB_OWNER` de la configuración local; no se tocó la base ni se modificaron credenciales. Sigue pendiente de ambiente/credenciales.
+- Playwright autenticado (`smoke.spec.ts`) y `runtime-smoke.spec.ts`: requieren aplicación levantada en `https://localhost:7001` con SQL/RLS sano y credenciales `AGROFORM_E2E_*`. Se levantó la app localmente con `Tenancy:SkipSqlGuard=true`: Playwright MCP validó las páginas públicas (`/`, `/privacidad.html`, `/Access/Login`, `/Access/Registro`, `/Access/ReenviarActivacion`) sin errores de consola y detectó/fixó dos bugs reales (ver más abajo); `/health` sigue devolviendo 503 por timeout de login SQL y guard RLS `APP_DB_OWNER` de la configuración local, y no se tocó la base ni se modificaron credenciales. La suite autenticada sigue pendiente de ambiente/credenciales.
 - D3 sandbox/dispositivo (WhatsApp/IA/Web Push/Resend), APIs maquinaria/mercados, ARCA, PWA real en dispositivo y UAT: bloqueados por credenciales/ambiente del owner (ver `docs/produccion/pendientes-owner-2026-12-28.md`).
 - La suite de integración puede ser lenta/inestable si otro proceso usa la misma instancia de LocalDB; se recomienda ejecutarla en CI con SQL Server dedicado (ya configurado en `.github/workflows/ci.yml`) y, en local, de forma serializada.
-- Stryker.NET completo sobre el proyecto queda pendiente para un runner dedicado y una versión que respete el filtro `mutate`; en este host el filtro no restringió archivos y el testhost quedó bloqueado. El score 12/12 proviene del arnés dirigido versionado (`scripts/run-critical-mutants.ps1`).
 - No se ejecutó `dotnet test AgroForm.sln` (incluye integración) ni DDL sobre bases existentes.
+- **Hallazgos de Playwright MCP (30/12/2026), corregidos:** (1) `Views/Registro/ReenviarActivacion.cshtml` no declaraba favicon local, por lo que el navegador pedía `/favicon.ico` y recibía 500 por el middleware duplicado de status code pages; se agregaron los links de ícono. (2) `Program.cs` registraba `UseStatusCodePagesWithReExecute` dos veces, la segunda después de `UseAuthorization`, lo que rompía la re-ejecución de 404 (`Endpoint ... contains authorization metadata, but a middleware was not found`); se dejó un único middleware `UseStatusCodePagesWithReExecute("/404")` antes de `UseRouting`. Verificado con Playwright MCP: `/Access/ReenviarActivacion` sin errores, `/favicon.ico` y `/ruta-inexistente-404` devuelven la página 404 (HTTP 404) en lugar de 500. Tests agregados en `WebHardeningSourceTests`.
 
 ## 7. Recomendaciones
 
-1. **[Completado]** Gate de cobertura combinada en CI (`scripts/verify-combined-coverage.ps1`, umbrales: totales ≥95 % líneas/≥85 % ramas; producción ≥99,5 %/≥93,5 %) y workflow semanal/manual de mutation testing focalizado (`.github/workflows/mutation.yml`, `.github/workflows/ci.yml`).
+1. **[Completado]** Gate de cobertura combinada en CI (`scripts/verify-combined-coverage.ps1`, umbrales: totales ≥95 % líneas/≥85 % ramas; producción ≥99,5 %/≥93,5 %) y workflow semanal/manual de mutation testing focalizado con Stryker.NET 5.2.0 (`.github/workflows/mutation.yml`, `AgroForm.Tests/stryker-config.json`, `.github/workflows/ci.yml`).
 2. **[Completado]** Convertir las aserciones de tipo de resultado restantes: se fortalecieron los 131 tests de controller con validación de `.Value`/payload/efectos; el análisis estático final detecta 0 métodos con `OkObjectResult` sin inspeccionar payload. Mantener `MockBehavior.Strict` en mocks nuevos cuando no se esperen llamadas.
 3. **[Completado]** Mantener `ServiceTestBase` con una base InMemory por test y agregar `WaitAsync(10 s)` explícito en `PlanLicenciaLockTests`, `PlanLicenciaLockCoberturaExtraTests` e `ImportacionServiceTests` para evitar cuelgues ante regresiones de locks/semáforos.
 4. **[Completado]** Reemplazar `.Result` en los callbacks HTTP de `Fase2WhatsAppTests` por `async`/`await`.
@@ -173,7 +188,12 @@ pwsh -NoProfile -File scripts/verify-combined-coverage.ps1 `
   -UnitCoverageDir TestResults/coverage `
   -IntegrationCoverageDir TestResults/coverage-integration
 
-# Mutation testing focalizado (12 mutantes: firmas + cierre de campaña)
+# Mutation testing focalizado con Stryker.NET (requiere tool instalada)
+dotnet tool install --global dotnet-stryker --version 5.2.0
+cd AgroForm.Tests
+dotnet stryker --config-file stryker-config.json --skip-version-check
+
+# Chequeo rápido local de 12 mutantes dirigidos (firmas + cierre de campaña)
 pwsh -NoProfile -File scripts/run-critical-mutants.ps1
 
 # CI: `.github/workflows/ci.yml` corre build, unitarios, integración, cobertura combinada y gitleaks.

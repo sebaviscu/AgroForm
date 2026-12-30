@@ -371,3 +371,6 @@ AgroForm.Web/keys/
 /AgroForm.Web/appsettings*.json
 !/AgroForm.Web/appsettings.example.json
 
+# Artefactos locales de Playwright MCP
+.playwright-mcp/
+

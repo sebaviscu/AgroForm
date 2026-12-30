@@ -122,6 +122,7 @@ namespace AgroForm.Tests.Security
             Assert.False(MercadoPagoWebhookSignature.Validar("basura", "req-1", "123", Secreto));
             Assert.False(MercadoPagoWebhookSignature.Validar("ts=1,v1=", "req-1", "123", Secreto));
             Assert.False(MercadoPagoWebhookSignature.Validar("ts=1", "req-1", "123", Secreto));
+            Assert.False(MercadoPagoWebhookSignature.Validar("ts", "req-1", "123", Secreto));
             Assert.False(MercadoPagoWebhookSignature.Validar("ts=1,v1=abc,sinIgual", "req-1", "123", Secreto));
         }
 

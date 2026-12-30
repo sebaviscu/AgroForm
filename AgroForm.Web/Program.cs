@@ -626,7 +626,7 @@ public class Program
                 });
             }
 
-            app.UseStatusCodePagesWithReExecute("/Home/Error", "?statusCode={0}");
+            app.UseStatusCodePagesWithReExecute("/404");
 
             // 3. Middlewares de rutas estáticas
             app.Use(async (context, next) =>
@@ -699,8 +699,6 @@ public class Program
                     await next();
                 }
             });
-
-            app.UseStatusCodePagesWithReExecute("/404");
 
             // 5. Endpoints
             app.MapHealthChecks("/health").AllowAnonymous();

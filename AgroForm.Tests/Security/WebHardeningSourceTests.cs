@@ -51,6 +51,25 @@ namespace AgroForm.Tests.Security
         }
 
         [Fact]
+        public void Program_ReejecutaStatusCodesUnaSolaVezAntesDeRouting()
+        {
+            var statusCodes = ProgramCs.IndexOf("app.UseStatusCodePagesWithReExecute(\"/404\");", StringComparison.Ordinal);
+            var routing = ProgramCs.IndexOf("app.UseRouting();", StringComparison.Ordinal);
+            Assert.True(statusCodes >= 0);
+            Assert.True(routing > statusCodes);
+            Assert.Equal(1, ProgramCs.Split("UseStatusCodePagesWithReExecute").Length - 1);
+            Assert.DoesNotContain("UseStatusCodePagesWithReExecute(\"/Home/Error\"", ProgramCs, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void ReenviarActivacion_DeclaraFaviconLocal()
+        {
+            var vista = File.ReadAllText(Path.Combine(Raiz, "AgroForm.Web", "Views", "Registro", "ReenviarActivacion.cshtml"));
+            Assert.Contains("rel=\"shortcut icon\"", vista, StringComparison.Ordinal);
+            Assert.Contains("/images/favicon.ico", vista, StringComparison.Ordinal);
+        }
+
+        [Fact]
         public void Program_RechazaAllowedHostsWildcardEnProduccion()
         {
             Assert.Contains("AllowedHosts debe configurarse con dominios", ProgramCs, StringComparison.Ordinal);
