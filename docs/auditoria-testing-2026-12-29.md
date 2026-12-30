@@ -75,7 +75,7 @@ Análisis estático sobre 4.725 métodos de test unitarios y revisión manual de
 | Typecheck TS (`npm run typecheck`) | — | OK | `tsc --noEmit` |
 | Landing pricing (`node scripts/generate-landing-pricing.cjs --check`) | — | OK | 5 archivos consistentes |
 | Playwright estático/sin app | 10 | 10 OK | 6 de `security-static.spec.ts` + 4 de `notificaciones-lluvia.spec.ts` |
-| Playwright con app/credenciales | 9 | No ejecutados | 4 de `runtime-smoke.spec.ts` + 5 de `smoke.spec.ts`; requieren app en `https://localhost:7001` y `AGROFORM_E2E_*` |
+| Playwright completo con app/credenciales | 19 | 19 OK | 4 `notificaciones-lluvia` + 4 `runtime-smoke` + 6 `security-static` + 5 `smoke`; ejecutado contra base local exclusiva `AgroForm_E2E` |
 | Mutation testing dirigido | 12 mutantes | 12 muertos (100 %) | 0 supervivientes; `scripts/run-critical-mutants.ps1` |
 | Stryker.NET 5.2.0 focalizado | 72 mutantes evaluados | 95,83 % (69 muertos / 3 supervivientes) | `AgroForm.Tests/stryker-config.json` + `mutation.yml`; corrida local exit 0 |
 
@@ -136,7 +136,7 @@ Análisis estático sobre 4.725 métodos de test unitarios y revisión manual de
 
 ## 6. Pendientes (no validables en este entorno)
 
-- Playwright autenticado (`smoke.spec.ts`) y `runtime-smoke.spec.ts`: requieren aplicación levantada en `https://localhost:7001` con SQL/RLS sano y credenciales `AGROFORM_E2E_*`. Se levantó la app localmente con `Tenancy:SkipSqlGuard=true`: Playwright MCP validó las páginas públicas (`/`, `/privacidad.html`, `/Access/Login`, `/Access/Registro`, `/Access/ReenviarActivacion`) sin errores de consola y detectó/fixó dos bugs reales (ver más abajo); `/health` sigue devolviendo 503 por timeout de login SQL y guard RLS `APP_DB_OWNER` de la configuración local, y no se tocó la base ni se modificaron credenciales. La suite autenticada sigue pendiente de ambiente/credenciales.
+- **Playwright completo (resuelto el 30/12/2026):** se creó la base local exclusiva `AgroForm_E2E` en `(localdb)\MSSQLLocalDB` con logins/roles RLS dedicados, la app se levanta con `dotnet run --project AgroForm.Web --launch-profile AgroForm-E2E` (usa `AgroForm.Web/appsettings.E2E.json` local ignorado por Git) y `scripts/setup-e2e-db.ps1` recrea la base, aplica `Script SQL/*`, siembra licencia/campaña/campo/usuarios y genera credenciales locales en `TestResults/e2e-local/credentials.json` (ignorado). Verificación real: `/health` Healthy y **19/19 tests Playwright OK**, incluidos los 9 con app/credenciales (`runtime-smoke` + `smoke`). `playwright.config.ts` amplió `actionTimeout` a 20 s para el primer login frío sobre LocalDB. Playwright MCP validó además las páginas públicas sin errores y se corrigieron los bugs 3 y 4.
 - D3 sandbox/dispositivo (WhatsApp/IA/Web Push/Resend), APIs maquinaria/mercados, ARCA, PWA real en dispositivo y UAT: bloqueados por credenciales/ambiente del owner (ver `docs/produccion/pendientes-owner-2026-12-28.md`).
 - La suite de integración puede ser lenta/inestable si otro proceso usa la misma instancia de LocalDB; se recomienda ejecutarla en CI con SQL Server dedicado (ya configurado en `.github/workflows/ci.yml`) y, en local, de forma serializada.
 - No se ejecutó `dotnet test AgroForm.sln` (incluye integración) ni DDL sobre bases existentes.
@@ -148,7 +148,7 @@ Análisis estático sobre 4.725 métodos de test unitarios y revisión manual de
 2. **[Completado]** Convertir las aserciones de tipo de resultado restantes: se fortalecieron los 131 tests de controller con validación de `.Value`/payload/efectos; el análisis estático final detecta 0 métodos con `OkObjectResult` sin inspeccionar payload. Mantener `MockBehavior.Strict` en mocks nuevos cuando no se esperen llamadas.
 3. **[Completado]** Mantener `ServiceTestBase` con una base InMemory por test y agregar `WaitAsync(10 s)` explícito en `PlanLicenciaLockTests`, `PlanLicenciaLockCoberturaExtraTests` e `ImportacionServiceTests` para evitar cuelgues ante regresiones de locks/semáforos.
 4. **[Completado]** Reemplazar `.Result` en los callbacks HTTP de `Fase2WhatsAppTests` por `async`/`await`.
-5. **[Pendiente externo]** Antes de desplegar, revisar los pendientes de `docs/produccion/pendientes-owner-2026-12-28.md` (P0.1 secretos/key ring, staging/prod, SQL incremental autorizado, credenciales externas, UAT y Playwright con app).
+5. **[Pendiente externo]** Antes de desplegar, revisar los pendientes de `docs/produccion/pendientes-owner-2026-12-28.md` (P0.1 secretos/key ring, staging/prod, SQL incremental autorizado, credenciales externas y UAT). Playwright local ya quedó verde con la base E2E exclusiva.
 
 ## 8. Comandos de ejecución
 

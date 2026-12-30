@@ -14,6 +14,39 @@ agrega a `AgroForm.sln` ni modifica la aplicación.
 - Datos de prueba: un usuario de licencia, opcionalmente un SuperAdmin y al
   menos una licencia si se quiere ejecutar la simulación.
 
+### Base local exclusiva de E2E
+
+Para evitar tocar la base de desarrollo, se puede crear una base descartable
+`AgroForm_E2E` en LocalDB con logins y RLS propios:
+
+```powershell
+pwsh -NoProfile -File scripts/setup-e2e-db.ps1
+```
+
+El script crea/actualiza solo `AgroForm_E2E` y logins `agroform_e2e_app`/`agroform_e2e_system`,
+siembra una licencia/campaña/campo y usuarios locales de prueba, y escribe
+`AgroForm.Web/appsettings.E2E.json` y `TestResults/e2e-local/credentials.json`
+(ambos ignorados por Git; no commitear credenciales). Luego se levanta la app con
+el perfil E2E:
+
+```powershell
+dotnet run --project AgroForm.Web --launch-profile AgroForm-E2E
+```
+
+y se ejecutan los escenarios cargando las credenciales locales en
+`AGROFORM_E2E_EMAIL/PASSWORD` y `AGROFORM_E2E_SUPERADMIN_EMAIL/PASSWORD`:
+
+```powershell
+$c = Get-Content .\TestResults\e2e-local\credentials.json -Raw | ConvertFrom-Json
+$env:AGROFORM_E2E_BASE_URL = 'https://localhost:7001'
+$env:AGROFORM_E2E_EMAIL = $c.AdminEmail
+$env:AGROFORM_E2E_PASSWORD = $c.AdminPassword
+$env:AGROFORM_E2E_SUPERADMIN_EMAIL = $c.SuperAdminEmail
+$env:AGROFORM_E2E_SUPERADMIN_PASSWORD = $c.SuperAdminPassword
+cd AgroForm.Tests.E2E
+npm test
+```
+
 Instalación:
 
 ```powershell

@@ -7,6 +7,13 @@ conserva como entrada de release y se actualiza al cerrar cada versión.
 
 ## Log de cambios
 
+### 2026-12-30 - Base local exclusiva E2E y suite Playwright completa en verde
+
+- **Base E2E exclusiva:** se creó `AgroForm_E2E` en `(localdb)\MSSQLLocalDB` (sin tocar la base `AgroForm` de desarrollo), con logins/roles RLS dedicados `agroform_e2e_app` / `agroform_e2e_system`, esquema completo desde `Script SQL/*`, catálogos y seed de licencia/campaña/campo/usuarios locales de prueba. Se versionó `scripts/setup-e2e-db.ps1` para recrear la base de forma reproducible y escribir los archivos locales ignorados `AgroForm.Web/appsettings.E2E.json` y `TestResults/e2e-local/credentials.json` (sin credenciales en Git).
+- **Ejecución E2E:** se agregó el perfil `AgroForm-E2E` en `AgroForm.Web/Properties/launchSettings.json`; `AgroForm.Tests.E2E/README.md` documenta setup, credenciales locales por entorno y comandos. `playwright.config.ts` dejó `actionTimeout` en 20 s para absorber el primer login frío sobre LocalDB sin ocultar fallos (timeout por test 30 s).
+- **Verificación real:** `pwsh -NoProfile -File scripts/setup-e2e-db.ps1 -KeepCredentials` recreó la base; `dotnet build AgroForm.Web/AgroForm.Web.csproj --nologo` → 0 errores; app con `--launch-profile AgroForm-E2E` → `/health` **200 Healthy**; `npx playwright test` → **19/19 OK** (notificaciones lluvia 4, runtime-smoke 4, security-static 6, smoke autenticado/CSRF/simulación 5); `npm run typecheck` → OK.
+- **Archivos tocados:** `scripts/setup-e2e-db.ps1`, `AgroForm.Web/Properties/launchSettings.json`, `AgroForm.Tests.E2E/README.md`, `AgroForm.Tests.E2E/playwright.config.ts`, `docs/auditoria-testing-2026-12-29.md`, `version.md`.
+
 ### 2026-12-30 - Stryker.NET operativo, Playwright MCP y corrección de 404/favicon
 
 - **Stryker.NET 5.2.0 resuelto:** se agregó `AgroForm.Tests/stryker-config.json` con `mutate` enfocado en `MercadoPagoWebhookSignature.cs` y `WhatsAppWebhookSignature.cs`, `test-case-filter` de firmas, `concurrency: 2` y umbrales `high: 90 / low: 70 / break: 90`. Corrida local completa: **exit 0, mutation score 95,83 %** (69 mutantes muertos, 3 supervivientes, 5 compile errors descartados por Safe Mode, resto `Excluded`/`Ignored`); 31 m 36 s. Supervivientes analizados: `continue` de header malformado (se agregó el caso `"ts"` en `HeaderMalFormado_EsRechazado`) y dos comparaciones de borde equivalentes en la práctica (`>` vs `>=` en `10_000_000_000` y en la ventana exacta de 10 minutos). `.github/workflows/mutation.yml` ahora instala Stryker.NET 5.2.0 y ejecuta esta configuración focalizada semanalmente y por `workflow_dispatch`; `scripts/run-critical-mutants.ps1` queda como chequeo rápido local de 12 mutantes.

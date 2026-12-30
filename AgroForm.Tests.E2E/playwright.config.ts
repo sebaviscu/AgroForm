@@ -28,7 +28,9 @@ export default defineConfig({
     ignoreHTTPSErrors: true,
     locale: 'es-AR',
     timezoneId: 'America/Argentina/Buenos_Aires',
-    actionTimeout: 10_000,
+    // LocalDB con autenticación SQL puede tardar en el primer login frío;
+    // se deja margen sin ocultar fallos (cada test sigue con timeout de 30 s).
+    actionTimeout: 20_000,
     navigationTimeout: 20_000,
     screenshot: 'only-on-failure',
     trace: 'retain-on-failure',
